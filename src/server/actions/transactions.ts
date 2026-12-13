@@ -157,10 +157,12 @@ export async function updateTransaction(
           d.type === "adjustment"
             ? []
             : d.splits.map((sp) => ({
+                ...(sp.id ? { id: sp.id } : {}),
                 categoryId: sp.categoryId,
                 amount: sp.amount,
                 note: sp.note ?? null,
               })),
+        confirmDetach: d.type !== "adjustment" && d.confirmDetach === true,
       });
       return rowResult(tx, res);
     });

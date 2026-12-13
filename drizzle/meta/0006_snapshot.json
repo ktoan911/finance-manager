@@ -1,0 +1,5853 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "a79a59c6-8789-43b1-8f77-5de25b5cbb77",
+  "prevId": "ec186725-671e-4aa5-9e65-8931890bf6f2",
+  "tables": {
+    "account": {
+      "name": "account",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "provider_id": {
+          "name": "provider_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "access_token": {
+          "name": "access_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "refresh_token": {
+          "name": "refresh_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "id_token": {
+          "name": "id_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "access_token_expires_at": {
+          "name": "access_token_expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "refresh_token_expires_at": {
+          "name": "refresh_token_expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "password": {
+          "name": "password",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "account_user_id_idx": {
+          "name": "account_user_id_idx",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "account_user_id_user_id_fk": {
+          "name": "account_user_id_user_id_fk",
+          "tableFrom": "account",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "session": {
+      "name": "session",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "session_token_unique": {
+          "name": "session_token_unique",
+          "columns": [
+            "token"
+          ],
+          "isUnique": true
+        },
+        "session_user_id_idx": {
+          "name": "session_user_id_idx",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "session_user_id_user_id_fk": {
+          "name": "session_user_id_user_id_fk",
+          "tableFrom": "session",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "user": {
+      "name": "user",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email_verified": {
+          "name": "email_verified",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "user_email_unique": {
+          "name": "user_email_unique",
+          "columns": [
+            "email"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "verification": {
+      "name": "verification",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "identifier": {
+          "name": "identifier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "verification_identifier_idx": {
+          "name": "verification_identifier_idx",
+          "columns": [
+            "identifier"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "alert_events": {
+      "name": "alert_events",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "threshold_id": {
+          "name": "threshold_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "period_id": {
+          "name": "period_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "level": {
+          "name": "level",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "spent_at_trigger": {
+          "name": "spent_at_trigger",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "limit_at_trigger": {
+          "name": "limit_at_trigger",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "first_reached_at": {
+          "name": "first_reached_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dismissed_at": {
+          "name": "dismissed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "alert_events_threshold_period": {
+          "name": "alert_events_threshold_period",
+          "columns": [
+            "threshold_id",
+            "period_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "alert_events_threshold_id_alert_thresholds_id_fk": {
+          "name": "alert_events_threshold_id_alert_thresholds_id_fk",
+          "tableFrom": "alert_events",
+          "tableTo": "alert_thresholds",
+          "columnsFrom": [
+            "threshold_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "alert_events_period_id_budget_periods_id_fk": {
+          "name": "alert_events_period_id_budget_periods_id_fk",
+          "tableFrom": "alert_events",
+          "tableTo": "budget_periods",
+          "columnsFrom": [
+            "period_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "alert_events_level": {
+          "name": "alert_events_level",
+          "value": "(\"alert_events\".\"level\" IN ('reached', 'exceeded'))"
+        },
+        "alert_events_spent": {
+          "name": "alert_events_spent",
+          "value": "(\"alert_events\".\"spent_at_trigger\" IS NULL OR (typeof(\"alert_events\".\"spent_at_trigger\") = 'integer' AND abs(\"alert_events\".\"spent_at_trigger\") <= 1000000000000))"
+        },
+        "alert_events_limit": {
+          "name": "alert_events_limit",
+          "value": "(\"alert_events\".\"limit_at_trigger\" IS NULL OR (typeof(\"alert_events\".\"limit_at_trigger\") = 'integer' AND abs(\"alert_events\".\"limit_at_trigger\") <= 1000000000000))"
+        },
+        "alert_events_first": {
+          "name": "alert_events_first",
+          "value": "(\"alert_events\".\"first_reached_at\" IS NULL OR typeof(\"alert_events\".\"first_reached_at\") = 'integer')"
+        }
+      }
+    },
+    "alert_thresholds": {
+      "name": "alert_thresholds",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "threshold_type": {
+          "name": "threshold_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "alert_thresholds_unique_category": {
+          "name": "alert_thresholds_unique_category",
+          "columns": [
+            "category_id",
+            "threshold_type",
+            "value"
+          ],
+          "isUnique": true,
+          "where": "\"alert_thresholds\".\"category_id\" IS NOT NULL"
+        },
+        "alert_thresholds_unique_total": {
+          "name": "alert_thresholds_unique_total",
+          "columns": [
+            "threshold_type",
+            "value"
+          ],
+          "isUnique": true,
+          "where": "\"alert_thresholds\".\"category_id\" IS NULL"
+        }
+      },
+      "foreignKeys": {
+        "alert_thresholds_category_id_categories_id_fk": {
+          "name": "alert_thresholds_category_id_categories_id_fk",
+          "tableFrom": "alert_thresholds",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "alert_thresholds_scope": {
+          "name": "alert_thresholds_scope",
+          "value": "(\"alert_thresholds\".\"scope\" IN ('category', 'total'))"
+        },
+        "alert_thresholds_scope_shape": {
+          "name": "alert_thresholds_scope_shape",
+          "value": "(\"alert_thresholds\".\"scope\" = 'category') = (\"alert_thresholds\".\"category_id\" IS NOT NULL)"
+        },
+        "alert_thresholds_type": {
+          "name": "alert_thresholds_type",
+          "value": "(\"alert_thresholds\".\"threshold_type\" IN ('percent', 'amount'))"
+        },
+        "alert_thresholds_value": {
+          "name": "alert_thresholds_value",
+          "value": "(\"alert_thresholds\".\"threshold_type\" = 'percent' AND typeof(\"alert_thresholds\".\"value\") = 'integer' AND \"alert_thresholds\".\"value\" BETWEEN 1 AND 1000)\n        OR (\"alert_thresholds\".\"threshold_type\" = 'amount' AND (\"alert_thresholds\".\"value\" IS NULL OR (typeof(\"alert_thresholds\".\"value\") = 'integer' AND \"alert_thresholds\".\"value\" > 0 AND \"alert_thresholds\".\"value\" <= 1000000000000)) AND \"alert_thresholds\".\"value\" IS NOT NULL)"
+        },
+        "alert_thresholds_enabled": {
+          "name": "alert_thresholds_enabled",
+          "value": "(\"alert_thresholds\".\"enabled\" IN (0, 1))"
+        }
+      }
+    },
+    "category_rules": {
+      "name": "category_rules",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "match_type": {
+          "name": "match_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pattern": {
+          "name": "pattern",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "priority": {
+          "name": "priority",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "category_rules_priority_idx": {
+          "name": "category_rules_priority_idx",
+          "columns": [
+            "priority"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "category_rules_category_id_categories_id_fk": {
+          "name": "category_rules_category_id_categories_id_fk",
+          "tableFrom": "category_rules",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "category_rules_account_id_accounts_id_fk": {
+          "name": "category_rules_account_id_accounts_id_fk",
+          "tableFrom": "category_rules",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "category_rules_name": {
+          "name": "category_rules_name",
+          "value": "(\"category_rules\".\"name\" IS NULL OR (typeof(\"category_rules\".\"name\") = 'text' AND length(trim(\"category_rules\".\"name\")) > 0 AND length(\"category_rules\".\"name\") <= 60))"
+        },
+        "category_rules_match_type": {
+          "name": "category_rules_match_type",
+          "value": "(\"category_rules\".\"match_type\" IN ('contains', 'startsWith', 'exact', 'regex'))"
+        },
+        "category_rules_pattern": {
+          "name": "category_rules_pattern",
+          "value": "(\"category_rules\".\"pattern\" IS NULL OR (typeof(\"category_rules\".\"pattern\") = 'text' AND length(trim(\"category_rules\".\"pattern\")) > 0 AND length(\"category_rules\".\"pattern\") <= 200))"
+        },
+        "category_rules_regex_length": {
+          "name": "category_rules_regex_length",
+          "value": "\"category_rules\".\"match_type\" <> 'regex' OR length(\"category_rules\".\"pattern\") <= 80"
+        },
+        "category_rules_priority": {
+          "name": "category_rules_priority",
+          "value": "(\"category_rules\".\"priority\" IS NULL OR (typeof(\"category_rules\".\"priority\") = 'integer' AND \"category_rules\".\"priority\" BETWEEN 0 AND 100000))"
+        },
+        "category_rules_enabled": {
+          "name": "category_rules_enabled",
+          "value": "(\"category_rules\".\"enabled\" IN (0, 1))"
+        }
+      }
+    },
+    "cost_share_participants": {
+      "name": "cost_share_participants",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cost_share_id": {
+          "name": "cost_share_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "cost_share_participants_share_person": {
+          "name": "cost_share_participants_share_person",
+          "columns": [
+            "cost_share_id",
+            "person_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "cost_share_participants_cost_share_id_cost_shares_id_fk": {
+          "name": "cost_share_participants_cost_share_id_cost_shares_id_fk",
+          "tableFrom": "cost_share_participants",
+          "tableTo": "cost_shares",
+          "columnsFrom": [
+            "cost_share_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "cost_share_participants_person_id_people_id_fk": {
+          "name": "cost_share_participants_person_id_people_id_fk",
+          "tableFrom": "cost_share_participants",
+          "tableTo": "people",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "cost_share_participants_amount": {
+          "name": "cost_share_participants_amount",
+          "value": "(\"cost_share_participants\".\"amount\" IS NULL OR (typeof(\"cost_share_participants\".\"amount\") = 'integer' AND \"cost_share_participants\".\"amount\" > 0 AND \"cost_share_participants\".\"amount\" <= 1000000000000))"
+        },
+        "cost_share_participants_sort": {
+          "name": "cost_share_participants_sort",
+          "value": "(\"cost_share_participants\".\"sort_order\" IS NULL OR (typeof(\"cost_share_participants\".\"sort_order\") = 'integer' AND \"cost_share_participants\".\"sort_order\" BETWEEN 0 AND 1000))"
+        }
+      }
+    },
+    "cost_shares": {
+      "name": "cost_shares",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "split_id": {
+          "name": "split_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "total_amount": {
+          "name": "total_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "my_share": {
+          "name": "my_share",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "cost_shares_split_id_unique": {
+          "name": "cost_shares_split_id_unique",
+          "columns": [
+            "split_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "cost_shares_transaction_id_transactions_id_fk": {
+          "name": "cost_shares_transaction_id_transactions_id_fk",
+          "tableFrom": "cost_shares",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "cost_shares_split_id_transaction_splits_id_fk": {
+          "name": "cost_shares_split_id_transaction_splits_id_fk",
+          "tableFrom": "cost_shares",
+          "tableTo": "transaction_splits",
+          "columnsFrom": [
+            "split_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "cost_shares_kind": {
+          "name": "cost_shares_kind",
+          "value": "(\"cost_shares\".\"kind\" IN ('split', 'paid_for_others'))"
+        },
+        "cost_shares_total": {
+          "name": "cost_shares_total",
+          "value": "(\"cost_shares\".\"total_amount\" IS NULL OR (typeof(\"cost_shares\".\"total_amount\") = 'integer' AND \"cost_shares\".\"total_amount\" > 0 AND \"cost_shares\".\"total_amount\" <= 1000000000000))"
+        },
+        "cost_shares_my_share": {
+          "name": "cost_shares_my_share",
+          "value": "(\"cost_shares\".\"my_share\" IS NULL OR (typeof(\"cost_shares\".\"my_share\") = 'integer' AND \"cost_shares\".\"my_share\" >= 0 AND \"cost_shares\".\"my_share\" <= 1000000000000))"
+        },
+        "cost_shares_my_share_le_total": {
+          "name": "cost_shares_my_share_le_total",
+          "value": "\"cost_shares\".\"my_share\" <= \"cost_shares\".\"total_amount\""
+        },
+        "cost_shares_split_has_my_share": {
+          "name": "cost_shares_split_has_my_share",
+          "value": "\"cost_shares\".\"kind\" = 'paid_for_others' OR \"cost_shares\".\"my_share\" > 0"
+        }
+      }
+    },
+    "import_batches": {
+      "name": "import_batches",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "file_name": {
+          "name": "file_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "file_sha256": {
+          "name": "file_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "file_size": {
+          "name": "file_size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "encoding": {
+          "name": "encoding",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "delimiter": {
+          "name": "delimiter",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mapping": {
+          "name": "mapping",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'draft'"
+        },
+        "row_count": {
+          "name": "row_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "imported_count": {
+          "name": "imported_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "skipped_count": {
+          "name": "skipped_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "error_count": {
+          "name": "error_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "duplicate_count": {
+          "name": "duplicate_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "min_date": {
+          "name": "min_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "max_date": {
+          "name": "max_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "committed_at": {
+          "name": "committed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "import_batches_idempotency_key_unique": {
+          "name": "import_batches_idempotency_key_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
+        },
+        "import_batches_account_idx": {
+          "name": "import_batches_account_idx",
+          "columns": [
+            "account_id",
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "import_batches_account_id_accounts_id_fk": {
+          "name": "import_batches_account_id_accounts_id_fk",
+          "tableFrom": "import_batches",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "import_batches_profile_id_import_profiles_id_fk": {
+          "name": "import_batches_profile_id_import_profiles_id_fk",
+          "tableFrom": "import_batches",
+          "tableTo": "import_profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "import_batches_file_name": {
+          "name": "import_batches_file_name",
+          "value": "(\"import_batches\".\"file_name\" IS NULL OR (typeof(\"import_batches\".\"file_name\") = 'text' AND length(trim(\"import_batches\".\"file_name\")) > 0 AND length(\"import_batches\".\"file_name\") <= 255))"
+        },
+        "import_batches_sha": {
+          "name": "import_batches_sha",
+          "value": "(\"import_batches\".\"file_sha256\" IS NULL OR (length(\"import_batches\".\"file_sha256\") = 64 AND \"import_batches\".\"file_sha256\" NOT GLOB '*[^0-9a-f]*'))"
+        },
+        "import_batches_file_size": {
+          "name": "import_batches_file_size",
+          "value": "(\"import_batches\".\"file_size\" IS NULL OR (typeof(\"import_batches\".\"file_size\") = 'integer' AND \"import_batches\".\"file_size\" BETWEEN 0 AND 50000000))"
+        },
+        "import_batches_encoding": {
+          "name": "import_batches_encoding",
+          "value": "(\"import_batches\".\"encoding\" IN ('utf-8', 'utf-8-bom', 'shift_jis'))"
+        },
+        "import_batches_delimiter": {
+          "name": "import_batches_delimiter",
+          "value": "\"import_batches\".\"delimiter\" IN (',', char(59), char(9))"
+        },
+        "import_batches_mapping": {
+          "name": "import_batches_mapping",
+          "value": "json_valid(\"import_batches\".\"mapping\") AND json_type(\"import_batches\".\"mapping\") = 'object'"
+        },
+        "import_batches_status": {
+          "name": "import_batches_status",
+          "value": "(\"import_batches\".\"status\" IN ('draft', 'committed', 'abandoned'))"
+        },
+        "import_batches_row_count": {
+          "name": "import_batches_row_count",
+          "value": "(\"import_batches\".\"row_count\" IS NULL OR (typeof(\"import_batches\".\"row_count\") = 'integer' AND \"import_batches\".\"row_count\" BETWEEN 0 AND 1000000))"
+        },
+        "import_batches_imported": {
+          "name": "import_batches_imported",
+          "value": "(\"import_batches\".\"imported_count\" IS NULL OR (typeof(\"import_batches\".\"imported_count\") = 'integer' AND \"import_batches\".\"imported_count\" BETWEEN 0 AND 1000000))"
+        },
+        "import_batches_skipped": {
+          "name": "import_batches_skipped",
+          "value": "(\"import_batches\".\"skipped_count\" IS NULL OR (typeof(\"import_batches\".\"skipped_count\") = 'integer' AND \"import_batches\".\"skipped_count\" BETWEEN 0 AND 1000000))"
+        },
+        "import_batches_errors": {
+          "name": "import_batches_errors",
+          "value": "(\"import_batches\".\"error_count\" IS NULL OR (typeof(\"import_batches\".\"error_count\") = 'integer' AND \"import_batches\".\"error_count\" BETWEEN 0 AND 1000000))"
+        },
+        "import_batches_duplicates": {
+          "name": "import_batches_duplicates",
+          "value": "(\"import_batches\".\"duplicate_count\" IS NULL OR (typeof(\"import_batches\".\"duplicate_count\") = 'integer' AND \"import_batches\".\"duplicate_count\" BETWEEN 0 AND 1000000))"
+        },
+        "import_batches_counts": {
+          "name": "import_batches_counts",
+          "value": "\"import_batches\".\"imported_count\" + \"import_batches\".\"skipped_count\" <= \"import_batches\".\"row_count\""
+        },
+        "import_batches_min_date": {
+          "name": "import_batches_min_date",
+          "value": "(\"import_batches\".\"min_date\" IS NULL OR (\"import_batches\".\"min_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"import_batches\".\"min_date\" IS date(\"import_batches\".\"min_date\")))"
+        },
+        "import_batches_max_date": {
+          "name": "import_batches_max_date",
+          "value": "(\"import_batches\".\"max_date\" IS NULL OR (\"import_batches\".\"max_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"import_batches\".\"max_date\" IS date(\"import_batches\".\"max_date\")))"
+        },
+        "import_batches_committed": {
+          "name": "import_batches_committed",
+          "value": "(\"import_batches\".\"status\" = 'committed') = (\"import_batches\".\"committed_at\" IS NOT NULL)"
+        }
+      }
+    },
+    "import_profiles": {
+      "name": "import_profiles",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mapping": {
+          "name": "mapping",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "import_profiles_account_name": {
+          "name": "import_profiles_account_name",
+          "columns": [
+            "account_id",
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "import_profiles_account_id_accounts_id_fk": {
+          "name": "import_profiles_account_id_accounts_id_fk",
+          "tableFrom": "import_profiles",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "import_profiles_name": {
+          "name": "import_profiles_name",
+          "value": "(\"import_profiles\".\"name\" IS NULL OR (typeof(\"import_profiles\".\"name\") = 'text' AND length(trim(\"import_profiles\".\"name\")) > 0 AND length(\"import_profiles\".\"name\") <= 60))"
+        },
+        "import_profiles_mapping": {
+          "name": "import_profiles_mapping",
+          "value": "json_valid(\"import_profiles\".\"mapping\") AND json_type(\"import_profiles\".\"mapping\") = 'object'"
+        }
+      }
+    },
+    "import_rows": {
+      "name": "import_rows",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "line": {
+          "name": "line",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "raw": {
+          "name": "raw",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "signed_amount": {
+          "name": "signed_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "category_name": {
+          "name": "category_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "balance": {
+          "name": "balance",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "suggested_category_id": {
+          "name": "suggested_category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "suggested_by_rule_id": {
+          "name": "suggested_by_rule_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "errors": {
+          "name": "errors",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "duplicate_of_transaction_id": {
+          "name": "duplicate_of_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "duplicate_of_line": {
+          "name": "duplicate_of_line",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "decision": {
+          "name": "decision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "import_rows_transaction_id_unique": {
+          "name": "import_rows_transaction_id_unique",
+          "columns": [
+            "transaction_id"
+          ],
+          "isUnique": true
+        },
+        "import_rows_fingerprint_idx": {
+          "name": "import_rows_fingerprint_idx",
+          "columns": [
+            "fingerprint"
+          ],
+          "isUnique": false
+        },
+        "import_rows_batch_line": {
+          "name": "import_rows_batch_line",
+          "columns": [
+            "batch_id",
+            "line"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "import_rows_batch_id_import_batches_id_fk": {
+          "name": "import_rows_batch_id_import_batches_id_fk",
+          "tableFrom": "import_rows",
+          "tableTo": "import_batches",
+          "columnsFrom": [
+            "batch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "import_rows_suggested_category_id_categories_id_fk": {
+          "name": "import_rows_suggested_category_id_categories_id_fk",
+          "tableFrom": "import_rows",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "suggested_category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "import_rows_suggested_by_rule_id_category_rules_id_fk": {
+          "name": "import_rows_suggested_by_rule_id_category_rules_id_fk",
+          "tableFrom": "import_rows",
+          "tableTo": "category_rules",
+          "columnsFrom": [
+            "suggested_by_rule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "import_rows_category_id_categories_id_fk": {
+          "name": "import_rows_category_id_categories_id_fk",
+          "tableFrom": "import_rows",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "import_rows_duplicate_of_transaction_id_transactions_id_fk": {
+          "name": "import_rows_duplicate_of_transaction_id_transactions_id_fk",
+          "tableFrom": "import_rows",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "duplicate_of_transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "import_rows_transaction_id_transactions_id_fk": {
+          "name": "import_rows_transaction_id_transactions_id_fk",
+          "tableFrom": "import_rows",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "import_rows_line": {
+          "name": "import_rows_line",
+          "value": "(\"import_rows\".\"line\" IS NULL OR (typeof(\"import_rows\".\"line\") = 'integer' AND \"import_rows\".\"line\" BETWEEN 1 AND 10000000))"
+        },
+        "import_rows_raw": {
+          "name": "import_rows_raw",
+          "value": "json_valid(\"import_rows\".\"raw\") AND json_type(\"import_rows\".\"raw\") = 'array'"
+        },
+        "import_rows_date": {
+          "name": "import_rows_date",
+          "value": "(\"import_rows\".\"date\" IS NULL OR (\"import_rows\".\"date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"import_rows\".\"date\" IS date(\"import_rows\".\"date\")))"
+        },
+        "import_rows_amount": {
+          "name": "import_rows_amount",
+          "value": "(\"import_rows\".\"signed_amount\" IS NULL OR (typeof(\"import_rows\".\"signed_amount\") = 'integer' AND abs(\"import_rows\".\"signed_amount\") <= 1000000000000))"
+        },
+        "import_rows_amount_nonzero": {
+          "name": "import_rows_amount_nonzero",
+          "value": "\"import_rows\".\"signed_amount\" IS NULL OR \"import_rows\".\"signed_amount\" <> 0"
+        },
+        "import_rows_balance": {
+          "name": "import_rows_balance",
+          "value": "(\"import_rows\".\"balance\" IS NULL OR (typeof(\"import_rows\".\"balance\") = 'integer' AND abs(\"import_rows\".\"balance\") <= 1000000000000))"
+        },
+        "import_rows_note": {
+          "name": "import_rows_note",
+          "value": "\"import_rows\".\"note\" IS NULL OR length(\"import_rows\".\"note\") <= 500"
+        },
+        "import_rows_category_name": {
+          "name": "import_rows_category_name",
+          "value": "\"import_rows\".\"category_name\" IS NULL OR length(\"import_rows\".\"category_name\") <= 100"
+        },
+        "import_rows_description": {
+          "name": "import_rows_description",
+          "value": "\"import_rows\".\"description\" IS NULL OR length(\"import_rows\".\"description\") <= 500"
+        },
+        "import_rows_external_id": {
+          "name": "import_rows_external_id",
+          "value": "\"import_rows\".\"external_id\" IS NULL OR length(\"import_rows\".\"external_id\") BETWEEN 1 AND 200"
+        },
+        "import_rows_status": {
+          "name": "import_rows_status",
+          "value": "(\"import_rows\".\"status\" IN ('new', 'error', 'already_exists', 'external_id_conflict', 'possible_duplicate'))"
+        },
+        "import_rows_decision": {
+          "name": "import_rows_decision",
+          "value": "(\"import_rows\".\"decision\" IN ('import', 'skip', 'keep_both'))"
+        },
+        "import_rows_errors": {
+          "name": "import_rows_errors",
+          "value": "json_valid(\"import_rows\".\"errors\") AND json_type(\"import_rows\".\"errors\") = 'array'"
+        },
+        "import_rows_error_shape": {
+          "name": "import_rows_error_shape",
+          "value": "(\"import_rows\".\"status\" = 'error') = (json_array_length(\"import_rows\".\"errors\") > 0)"
+        },
+        "import_rows_valid_has_values": {
+          "name": "import_rows_valid_has_values",
+          "value": "\"import_rows\".\"status\" = 'error' OR (\"import_rows\".\"date\" IS NOT NULL AND \"import_rows\".\"signed_amount\" IS NOT NULL)"
+        },
+        "import_rows_error_not_imported": {
+          "name": "import_rows_error_not_imported",
+          "value": "\"import_rows\".\"status\" <> 'error' OR ((\"import_rows\".\"decision\" IS NULL OR \"import_rows\".\"decision\" = 'skip') AND \"import_rows\".\"transaction_id\" IS NULL)"
+        },
+        "import_rows_keep_both_only_for_suspects": {
+          "name": "import_rows_keep_both_only_for_suspects",
+          "value": "\"import_rows\".\"decision\" IS NOT 'keep_both' OR \"import_rows\".\"status\" = 'possible_duplicate'"
+        },
+        "import_rows_dup_line": {
+          "name": "import_rows_dup_line",
+          "value": "(\"import_rows\".\"duplicate_of_line\" IS NULL OR typeof(\"import_rows\".\"duplicate_of_line\") = 'integer')"
+        }
+      }
+    },
+    "people": {
+      "name": "people",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "people_name": {
+          "name": "people_name",
+          "value": "(\"people\".\"name\" IS NULL OR (typeof(\"people\".\"name\") = 'text' AND length(trim(\"people\".\"name\")) > 0 AND length(\"people\".\"name\") <= 40))"
+        }
+      }
+    },
+    "reconciliations": {
+      "name": "reconciliations",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start": {
+          "name": "start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_exclusive": {
+          "name": "end_exclusive",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "statement_balance": {
+          "name": "statement_balance",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "book_balance": {
+          "name": "book_balance",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "difference": {
+          "name": "difference",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "book_fingerprint": {
+          "name": "book_fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "reconciliations_account_idx": {
+          "name": "reconciliations_account_idx",
+          "columns": [
+            "account_id",
+            "end_exclusive"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "reconciliations_account_id_accounts_id_fk": {
+          "name": "reconciliations_account_id_accounts_id_fk",
+          "tableFrom": "reconciliations",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "reconciliations_batch_id_import_batches_id_fk": {
+          "name": "reconciliations_batch_id_import_batches_id_fk",
+          "tableFrom": "reconciliations",
+          "tableTo": "import_batches",
+          "columnsFrom": [
+            "batch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "reconciliations_start": {
+          "name": "reconciliations_start",
+          "value": "(\"reconciliations\".\"start\" IS NULL OR (\"reconciliations\".\"start\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"reconciliations\".\"start\" IS date(\"reconciliations\".\"start\")))"
+        },
+        "reconciliations_end": {
+          "name": "reconciliations_end",
+          "value": "(\"reconciliations\".\"end_exclusive\" IS NULL OR (\"reconciliations\".\"end_exclusive\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"reconciliations\".\"end_exclusive\" IS date(\"reconciliations\".\"end_exclusive\")))"
+        },
+        "reconciliations_order": {
+          "name": "reconciliations_order",
+          "value": "\"reconciliations\".\"end_exclusive\" > \"reconciliations\".\"start\""
+        },
+        "reconciliations_statement": {
+          "name": "reconciliations_statement",
+          "value": "(\"reconciliations\".\"statement_balance\" IS NULL OR (typeof(\"reconciliations\".\"statement_balance\") = 'integer' AND abs(\"reconciliations\".\"statement_balance\") <= 1000000000000))"
+        },
+        "reconciliations_book": {
+          "name": "reconciliations_book",
+          "value": "(\"reconciliations\".\"book_balance\" IS NULL OR (typeof(\"reconciliations\".\"book_balance\") = 'integer' AND abs(\"reconciliations\".\"book_balance\") <= 1000000000000))"
+        },
+        "reconciliations_difference": {
+          "name": "reconciliations_difference",
+          "value": "(\"reconciliations\".\"difference\" IS NULL OR (typeof(\"reconciliations\".\"difference\") = 'integer' AND abs(\"reconciliations\".\"difference\") <= 1000000000000))"
+        },
+        "reconciliations_difference_value": {
+          "name": "reconciliations_difference_value",
+          "value": "\"reconciliations\".\"difference\" = \"reconciliations\".\"book_balance\" - \"reconciliations\".\"statement_balance\""
+        },
+        "reconciliations_status": {
+          "name": "reconciliations_status",
+          "value": "(\"reconciliations\".\"status\" IN ('reconciled', 'needs_review'))"
+        },
+        "reconciliations_reconciled_zero": {
+          "name": "reconciliations_reconciled_zero",
+          "value": "\"reconciliations\".\"status\" = 'needs_review' OR \"reconciliations\".\"difference\" = 0"
+        },
+        "reconciliations_source": {
+          "name": "reconciliations_source",
+          "value": "(\"reconciliations\".\"source\" IN ('manual', 'import'))"
+        },
+        "reconciliations_source_batch": {
+          "name": "reconciliations_source_batch",
+          "value": "(\"reconciliations\".\"source\" = 'import') = (\"reconciliations\".\"batch_id\" IS NOT NULL)"
+        },
+        "reconciliations_fingerprint": {
+          "name": "reconciliations_fingerprint",
+          "value": "(\"reconciliations\".\"book_fingerprint\" IS NULL OR (length(\"reconciliations\".\"book_fingerprint\") = 64 AND \"reconciliations\".\"book_fingerprint\" NOT GLOB '*[^0-9a-f]*'))"
+        },
+        "reconciliations_note": {
+          "name": "reconciliations_note",
+          "value": "\"reconciliations\".\"note\" IS NULL OR length(\"reconciliations\".\"note\") <= 1000"
+        }
+      }
+    },
+    "refund_links": {
+      "name": "refund_links",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "refund_transaction_id": {
+          "name": "refund_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "original_transaction_id": {
+          "name": "original_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "original_split_id": {
+          "name": "original_split_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "refund_links_refund_split": {
+          "name": "refund_links_refund_split",
+          "columns": [
+            "refund_transaction_id",
+            "original_split_id"
+          ],
+          "isUnique": true,
+          "where": "\"refund_links\".\"original_split_id\" IS NOT NULL"
+        },
+        "refund_links_refund_original_whole": {
+          "name": "refund_links_refund_original_whole",
+          "columns": [
+            "refund_transaction_id",
+            "original_transaction_id"
+          ],
+          "isUnique": true,
+          "where": "\"refund_links\".\"original_split_id\" IS NULL"
+        },
+        "refund_links_original_idx": {
+          "name": "refund_links_original_idx",
+          "columns": [
+            "original_transaction_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "refund_links_refund_transaction_id_transactions_id_fk": {
+          "name": "refund_links_refund_transaction_id_transactions_id_fk",
+          "tableFrom": "refund_links",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "refund_transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "refund_links_original_transaction_id_transactions_id_fk": {
+          "name": "refund_links_original_transaction_id_transactions_id_fk",
+          "tableFrom": "refund_links",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "original_transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "refund_links_original_split_id_transaction_splits_id_fk": {
+          "name": "refund_links_original_split_id_transaction_splits_id_fk",
+          "tableFrom": "refund_links",
+          "tableTo": "transaction_splits",
+          "columnsFrom": [
+            "original_split_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "refund_links_amount": {
+          "name": "refund_links_amount",
+          "value": "(\"refund_links\".\"amount\" IS NULL OR (typeof(\"refund_links\".\"amount\") = 'integer' AND \"refund_links\".\"amount\" > 0 AND \"refund_links\".\"amount\" <= 1000000000000))"
+        },
+        "refund_links_not_self": {
+          "name": "refund_links_not_self",
+          "value": "\"refund_links\".\"refund_transaction_id\" <> \"refund_links\".\"original_transaction_id\""
+        }
+      }
+    },
+    "reimbursement_links": {
+      "name": "reimbursement_links",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "income_transaction_id": {
+          "name": "income_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "participant_id": {
+          "name": "participant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "reimbursement_links_income_participant": {
+          "name": "reimbursement_links_income_participant",
+          "columns": [
+            "income_transaction_id",
+            "participant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "reimbursement_links_income_transaction_id_transactions_id_fk": {
+          "name": "reimbursement_links_income_transaction_id_transactions_id_fk",
+          "tableFrom": "reimbursement_links",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "income_transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "reimbursement_links_participant_id_cost_share_participants_id_fk": {
+          "name": "reimbursement_links_participant_id_cost_share_participants_id_fk",
+          "tableFrom": "reimbursement_links",
+          "tableTo": "cost_share_participants",
+          "columnsFrom": [
+            "participant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "reimbursement_links_amount": {
+          "name": "reimbursement_links_amount",
+          "value": "(\"reimbursement_links\".\"amount\" IS NULL OR (typeof(\"reimbursement_links\".\"amount\") = 'integer' AND \"reimbursement_links\".\"amount\" > 0 AND \"reimbursement_links\".\"amount\" <= 1000000000000))"
+        }
+      }
+    },
+    "restore_runs": {
+      "name": "restore_runs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "file_sha256": {
+          "name": "file_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "file_schema_version": {
+          "name": "file_schema_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "app_schema_version": {
+          "name": "app_schema_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "counts": {
+          "name": "counts",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "restored_at": {
+          "name": "restored_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "restore_runs_idempotency_key_unique": {
+          "name": "restore_runs_idempotency_key_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "restore_runs_sha": {
+          "name": "restore_runs_sha",
+          "value": "(\"restore_runs\".\"file_sha256\" IS NULL OR (length(\"restore_runs\".\"file_sha256\") = 64 AND \"restore_runs\".\"file_sha256\" NOT GLOB '*[^0-9a-f]*'))"
+        },
+        "restore_runs_file_version": {
+          "name": "restore_runs_file_version",
+          "value": "(\"restore_runs\".\"file_schema_version\" IS NULL OR (typeof(\"restore_runs\".\"file_schema_version\") = 'integer' AND \"restore_runs\".\"file_schema_version\" BETWEEN 1 AND 1000))"
+        },
+        "restore_runs_app_version": {
+          "name": "restore_runs_app_version",
+          "value": "(\"restore_runs\".\"app_schema_version\" IS NULL OR (typeof(\"restore_runs\".\"app_schema_version\") = 'integer' AND \"restore_runs\".\"app_schema_version\" BETWEEN 1 AND 1000))"
+        },
+        "restore_runs_version_supported": {
+          "name": "restore_runs_version_supported",
+          "value": "\"restore_runs\".\"file_schema_version\" <= \"restore_runs\".\"app_schema_version\""
+        },
+        "restore_runs_counts": {
+          "name": "restore_runs_counts",
+          "value": "(\"restore_runs\".\"counts\" IS NULL OR json_valid(\"restore_runs\".\"counts\")) AND json_type(\"restore_runs\".\"counts\") = 'object'"
+        },
+        "restore_runs_restored_at": {
+          "name": "restore_runs_restored_at",
+          "value": "(\"restore_runs\".\"restored_at\" IS NULL OR typeof(\"restore_runs\".\"restored_at\") = 'integer')"
+        }
+      }
+    },
+    "budget_method_configs": {
+      "name": "budget_method_configs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "params": {
+          "name": "params",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{}'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "budget_method_configs_method_unique": {
+          "name": "budget_method_configs_method_unique",
+          "columns": [
+            "method"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "budget_method_configs_method": {
+          "name": "budget_method_configs_method",
+          "value": "(\"budget_method_configs\".\"method\" IN ('envelope', 'zero_based', 'pay_yourself_first', 'sinking_fund', 'fifty_thirty_twenty', 'kakeibo'))"
+        },
+        "budget_method_configs_enabled": {
+          "name": "budget_method_configs_enabled",
+          "value": "(\"budget_method_configs\".\"enabled\" IN (0, 1))"
+        },
+        "budget_method_configs_params": {
+          "name": "budget_method_configs_params",
+          "value": "json_valid(\"budget_method_configs\".\"params\") AND json_type(\"budget_method_configs\".\"params\") = 'object'"
+        }
+      }
+    },
+    "budget_template_application_items": {
+      "name": "budget_template_application_items",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "application_id": {
+          "name": "application_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target": {
+          "name": "target",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "goal_id": {
+          "name": "goal_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source_method": {
+          "name": "source_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "before_amount": {
+          "name": "before_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "after_amount": {
+          "name": "after_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "movement_id": {
+          "name": "movement_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "budget_template_items_category_once": {
+          "name": "budget_template_items_category_once",
+          "columns": [
+            "application_id",
+            "category_id"
+          ],
+          "isUnique": true,
+          "where": "\"budget_template_application_items\".\"category_id\" IS NOT NULL"
+        },
+        "budget_template_items_goal_once": {
+          "name": "budget_template_items_goal_once",
+          "columns": [
+            "application_id",
+            "goal_id"
+          ],
+          "isUnique": true,
+          "where": "\"budget_template_application_items\".\"goal_id\" IS NOT NULL"
+        }
+      },
+      "foreignKeys": {
+        "budget_template_application_items_application_id_budget_template_applications_id_fk": {
+          "name": "budget_template_application_items_application_id_budget_template_applications_id_fk",
+          "tableFrom": "budget_template_application_items",
+          "tableTo": "budget_template_applications",
+          "columnsFrom": [
+            "application_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "budget_template_application_items_category_id_categories_id_fk": {
+          "name": "budget_template_application_items_category_id_categories_id_fk",
+          "tableFrom": "budget_template_application_items",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "budget_template_application_items_goal_id_goals_id_fk": {
+          "name": "budget_template_application_items_goal_id_goals_id_fk",
+          "tableFrom": "budget_template_application_items",
+          "tableTo": "goals",
+          "columnsFrom": [
+            "goal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "budget_template_application_items_movement_id_budget_movements_id_fk": {
+          "name": "budget_template_application_items_movement_id_budget_movements_id_fk",
+          "tableFrom": "budget_template_application_items",
+          "tableTo": "budget_movements",
+          "columnsFrom": [
+            "movement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "budget_template_items_target": {
+          "name": "budget_template_items_target",
+          "value": "(\"budget_template_application_items\".\"target\" IN ('base_limit', 'goal_hold'))"
+        },
+        "budget_template_items_source": {
+          "name": "budget_template_items_source",
+          "value": "(\"budget_template_application_items\".\"source_method\" IN ('envelope', 'zero_based', 'pay_yourself_first', 'sinking_fund', 'fifty_thirty_twenty', 'kakeibo'))"
+        },
+        "budget_template_items_shape": {
+          "name": "budget_template_items_shape",
+          "value": "(\"budget_template_application_items\".\"target\" = 'base_limit' AND \"budget_template_application_items\".\"category_id\" IS NOT NULL AND \"budget_template_application_items\".\"goal_id\" IS NULL AND \"budget_template_application_items\".\"movement_id\" IS NULL)\n        OR (\"budget_template_application_items\".\"target\" = 'goal_hold' AND \"budget_template_application_items\".\"goal_id\" IS NOT NULL AND \"budget_template_application_items\".\"category_id\" IS NULL)"
+        },
+        "budget_template_items_before": {
+          "name": "budget_template_items_before",
+          "value": "(\"budget_template_application_items\".\"before_amount\" IS NULL OR (typeof(\"budget_template_application_items\".\"before_amount\") = 'integer' AND \"budget_template_application_items\".\"before_amount\" >= 0 AND \"budget_template_application_items\".\"before_amount\" <= 1000000000000))"
+        },
+        "budget_template_items_after": {
+          "name": "budget_template_items_after",
+          "value": "(\"budget_template_application_items\".\"after_amount\" IS NULL OR (typeof(\"budget_template_application_items\".\"after_amount\") = 'integer' AND \"budget_template_application_items\".\"after_amount\" >= 0 AND \"budget_template_application_items\".\"after_amount\" <= 1000000000000))"
+        }
+      }
+    },
+    "budget_template_applications": {
+      "name": "budget_template_applications",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "period_id": {
+          "name": "period_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "methods": {
+          "name": "methods",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "income_basis_source": {
+          "name": "income_basis_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "income_basis_amount": {
+          "name": "income_basis_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "unassigned_before": {
+          "name": "unassigned_before",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "unassigned_after": {
+          "name": "unassigned_after",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "preview_hash": {
+          "name": "preview_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "applied_at": {
+          "name": "applied_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "budget_template_applications_idempotency_key_unique": {
+          "name": "budget_template_applications_idempotency_key_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
+        },
+        "budget_template_applications_period_idx": {
+          "name": "budget_template_applications_period_idx",
+          "columns": [
+            "period_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "budget_template_applications_period_id_budget_periods_id_fk": {
+          "name": "budget_template_applications_period_id_budget_periods_id_fk",
+          "tableFrom": "budget_template_applications",
+          "tableTo": "budget_periods",
+          "columnsFrom": [
+            "period_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "budget_template_applications_methods": {
+          "name": "budget_template_applications_methods",
+          "value": "json_valid(\"budget_template_applications\".\"methods\") AND json_type(\"budget_template_applications\".\"methods\") = 'array' AND json_array_length(\"budget_template_applications\".\"methods\") > 0"
+        },
+        "budget_template_applications_income_source": {
+          "name": "budget_template_applications_income_source",
+          "value": "(\"budget_template_applications\".\"income_basis_source\" IN ('actual', 'planned', 'mixed', 'none'))"
+        },
+        "budget_template_applications_income": {
+          "name": "budget_template_applications_income",
+          "value": "(\"budget_template_applications\".\"income_basis_amount\" IS NULL OR (typeof(\"budget_template_applications\".\"income_basis_amount\") = 'integer' AND \"budget_template_applications\".\"income_basis_amount\" >= 0 AND \"budget_template_applications\".\"income_basis_amount\" <= 1000000000000))"
+        },
+        "budget_template_applications_unassigned_before": {
+          "name": "budget_template_applications_unassigned_before",
+          "value": "(\"budget_template_applications\".\"unassigned_before\" IS NULL OR (typeof(\"budget_template_applications\".\"unassigned_before\") = 'integer' AND abs(\"budget_template_applications\".\"unassigned_before\") <= 1000000000000))"
+        },
+        "budget_template_applications_unassigned_after": {
+          "name": "budget_template_applications_unassigned_after",
+          "value": "(\"budget_template_applications\".\"unassigned_after\" IS NULL OR (typeof(\"budget_template_applications\".\"unassigned_after\") = 'integer' AND abs(\"budget_template_applications\".\"unassigned_after\") <= 1000000000000))"
+        },
+        "budget_template_applications_hash": {
+          "name": "budget_template_applications_hash",
+          "value": "(\"budget_template_applications\".\"preview_hash\" IS NULL OR (typeof(\"budget_template_applications\".\"preview_hash\") = 'text' AND length(trim(\"budget_template_applications\".\"preview_hash\")) > 0 AND length(\"budget_template_applications\".\"preview_hash\") <= 128))"
+        },
+        "budget_template_applications_applied_at": {
+          "name": "budget_template_applications_applied_at",
+          "value": "(\"budget_template_applications\".\"applied_at\" IS NULL OR typeof(\"budget_template_applications\".\"applied_at\") = 'integer')"
+        }
+      }
+    },
+    "card_payment_allocations": {
+      "name": "card_payment_allocations",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payment_transaction_id": {
+          "name": "payment_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "statement_id": {
+          "name": "statement_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "card_payment_allocations_payment_statement": {
+          "name": "card_payment_allocations_payment_statement",
+          "columns": [
+            "payment_transaction_id",
+            "statement_id"
+          ],
+          "isUnique": true,
+          "where": "\"card_payment_allocations\".\"statement_id\" IS NOT NULL"
+        },
+        "card_payment_allocations_payment_opening": {
+          "name": "card_payment_allocations_payment_opening",
+          "columns": [
+            "payment_transaction_id"
+          ],
+          "isUnique": true,
+          "where": "\"card_payment_allocations\".\"statement_id\" IS NULL"
+        },
+        "card_payment_allocations_statement_idx": {
+          "name": "card_payment_allocations_statement_idx",
+          "columns": [
+            "statement_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "card_payment_allocations_payment_transaction_id_transactions_id_fk": {
+          "name": "card_payment_allocations_payment_transaction_id_transactions_id_fk",
+          "tableFrom": "card_payment_allocations",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "payment_transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "card_payment_allocations_statement_id_card_statements_id_fk": {
+          "name": "card_payment_allocations_statement_id_card_statements_id_fk",
+          "tableFrom": "card_payment_allocations",
+          "tableTo": "card_statements",
+          "columnsFrom": [
+            "statement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "card_payment_allocations_amount": {
+          "name": "card_payment_allocations_amount",
+          "value": "(\"card_payment_allocations\".\"amount\" IS NULL OR (typeof(\"card_payment_allocations\".\"amount\") = 'integer' AND \"card_payment_allocations\".\"amount\" > 0 AND \"card_payment_allocations\".\"amount\" <= 1000000000000))"
+        }
+      }
+    },
+    "card_schedules": {
+      "name": "card_schedules",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "card_account_id": {
+          "name": "card_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "closing_day": {
+          "name": "closing_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payment_day": {
+          "name": "payment_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payment_month": {
+          "name": "payment_month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payment_account_id": {
+          "name": "payment_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "effective_from": {
+          "name": "effective_from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "card_schedules_card_effective": {
+          "name": "card_schedules_card_effective",
+          "columns": [
+            "card_account_id",
+            "effective_from"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "card_schedules_card_account_id_accounts_id_fk": {
+          "name": "card_schedules_card_account_id_accounts_id_fk",
+          "tableFrom": "card_schedules",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "card_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "card_schedules_payment_account_id_accounts_id_fk": {
+          "name": "card_schedules_payment_account_id_accounts_id_fk",
+          "tableFrom": "card_schedules",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "payment_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "card_schedules_closing_day": {
+          "name": "card_schedules_closing_day",
+          "value": "(\"card_schedules\".\"closing_day\" IS NULL OR (typeof(\"card_schedules\".\"closing_day\") = 'integer' AND \"card_schedules\".\"closing_day\" BETWEEN 1 AND 31))"
+        },
+        "card_schedules_payment_day": {
+          "name": "card_schedules_payment_day",
+          "value": "(\"card_schedules\".\"payment_day\" IS NULL OR (typeof(\"card_schedules\".\"payment_day\") = 'integer' AND \"card_schedules\".\"payment_day\" BETWEEN 1 AND 31))"
+        },
+        "card_schedules_payment_month": {
+          "name": "card_schedules_payment_month",
+          "value": "(\"card_schedules\".\"payment_month\" IN ('same_month', 'next_month'))"
+        },
+        "card_schedules_same_month_after_close": {
+          "name": "card_schedules_same_month_after_close",
+          "value": "\"card_schedules\".\"payment_month\" = 'next_month' OR (\"card_schedules\".\"closing_day\" <= 27 AND \"card_schedules\".\"payment_day\" > \"card_schedules\".\"closing_day\")"
+        },
+        "card_schedules_distinct_accounts": {
+          "name": "card_schedules_distinct_accounts",
+          "value": "\"card_schedules\".\"card_account_id\" <> \"card_schedules\".\"payment_account_id\""
+        },
+        "card_schedules_effective_from": {
+          "name": "card_schedules_effective_from",
+          "value": "(\"card_schedules\".\"effective_from\" IS NULL OR (\"card_schedules\".\"effective_from\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"card_schedules\".\"effective_from\" IS date(\"card_schedules\".\"effective_from\")))"
+        }
+      }
+    },
+    "card_statements": {
+      "name": "card_statements",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "card_account_id": {
+          "name": "card_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "schedule_id": {
+          "name": "schedule_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "start": {
+          "name": "start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_exclusive": {
+          "name": "end_exclusive",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "statement_close_date": {
+          "name": "statement_close_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payment_due_date": {
+          "name": "payment_due_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_transitional": {
+          "name": "is_transitional",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "due_date_overridden": {
+          "name": "due_date_overridden",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'open'"
+        },
+        "closed_obligation": {
+          "name": "closed_obligation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "planned_item_id": {
+          "name": "planned_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "card_statements_planned_item_id_unique": {
+          "name": "card_statements_planned_item_id_unique",
+          "columns": [
+            "planned_item_id"
+          ],
+          "isUnique": true
+        },
+        "card_statements_card_start_idx": {
+          "name": "card_statements_card_start_idx",
+          "columns": [
+            "card_account_id",
+            "start"
+          ],
+          "isUnique": false
+        },
+        "card_statements_card_close_date": {
+          "name": "card_statements_card_close_date",
+          "columns": [
+            "card_account_id",
+            "statement_close_date"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "card_statements_card_account_id_accounts_id_fk": {
+          "name": "card_statements_card_account_id_accounts_id_fk",
+          "tableFrom": "card_statements",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "card_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "card_statements_schedule_id_card_schedules_id_fk": {
+          "name": "card_statements_schedule_id_card_schedules_id_fk",
+          "tableFrom": "card_statements",
+          "tableTo": "card_schedules",
+          "columnsFrom": [
+            "schedule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "card_statements_planned_item_id_planned_items_id_fk": {
+          "name": "card_statements_planned_item_id_planned_items_id_fk",
+          "tableFrom": "card_statements",
+          "tableTo": "planned_items",
+          "columnsFrom": [
+            "planned_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "card_statements_start": {
+          "name": "card_statements_start",
+          "value": "(\"card_statements\".\"start\" IS NULL OR (\"card_statements\".\"start\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"card_statements\".\"start\" IS date(\"card_statements\".\"start\")))"
+        },
+        "card_statements_end": {
+          "name": "card_statements_end",
+          "value": "(\"card_statements\".\"end_exclusive\" IS NULL OR (\"card_statements\".\"end_exclusive\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"card_statements\".\"end_exclusive\" IS date(\"card_statements\".\"end_exclusive\")))"
+        },
+        "card_statements_order": {
+          "name": "card_statements_order",
+          "value": "\"card_statements\".\"end_exclusive\" > \"card_statements\".\"start\""
+        },
+        "card_statements_close_date": {
+          "name": "card_statements_close_date",
+          "value": "(\"card_statements\".\"statement_close_date\" IS NULL OR (\"card_statements\".\"statement_close_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"card_statements\".\"statement_close_date\" IS date(\"card_statements\".\"statement_close_date\")))"
+        },
+        "card_statements_close_is_last_day": {
+          "name": "card_statements_close_is_last_day",
+          "value": "\"card_statements\".\"statement_close_date\" = date(\"card_statements\".\"end_exclusive\", '-1 day')"
+        },
+        "card_statements_due_date": {
+          "name": "card_statements_due_date",
+          "value": "(\"card_statements\".\"payment_due_date\" IS NULL OR (\"card_statements\".\"payment_due_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"card_statements\".\"payment_due_date\" IS date(\"card_statements\".\"payment_due_date\")))"
+        },
+        "card_statements_due_after_close": {
+          "name": "card_statements_due_after_close",
+          "value": "\"card_statements\".\"payment_due_date\" > \"card_statements\".\"statement_close_date\""
+        },
+        "card_statements_status": {
+          "name": "card_statements_status",
+          "value": "(\"card_statements\".\"status\" IN ('open', 'closed'))"
+        },
+        "card_statements_override_flag": {
+          "name": "card_statements_override_flag",
+          "value": "(\"card_statements\".\"due_date_overridden\" IN (0, 1))"
+        },
+        "card_statements_transitional": {
+          "name": "card_statements_transitional",
+          "value": "(\"card_statements\".\"is_transitional\" IN (0, 1))"
+        },
+        "card_statements_closed_obligation": {
+          "name": "card_statements_closed_obligation",
+          "value": "(\"card_statements\".\"closed_obligation\" IS NULL OR (typeof(\"card_statements\".\"closed_obligation\") = 'integer' AND abs(\"card_statements\".\"closed_obligation\") <= 1000000000000))"
+        },
+        "card_statements_closed_shape": {
+          "name": "card_statements_closed_shape",
+          "value": "(\"card_statements\".\"status\" = 'closed') = (\"card_statements\".\"closed_at\" IS NOT NULL AND \"card_statements\".\"closed_obligation\" IS NOT NULL)"
+        }
+      }
+    },
+    "goal_spendings": {
+      "name": "goal_spendings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "goal_id": {
+          "name": "goal_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "goal_spendings_goal_transaction": {
+          "name": "goal_spendings_goal_transaction",
+          "columns": [
+            "goal_id",
+            "transaction_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "goal_spendings_goal_id_goals_id_fk": {
+          "name": "goal_spendings_goal_id_goals_id_fk",
+          "tableFrom": "goal_spendings",
+          "tableTo": "goals",
+          "columnsFrom": [
+            "goal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "goal_spendings_transaction_id_transactions_id_fk": {
+          "name": "goal_spendings_transaction_id_transactions_id_fk",
+          "tableFrom": "goal_spendings",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "goal_spendings_amount": {
+          "name": "goal_spendings_amount",
+          "value": "(\"goal_spendings\".\"amount\" IS NULL OR (typeof(\"goal_spendings\".\"amount\") = 'integer' AND \"goal_spendings\".\"amount\" > 0 AND \"goal_spendings\".\"amount\" <= 1000000000000))"
+        }
+      }
+    },
+    "period_reflections": {
+      "name": "period_reflections",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "period_id": {
+          "name": "period_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "answers": {
+          "name": "answers",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{}'"
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'draft'"
+        },
+        "savings_target": {
+          "name": "savings_target",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "period_reflections_period_id_unique": {
+          "name": "period_reflections_period_id_unique",
+          "columns": [
+            "period_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "period_reflections_period_id_budget_periods_id_fk": {
+          "name": "period_reflections_period_id_budget_periods_id_fk",
+          "tableFrom": "period_reflections",
+          "tableTo": "budget_periods",
+          "columnsFrom": [
+            "period_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "period_reflections_answers": {
+          "name": "period_reflections_answers",
+          "value": "json_valid(\"period_reflections\".\"answers\") AND json_type(\"period_reflections\".\"answers\") = 'object'"
+        },
+        "period_reflections_note": {
+          "name": "period_reflections_note",
+          "value": "\"period_reflections\".\"note\" IS NULL OR length(\"period_reflections\".\"note\") <= 5000"
+        },
+        "period_reflections_savings_target": {
+          "name": "period_reflections_savings_target",
+          "value": "(\"period_reflections\".\"savings_target\" IS NULL OR (typeof(\"period_reflections\".\"savings_target\") = 'integer' AND \"period_reflections\".\"savings_target\" >= 0 AND \"period_reflections\".\"savings_target\" <= 1000000000000))"
+        },
+        "period_reflections_status": {
+          "name": "period_reflections_status",
+          "value": "(\"period_reflections\".\"status\" IN ('draft', 'final'))"
+        }
+      }
+    },
+    "planned_match_events": {
+      "name": "planned_match_events",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "planned_item_id": {
+          "name": "planned_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "planned_match_events_planned_idx": {
+          "name": "planned_match_events_planned_idx",
+          "columns": [
+            "planned_item_id",
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "planned_match_events_planned_item_id_planned_items_id_fk": {
+          "name": "planned_match_events_planned_item_id_planned_items_id_fk",
+          "tableFrom": "planned_match_events",
+          "tableTo": "planned_items",
+          "columnsFrom": [
+            "planned_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "planned_match_events_transaction_id_transactions_id_fk": {
+          "name": "planned_match_events_transaction_id_transactions_id_fk",
+          "tableFrom": "planned_match_events",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "planned_match_events_action": {
+          "name": "planned_match_events_action",
+          "value": "(\"planned_match_events\".\"action\" IN ('match', 'unmatch', 'invalidated'))"
+        },
+        "planned_match_events_reason": {
+          "name": "planned_match_events_reason",
+          "value": "\"planned_match_events\".\"reason\" IS NULL OR length(\"planned_match_events\".\"reason\") <= 200"
+        }
+      }
+    },
+    "recurrence_exceptions": {
+      "name": "recurrence_exceptions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rule_id": {
+          "name": "rule_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "occurrence_date": {
+          "name": "occurrence_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "override_date": {
+          "name": "override_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "override_amount": {
+          "name": "override_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "override_account_id": {
+          "name": "override_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "override_note": {
+          "name": "override_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "override_confirmed": {
+          "name": "override_confirmed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "recurrence_exceptions_rule_occurrence": {
+          "name": "recurrence_exceptions_rule_occurrence",
+          "columns": [
+            "rule_id",
+            "occurrence_date"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "recurrence_exceptions_rule_id_recurring_rules_id_fk": {
+          "name": "recurrence_exceptions_rule_id_recurring_rules_id_fk",
+          "tableFrom": "recurrence_exceptions",
+          "tableTo": "recurring_rules",
+          "columnsFrom": [
+            "rule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "recurrence_exceptions_override_account_id_accounts_id_fk": {
+          "name": "recurrence_exceptions_override_account_id_accounts_id_fk",
+          "tableFrom": "recurrence_exceptions",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "override_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "recurrence_exceptions_action": {
+          "name": "recurrence_exceptions_action",
+          "value": "(\"recurrence_exceptions\".\"action\" IN ('skip', 'modify'))"
+        },
+        "recurrence_exceptions_occurrence_date": {
+          "name": "recurrence_exceptions_occurrence_date",
+          "value": "(\"recurrence_exceptions\".\"occurrence_date\" IS NULL OR (\"recurrence_exceptions\".\"occurrence_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"recurrence_exceptions\".\"occurrence_date\" IS date(\"recurrence_exceptions\".\"occurrence_date\")))"
+        },
+        "recurrence_exceptions_override_date": {
+          "name": "recurrence_exceptions_override_date",
+          "value": "(\"recurrence_exceptions\".\"override_date\" IS NULL OR (\"recurrence_exceptions\".\"override_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"recurrence_exceptions\".\"override_date\" IS date(\"recurrence_exceptions\".\"override_date\")))"
+        },
+        "recurrence_exceptions_override_amount": {
+          "name": "recurrence_exceptions_override_amount",
+          "value": "(\"recurrence_exceptions\".\"override_amount\" IS NULL OR (typeof(\"recurrence_exceptions\".\"override_amount\") = 'integer' AND \"recurrence_exceptions\".\"override_amount\" > 0 AND \"recurrence_exceptions\".\"override_amount\" <= 1000000000000))"
+        },
+        "recurrence_exceptions_override_confirmed": {
+          "name": "recurrence_exceptions_override_confirmed",
+          "value": "\"recurrence_exceptions\".\"override_confirmed\" IS NULL OR \"recurrence_exceptions\".\"override_confirmed\" IN (0, 1)"
+        },
+        "recurrence_exceptions_skip_has_no_override": {
+          "name": "recurrence_exceptions_skip_has_no_override",
+          "value": "\"recurrence_exceptions\".\"action\" = 'modify' OR (\"recurrence_exceptions\".\"override_date\" IS NULL AND \"recurrence_exceptions\".\"override_amount\" IS NULL\n        AND \"recurrence_exceptions\".\"override_account_id\" IS NULL AND \"recurrence_exceptions\".\"override_note\" IS NULL AND \"recurrence_exceptions\".\"override_confirmed\" IS NULL)"
+        }
+      }
+    },
+    "recurring_occurrences": {
+      "name": "recurring_occurrences",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rule_id": {
+          "name": "rule_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "occurrence_date": {
+          "name": "occurrence_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "occurrence_key": {
+          "name": "occurrence_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "planned_item_id": {
+          "name": "planned_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "recurring_occurrences_occurrence_key_unique": {
+          "name": "recurring_occurrences_occurrence_key_unique",
+          "columns": [
+            "occurrence_key"
+          ],
+          "isUnique": true
+        },
+        "recurring_occurrences_planned_item_id_unique": {
+          "name": "recurring_occurrences_planned_item_id_unique",
+          "columns": [
+            "planned_item_id"
+          ],
+          "isUnique": true
+        },
+        "recurring_occurrences_rule_date": {
+          "name": "recurring_occurrences_rule_date",
+          "columns": [
+            "rule_id",
+            "occurrence_date"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "recurring_occurrences_rule_id_recurring_rules_id_fk": {
+          "name": "recurring_occurrences_rule_id_recurring_rules_id_fk",
+          "tableFrom": "recurring_occurrences",
+          "tableTo": "recurring_rules",
+          "columnsFrom": [
+            "rule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "recurring_occurrences_planned_item_id_planned_items_id_fk": {
+          "name": "recurring_occurrences_planned_item_id_planned_items_id_fk",
+          "tableFrom": "recurring_occurrences",
+          "tableTo": "planned_items",
+          "columnsFrom": [
+            "planned_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "recurring_occurrences_date": {
+          "name": "recurring_occurrences_date",
+          "value": "(\"recurring_occurrences\".\"occurrence_date\" IS NULL OR (\"recurring_occurrences\".\"occurrence_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"recurring_occurrences\".\"occurrence_date\" IS date(\"recurring_occurrences\".\"occurrence_date\")))"
+        },
+        "recurring_occurrences_key_shape": {
+          "name": "recurring_occurrences_key_shape",
+          "value": "\"recurring_occurrences\".\"occurrence_key\" = \"recurring_occurrences\".\"rule_id\" || ':' || \"recurring_occurrences\".\"occurrence_date\""
+        }
+      }
+    },
+    "recurring_rule_pauses": {
+      "name": "recurring_rule_pauses",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rule_id": {
+          "name": "rule_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start": {
+          "name": "start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_exclusive": {
+          "name": "end_exclusive",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "recurring_rule_pauses_rule_start": {
+          "name": "recurring_rule_pauses_rule_start",
+          "columns": [
+            "rule_id",
+            "start"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "recurring_rule_pauses_rule_id_recurring_rules_id_fk": {
+          "name": "recurring_rule_pauses_rule_id_recurring_rules_id_fk",
+          "tableFrom": "recurring_rule_pauses",
+          "tableTo": "recurring_rules",
+          "columnsFrom": [
+            "rule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "recurring_rule_pauses_start": {
+          "name": "recurring_rule_pauses_start",
+          "value": "(\"recurring_rule_pauses\".\"start\" IS NULL OR (\"recurring_rule_pauses\".\"start\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"recurring_rule_pauses\".\"start\" IS date(\"recurring_rule_pauses\".\"start\")))"
+        },
+        "recurring_rule_pauses_end": {
+          "name": "recurring_rule_pauses_end",
+          "value": "(\"recurring_rule_pauses\".\"end_exclusive\" IS NULL OR (\"recurring_rule_pauses\".\"end_exclusive\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"recurring_rule_pauses\".\"end_exclusive\" IS date(\"recurring_rule_pauses\".\"end_exclusive\")))"
+        },
+        "recurring_rule_pauses_order": {
+          "name": "recurring_rule_pauses_order",
+          "value": "\"recurring_rule_pauses\".\"end_exclusive\" IS NULL OR \"recurring_rule_pauses\".\"end_exclusive\" > \"recurring_rule_pauses\".\"start\""
+        }
+      }
+    },
+    "recurring_rules": {
+      "name": "recurring_rules",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "frequency": {
+          "name": "frequency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "interval": {
+          "name": "interval",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "day_of_month": {
+          "name": "day_of_month",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "month_of_year": {
+          "name": "month_of_year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "weekday": {
+          "name": "weekday",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "auto_confirm": {
+          "name": "auto_confirm",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "supersedes_rule_id": {
+          "name": "supersedes_rule_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "recurring_rules_idempotency_key_unique": {
+          "name": "recurring_rules_idempotency_key_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
+        },
+        "recurring_rules_account_idx": {
+          "name": "recurring_rules_account_idx",
+          "columns": [
+            "account_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "recurring_rules_account_id_accounts_id_fk": {
+          "name": "recurring_rules_account_id_accounts_id_fk",
+          "tableFrom": "recurring_rules",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "recurring_rules_category_id_categories_id_fk": {
+          "name": "recurring_rules_category_id_categories_id_fk",
+          "tableFrom": "recurring_rules",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "recurring_rules_supersedes_rule_id_recurring_rules_id_fk": {
+          "name": "recurring_rules_supersedes_rule_id_recurring_rules_id_fk",
+          "tableFrom": "recurring_rules",
+          "tableTo": "recurring_rules",
+          "columnsFrom": [
+            "supersedes_rule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "recurring_rules_kind": {
+          "name": "recurring_rules_kind",
+          "value": "(\"recurring_rules\".\"kind\" IN ('bill', 'salary', 'other_expense', 'other_income'))"
+        },
+        "recurring_rules_direction": {
+          "name": "recurring_rules_direction",
+          "value": "(\"recurring_rules\".\"direction\" IN ('in', 'out'))"
+        },
+        "recurring_rules_kind_direction": {
+          "name": "recurring_rules_kind_direction",
+          "value": "(\"recurring_rules\".\"kind\" IN ('bill', 'other_expense') AND \"recurring_rules\".\"direction\" = 'out')\n        OR (\"recurring_rules\".\"kind\" IN ('salary', 'other_income') AND \"recurring_rules\".\"direction\" = 'in')"
+        },
+        "recurring_rules_name": {
+          "name": "recurring_rules_name",
+          "value": "(\"recurring_rules\".\"name\" IS NULL OR (typeof(\"recurring_rules\".\"name\") = 'text' AND length(trim(\"recurring_rules\".\"name\")) > 0 AND length(\"recurring_rules\".\"name\") <= 80))"
+        },
+        "recurring_rules_amount": {
+          "name": "recurring_rules_amount",
+          "value": "(\"recurring_rules\".\"amount\" IS NULL OR (typeof(\"recurring_rules\".\"amount\") = 'integer' AND \"recurring_rules\".\"amount\" > 0 AND \"recurring_rules\".\"amount\" <= 1000000000000))"
+        },
+        "recurring_rules_frequency": {
+          "name": "recurring_rules_frequency",
+          "value": "(\"recurring_rules\".\"frequency\" IN ('weekly', 'monthly', 'payday', 'yearly'))"
+        },
+        "recurring_rules_interval": {
+          "name": "recurring_rules_interval",
+          "value": "(\"recurring_rules\".\"interval\" IS NULL OR (typeof(\"recurring_rules\".\"interval\") = 'integer' AND \"recurring_rules\".\"interval\" BETWEEN 1 AND 120))"
+        },
+        "recurring_rules_interval_by_frequency": {
+          "name": "recurring_rules_interval_by_frequency",
+          "value": "(\"recurring_rules\".\"frequency\" = 'weekly' AND \"recurring_rules\".\"interval\" <= 52) OR \"recurring_rules\".\"frequency\" = 'monthly' OR \"recurring_rules\".\"interval\" = 1"
+        },
+        "recurring_rules_day_of_month": {
+          "name": "recurring_rules_day_of_month",
+          "value": "(\"recurring_rules\".\"day_of_month\" IS NULL OR (typeof(\"recurring_rules\".\"day_of_month\") = 'integer' AND \"recurring_rules\".\"day_of_month\" BETWEEN 1 AND 31))"
+        },
+        "recurring_rules_month_of_year": {
+          "name": "recurring_rules_month_of_year",
+          "value": "(\"recurring_rules\".\"month_of_year\" IS NULL OR (typeof(\"recurring_rules\".\"month_of_year\") = 'integer' AND \"recurring_rules\".\"month_of_year\" BETWEEN 1 AND 12))"
+        },
+        "recurring_rules_weekday": {
+          "name": "recurring_rules_weekday",
+          "value": "(\"recurring_rules\".\"weekday\" IS NULL OR (typeof(\"recurring_rules\".\"weekday\") = 'integer' AND \"recurring_rules\".\"weekday\" BETWEEN 1 AND 7))"
+        },
+        "recurring_rules_shape": {
+          "name": "recurring_rules_shape",
+          "value": "(\"recurring_rules\".\"frequency\" = 'weekly' AND \"recurring_rules\".\"weekday\" IS NOT NULL AND \"recurring_rules\".\"day_of_month\" IS NULL AND \"recurring_rules\".\"month_of_year\" IS NULL)\n        OR (\"recurring_rules\".\"frequency\" = 'monthly' AND \"recurring_rules\".\"day_of_month\" IS NOT NULL AND \"recurring_rules\".\"weekday\" IS NULL AND \"recurring_rules\".\"month_of_year\" IS NULL)\n        OR (\"recurring_rules\".\"frequency\" = 'yearly' AND \"recurring_rules\".\"day_of_month\" IS NOT NULL AND \"recurring_rules\".\"month_of_year\" IS NOT NULL AND \"recurring_rules\".\"weekday\" IS NULL)\n        OR (\"recurring_rules\".\"frequency\" = 'payday' AND \"recurring_rules\".\"day_of_month\" IS NULL AND \"recurring_rules\".\"month_of_year\" IS NULL AND \"recurring_rules\".\"weekday\" IS NULL AND \"recurring_rules\".\"interval\" = 1)"
+        },
+        "recurring_rules_start_date": {
+          "name": "recurring_rules_start_date",
+          "value": "(\"recurring_rules\".\"start_date\" IS NULL OR (\"recurring_rules\".\"start_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"recurring_rules\".\"start_date\" IS date(\"recurring_rules\".\"start_date\")))"
+        },
+        "recurring_rules_end_date": {
+          "name": "recurring_rules_end_date",
+          "value": "(\"recurring_rules\".\"end_date\" IS NULL OR (\"recurring_rules\".\"end_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"recurring_rules\".\"end_date\" IS date(\"recurring_rules\".\"end_date\")))"
+        },
+        "recurring_rules_end_after_start": {
+          "name": "recurring_rules_end_after_start",
+          "value": "\"recurring_rules\".\"end_date\" IS NULL OR \"recurring_rules\".\"end_date\" >= \"recurring_rules\".\"start_date\""
+        },
+        "recurring_rules_auto_confirm": {
+          "name": "recurring_rules_auto_confirm",
+          "value": "(\"recurring_rules\".\"auto_confirm\" IN (0, 1)) AND (\"recurring_rules\".\"direction\" = 'in' OR \"recurring_rules\".\"auto_confirm\" = 0)"
+        },
+        "recurring_rules_not_self": {
+          "name": "recurring_rules_not_self",
+          "value": "\"recurring_rules\".\"supersedes_rule_id\" IS NULL OR \"recurring_rules\".\"supersedes_rule_id\" <> \"recurring_rules\".\"id\""
+        }
+      }
+    },
+    "accounts": {
+      "name": "accounts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "opening_balance": {
+          "name": "opening_balance",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "opening_date": {
+          "name": "opening_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "include_in_cashflow": {
+          "name": "include_in_cashflow",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "accounts_idempotency_key_unique": {
+          "name": "accounts_idempotency_key_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "accounts_name": {
+          "name": "accounts_name",
+          "value": "length(trim(\"accounts\".\"name\")) > 0"
+        },
+        "accounts_type": {
+          "name": "accounts_type",
+          "value": "\"accounts\".\"type\" IN ('cash', 'bank', 'ewallet', 'credit_card')"
+        },
+        "accounts_opening_balance": {
+          "name": "accounts_opening_balance",
+          "value": "(typeof(\"accounts\".\"opening_balance\") = 'integer' AND abs(\"accounts\".\"opening_balance\") <= 1000000000000)"
+        },
+        "accounts_opening_date": {
+          "name": "accounts_opening_date",
+          "value": "(\"accounts\".\"opening_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"accounts\".\"opening_date\" IS date(\"accounts\".\"opening_date\"))"
+        }
+      }
+    },
+    "budget_allocations": {
+      "name": "budget_allocations",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "period_id": {
+          "name": "period_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "budget_allocations_period_category": {
+          "name": "budget_allocations_period_category",
+          "columns": [
+            "period_id",
+            "category_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "budget_allocations_period_id_budget_periods_id_fk": {
+          "name": "budget_allocations_period_id_budget_periods_id_fk",
+          "tableFrom": "budget_allocations",
+          "tableTo": "budget_periods",
+          "columnsFrom": [
+            "period_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "budget_allocations_category_id_categories_id_fk": {
+          "name": "budget_allocations_category_id_categories_id_fk",
+          "tableFrom": "budget_allocations",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "budget_allocations_amount": {
+          "name": "budget_allocations_amount",
+          "value": "\"budget_allocations\".\"amount\" >= 0 AND (typeof(\"budget_allocations\".\"amount\") = 'integer' AND abs(\"budget_allocations\".\"amount\") <= 1000000000000)"
+        }
+      }
+    },
+    "budget_movements": {
+      "name": "budget_movements",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_period_id": {
+          "name": "from_period_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "from_category_id": {
+          "name": "from_category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "to_period_id": {
+          "name": "to_period_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "to_category_id": {
+          "name": "to_category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "to_goal_id": {
+          "name": "to_goal_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "from_goal_id": {
+          "name": "from_goal_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reverses_movement_id": {
+          "name": "reverses_movement_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "budget_movements_idempotency_key_unique": {
+          "name": "budget_movements_idempotency_key_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
+        },
+        "budget_movements_reverses_movement_id_unique": {
+          "name": "budget_movements_reverses_movement_id_unique",
+          "columns": [
+            "reverses_movement_id"
+          ],
+          "isUnique": true
+        },
+        "budget_movements_rollover_once_category": {
+          "name": "budget_movements_rollover_once_category",
+          "columns": [
+            "from_period_id",
+            "from_category_id"
+          ],
+          "isUnique": true,
+          "where": "\"budget_movements\".\"kind\" = 'rollover' AND \"budget_movements\".\"from_category_id\" IS NOT NULL"
+        },
+        "budget_movements_rollover_once_unassigned": {
+          "name": "budget_movements_rollover_once_unassigned",
+          "columns": [
+            "from_period_id"
+          ],
+          "isUnique": true,
+          "where": "\"budget_movements\".\"kind\" = 'rollover' AND \"budget_movements\".\"from_category_id\" IS NULL"
+        },
+        "budget_movements_from_period_idx": {
+          "name": "budget_movements_from_period_idx",
+          "columns": [
+            "from_period_id"
+          ],
+          "isUnique": false
+        },
+        "budget_movements_to_period_idx": {
+          "name": "budget_movements_to_period_idx",
+          "columns": [
+            "to_period_id"
+          ],
+          "isUnique": false
+        },
+        "budget_movements_to_goal_idx": {
+          "name": "budget_movements_to_goal_idx",
+          "columns": [
+            "to_goal_id"
+          ],
+          "isUnique": false
+        },
+        "budget_movements_from_goal_idx": {
+          "name": "budget_movements_from_goal_idx",
+          "columns": [
+            "from_goal_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "budget_movements_from_period_id_budget_periods_id_fk": {
+          "name": "budget_movements_from_period_id_budget_periods_id_fk",
+          "tableFrom": "budget_movements",
+          "tableTo": "budget_periods",
+          "columnsFrom": [
+            "from_period_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "budget_movements_from_category_id_categories_id_fk": {
+          "name": "budget_movements_from_category_id_categories_id_fk",
+          "tableFrom": "budget_movements",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "from_category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "budget_movements_to_period_id_budget_periods_id_fk": {
+          "name": "budget_movements_to_period_id_budget_periods_id_fk",
+          "tableFrom": "budget_movements",
+          "tableTo": "budget_periods",
+          "columnsFrom": [
+            "to_period_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "budget_movements_to_category_id_categories_id_fk": {
+          "name": "budget_movements_to_category_id_categories_id_fk",
+          "tableFrom": "budget_movements",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "to_category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "budget_movements_to_goal_id_goals_id_fk": {
+          "name": "budget_movements_to_goal_id_goals_id_fk",
+          "tableFrom": "budget_movements",
+          "tableTo": "goals",
+          "columnsFrom": [
+            "to_goal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "budget_movements_from_goal_id_goals_id_fk": {
+          "name": "budget_movements_from_goal_id_goals_id_fk",
+          "tableFrom": "budget_movements",
+          "tableTo": "goals",
+          "columnsFrom": [
+            "from_goal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "budget_movements_reverses_movement_id_budget_movements_id_fk": {
+          "name": "budget_movements_reverses_movement_id_budget_movements_id_fk",
+          "tableFrom": "budget_movements",
+          "tableTo": "budget_movements",
+          "columnsFrom": [
+            "reverses_movement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "budget_movements_kind": {
+          "name": "budget_movements_kind",
+          "value": "\"budget_movements\".\"kind\" IN ('adjustment', 'transfer', 'advance', 'rollover', 'reversal', 'goal_hold', 'goal_release')"
+        },
+        "budget_movements_amount": {
+          "name": "budget_movements_amount",
+          "value": "\"budget_movements\".\"amount\" > 0 AND (typeof(\"budget_movements\".\"amount\") = 'integer' AND abs(\"budget_movements\".\"amount\") <= 1000000000000)"
+        },
+        "budget_movements_reversal_ref": {
+          "name": "budget_movements_reversal_ref",
+          "value": "(\"budget_movements\".\"kind\" = 'reversal') = (\"budget_movements\".\"reverses_movement_id\" IS NOT NULL)"
+        },
+        "budget_movements_from_category_needs_period": {
+          "name": "budget_movements_from_category_needs_period",
+          "value": "\"budget_movements\".\"from_category_id\" IS NULL OR \"budget_movements\".\"from_period_id\" IS NOT NULL"
+        },
+        "budget_movements_to_category_needs_period": {
+          "name": "budget_movements_to_category_needs_period",
+          "value": "\"budget_movements\".\"to_category_id\" IS NULL OR \"budget_movements\".\"to_period_id\" IS NOT NULL"
+        },
+        "budget_movements_has_side": {
+          "name": "budget_movements_has_side",
+          "value": "\"budget_movements\".\"from_period_id\" IS NOT NULL OR \"budget_movements\".\"to_period_id\" IS NOT NULL OR \"budget_movements\".\"to_goal_id\" IS NOT NULL\n        OR \"budget_movements\".\"from_goal_id\" IS NOT NULL"
+        },
+        "budget_movements_adjustment_shape": {
+          "name": "budget_movements_adjustment_shape",
+          "value": "\"budget_movements\".\"kind\" <> 'adjustment' OR ((\"budget_movements\".\"from_period_id\" IS NULL) <> (\"budget_movements\".\"to_period_id\" IS NULL) AND \"budget_movements\".\"to_goal_id\" IS NULL)"
+        },
+        "budget_movements_transfer_shape": {
+          "name": "budget_movements_transfer_shape",
+          "value": "\"budget_movements\".\"kind\" <> 'transfer' OR (\"budget_movements\".\"from_period_id\" IS NOT NULL AND \"budget_movements\".\"to_period_id\" IS NOT NULL\n        AND \"budget_movements\".\"from_period_id\" = \"budget_movements\".\"to_period_id\"\n        AND \"budget_movements\".\"from_category_id\" IS NOT \"budget_movements\".\"to_category_id\" AND \"budget_movements\".\"to_goal_id\" IS NULL)"
+        },
+        "budget_movements_advance_shape": {
+          "name": "budget_movements_advance_shape",
+          "value": "\"budget_movements\".\"kind\" <> 'advance' OR (\"budget_movements\".\"from_period_id\" IS NOT NULL AND \"budget_movements\".\"to_period_id\" IS NOT NULL\n        AND \"budget_movements\".\"from_period_id\" <> \"budget_movements\".\"to_period_id\" AND \"budget_movements\".\"to_goal_id\" IS NULL)"
+        },
+        "budget_movements_rollover_shape": {
+          "name": "budget_movements_rollover_shape",
+          "value": "\"budget_movements\".\"kind\" <> 'rollover' OR (\"budget_movements\".\"from_period_id\" IS NOT NULL\n        AND ((\"budget_movements\".\"to_period_id\" IS NOT NULL) <> (\"budget_movements\".\"to_goal_id\" IS NOT NULL)))"
+        },
+        "budget_movements_goal_hold_shape": {
+          "name": "budget_movements_goal_hold_shape",
+          "value": "\"budget_movements\".\"kind\" <> 'goal_hold' OR (\"budget_movements\".\"from_period_id\" IS NOT NULL AND \"budget_movements\".\"to_goal_id\" IS NOT NULL\n        AND \"budget_movements\".\"to_period_id\" IS NULL AND \"budget_movements\".\"from_goal_id\" IS NULL)"
+        },
+        "budget_movements_goal_release_shape": {
+          "name": "budget_movements_goal_release_shape",
+          "value": "\"budget_movements\".\"kind\" <> 'goal_release' OR (\"budget_movements\".\"from_goal_id\" IS NOT NULL AND \"budget_movements\".\"to_period_id\" IS NOT NULL\n        AND \"budget_movements\".\"to_category_id\" IS NULL AND \"budget_movements\".\"from_period_id\" IS NULL AND \"budget_movements\".\"to_goal_id\" IS NULL)"
+        },
+        "budget_movements_from_goal_kinds": {
+          "name": "budget_movements_from_goal_kinds",
+          "value": "\"budget_movements\".\"from_goal_id\" IS NULL OR \"budget_movements\".\"kind\" IN ('goal_release', 'reversal')"
+        }
+      }
+    },
+    "budget_periods": {
+      "name": "budget_periods",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start": {
+          "name": "start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_exclusive": {
+          "name": "end_exclusive",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_transition": {
+          "name": "is_transition",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'open'"
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "budget_periods_start_unique": {
+          "name": "budget_periods_start_unique",
+          "columns": [
+            "start"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "budget_periods_start": {
+          "name": "budget_periods_start",
+          "value": "(\"budget_periods\".\"start\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"budget_periods\".\"start\" IS date(\"budget_periods\".\"start\"))"
+        },
+        "budget_periods_end": {
+          "name": "budget_periods_end",
+          "value": "(\"budget_periods\".\"end_exclusive\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"budget_periods\".\"end_exclusive\" IS date(\"budget_periods\".\"end_exclusive\"))"
+        },
+        "budget_periods_order": {
+          "name": "budget_periods_order",
+          "value": "\"budget_periods\".\"end_exclusive\" > \"budget_periods\".\"start\""
+        },
+        "budget_periods_mode": {
+          "name": "budget_periods_mode",
+          "value": "\"budget_periods\".\"mode\" IN ('pay_period', 'calendar_month')"
+        },
+        "budget_periods_status": {
+          "name": "budget_periods_status",
+          "value": "\"budget_periods\".\"status\" IN ('open', 'closed')"
+        },
+        "budget_periods_closed_at": {
+          "name": "budget_periods_closed_at",
+          "value": "(\"budget_periods\".\"status\" = 'closed') = (\"budget_periods\".\"closed_at\" IS NOT NULL)"
+        }
+      }
+    },
+    "categories": {
+      "name": "categories",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "spending_group": {
+          "name": "spending_group",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "rollover_policy": {
+          "name": "rollover_policy",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'carry'"
+        },
+        "rollover_goal_id": {
+          "name": "rollover_goal_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "default_limit": {
+          "name": "default_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "categories_idempotency_key_unique": {
+          "name": "categories_idempotency_key_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "categories_rollover_goal_id_goals_id_fk": {
+          "name": "categories_rollover_goal_id_goals_id_fk",
+          "tableFrom": "categories",
+          "tableTo": "goals",
+          "columnsFrom": [
+            "rollover_goal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "categories_name": {
+          "name": "categories_name",
+          "value": "length(trim(\"categories\".\"name\")) > 0"
+        },
+        "categories_kind": {
+          "name": "categories_kind",
+          "value": "\"categories\".\"kind\" IN ('expense', 'income')"
+        },
+        "categories_spending_group": {
+          "name": "categories_spending_group",
+          "value": "(\"categories\".\"kind\" = 'expense' AND \"categories\".\"spending_group\" IS NOT NULL AND \"categories\".\"spending_group\" IN ('fixed', 'essential', 'flexible', 'one_off'))\n        OR (\"categories\".\"kind\" = 'income' AND \"categories\".\"spending_group\" IS NULL)"
+        },
+        "categories_rollover_policy": {
+          "name": "categories_rollover_policy",
+          "value": "\"categories\".\"rollover_policy\" IN ('carry', 'return_unassigned', 'to_goal')"
+        },
+        "categories_default_limit": {
+          "name": "categories_default_limit",
+          "value": "\"categories\".\"default_limit\" IS NULL OR (\"categories\".\"default_limit\" >= 0 AND (typeof(\"categories\".\"default_limit\") = 'integer' AND abs(\"categories\".\"default_limit\") <= 1000000000000) AND \"categories\".\"kind\" = 'expense')"
+        },
+        "categories_rollover_goal": {
+          "name": "categories_rollover_goal",
+          "value": "(\"categories\".\"rollover_policy\" = 'to_goal') = (\"categories\".\"rollover_goal_id\" IS NOT NULL)"
+        }
+      }
+    },
+    "goals": {
+      "name": "goals",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target_amount": {
+          "name": "target_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "target_date": {
+          "name": "target_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "goals_name": {
+          "name": "goals_name",
+          "value": "length(trim(\"goals\".\"name\")) > 0"
+        },
+        "goals_target_amount": {
+          "name": "goals_target_amount",
+          "value": "\"goals\".\"target_amount\" IS NULL OR (\"goals\".\"target_amount\" > 0 AND (typeof(\"goals\".\"target_amount\") = 'integer' AND abs(\"goals\".\"target_amount\") <= 1000000000000))"
+        },
+        "goals_target_date": {
+          "name": "goals_target_date",
+          "value": "\"goals\".\"target_date\" IS NULL OR (\"goals\".\"target_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"goals\".\"target_date\" IS date(\"goals\".\"target_date\"))"
+        },
+        "goals_note": {
+          "name": "goals_note",
+          "value": "\"goals\".\"note\" IS NULL OR length(\"goals\".\"note\") <= 500"
+        }
+      }
+    },
+    "ledger_reset_guard": {
+      "name": "ledger_reset_guard",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ledger_reset_guard_singleton": {
+          "name": "ledger_reset_guard_singleton",
+          "value": "\"ledger_reset_guard\".\"id\" = 1"
+        }
+      }
+    },
+    "pay_schedule_history": {
+      "name": "pay_schedule_history",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pay_day": {
+          "name": "pay_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "budget_mode": {
+          "name": "budget_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "effective_from": {
+          "name": "effective_from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "pay_schedule_history_effective_from_unique": {
+          "name": "pay_schedule_history_effective_from_unique",
+          "columns": [
+            "effective_from"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "pay_schedule_pay_day": {
+          "name": "pay_schedule_pay_day",
+          "value": "typeof(\"pay_schedule_history\".\"pay_day\") = 'integer' AND \"pay_schedule_history\".\"pay_day\" BETWEEN 1 AND 31"
+        },
+        "pay_schedule_budget_mode": {
+          "name": "pay_schedule_budget_mode",
+          "value": "\"pay_schedule_history\".\"budget_mode\" IN ('pay_period', 'calendar_month')"
+        },
+        "pay_schedule_effective_from": {
+          "name": "pay_schedule_effective_from",
+          "value": "(\"pay_schedule_history\".\"effective_from\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"pay_schedule_history\".\"effective_from\" IS date(\"pay_schedule_history\".\"effective_from\"))"
+        }
+      }
+    },
+    "period_review_flags": {
+      "name": "period_review_flags",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "period_id": {
+          "name": "period_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "message": {
+          "name": "message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "movement_id": {
+          "name": "movement_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "resolution_note": {
+          "name": "resolution_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "period_review_flags_period_idx": {
+          "name": "period_review_flags_period_idx",
+          "columns": [
+            "period_id",
+            "resolved_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "period_review_flags_period_id_budget_periods_id_fk": {
+          "name": "period_review_flags_period_id_budget_periods_id_fk",
+          "tableFrom": "period_review_flags",
+          "tableTo": "budget_periods",
+          "columnsFrom": [
+            "period_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "period_review_flags_transaction_id_transactions_id_fk": {
+          "name": "period_review_flags_transaction_id_transactions_id_fk",
+          "tableFrom": "period_review_flags",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "period_review_flags_movement_id_budget_movements_id_fk": {
+          "name": "period_review_flags_movement_id_budget_movements_id_fk",
+          "tableFrom": "period_review_flags",
+          "tableTo": "budget_movements",
+          "columnsFrom": [
+            "movement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "period_review_flags_reason": {
+          "name": "period_review_flags_reason",
+          "value": "\"period_review_flags\".\"reason\" IN ('transaction_created', 'transaction_updated', 'transaction_deleted', 'movement_created', 'movement_reversed', 'allocation_changed')"
+        }
+      }
+    },
+    "period_snapshots": {
+      "name": "period_snapshots",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "period_id": {
+          "name": "period_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "base": {
+          "name": "base",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "adjustments": {
+          "name": "adjustments",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transfer_in": {
+          "name": "transfer_in",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transfer_out": {
+          "name": "transfer_out",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "advance_in": {
+          "name": "advance_in",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "advance_out": {
+          "name": "advance_out",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rollover_in": {
+          "name": "rollover_in",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rollover_out": {
+          "name": "rollover_out",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "adjusted_limit": {
+          "name": "adjusted_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "spent": {
+          "name": "spent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "remaining": {
+          "name": "remaining",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "period_snapshots_period_category": {
+          "name": "period_snapshots_period_category",
+          "columns": [
+            "period_id",
+            "category_id"
+          ],
+          "isUnique": true,
+          "where": "\"period_snapshots\".\"category_id\" IS NOT NULL"
+        },
+        "period_snapshots_period_unassigned": {
+          "name": "period_snapshots_period_unassigned",
+          "columns": [
+            "period_id"
+          ],
+          "isUnique": true,
+          "where": "\"period_snapshots\".\"category_id\" IS NULL"
+        }
+      },
+      "foreignKeys": {
+        "period_snapshots_period_id_budget_periods_id_fk": {
+          "name": "period_snapshots_period_id_budget_periods_id_fk",
+          "tableFrom": "period_snapshots",
+          "tableTo": "budget_periods",
+          "columnsFrom": [
+            "period_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "period_snapshots_category_id_categories_id_fk": {
+          "name": "period_snapshots_category_id_categories_id_fk",
+          "tableFrom": "period_snapshots",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "period_snapshots_adjusted_limit": {
+          "name": "period_snapshots_adjusted_limit",
+          "value": "\"period_snapshots\".\"adjusted_limit\" = \"period_snapshots\".\"base\" + \"period_snapshots\".\"adjustments\" + \"period_snapshots\".\"transfer_in\" - \"period_snapshots\".\"transfer_out\"\n        + \"period_snapshots\".\"advance_in\" - \"period_snapshots\".\"advance_out\" + \"period_snapshots\".\"rollover_in\" - \"period_snapshots\".\"rollover_out\""
+        },
+        "period_snapshots_remaining": {
+          "name": "period_snapshots_remaining",
+          "value": "\"period_snapshots\".\"remaining\" = \"period_snapshots\".\"adjusted_limit\" - \"period_snapshots\".\"spent\""
+        },
+        "period_snapshots_integers": {
+          "name": "period_snapshots_integers",
+          "value": "(typeof(\"period_snapshots\".\"base\") = 'integer' AND abs(\"period_snapshots\".\"base\") <= 1000000000000) AND (typeof(\"period_snapshots\".\"adjustments\") = 'integer' AND abs(\"period_snapshots\".\"adjustments\") <= 1000000000000) AND (typeof(\"period_snapshots\".\"transfer_in\") = 'integer' AND abs(\"period_snapshots\".\"transfer_in\") <= 1000000000000)\n        AND (typeof(\"period_snapshots\".\"transfer_out\") = 'integer' AND abs(\"period_snapshots\".\"transfer_out\") <= 1000000000000) AND (typeof(\"period_snapshots\".\"advance_in\") = 'integer' AND abs(\"period_snapshots\".\"advance_in\") <= 1000000000000) AND (typeof(\"period_snapshots\".\"advance_out\") = 'integer' AND abs(\"period_snapshots\".\"advance_out\") <= 1000000000000)\n        AND (typeof(\"period_snapshots\".\"rollover_in\") = 'integer' AND abs(\"period_snapshots\".\"rollover_in\") <= 1000000000000) AND (typeof(\"period_snapshots\".\"rollover_out\") = 'integer' AND abs(\"period_snapshots\".\"rollover_out\") <= 1000000000000)\n        AND (typeof(\"period_snapshots\".\"adjusted_limit\") = 'integer' AND abs(\"period_snapshots\".\"adjusted_limit\") <= 1000000000000) AND (typeof(\"period_snapshots\".\"spent\") = 'integer' AND abs(\"period_snapshots\".\"spent\") <= 1000000000000) AND (typeof(\"period_snapshots\".\"remaining\") = 'integer' AND abs(\"period_snapshots\".\"remaining\") <= 1000000000000)"
+        }
+      }
+    },
+    "planned_items": {
+      "name": "planned_items",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "confirmed": {
+          "name": "confirmed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'planned'"
+        },
+        "matched_transaction_id": {
+          "name": "matched_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "planned_items_matched_transaction_id_unique": {
+          "name": "planned_items_matched_transaction_id_unique",
+          "columns": [
+            "matched_transaction_id"
+          ],
+          "isUnique": true
+        },
+        "planned_items_idempotency_key_unique": {
+          "name": "planned_items_idempotency_key_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
+        },
+        "planned_items_status_date_idx": {
+          "name": "planned_items_status_date_idx",
+          "columns": [
+            "status",
+            "date"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "planned_items_account_id_accounts_id_fk": {
+          "name": "planned_items_account_id_accounts_id_fk",
+          "tableFrom": "planned_items",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "planned_items_category_id_categories_id_fk": {
+          "name": "planned_items_category_id_categories_id_fk",
+          "tableFrom": "planned_items",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "planned_items_matched_transaction_id_transactions_id_fk": {
+          "name": "planned_items_matched_transaction_id_transactions_id_fk",
+          "tableFrom": "planned_items",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "matched_transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "planned_items_date": {
+          "name": "planned_items_date",
+          "value": "(\"planned_items\".\"date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"planned_items\".\"date\" IS date(\"planned_items\".\"date\"))"
+        },
+        "planned_items_direction": {
+          "name": "planned_items_direction",
+          "value": "\"planned_items\".\"direction\" IN ('in', 'out')"
+        },
+        "planned_items_amount": {
+          "name": "planned_items_amount",
+          "value": "\"planned_items\".\"amount\" > 0 AND (typeof(\"planned_items\".\"amount\") = 'integer' AND abs(\"planned_items\".\"amount\") <= 1000000000000)"
+        },
+        "planned_items_label": {
+          "name": "planned_items_label",
+          "value": "length(trim(\"planned_items\".\"label\")) > 0"
+        },
+        "planned_items_status": {
+          "name": "planned_items_status",
+          "value": "\"planned_items\".\"status\" IN ('planned', 'matched', 'cancelled')"
+        },
+        "planned_items_matched": {
+          "name": "planned_items_matched",
+          "value": "(\"planned_items\".\"status\" = 'matched') = (\"planned_items\".\"matched_transaction_id\" IS NOT NULL)"
+        },
+        "planned_items_confirmed_income": {
+          "name": "planned_items_confirmed_income",
+          "value": "\"planned_items\".\"direction\" = 'in' OR \"planned_items\".\"confirmed\" = 0"
+        }
+      }
+    },
+    "settings": {
+      "name": "settings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "pay_day": {
+          "name": "pay_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 25
+        },
+        "budget_mode": {
+          "name": "budget_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'pay_period'"
+        },
+        "reserve_amount": {
+          "name": "reserve_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "forecast_extra_days": {
+          "name": "forecast_extra_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 14
+        },
+        "onboarding_completed": {
+          "name": "onboarding_completed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "onboarding_completed_at": {
+          "name": "onboarding_completed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "settings_singleton": {
+          "name": "settings_singleton",
+          "value": "\"settings\".\"id\" = 1"
+        },
+        "settings_pay_day": {
+          "name": "settings_pay_day",
+          "value": "typeof(\"settings\".\"pay_day\") = 'integer' AND \"settings\".\"pay_day\" BETWEEN 1 AND 31"
+        },
+        "settings_budget_mode": {
+          "name": "settings_budget_mode",
+          "value": "\"settings\".\"budget_mode\" IN ('pay_period', 'calendar_month')"
+        },
+        "settings_reserve_amount": {
+          "name": "settings_reserve_amount",
+          "value": "\"settings\".\"reserve_amount\" >= 0 AND (typeof(\"settings\".\"reserve_amount\") = 'integer' AND abs(\"settings\".\"reserve_amount\") <= 1000000000000)"
+        },
+        "settings_forecast_extra_days": {
+          "name": "settings_forecast_extra_days",
+          "value": "typeof(\"settings\".\"forecast_extra_days\") = 'integer' AND \"settings\".\"forecast_extra_days\" BETWEEN 0 AND 366"
+        }
+      }
+    },
+    "transaction_splits": {
+      "name": "transaction_splits",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "spending_group": {
+          "name": "spending_group",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "transaction_splits_transaction_idx": {
+          "name": "transaction_splits_transaction_idx",
+          "columns": [
+            "transaction_id"
+          ],
+          "isUnique": false
+        },
+        "transaction_splits_category_idx": {
+          "name": "transaction_splits_category_idx",
+          "columns": [
+            "category_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "transaction_splits_transaction_id_transactions_id_fk": {
+          "name": "transaction_splits_transaction_id_transactions_id_fk",
+          "tableFrom": "transaction_splits",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "transaction_splits_category_id_categories_id_fk": {
+          "name": "transaction_splits_category_id_categories_id_fk",
+          "tableFrom": "transaction_splits",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "transaction_splits_spending_group": {
+          "name": "transaction_splits_spending_group",
+          "value": "\"transaction_splits\".\"spending_group\" IS NULL OR \"transaction_splits\".\"spending_group\" IN ('fixed', 'essential', 'flexible', 'one_off')"
+        },
+        "transaction_splits_amount": {
+          "name": "transaction_splits_amount",
+          "value": "\"transaction_splits\".\"amount\" > 0 AND (typeof(\"transaction_splits\".\"amount\") = 'integer' AND abs(\"transaction_splits\".\"amount\") <= 1000000000000)"
+        }
+      }
+    },
+    "transactions": {
+      "name": "transactions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_account_id": {
+          "name": "to_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "merchant": {
+          "name": "merchant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fee_of_transaction_id": {
+          "name": "fee_of_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "transactions_idempotency_key_unique": {
+          "name": "transactions_idempotency_key_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
+        },
+        "transactions_one_live_fee_per_transfer": {
+          "name": "transactions_one_live_fee_per_transfer",
+          "columns": [
+            "fee_of_transaction_id"
+          ],
+          "isUnique": true,
+          "where": "\"transactions\".\"fee_of_transaction_id\" IS NOT NULL AND \"transactions\".\"deleted_at\" IS NULL"
+        },
+        "transactions_date_idx": {
+          "name": "transactions_date_idx",
+          "columns": [
+            "date"
+          ],
+          "isUnique": false
+        },
+        "transactions_account_date_idx": {
+          "name": "transactions_account_date_idx",
+          "columns": [
+            "account_id",
+            "date"
+          ],
+          "isUnique": false
+        },
+        "transactions_to_account_date_idx": {
+          "name": "transactions_to_account_date_idx",
+          "columns": [
+            "to_account_id",
+            "date"
+          ],
+          "isUnique": false
+        },
+        "transactions_account_external_id": {
+          "name": "transactions_account_external_id",
+          "columns": [
+            "account_id",
+            "external_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "transactions_account_id_accounts_id_fk": {
+          "name": "transactions_account_id_accounts_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "transactions_to_account_id_accounts_id_fk": {
+          "name": "transactions_to_account_id_accounts_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "to_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "transactions_fee_of_transaction_id_transactions_id_fk": {
+          "name": "transactions_fee_of_transaction_id_transactions_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "fee_of_transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "transactions_type": {
+          "name": "transactions_type",
+          "value": "\"transactions\".\"type\" IN ('income', 'expense', 'transfer', 'refund', 'adjustment')"
+        },
+        "transactions_date": {
+          "name": "transactions_date",
+          "value": "(\"transactions\".\"date\" GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND \"transactions\".\"date\" IS date(\"transactions\".\"date\"))"
+        },
+        "transactions_amount_range": {
+          "name": "transactions_amount_range",
+          "value": "(typeof(\"transactions\".\"amount\") = 'integer' AND abs(\"transactions\".\"amount\") <= 1000000000000)"
+        },
+        "transactions_amount_sign": {
+          "name": "transactions_amount_sign",
+          "value": "(\"transactions\".\"type\" = 'adjustment' AND \"transactions\".\"amount\" <> 0) OR (\"transactions\".\"type\" <> 'adjustment' AND \"transactions\".\"amount\" > 0)"
+        },
+        "transactions_transfer_target": {
+          "name": "transactions_transfer_target",
+          "value": "(\"transactions\".\"type\" = 'transfer') = (\"transactions\".\"to_account_id\" IS NOT NULL)"
+        },
+        "transactions_transfer_distinct": {
+          "name": "transactions_transfer_distinct",
+          "value": "\"transactions\".\"to_account_id\" IS NULL OR \"transactions\".\"to_account_id\" <> \"transactions\".\"account_id\""
+        },
+        "transactions_fee_is_expense": {
+          "name": "transactions_fee_is_expense",
+          "value": "\"transactions\".\"fee_of_transaction_id\" IS NULL OR \"transactions\".\"type\" = 'expense'"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

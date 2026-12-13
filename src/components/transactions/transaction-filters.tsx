@@ -13,7 +13,6 @@ import {
 } from "@/contracts";
 import { addDays, type LocalDate, type PeriodKind } from "@/domain/dates";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -21,6 +20,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { DateInput } from "@/components/forms/date-input";
 import { Field, NativeSelect } from "@/components/forms/field";
 import { BACK_PARAM } from "@/lib/ui/drilldown";
 import { ACCOUNT_TYPE_UI, TRANSACTION_TYPE_ORDER, TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
@@ -62,23 +62,21 @@ function FilterFields({
     <>
       <Field label="Từ ngày">
         {(p) => (
-          <Input
+          <DateInput
             {...p}
-            type="date"
             className="num"
             value={draft.from}
-            onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+            onValueChange={(v) => setDraft({ ...draft, from: v })}
           />
         )}
       </Field>
       <Field label="Đến ngày" error={error}>
         {(p) => (
-          <Input
+          <DateInput
             {...p}
-            type="date"
             className="num"
             value={draft.to}
-            onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+            onValueChange={(v) => setDraft({ ...draft, to: v })}
           />
         )}
       </Field>
@@ -174,6 +172,11 @@ export function TransactionFilters({
 
   const apply = (e?: React.FormEvent) => {
     e?.preventDefault();
+    const iso = /^\d{4}-\d{2}-\d{2}$/;
+    if ((draft.from && !iso.test(draft.from)) || (draft.to && !iso.test(draft.to))) {
+      setError("Nhập ngày hợp lệ, ví dụ 13/12/2026.");
+      return;
+    }
     if ((draft.from && !draft.to) || (!draft.from && draft.to)) {
       setError("Chọn cả ngày bắt đầu và ngày kết thúc.");
       return;

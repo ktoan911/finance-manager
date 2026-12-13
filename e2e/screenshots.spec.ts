@@ -94,3 +94,60 @@ test("@screenshots Chào mừng", async ({ page }) => {
   await page.getByLabel("Số dư đầu (JPY)").nth(1).fill("5000");
   await shot(page, "chao-mung");
 });
+
+test("@screenshots Ứng kỳ sau làm kỳ nguồn thiếu", async ({ page }) => {
+  await page.goto("/ngan-sach");
+  await page.waitForLoadState("networkidle");
+  await page.getByTestId("open-advance").click();
+  const dialog = page.getByTestId("advance-budget-dialog");
+  await dialog.getByLabel("Danh mục nguồn").selectOption({ label: "Ăn ngoài" });
+  await dialog.getByLabel("Danh mục nhận").selectOption({ label: "Ăn ngoài" });
+  await dialog.getByLabel("Số tiền (JPY)").fill("30000");
+  await dialog.getByLabel("Lý do").fill("Bù phần chi ăn ngoài");
+  await dialog.getByTestId("advance-preview").click();
+  await expect(dialog.getByRole("heading", { name: "Kỳ nguồn sẽ thiếu ngân sách" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Vẫn ứng ¥30.000" })).toBeVisible();
+  await shot(page, "ung-ky-sau-thieu", { fullPage: false });
+});
+
+test("@screenshots Ngân sách có danh mục vượt", async ({ page }) => {
+  // Đảo khoản ứng ¥4.000 và chuyển ¥2.000 bằng action thật → Ăn ngoài về ca "Vượt ¥6.000".
+  await page.goto("/ngan-sach");
+  await page.waitForLoadState("networkidle");
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole("button", { name: "Lịch sử" }).click();
+    const history = page.getByTestId("history-dialog");
+    await history.getByRole("button", { name: "Đảo khoản" }).first().click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đảo" }).click();
+    await expect(page.getByText("Đã đảo khoản phân bổ.").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.reload();
+  }
+  await expect(page.getByText("Vượt ¥6.000").filter({ visible: true }).first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await shot(page, "ngan-sach-vuot");
+});
+
+test("@screenshots Kỳ đã chốt có thay đổi", async ({ page }, info) => {
+  // Chạy cuối cùng: chốt kỳ trước rồi thêm một khoản có ngày trong kỳ đó.
+  await page.goto("/ngan-sach?range=payPeriod&anchor=2026-10-25");
+  {
+    await page.getByRole("button", { name: "Chốt kỳ" }).first().click();
+    const dialog = page.getByRole("dialog", { name: /Chốt kỳ 25\/10–24\/11/ });
+    await dialog.getByRole("button", { name: /Xác nhận chốt kỳ|Tiếp tục chốt/ }).click();
+    await expect(page.getByText("Đã chốt kỳ 25/10–24/11.")).toBeVisible();
+    if (info.project.name === "mobile") await page.getByTestId("fab-add-transaction").click();
+    else await page.getByRole("button", { name: "Thêm giao dịch" }).first().click();
+    const sheet = page.getByTestId("transaction-sheet");
+    await sheet.getByLabel("Số tiền (JPY)").fill("500");
+    await sheet.getByLabel("Ngày giao dịch").fill("10/11/2026");
+    await sheet.getByLabel("Tài khoản").selectOption({ label: "Tiền mặt · Tiền mặt" });
+    await sheet.getByLabel("Danh mục").selectOption({ label: "Ăn ngoài" });
+    await sheet.getByTestId("submit-transaction").click();
+    await expect(sheet).toBeHidden();
+    await page.goto("/ngan-sach?range=payPeriod&anchor=2026-10-25");
+  }
+  await expect(page.getByTestId("closed-snapshot")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await shot(page, "ngan-sach-da-chot");
+});

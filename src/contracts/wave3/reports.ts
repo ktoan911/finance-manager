@@ -66,7 +66,18 @@ export interface ReportRowVM {
   /** total / count; null khi count = 0 (UI "—"). */
   averagePerPurchase: Yen | null;
   comparison: { previousSamePoint: Yen; average: Yen | null };
+  /**
+   * Id giao dịch gốc để mở "Xem giao dịch gốc": giao dịch chi, giao dịch hoàn tiền, và giao dịch gốc của các khoản hoàn
+   * đã liên kết. Mỗi danh sách tối đa `REPORT_ROW_ID_LIMIT` phần tử (`idsTruncated` = có bị cắt).
+   */
+  transactionIds: string[];
+  refundTransactionIds: string[];
+  linkedOriginalIds: string[];
+  idsTruncated: boolean;
 }
+
+/** Giới hạn số id giao dịch gắn kèm mỗi hàng. */
+export const REPORT_ROW_ID_LIMIT = 200;
 
 export interface ComparisonReportVM {
   query: ReportQueryData & { time: TimeFilter };

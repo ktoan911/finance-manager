@@ -75,6 +75,7 @@ export function toBudgetMovement(
     toPeriodId: row.toPeriodId,
     toCategoryId: row.toCategoryId,
     toGoalId: row.toGoalId,
+    fromGoalId: row.fromGoalId,
     amount: yen(row.amount),
     reason: row.reason,
     reversesMovementId: row.reversesMovementId,

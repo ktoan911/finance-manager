@@ -1,7 +1,8 @@
 /** Quy tắc gợi ý danh mục và ngưỡng cảnh báo. Quy tắc trùng `CategoryRule` của domain/import. */
 import { z } from "zod";
+import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
-import { idSchema, nameSchema, positiveYenSchema } from "../primitives";
+import { idSchema, idempotencyKeySchema, nameSchema, positiveYenSchema } from "../primitives";
 import type { BudgetPeriodRefVM } from "../view-models/budget";
 import type { CategoryRef } from "../view-models/common";
 import {
@@ -70,6 +71,13 @@ export const alertThresholdInputSchema = z
         message: "Chọn danh mục khi cảnh báo theo danh mục",
       });
     }
+    if (v.scope === "cashflow" && v.thresholdType !== "amount") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["thresholdType"],
+        message: "Cảnh báo số dư thấp nhất chỉ dùng ngưỡng theo số tiền",
+      });
+    }
     if (v.thresholdType === "percent" && !(v.value >= 1 && v.value <= 1000)) {
       ctx.addIssue({ code: "custom", path: ["value"], message: "Tỷ lệ từ 1% đến 1000%" });
     }
@@ -84,6 +92,21 @@ export const updateAlertThresholdInputSchema = z.object({
   enabled: z.boolean().optional(),
 });
 export const deleteAlertThresholdInputSchema = z.object({ id: idSchema });
+
+/**
+ * Khóa cảnh báo = `{thresholdId}:{ngày đầu kỳ ngân sách}` (`AlertVM.alertKey`). Ẩn/khôi phục chỉ áp cho kỳ
+ * hiện hành; idempotent theo khóa tự nhiên (ngưỡng, kỳ), `idempotencyKey` chỉ để client gửi lại an toàn.
+ */
+export const alertKeySchema = z
+  .string()
+  .regex(/^.{1,64}:\d{4}-\d{2}-\d{2}$/, "Khóa cảnh báo không hợp lệ");
+export const dismissAlertInputSchema = z.object({
+  alertKey: alertKeySchema,
+  idempotencyKey: idempotencyKeySchema,
+});
+export type DismissAlertInput = z.input<typeof dismissAlertInputSchema>;
+export const restoreAlertInputSchema = dismissAlertInputSchema;
+export type RestoreAlertInput = DismissAlertInput;
 
 // ---------------------------------------------------------------------------
 // View-model
@@ -121,6 +144,8 @@ export interface AlertThresholdVM {
 
 /** Một cảnh báo hiển thị theo (ngưỡng, kỳ). */
 export interface AlertVM {
+  /** `{thresholdId}:{ngày đầu kỳ}`; đưa cho `dismissAlert`/`restoreAlert`. */
+  alertKey?: string;
   threshold: AlertThresholdVM;
   period: BudgetPeriodRefVM;
   level: AlertLevel | "below";
@@ -130,4 +155,12 @@ export interface AlertVM {
   usedPct: number | null;
   firstReachedAt: number | null;
   unsupportedReason: "limit_not_positive" | null;
+  /** Đã ẩn bằng `dismissAlert` ở đúng mức hiện tại (mức đổi → hiện lại). */
+  dismissed?: boolean;
+  dismissedAt?: number | null;
+  /**
+   * Chỉ với `threshold.scope = "cashflow"`: số dư thanh khoản thấp nhất dự kiến và ngày xảy ra (D7).
+   * Với loại này `spent` = số tiền thấp hơn ngưỡng (max(0, ngưỡng − số dư thấp nhất)), `adjustedLimit`/`usedPct` = null.
+   */
+  lowestProjected?: { date: LocalDate; balance: Yen } | null;
 }

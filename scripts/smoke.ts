@@ -68,6 +68,21 @@ const checks: Check[] = [
     },
   },
   {
+    name: "route xuất CSV / sao lưu không cookie → 401 + no-store (không lộ dữ liệu)",
+    run: async () => {
+      for (const path of ["/api/export/transactions.csv", "/api/backup"]) {
+        const res = await get(path);
+        if (res.status !== 401) return `${path}: status ${res.status}`;
+        const cc = res.headers.get("cache-control") ?? "";
+        if (!/no-store/i.test(cc)) return `${path}: cache-control="${cc}"`;
+        if (/attachment/i.test(res.headers.get("content-disposition") ?? "")) {
+          return `${path}: có Content-Disposition attachment khi chưa đăng nhập`;
+        }
+      }
+      return null;
+    },
+  },
+  {
     name: "header bảo mật trên /login",
     run: async () => {
       const h = (await get("/login")).headers;

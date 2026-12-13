@@ -14,6 +14,9 @@ import * as schema from "../src/db/schema";
 import { fixedClock, todayInTokyo } from "../src/domain/dates";
 import { buildFixture } from "../src/fixtures/build-fixture";
 import { insertFixture } from "../src/fixtures/insert-fixture";
+import { insertWave3bSample } from "../src/fixtures/seed-wave3b";
+import { insertWave3Fixture } from "../src/fixtures/seed-wave3";
+import { seedWave2 } from "../src/fixtures/seed-wave2";
 import { parseDatabaseEnv } from "../src/server/env-schema";
 import { loadProjectEnv } from "./lib/load-env";
 import { checkSeedTarget, redactUrl } from "./lib/seed-guard";
@@ -44,12 +47,17 @@ async function main() {
       console.log("[seed] DB đã có dữ liệu; chạy lại với --reset để nạp lại fixture.");
       return;
     }
+    // Reset dùng wipeBusinessData chung (D16.3) đã xóa mọi bảng Đợt 1/2/3.
     await insertFixture(db, fx, { reset: guard.reset });
+    const wave2 = await seedWave2(db, fx);
+    await insertWave3Fixture(db, fx);
+    await insertWave3bSample(db, fx); // chia tiền / nhận lại / hoàn tiền liên kết (D16.3)
     console.log(
       `[seed] today=${today}${guard.reset ? " (reset)" : ""}: ${fx.accounts.length} tài khoản, ` +
         `${fx.categories.length} danh mục, ${fx.transactions.length} giao dịch, ` +
         `${fx.plannedItems.length} kế hoạch, ${fx.budgetPeriods.length} kỳ, ` +
-        `${fx.budgetMovements.length} movement.`,
+        `${fx.budgetMovements.length} movement; Đợt 2: ${wave2.rules} lịch định kỳ, ${wave2.statements} kỳ sao kê; ` +
+        `Đợt 3: 1 hồ sơ nhập, 3 quy tắc, 2 ngưỡng, 1 đối soát, chia tiền mẫu.`,
     );
   } finally {
     db.$client.close();

@@ -266,6 +266,8 @@ function computeStubBudget(fx: Fixture, period: BudgetPeriodRow) {
         if (fromHere) row(m.fromCategoryId).adjustments -= amt;
         break;
       case "transfer":
+      case "goal_hold":
+      case "goal_release":
         if (fromHere) row(m.fromCategoryId).transferOut += amt;
         if (toHere) row(m.toCategoryId).transferIn += amt;
         break;
@@ -363,7 +365,7 @@ function movementVM(fx: Fixture, m: BudgetMovementRow): BudgetMovementVM {
     kind: m.kind,
     amount: yen(m.amount),
     reason: m.reason,
-    from: side(m.fromPeriodId, m.fromCategoryId, null),
+    from: side(m.fromPeriodId, m.fromCategoryId, m.fromGoalId),
     to: side(m.toPeriodId, m.toCategoryId, m.toGoalId),
     createdAt: m.createdAt,
     reversesMovementId: m.reversesMovementId,

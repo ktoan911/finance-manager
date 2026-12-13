@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { IMPORT_TABLE_NAMES } from "@/db/import-schema";
+import { PLANNING_TABLE_NAMES } from "@/db/planning-schema";
 import * as s from "@/db/schema";
 import type { LocalDate } from "@/domain/dates";
 import { createTestDb, type TestDb } from "../support/test-db";
@@ -39,11 +41,14 @@ afterAll(() => t?.cleanup());
 const rejects = (p: PromiseLike<unknown>) => expect(Promise.resolve(p)).rejects.toThrow();
 
 describe("migration", () => {
-  it("creates every MVP table (bảng auth kiểm ở tests/auth)", async () => {
+  it("creates every MVP table + wave 2/3 tables (bảng auth kiểm ở tests/auth)", async () => {
     const res = await t.db.$client.execute(
       "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%' AND name NOT IN ('user','session','account','verification') ORDER BY name",
     );
-    expect(res.rows.map((r) => r.name)).toEqual([
+    const wave23 = new Set<string>([...PLANNING_TABLE_NAMES, ...IMPORT_TABLE_NAMES]);
+    const names = res.rows.map((r) => String(r.name));
+    for (const table of wave23) expect(names).toContain(table);
+    expect(names.filter((n) => !wave23.has(n))).toEqual([
       "accounts",
       "budget_allocations",
       "budget_movements",

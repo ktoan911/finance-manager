@@ -279,6 +279,7 @@ function assertSameMovement(existing: BudgetMovement, w: MovementWrite) {
     existing.toPeriodId === w.toPeriodId &&
     existing.toCategoryId === w.toCategoryId &&
     existing.toGoalId === w.toGoalId &&
+    (existing.fromGoalId ?? null) === (w.fromGoalId ?? null) &&
     (existing.reversesMovementId ?? null) === (w.reversesMovementId ?? null);
   if (!same) throw new DomainError("CONFLICT", "Khóa gửi lại đã được dùng cho thao tác khác");
 }
@@ -337,6 +338,7 @@ async function writeMovement(
       toPeriodId: write.toPeriodId,
       toCategoryId: write.toCategoryId,
       toGoalId: write.toGoalId,
+      fromGoalId: write.fromGoalId ?? null,
       amount: write.amount,
       reason: write.reason,
       idempotencyKey: write.idempotencyKey,
@@ -562,6 +564,7 @@ export async function reverseMovement(
         toPeriodId: sides.toPeriodId,
         toCategoryId: sides.toCategoryId,
         toGoalId: sides.toGoalId,
+        fromGoalId: sides.fromGoalId ?? null,
         amount: sides.amount,
         reason: input.reason ?? "",
         idempotencyKey: input.idempotencyKey,
