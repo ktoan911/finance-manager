@@ -28,6 +28,8 @@ test("Dự báo: biểu đồ có bảng thay thế, chọn ngày bằng bàn ph
   await expect(page).toHaveURL(/ngay=\d{4}-\d{2}-\d{2}/);
   await page.getByRole("button", { name: "Xem bảng số liệu" }).click();
   await expect(page.getByTestId("forecast-table")).toContainText("Cuối ngày");
+  // Mốc trả thẻ theo kỳ sao kê nằm trong tầm dự báo mặc định (seed: trích ngày 5).
+  await expect(page.getByTestId("forecast-table")).toContainText("Trả thẻ");
   await expectNoSeriousA11yViolations(page);
   expect(errors.filter((e) => !/Download the React DevTools/.test(e))).toEqual([]);
 });
@@ -115,8 +117,6 @@ test("Kế hoạch: lần định kỳ ảo (D19) hiện trong danh sách, khớ
   await page.goto("/dong-tien?tab=ke-hoach");
   await expect(page.getByTestId("plan-tab")).toBeVisible();
   const virtual = page.getByTestId("virtual-list");
-  // Seed ghi sẵn mọi lần trong tầm sinh; chỉ có lần ảo khi tầm dự báo vượt tầm đã ghi.
-  test.skip((await virtual.count()) === 0, "Seed hiện không có lần định kỳ ảo trong tầm dự báo");
   await expect(virtual).toContainText("Từ lịch định kỳ");
   await virtual.getByRole("button", { name: "Khớp với giao dịch" }).first().click();
   await expect(page.getByTestId("match-panel").getByTestId("match-source")).toBeVisible();

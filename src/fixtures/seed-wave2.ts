@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@/db/create-client";
 import * as p from "@/db/planning-schema";
 import * as s from "@/db/schema";
-import { addDays, type LocalDate } from "@/domain/dates";
+import { addDays, isoWeekday, makeLocalDate, type LocalDate } from "@/domain/dates";
 import { yen } from "@/domain/money";
 import { withWriteTransaction } from "@/server/repo/executor";
 import {
@@ -16,7 +16,7 @@ import {
   setSchedule,
   syncCardStatements,
 } from "@/server/repo/cards";
-import { createRule } from "@/server/repo/recurring-ops";
+import { createRule, modifyOccurrenceOp, skipOccurrenceOp } from "@/server/repo/recurring-ops";
 import { FX, type Fixture } from "./build-fixture";
 
 export const WAVE2_KEYS = {
@@ -51,6 +51,7 @@ export async function seedWave2(db: Db, fx: Fixture): Promise<Wave2SeedSummary> 
         note: null,
       },
       today,
+      { materialize: false },
     );
     await createRule(
       tx,
@@ -68,6 +69,7 @@ export async function seedWave2(db: Db, fx: Fixture): Promise<Wave2SeedSummary> 
         note: null,
       },
       today,
+      { materialize: false },
     );
     await createRule(
       tx,
@@ -85,15 +87,43 @@ export async function seedWave2(db: Db, fx: Fixture): Promise<Wave2SeedSummary> 
         note: null,
       },
       today,
+      { materialize: false },
     );
 
-    // Lịch thẻ: chốt ngày 24 (trùng ranh giới kỳ lương mẫu), trích ngày 10 tháng sau từ ngân hàng.
+    // D19: các lần định kỳ để ảo; chỉ ghi những lần người dùng đã thao tác.
+    // - Internet tháng này: hóa đơn tăng nhẹ ("Sửa lần này" → ghi thành kế hoạch).
+    // - Phòng tập thứ Bảy đầu tiên sau hôm nay: nghỉ ("Bỏ qua lần này", chỉ ghi ngoại lệ).
+    const rules = new Map(
+      (await tx.select().from(p.recurringRules)).map((r) => [r.idempotencyKey, r.id] as const),
+    );
+    const internetId = rules.get(WAVE2_KEYS.internet);
+    const internetDate = makeLocalDate(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 27);
+    if (internetId && internetDate > today) {
+      await modifyOccurrenceOp(
+        tx,
+        {
+          ruleId: internetId,
+          originalDate: internetDate,
+          amount: yen(4_620),
+          note: "Tăng giá gói cước",
+        },
+        today,
+      );
+    }
+    const gymId = rules.get(WAVE2_KEYS.gym);
+    if (gymId) {
+      let sat = addDays(today, 1);
+      while (isoWeekday(sat) !== 6) sat = addDays(sat, 1);
+      await skipOccurrenceOp(tx, { ruleId: gymId, originalDate: sat }, today);
+    }
+
+    // Lịch thẻ: chốt ngày 24 (trùng ranh giới kỳ lương mẫu), trích ngày 5 tháng sau từ ngân hàng.
     await setSchedule(
       tx,
       {
         cardAccountId: FX.accounts.card,
         closingDay: 24,
-        paymentDay: 10,
+        paymentDay: 5,
         paymentMonth: "next_month",
         paymentAccountId: FX.accounts.bank,
         effectiveFrom: fx.accounts.find((a) => a.id === FX.accounts.card)!.openingDate as LocalDate,
@@ -132,7 +162,7 @@ export async function seedWave2(db: Db, fx: Fixture): Promise<Wave2SeedSummary> 
       await linkPlannedItem(tx, statement.id, manual.id, today);
     }
     const statements = await tx.select().from(p.cardStatements);
-    const rules = await tx.select().from(p.recurringRules);
-    return { rules: rules.length, statements: statements.length };
+    const allRules = await tx.select().from(p.recurringRules);
+    return { rules: allRules.length, statements: statements.length };
   });
 }
