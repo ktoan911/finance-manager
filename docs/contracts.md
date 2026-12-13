@@ -1,0 +1,165 @@
+# Hợp đồng dữ liệu (Đợt 1)
+
+Tài liệu ngắn cho ba phần làm song song: **backend**, **auth**, **frontend**. Ràng buộc gốc nằm ở
+`docs/decisions.md` (D1–D12, D4a/D6a/D7a). Muốn đổi hợp đồng thì hỏi điều phối trước.
+
+## 1. Ai sở hữu gì (D2)
+
+| Đường dẫn                                                                        | Chủ                | Ghi chú                                                         |
+| -------------------------------------------------------------------------------- | ------------------ | --------------------------------------------------------------- |
+| `src/contracts/**`                                                               | chung              | Đổi = đổi hợp đồng: báo điều phối, cập nhật stub + test         |
+| `src/domain/money.ts`, `src/domain/dates/**`                                     | nền móng → backend | Logic thuần, không IO (ESLint chặn import db/server/next/react) |
+| `src/domain/budget/**`, `src/domain/cashflow/**`                                 | backend            | `computeBudgetPeriod`, dòng tiền (D6/D7)                        |
+| `src/db/schema.ts`, `drizzle/**`, `scripts/**`                                   | backend            | `src/db/auth-schema.ts` thuộc auth                              |
+| `src/server/repo/**`                                                             | backend            | Truy cập DB                                                     |
+| `src/server/queries/**`, `src/server/actions/**`                                 | backend (thân)     | **Chữ ký cố định**; frontend chỉ gọi                            |
+| `src/server/auth/**`, `src/app/(auth)/**`, `src/app/api/auth/**`, `src/proxy.ts` | auth               | `requireOwner*`                                                 |
+| `src/app/**` (còn lại), `src/components/**`                                      | frontend           | ESLint chặn import `@/db*`, `@/server/repo*`                    |
+| `src/fixtures/**`                                                                | chung              | Dữ liệu hư cấu (D11)                                            |
+
+Frontend **không** import `src/db/**` hay `src/server/repo/**`; chỉ dùng `src/server/queries/*`,
+`src/server/actions/*` và type/schema trong `src/contracts/*` (`import … from "@/contracts"`).
+
+## 2. Kiểu nền
+
+- **Tiền** `Yen` (`src/domain/money.ts`): số nguyên yên có nhãn, |x| ≤ 1e12 (D3). Tạo bằng `yen(n)`,
+  `parseYenInput(s)` hoặc schema Zod; cộng trừ bằng `addYen/subYen/sumYen` (kiểm lại phạm vi).
+  Hiển thị: `formatYen(36000)` → `¥36.000`, `formatYen(-4000)` → `−¥4.000` (U+2212), luôn `tabular-nums`.
+  Chia: `splitEvenly`, `allocateByWeights` (làm tròn xuống, phần dư dồn phần tử cuối).
+- **Ngày** `LocalDate` = chuỗi `YYYY-MM-DD` giờ Tokyo (D4). Khoảng luôn nửa mở `DateRange { start, endExclusive }`.
+  "Hôm nay" = `todayInTokyo(clock)`; ở server dùng `getToday()` (`src/server/clock.ts`, cố định được bằng
+  `APP_FIXED_NOW` khi dev/test). Hiển thị: `formatRangeVi` → `25/11–24/12`, `formatDateVi`.
+- **Timestamp kỹ thuật**: ms epoch (number). **Id**: string.
+
+## 3. Kết quả action: `Result<T>` (`src/contracts/result.ts`)
+
+```ts
+type Result<T> =
+  | { ok: true; data: T; warnings?: Warning[]; replayed?: boolean }
+  | {
+      ok: false;
+      error: { code: ErrorCode; message: string; fieldErrors?: Record<string, string[]> };
+    };
+```
+
+- `ErrorCode`: `UNAUTHORIZED`, `FORBIDDEN`, `VALIDATION` (kèm `fieldErrors`, khóa là đường dẫn
+  `"splits.0.amount"`), `NOT_FOUND`, `CONFLICT`, `PERIOD_CLOSED`, `ARCHIVED`, `NOT_IMPLEMENTED`, `INTERNAL`.
+- `Warning.code`: `SOURCE_PERIOD_NEGATIVE` (ứng làm kỳ nguồn âm, D6), `SOURCE_CATEGORY_NEGATIVE`,
+  `CLOSED_PERIOD_FLAGGED`, `OVERSPENT_CATEGORIES`, `PLANNED_ITEM_OVERDUE`, `FUTURE_DATE`.
+- `replayed: true`: gửi lại cùng `idempotencyKey` (hoặc chốt/thiết lập kỳ đã có) → trả kết quả gốc, không ghi thêm.
+- `message` là câu tiếng Việt hiển thị được ngay.
+
+Query (cho Server Component) trả thẳng view-model và **ném** (`AppError`, hoặc redirect `/login` từ `requireOwner()`).
+
+## 4. Input của mutation (`src/contracts/inputs/*`)
+
+Mỗi schema xuất `xxxInputSchema`, `XxxInput` (= `z.input`, kiểu form gửi lên) và `XxxData` (= `z.output`,
+kiểu backend nhận sau parse). Trường tiền nhận cả số lẫn chuỗi gõ tay (`"¥36.000"`, chữ số full-width).
+
+| Nhóm      | Action (`src/server/actions/…`)                                                                                                                                                                             | Schema                                                             | idempotencyKey                  |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------- |
+| Thiết lập | `settings.completeOnboarding`, `settings.updateSettings`                                                                                                                                                    | `completeOnboarding…`, `updateSettings…`                           | –                               |
+| Tài khoản | `accounts.createAccount`, `updateAccount`, `archiveAccount`                                                                                                                                                 | `create/update/archiveAccount…`                                    | –                               |
+| Danh mục  | `categories.createCategory`, `updateCategory`, `archiveCategory`                                                                                                                                            | có `rolloverPolicy`, `defaultLimit` (D6a)                          | –                               |
+| Giao dịch | `transactions.createTransaction`, `updateTransaction`, `deleteTransaction`                                                                                                                                  | union theo `type`; dòng tách tổng = amount                         | tạo: có                         |
+| Chuyển    | `transactions.createTransfer`, `updateTransfer`                                                                                                                                                             | `fee?: { amount, categoryId, accountId? }`                         | tạo: có                         |
+| Kế hoạch  | `planned.createPlannedItem`, `updatePlannedItem`, `cancelPlannedItem`, `matchPlannedItem`, `unmatchPlannedItem`                                                                                             |                                                                    | tạo: có                         |
+| Ngân sách | `budget.setupBudgetPeriod` (D6a), `setBaseAllocations` (sửa hạn mức cơ bản), `transferBudget`, `advanceBudget`, `adjustBudget` (điều chỉnh có lý do), `reverseMovement`, `closePeriod`, `resolveReviewFlag` | kỳ định danh bằng `periodStart`; `categoryId: null` = Chưa phân bổ | có (trừ set base/close/resolve) |
+
+- Sửa có `expectedUpdatedAt?` (optimistic concurrency → `CONFLICT`).
+- `transferBudget`, `advanceBudget`, `closePeriod` có `dryRun`: không ghi, trả cùng dạng dữ liệu + cảnh báo,
+  để UI xác nhận trước (D6 "UI phải xác nhận lại").
+- Khóa idempotency: client sinh `crypto.randomUUID()` **một lần mỗi lần mở form**, gửi lại y nguyên khi retry.
+
+Mẫu gọi từ Client Component:
+
+```ts
+import { createTransaction } from "@/server/actions/transactions";
+import type { CreateTransactionInput } from "@/contracts";
+
+const res = await createTransaction(input satisfies CreateTransactionInput);
+if (!res.ok) showErrors(res.error.fieldErrors ?? { _form: [res.error.message] });
+else if (res.warnings) confirmOrToast(res.warnings);
+```
+
+Mẫu thân action (backend giữ nguyên thứ tự; test tĩnh `tests/auth/static-guards.test.ts` kiểm):
+
+```ts
+export async function createTransaction(
+  input: CreateTransactionInput,
+): Promise<Result<TransactionResult>> {
+  const auth = await requireOwnerForAction(); // luôn là await đầu tiên
+  if (!auth.ok) return auth;
+  const parsed = parseInput(createTransactionInputSchema, input); // src/server/action-utils.ts
+  if (!parsed.ok) return parsed;
+  try {
+    /* repo + domain, một transaction DB */
+  } catch (error) {
+    return toErr(error); // AppError giữ mã, lỗi lạ → INTERNAL
+  }
+}
+```
+
+## 5. Query và view-model (`src/server/queries/*`, `src/contracts/view-models/*`)
+
+| Màn       | Query                                           | View-model                              |
+| --------- | ----------------------------------------------- | --------------------------------------- |
+| Tổng quan | `getOverview({ time? })`                        | `OverviewVM`                            |
+| Giao dịch | `listTransactions(query)`, `getTransaction(id)` | `TransactionListVM`, `TransactionRowVM` |
+| Tài khoản | `getAccounts()`                                 | `AccountsVM`                            |
+| Ngân sách | `getBudgetPeriod({ anchor? })`                  | `BudgetPeriodVM`                        |
+| Dòng tiền | `getCashflow({ time? })`                        | `CashflowVM`                            |
+| Cài đặt   | `getSettings()`, `getAppStatus()`               | `SettingsVM`, `AppStatusVM`             |
+| Form      | `getFormOptions()`                              | `FormOptionsVM`                         |
+
+Điểm chính:
+
+- **Ngân sách** (D6): mỗi dòng `BudgetLineVM` có đủ cột `base, adjustments, transferIn, transferOut,
+advanceIn, advanceOut, rolloverIn, rolloverOut, adjustedLimit, spent, remaining` (`BudgetLineAmounts`,
+  cũng là cấu trúc `period_snapshots`). Kỳ chưa tạo (D6a): `period.status = "not_created"`,
+  `isPreview = true`, `setup.previewAllocations` lấy từ `default_limit`; query **không** tự tạo kỳ.
+- **Ứng kỳ sau**: `advanceSummary` (Tổng quan và trang Ngân sách) → "Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000".
+- **Bộ lọc ở Tổng quan** (D4a): `time` quyết định `spending`, so sánh kỳ trước và phần thực tế của
+  `cashflowSeries`; khối `budget` + `advanceSummary` dùng kỳ đã lưu chứa ngày neo (`filter.anchor`);
+  `headline`, `shortfall`, `upcoming`, dự báo luôn tính từ hôm nay. Ở Dòng tiền bộ lọc chỉ áp vào lịch sử.
+- **Dòng tiền** (D7): `components` cộng lại đúng bằng `availableUntilPayday`; `series` gồm điểm `actual`
+  (nét liền) rồi `forecast` (nét đứt), số dư **cuối ngày**; `lowestPoint`, `milestones`, `shortfall`.
+
+### TimeFilter và URL (`src/contracts/time-filter.ts`, `transaction-filter.ts`)
+
+```ts
+type TimeFilter =
+  | { kind: "payPeriod" | "month" | "quarter" | "year" | "week"; anchor: LocalDate }
+  | { kind: "custom"; start: LocalDate; endExclusive: LocalDate };
+```
+
+- Mặc định `defaultTimeFilter(today, budgetMode)`: `pay_period` → Kỳ lương, `calendar_month` → Tháng.
+- URL: `?range=payPeriod&anchor=2026-12-13`, tùy chọn `?range=custom&from=2026-11-25&to=2026-12-24`
+  (`to` **tính cả ngày đó**; code đổi sang `endExclusive`). `timeFilterToSearchParams` /
+  `timeFilterFromSearchParams(params, fallback)` nhận cả `URLSearchParams` lẫn `searchParams` (đã await) của Next.
+- Giao dịch: `transactionQueryToSearchParams` / `transactionQueryFromSearchParams` thêm
+  `account`, `category`, `type`, `q`, `page`, `size`; giá trị sai bị bỏ riêng từng trường.
+- `resolveTimeFilter`, `shiftTimeFilter` (kỳ trước/sau), `toDateRangeVM` (kèm nhãn hiển thị).
+
+## 6. Fixture (`src/fixtures/*`)
+
+- `buildFixture(today)`: dữ liệu **hư cấu**, xác định theo ngày. Kỳ trước (P), kỳ hiện tại (A, chứa
+  `today`), kỳ kế (B). Có ca bắt buộc D6 (A · Ăn ngoài 36.000/36.000/0; B · Ăn ngoài 26.000), lương
+  ngày 25, tiền nhà, quẹt thẻ + trả thẻ (khớp kế hoạch), nạp PASMO + đi tàu, rút ATM có phí, hoàn tiền,
+  giao dịch tách dòng, kế hoạch quá hạn/sắp đến/đã hủy, thu đã và chưa xác nhận. Id cố định trong `FX`,
+  khóa idempotency mẫu trong `FIXTURE_KEYS`.
+- `fixture*VM(fx, …)`: view-model stub (tính **ngây thơ**, không phải engine). Query stub dùng chúng
+  qua `src/server/stubs.ts` (`// TODO(backend)`); backend thay thân query/action rồi xóa `stubs.ts`.
+- `insertFixture(db, fx, { reset })`: ghi vào DB (seed dev `pnpm db:seed`, test tích hợp).
+- Test tích hợp tạo DB mới đã migrate bằng `createTestDb()` (`tests/support/test-db.ts`).
+
+## 7. DB (tóm tắt)
+
+`src/db/schema.ts`: `settings` (1 dòng), `pay_schedule_history`, `accounts`, `goals`, `categories`
+(`default_limit`), `transactions` (+ `idempotency_key` UNIQUE, `external_id`, `fee_of_transaction_id`,
+`deleted_at`), `transaction_splits`, `planned_items` (`matched_transaction_id` UNIQUE), `budget_periods`
+(UNIQUE `start`), `budget_allocations` (UNIQUE kỳ+danh mục), `budget_movements` (chỉ thêm; UNIQUE
+idempotency, rollover một lần mỗi (kỳ, danh mục), `reverses_movement_id` UNIQUE), `period_snapshots`,
+`period_review_flags`. CHECK khóa enum, `amount > 0`, dạng ngày, hình dạng movement theo `kind`.
+Movement `reversal` chép nguyên các phía + số tiền của bản gốc; engine trừ tác động bản gốc.
+Kết nối: `getDb()` (`src/db/client.ts`, server-only) bật `PRAGMA foreign_keys = ON`.

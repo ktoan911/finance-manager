@@ -1,0 +1,98 @@
+/**
+ * Mảnh view-model dùng chung. Mọi VM là dữ liệu thuần (serializable) để truyền từ Server
+ * Component sang Client Component: tiền là `Yen` (số nguyên), ngày là `LocalDate`,
+ * timestamp là ms epoch (number).
+ */
+import type { LocalDate } from "@/domain/dates";
+import type { Yen } from "@/domain/money";
+import type {
+  AccountType,
+  BudgetMode,
+  CategoryKind,
+  RolloverPolicy,
+  SpendingGroup,
+  TransactionType,
+} from "../enums";
+
+/** Khoảng nửa mở kèm nhãn hiển thị sẵn ("25/11–24/12"). */
+export interface DateRangeVM {
+  start: LocalDate;
+  endExclusive: LocalDate;
+  /** Ngày cuối thực tế (= endExclusive − 1), tiện hiển thị. */
+  lastDay: LocalDate;
+  /** `formatRangeVi`, có năm khi khác năm hiện tại. */
+  label: string;
+}
+
+export interface AccountRef {
+  id: string;
+  name: string;
+  type: AccountType;
+  archived: boolean;
+}
+
+export interface CategoryRef {
+  id: string;
+  name: string;
+  kind: CategoryKind;
+  spendingGroup: SpendingGroup | null;
+  archived: boolean;
+}
+
+/** `null` = quỹ "Chưa phân bổ" (D6). */
+export type BudgetCategoryRef = CategoryRef | null;
+
+export interface GoalRef {
+  id: string;
+  name: string;
+}
+
+/** So sánh hai giá trị (kỳ này / kỳ trước). `deltaPct` = null khi kỳ trước = 0. */
+export interface MoneyComparison {
+  current: Yen;
+  previous: Yen;
+  /** current − previous */
+  delta: Yen;
+  /** delta / previous × 100, làm tròn 1 chữ số; null khi previous = 0. */
+  deltaPct: number | null;
+}
+
+/** Kỳ ngân sách/báo cáo đang xem. */
+export interface PeriodRefVM extends DateRangeVM {
+  /** Id bản ghi `budget_periods`; null nếu kỳ chưa được tạo (chỉ là kỳ tính theo lịch). */
+  periodId: string | null;
+  mode: BudgetMode;
+  isTransition: boolean;
+}
+
+/** Một khoản kế hoạch rút gọn (sắp đến hạn, dòng cấu thành…). */
+export interface PlannedItemRef {
+  id: string;
+  date: LocalDate;
+  label: string;
+  direction: "in" | "out";
+  amount: Yen;
+  account: AccountRef;
+  category: CategoryRef | null;
+  confirmed: boolean;
+  /** date < hôm nay mà vẫn `planned` (D7: vẫn được tính, gắn cờ quá hạn). */
+  overdue: boolean;
+  /** Số ngày từ hôm nay (âm nếu quá hạn). */
+  daysFromToday: number;
+}
+
+/** Lựa chọn cho form (thêm giao dịch nhanh, bộ lọc, chọn quỹ). Gồm cả mục đã lưu trữ (`archived`). */
+export interface FormOptionsVM {
+  accounts: AccountRef[];
+  categories: CategoryRef[];
+  goals: GoalRef[];
+}
+
+export type {
+  AccountType,
+  BudgetMode,
+  CategoryKind,
+  RolloverPolicy,
+  SpendingGroup,
+  TransactionType,
+};
