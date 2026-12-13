@@ -61,3 +61,15 @@ Thứ tự đề nghị khi tiếp tục: đánh thức backend W1 trước (mer
 - Đã merge vào develop: w1-auth (3B D16), w3-import (3A alerts/seed), w1-foundation (2A), w1-design (savings design), w1-review-sec (vòng 4); giải xung đột seed.ts/reset.ts; cổng xanh (1066 test, acceptance 56/56), push b168d13. Chưa merge w1-backend (API DataSet mới làm vỡ code Đợt 2/3) → backend W1 đang tự merge + sửa.
 - D15a đã chốt. Đang chạy: backend W1 (DataSet), 3A (IMP-1..7), frontend W1 (FE + UI-3/5/11/12 + confirmDetach), w2-frontend, w3-frontend, w4-savings, Codex (user-guide). Hàng chờ: 2A getCashflow (sau backend W1), kiểm định backend Đợt 2 (2A+2B), Codex rà ảnh Đợt 2/3.
 - Lưu ý: `worker-start --retry-of` bị từ chối khi dispatch chưa settled; dùng `send --to dispatch:<id>` để mở lại phiên (tiến trình mới dùng tài khoản đang chọn).
+
+## Cập nhật 2026-12-14 00:30 (Claude phiên 82%, D21: kỹ sư mới giao Codex)
+develop = 0bcb557 (đã push): Đợt 1–3 + D18 (backend + UI) + máy tính tiết kiệm đã merge; 1317 test, nghiệm thu 57/57, build xanh; migration tới 0012.
+Đang chạy:
+- Claude w2-frontend (ctx_a73720beb11e): seed D19, D20 khớp một phần (migration 0013 nếu cần), UI2-1..11.
+- Codex cx-d18 (ctx_7ac8b38d2092): D18 backend còn lại (tên cột CSV theo currency, thông điệp server, lịch sử currency_changes, dryRun ví dụ) + savings dùng MoneyInput chung.
+- Codex cx-review4 (ctx_fadec7e3d3ca): rà ảnh Đợt 1 vòng 4 (kết luận nghiệm thu), currency-*, savings-*.
+Hàng chờ (giao Codex nếu Claude thấp):
+1. Sau khi w2-frontend xong: chuyển các file Đợt 2 sang useMoney/formatMoney (danh sách trong báo cáo D18 của frontend W1: cashflow/*, recurring/*, cards/card-view, matching/*, simulation/simulation-form, goals/*, budget-methods/*, kakeibo/kakeibo-view), UI-13 trên forecast-chart Đợt 2 (trục '¥1.000k'), nút "Tính lãi tiết kiệm" ở trang Quỹ mục tiêu → /tiet-kiem/tinh-nguoc?quy=<id>.
+2. Kiểm định: savings full-stack; frontend Đợt 2/3 + D18 UI (code review như vòng 3).
+3. Sửa theo kết quả rà ảnh CUR-/SAV-/UI2-.
+4. Nghiệm thu cuối: lint/typecheck/test/acceptance/build/e2e đầy đủ, check:secrets, README/docs bàn giao, tổng kết từng đợt; nếu Codex kết luận Đợt 1 đạt → fast-forward main = develop và push.
