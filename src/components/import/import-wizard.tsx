@@ -54,7 +54,9 @@ export interface ImportActions {
 }
 
 type Step = 1 | 2 | 3 | 4 | "done";
-type RowFilter = "all" | "error" | "duplicate" | "exists" | "valid" | "skipped";
+type RowFilter = "all" | "needs" | "error" | "duplicate" | "exists" | "ready" | "skipped";
+/** UI3-7: dòng chỉ "Sẵn sàng nhập" khi đủ điều kiện như nút Tiếp tục kiểm. */
+type Readiness = "ready" | "needs" | "skipped";
 
 const ROW_PAGE = 100;
 
@@ -228,6 +230,13 @@ export function ImportWizard({
       : (r.suggestedTransfer?.account.id ?? null);
   const categoryOf = (r: ImportRowVM): string | null =>
     rowCategories[r.line] || r.suggestedCategory?.id || null;
+  const readinessOf = (r: ImportRowVM): Readiness => {
+    const d = decisionOf(r);
+    if (d === "skip") return "skipped";
+    if (r.status === "error" || d === null) return "needs";
+    if (!transferOf(r) && !categoryOf(r)) return "needs";
+    return "ready";
+  };
 
   const stats = useMemo(() => {
     const dec = (r: ImportRowVM) => (r.line in decisions ? decisions[r.line] : r.decision);
@@ -591,10 +600,11 @@ export function ImportWizard({
             {(
               [
                 ["all", "Tất cả dòng", rows.length],
+                ["needs", "Cần xử lý", rows.filter((r) => readinessOf(r) === "needs").length],
                 ["error", "Có lỗi", stats.errors],
                 ["duplicate", "Có thể trùng", stats.duplicates],
                 ["exists", "Đã có", preview.counts.alreadyExists],
-                ["valid", "Hợp lệ", preview.counts.new],
+                ["ready", "Sẵn sàng nhập", rows.filter((r) => readinessOf(r) === "ready").length],
                 ["skipped", "Bỏ qua", stats.skipped.length],
               ] as const
             ).map(([key, label, n]) => (
@@ -615,7 +625,7 @@ export function ImportWizard({
             ))}
           </div>
           <RowList
-            rows={rows.filter((r) => matchesFilter(r, decisionOf(r), filter)).slice(0, shown)}
+            rows={rows.filter((r) => matchesFilter(r, readinessOf(r), filter)).slice(0, shown)}
             today={today}
             categories={categories}
             decisionOf={decisionOf}
@@ -628,19 +638,21 @@ export function ImportWizard({
             lineErrors={lineErrors}
             comparing={comparing}
             setComparing={setComparing}
+            readinessOf={readinessOf}
           />
-          {rows.filter((r) => matchesFilter(r, decisionOf(r), filter)).length > shown ? (
+          {rows.filter((r) => matchesFilter(r, readinessOf(r), filter)).length > shown ? (
             <Button type="button" variant="outline" onClick={() => setShown((s) => s + ROW_PAGE)}>
               Hiện thêm dòng
             </Button>
           ) : null}
           <div
-            className="sticky bottom-0 z-10 flex flex-col gap-2 rounded-xl border border-border bg-popover p-3 sm:flex-row sm:items-center sm:justify-between"
+            className="mt-3 flex flex-col gap-2 rounded-xl border border-border bg-popover p-3 sm:flex-row sm:items-center sm:justify-between"
             data-testid="import-check-summary"
           >
             <p className="num text-sm" aria-live="polite">
-              {stats.errors} lỗi · {stats.duplicates} nghi trùng · {stats.toImport.length} dòng sẽ
-              nhập
+              {rows.filter((r) => readinessOf(r) === "ready").length} dòng sẵn sàng nhập ·{" "}
+              {rows.filter((r) => readinessOf(r) === "needs").length} dòng cần xử lý ·{" "}
+              {stats.skipped.length} bỏ qua
               {stats.missingCategory.length > 0 ? (
                 <span className="block font-semibold text-negative">
                   Còn {stats.missingCategory.length} dòng cần chọn danh mục.
@@ -809,20 +821,22 @@ function columnCountOf(p: ImportPreviewVM): number {
   return Math.max(p.header?.length ?? 0, ...p.rows.slice(0, 20).map((r) => r.cells.length), 0);
 }
 
-function matchesFilter(r: ImportRowVM, d: ImportRowDecision | null, f: RowFilter): boolean {
+function matchesFilter(r: ImportRowVM, ready: Readiness, f: RowFilter): boolean {
   switch (f) {
     case "all":
       return true;
+    case "needs":
+      return ready === "needs";
+    case "ready":
+      return ready === "ready";
     case "error":
       return r.status === "error";
     case "duplicate":
       return r.status === "possible_duplicate" || r.status === "external_id_conflict";
     case "exists":
       return r.status === "already_exists";
-    case "valid":
-      return r.status === "new";
     case "skipped":
-      return d === "skip";
+      return ready === "skipped";
   }
 }
 
@@ -978,6 +992,7 @@ function RowList({
   transferOf,
   setRowTransfer,
   lineErrors,
+  readinessOf,
   comparing,
   setComparing,
 }: {
@@ -992,6 +1007,7 @@ function RowList({
   transferOf: (r: ImportRowVM) => string | null;
   setRowTransfer: (line: number, id: string) => void;
   lineErrors: Record<number, string[]>;
+  readinessOf: (r: ImportRowVM) => Readiness;
   comparing: number | null;
   setComparing: (line: number | null) => void;
 }) {
@@ -1026,13 +1042,20 @@ function RowList({
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="flex flex-wrap items-center gap-2">
                 <span className="num font-semibold">Dòng {r.line}</span>
-                <Badge
-                  variant="secondary"
-                  className={cn(r.status === "error" && "bg-negative-surface text-negative")}
-                >
-                  {r.status === "error" ? <TriangleAlert aria-hidden="true" /> : null}
-                  {STATUS_LABELS[r.status]}
-                </Badge>
+                {r.status === "new" && readinessOf(r) === "needs" ? (
+                  <Badge variant="secondary" className="bg-warning-surface text-warning">
+                    <TriangleAlert aria-hidden="true" />
+                    Cần chọn danh mục
+                  </Badge>
+                ) : (
+                  <Badge
+                    variant="secondary"
+                    className={cn(r.status === "error" && "bg-negative-surface text-negative")}
+                  >
+                    {r.status === "error" ? <TriangleAlert aria-hidden="true" /> : null}
+                    {STATUS_LABELS[r.status]}
+                  </Badge>
+                )}
                 {skipped ? <Badge variant="outline">Bỏ qua</Badge> : null}
                 {d === "keep_both" ? <Badge variant="outline">Giữ cả hai</Badge> : null}
               </span>

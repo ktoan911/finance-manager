@@ -76,6 +76,9 @@ export interface ReportRowVM {
   idsTruncated: boolean;
 }
 
+/** Khóa hàng "Trả thẻ tín dụng" trong bảng của thước đo ví (không phải giao dịch mua). */
+export const REPORT_CARD_PAYMENT_KEY = "__card_payment__";
+
 /** Giới hạn số id giao dịch gắn kèm mỗi hàng. */
 export const REPORT_ROW_ID_LIMIT = 200;
 
@@ -91,5 +94,10 @@ export interface ComparisonReportVM {
   /** Tổng số giao dịch mua khác nhau (đếm riêng, không cộng từ các hàng). */
   purchaseCount: number;
   series: { range: DateRangeVM; total: Yen; isPartial: boolean }[];
+  /**
+   * Ngày có dữ liệu sớm nhất trong phạm vi tài khoản đang xem (`null` = chưa có dữ liệu). UI dùng để phân biệt
+   * kỳ thiếu dữ liệu ("—", "Chưa có dữ liệu…") với kỳ đủ phạm vi mà tổng thực sự bằng ¥0 (UI3-4).
+   */
+  dataStart?: LocalDate | null;
   generatedFor: LocalDate;
 }

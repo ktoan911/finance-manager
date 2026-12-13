@@ -20,10 +20,15 @@ export const MEASURE_HINTS = {
 } as const;
 
 /** "Tăng ¥4.000 (12%)" · "Giảm …" · "Bằng kỳ trước"; tỷ lệ chỉ khi mẫu số khác 0. */
-export function deltaText(current: number, comparison: number | null): string {
+export function deltaText(
+  current: number,
+  comparison: number | null,
+  /** Câu khi bằng nhau: "Bằng kỳ trước" (so cùng mốc) hoặc "Bằng trung bình {n} kỳ" (UI3-10). */
+  equalText = "Bằng kỳ trước",
+): string {
   if (comparison === null) return "—";
   const delta = current - comparison;
-  if (delta === 0) return "Bằng kỳ trước";
+  if (delta === 0) return equalText;
   const verb = delta > 0 ? "Tăng" : "Giảm";
   const pct =
     comparison === 0
