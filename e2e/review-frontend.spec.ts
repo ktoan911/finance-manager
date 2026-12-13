@@ -230,7 +230,6 @@ test.describe("Truy cập: axe khi hộp thoại mở, focus trap, trả focus",
 
   test("Ngân sách: đóng hộp thoại (Escape) trả focus về nút đã mở nó", async ({ page }, info) => {
     test.skip(info.project.name === "mobile", "Một lần trên desktop");
-    test.fail(true, "FE-2: focus rơi về <body> vì hộp thoại được gỡ khỏi cây khi đóng");
     await page.goto("/ngan-sach");
     for (const id of ["open-transfer-budget", "open-advance"]) {
       const trigger = page.getByTestId(id);

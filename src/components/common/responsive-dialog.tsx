@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import { cn } from "@/lib/utils";
 
 /**
@@ -33,9 +34,11 @@ export function ResponsiveDialog({
   /** Selector phần tử nhận focus đầu tiên (mặc định: trường đầu tiên). */
   initialFocus?: string;
 }) {
+  const onCloseAutoFocus = useReturnFocus(open);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
         data-testid={testId}
         onOpenAutoFocus={(e) => {
           if (!initialFocus) return;

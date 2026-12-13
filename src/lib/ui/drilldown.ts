@@ -21,7 +21,6 @@ const SAFE_BASE = "http://so-tien.invalid";
  */
 export function safeBackHref(value: string | undefined | null): string | null {
   if (!value || value.length > 2048) return null;
-  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001F\u007F\\]/.test(value) || value !== value.trim()) return null;
   if (!value.startsWith("/") || value.startsWith("//")) return null;
   let url: URL;
