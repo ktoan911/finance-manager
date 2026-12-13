@@ -1,126 +1,88 @@
 # Sổ Tiền
 
-Quản lý tài chính cá nhân (JPY, Asia/Tokyo) cho một chủ tài khoản. Xem `docs/spec/so-tien-spec.md` (đặc tả),
-`docs/decisions.md` (quyết định kiến trúc D1–D12) và `docs/contracts.md` (hợp đồng dữ liệu giữa các phần).
+Sổ Tiền là ứng dụng quản lý tài chính cá nhân tiếng Việt dành cho một chủ sở hữu. Bạn có thể ghi thu chi, theo dõi ngân sách theo kỳ và xem còn tiêu được bao nhiêu đến ngày lương. Ngày nghiệp vụ dùng múi giờ Asia/Tokyo.
 
-## Yêu cầu
+| Phần | Tính năng |
+| --- | --- |
+| Đợt 1 | Tổng quan, tài khoản và PASMO, giao dịch, ngân sách theo kỳ lương hoặc tháng, ứng và chốt kỳ, dự báo dòng tiền |
+| Đợt 2 | Lịch thu chi định kỳ, kỳ sao kê thẻ, khớp kế hoạch, mô phỏng khoản mua, quỹ mục tiêu, mẫu ngân sách và Kakeibo |
+| Đợt 3 | Nhập CSV, đối soát, quy tắc phân loại, cảnh báo, chia tiền và chi hộ, báo cáo, xuất CSV, sao lưu và khôi phục |
+| Máy tính lãi tiết kiệm | So sánh cách gửi, tính lãi sau thuế và thanh khoản, tính ngược mức góp hoặc thời hạn, lưu kịch bản và nhắc đáo hạn |
+| Đơn vị tiền | Chọn JPY hoặc VND cho toàn bộ sổ. Khi đổi đơn vị, có thể giữ nguyên số tiền hoặc quy đổi theo tỷ giá tự nhập |
 
-- Node.js **24** (`.nvmrc`; `engines` chặn bản khác)
-- pnpm **12** (khai báo ở `packageManager`; `corepack enable` sẽ chọn đúng bản)
-- Không cần dịch vụ ngoài khi chạy local: DB là file SQLite/libSQL ở `.data/dev.db`
+Stack gồm Next.js 16 (App Router, Node.js runtime), React, TypeScript, Tailwind CSS 4, shadcn/ui, Recharts, Zod, Better Auth, Drizzle ORM và libSQL (file local hoặc Turso), cùng Vitest và Playwright.
 
-Stack: Next.js 16 (App Router, Node.js runtime) · TypeScript strict · Tailwind CSS v4 + shadcn/ui ·
-Drizzle ORM + `@libsql/client` (Turso ở production) · Zod · Recharts · Vitest. Mọi dependency được pin
-chính xác; `pnpm-workspace.yaml` chặn bản phát hành mới dưới 7 ngày (`minimumReleaseAge`).
+## Chạy local
 
-## Cài đặt local
+Cần **Node.js 24** (`.nvmrc`) và **pnpm 12**. Phiên bản pnpm chính xác nằm trong `packageManager` của [package.json](package.json).
 
-```bash
-pnpm install
-cp .env.example .env.local      # sửa OWNER_EMAIL, BETTER_AUTH_SECRET; bật AUTH_DEV_LOGIN=1 để đăng nhập dev
-pnpm db:migrate                 # tạo .data/dev.db và chạy migration trong drizzle/
-pnpm db:seed                    # nạp dữ liệu HƯ CẤU (buildFixture theo hôm nay); --reset để nạp lại
-pnpm dev                        # http://localhost:3000
-```
+1. Cài dependency và sao chép cấu hình.
 
-## Lệnh
+   ```bash
+   pnpm install --frozen-lockfile
+   cp .env.example .env.local
+   ```
 
-| Lệnh                           | Việc                                                                        |
-| ------------------------------ | --------------------------------------------------------------------------- |
-| `pnpm dev` / `build` / `start` | Next.js                                                                     |
-| `pnpm lint`                    | ESLint (cấu hình Next + ranh giới import D2)                                |
-| `pnpm typecheck`               | `tsc --noEmit` (strict + `noUncheckedIndexedAccess`)                        |
-| `pnpm test` / `test:watch`     | Vitest: unit (`src/**/*.test.ts`) + integration (`tests/**`, DB libSQL tạm) |
-| `pnpm test:e2e`                | Playwright (worker frontend cài sau)                                        |
-| `pnpm db:generate`             | `drizzle-kit generate` từ `src/db/*schema.ts` vào `drizzle/`                |
-| `pnpm db:migrate`              | Chạy migration lên `TURSO_DATABASE_URL` (mặc định `file:./.data/dev.db`)    |
-| `pnpm db:seed`                 | Nạp fixture hư cấu (chỉ DB file local; từ chối ở production)                |
-| `pnpm format` / `format:check` | Prettier                                                                    |
+2. Trong `.env.local`, đặt `OWNER_EMAIL` và dùng đầu ra của `openssl rand -base64 32` cho `BETTER_AUTH_SECRET`. Đặt `AUTH_DEV_LOGIN=1` để đăng nhập local. Giữ `BETTER_AUTH_URL=http://localhost:3000`, `TURSO_DATABASE_URL=file:./.data/dev.db` và để trống `TURSO_AUTH_TOKEN`.
+3. Chạy migration, nạp dữ liệu hư cấu rồi khởi động.
 
-CI (`.github/workflows/ci.yml`): install `--frozen-lockfile` → lint → typecheck → test → migrate (DB tạm) → build, với env giả.
+   ```bash
+   pnpm db:migrate
+   pnpm db:seed
+   pnpm dev
+   ```
 
-## Cấu trúc
+4. Mở [trang đăng nhập local](http://localhost:3000/login) và chọn **Đăng nhập dev**. Bỏ qua bước seed nếu muốn bắt đầu với sổ trống và tự đi qua luồng Chào mừng. `pnpm db:seed --reset` thay dữ liệu nghiệp vụ trong DB dev bằng dữ liệu mẫu và giữ các bảng xác thực.
 
-```
-src/
-  app/           route & page (frontend); app/(auth), app/api/auth thuộc auth
-  components/ui/ shadcn/ui
-  contracts/     HỢP ĐỒNG CHUNG: Result, enum, Zod input, view-model, TimeFilter
-  domain/        logic thuần: money.ts, dates/ (backend thêm budget/, cashflow/)
-  db/            schema.ts, auth-schema.ts, create-client.ts, client.ts (server-only)
-  server/        env.ts, clock.ts, auth/, queries/, actions/, (repo/ của backend)
-  fixtures/      buildFixture(today) + view-model stub + insertFixture
-drizzle/         migration đã sinh (commit vào Git)
-scripts/         migrate.ts, seed.ts
-tests/           integration (Vitest), auth, support/test-db.ts
-```
+## Xác thực
 
-## Xác thực (D8)
+Better Auth dùng Google OAuth và Drizzle. Ứng dụng chỉ cấp quyền khi Google đã xác minh email và email khớp `OWNER_EMAIL` sau khi bỏ khoảng trắng ở hai đầu và bỏ phân biệt hoa thường. Session dùng cookie `HttpOnly`, `SameSite=Lax`, có `Secure` ở production và hết hạn sau 7 ngày. Proxy phụ trách điều hướng. Mỗi page, query, action và API kiểm quyền chủ sở hữu bằng `requireOwner()`, `requireOwnerForAction()` hoặc `requireOwnerForRoute()` trước khi đọc hoặc ghi dữ liệu. API trả dữ liệu tài chính dùng `Cache-Control: private, no-store`.
 
-Ứng dụng có URL công khai nhưng chỉ **một chủ sở hữu** xem được dữ liệu.
+### Google OAuth
 
-- **Better Auth 1.7.29** + Google OAuth + Drizzle adapter (bảng `user`, `session`, `account`, `verification` trong `src/db/auth-schema.ts`, cùng DB và migration).
-- Chỉ cho vào khi Google trả `email_verified === true` và email trùng `OWNER_EMAIL` (không phân biệt hoa thường, sau trim, khớp chính xác). Chặn ở `validateUserInfo`, hook tạo user, hook tạo session, rồi kiểm lại ở `requireOwner()`.
-- Session: cookie `httpOnly`, `sameSite=lax`, `secure` ở production, sống 7 ngày, không cache trong cookie.
-- `src/proxy.ts` chỉ chuyển hướng UX (chưa có cookie → `/login`, hoặc 401 JSON với `/api/*`). **Không phải ranh giới bảo mật**: mọi điểm vào tự gọi cổng chủ sở hữu.
+1. Trong Google Cloud Console, tạo project và cấu hình màn hình chấp thuận OAuth. Nếu để chế độ Testing, thêm email chủ sở hữu vào **Test users**.
+2. Tạo OAuth client loại **Web application**. Thêm redirect URI cho môi trường sử dụng.
+   - Local dùng `http://localhost:3000/api/auth/callback/google`.
+   - Production dùng `https://<domain-production>/api/auth/callback/google`.
+   - Preview dùng `https://<domain-preview-co-dinh>/api/auth/callback/google`.
+3. Đặt `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL`, `BETTER_AUTH_SECRET` (tối thiểu 32 ký tự) và `BETTER_AUTH_URL` theo môi trường. Giữ các secret ở server và dùng cấu hình triển khai cho Production và Preview. [Biến môi trường mẫu](.env.example) · [Hướng dẫn triển khai](docs/deploy.md)
 
-### Quy tắc cho code mới
+### Đăng nhập dev
 
-| Nơi                                          | Gọi                                                                     | Khi bị từ chối                                                           |
-| -------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| page / layout, query, action (kiểu redirect) | `await requireOwner()`                                                  | redirect `/login`                                                        |
-| server action trả `Result`                   | `const a = await requireOwnerForAction(); if (!a.ok) return a;`         | `{ ok: false, error: { code: "UNAUTHORIZED" \| "FORBIDDEN", message } }` |
-| route handler `src/app/api/**`               | `const a = await requireOwnerForRoute(); if (!a.ok) return a.response;` | 401 / 403 JSON, `Cache-Control: private, no-store`                       |
-
-Lời gọi phải là `await` **đầu tiên** của hàm, trước mọi truy cập dữ liệu. `tests/auth/static-guards.test.ts` quét `src/server/actions/**`, `src/server/queries/**`, `src/app/api/**/route.ts` và mọi page ngoài `(auth)`; test đỏ nếu quên. Hàm cố ý công khai phải có comment `// auth-exempt: <lý do>` ngay trên khai báo. Dùng `privateJson()` / `privateNoStoreHeaders()` (`src/server/auth/http.ts`) cho phản hồi dữ liệu tài chính.
-
-### Tạo OAuth client Google
-
-1. Vào <https://console.cloud.google.com/> → chọn/tạo project → **APIs & Services → OAuth consent screen** (loại External, để chế độ Testing và thêm email chủ sở hữu vào Test users, hoặc Publish).
-2. **Credentials → Create credentials → OAuth client ID** → Application type **Web application**.
-3. **Authorized redirect URIs** (thêm cả hai):
-   - Local: `http://localhost:3000/api/auth/callback/google`
-   - Production: `https://<tên-miền-của-bạn>/api/auth/callback/google`
-4. Copy Client ID / Client secret vào `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
-
-### Biến môi trường (xem `.env.example`)
-
-| Biến                                       | Ghi chú                                                                                    |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `BETTER_AUTH_SECRET`                       | Chuỗi ngẫu nhiên ≥ 32 ký tự (`openssl rand -base64 32`). Bắt buộc ở production.            |
-| `BETTER_AUTH_URL`                          | URL gốc của app (`http://localhost:3000`; production: `https://…`). Bắt buộc ở production. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Từ bước trên. Bắt buộc ở production.                                                       |
-| `OWNER_EMAIL`                              | Email Google duy nhất được vào. Bắt buộc.                                                  |
-| `AUTH_DEV_LOGIN`                           | `1` để bật đăng nhập dev. Ứng dụng **từ chối khởi động** nếu `=1` ở production.            |
-
-Không biến nào có tiền tố `NEXT_PUBLIC_`; secret chỉ nằm phía server.
-
-### Đăng nhập dev (không cần Google)
-
-Chỉ khi `NODE_ENV !== 'production'` **và** `AUTH_DEV_LOGIN=1` (đặt trong `.env.local`). `pnpm dev` chạy `next dev -H 127.0.0.1` (chỉ loopback, không mở ra LAN); đừng bỏ `-H` khi bật dev-login. Endpoint còn tự kiểm: Host phải là localhost/127.0.0.1/[::1] (hoặc host của `BETTER_AUTH_URL`), `Origin` (nếu có) phải cùng host và `Sec-Fetch-Site` phải là same-origin; request từ IP LAN, DNS rebinding hoặc trang khác origin nhận 403. Chạy e2e qua `localhost:3000` / `127.0.0.1`. Nút "Đăng nhập dev" hiện ở `/login`, và có endpoint cho e2e/script:
+`pnpm dev` chỉ lắng nghe trên loopback. Khi bật `AUTH_DEV_LOGIN=1`, nút **Đăng nhập dev** cấp session của `OWNER_EMAIL`. Endpoint kiểm tra host và nguồn request. Khi tắt cờ, endpoint trả 404. Production và Preview phải tắt cờ vì cả hai chạy với `NODE_ENV=production`.
 
 ```bash
-# Lấy cookie session của OWNER_EMAIL
 curl -i -X POST http://localhost:3000/api/auth/dev-login -c cookies.txt
-curl -b cookies.txt http://localhost:3000/        # vào được
+curl -b cookies.txt http://localhost:3000/
+rm cookies.txt
 ```
 
-Playwright (lưu `storageState` rồi dùng lại):
+Trong Playwright, gọi `request.post("/api/auth/dev-login")`, kiểm tra phản hồi thành công và dùng `request.storageState()` nếu cần dùng lại session. Bộ e2e trong repo tự khởi động server và dùng DB riêng.
 
-```ts
-const res = await request.post("/api/auth/dev-login"); // APIRequestContext
-expect(res.ok()).toBeTruthy();
-await request.storageState({ path: "tests/e2e/.auth/owner.json" });
-```
+## Lệnh kiểm tra
 
-Khi tắt (mặc định), endpoint không tồn tại (404).
+| Lệnh | Phạm vi |
+| --- | --- |
+| `pnpm lint` · `pnpm typecheck` | ESLint và TypeScript |
+| `pnpm test` · `pnpm test:watch` | Vitest unit và tích hợp trên libSQL |
+| `pnpm test:acceptance` | 57 kịch bản nghiệm thu độc lập |
+| `pnpm exec playwright install chromium` · `pnpm test:e2e` | Cài trình duyệt lần đầu và chạy luồng desktop, mobile. Có thêm dự án CSP khi đã build |
+| `AUTH_DEV_LOGIN=0 APP_FIXED_NOW= pnpm build` · `pnpm check:secrets` | Build bằng env đã cấu hình, sau đó quét repo, lịch sử Git và bundle trình duyệt |
+| `pnpm smoke -- --url <url>` | Kiểm tra HTTP trên bản đang phục vụ |
+| `pnpm format:check` | Kiểm tra định dạng với Prettier |
 
-### Kiểm tra rò rỉ bundle
+CI chạy lint, typecheck, Vitest, migration trên DB tạm, build và quét secret bằng cấu hình giả. Xem các mốc đã kiểm và cổng cuối tại [bàn giao](docs/HANDOFF.md).
 
-```bash
-pnpm build
-grep -rE "TURSO_|BETTER_AUTH_SECRET|GOOGLE_CLIENT_SECRET" .next/static   # phải không có kết quả
-# và grep giá trị thật của các secret đang dùng trong .env.local
-```
+## Cấu trúc thư mục
 
-Kết quả lần kiểm gần nhất (build với secret "canary"): không có giá trị secret nào trong `.next/static`; chỉ có chuỗi **tên** biến `BETTER_AUTH_SECRET` do mã env của thư viện Better Auth được client bundle kèm (tên, không phải giá trị; không có `TURSO_*`, `GOOGLE_CLIENT_SECRET`).
+- `src/app/`, `src/components/` chứa route và giao diện.
+- `src/contracts/`, `src/domain/` chứa hợp đồng dữ liệu và quy tắc nghiệp vụ thuần.
+- `src/server/`, `src/db/` chứa xác thực, query, action, repository và schema.
+- `src/fixtures/`, `drizzle/`, `scripts/` chứa dữ liệu mẫu, migration và lệnh vận hành.
+- `tests/`, `e2e/` chứa kiểm thử tích hợp, nghiệm thu, kiểm định và Playwright. Unit test nằm cạnh mã trong `src/`.
+
+## Tài liệu
+
+- [Mục lục tài liệu](docs/README.md) và [bàn giao theo đợt](docs/HANDOFF.md)
+- [Hướng dẫn sử dụng](docs/user-guide.md) và [triển khai Vercel + Turso](docs/deploy.md)
+- [Đặc tả](docs/spec/so-tien-spec.md), [quyết định D0–D22](docs/decisions.md), [quy tắc tính toán](docs/calculation-rules.md) và [hợp đồng dữ liệu](docs/contracts.md)
