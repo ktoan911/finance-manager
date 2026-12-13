@@ -20,7 +20,7 @@ import { createTestDb, type TestDb } from "../support/test-db";
 
 describe("FND-1: URL ?anchor/?to ở mép năm 9999 làm sập trang (ném lỗi chưa bắt)", () => {
   const fallback = { kind: "payPeriod" as const, anchor: "2026-12-13" as const };
-  it.fails("FND-1: range=year&anchor=9999-12-31 đọc rồi resolve không ném lỗi", () => {
+  it("FND-1: range=year&anchor=9999-12-31 đọc rồi resolve không ném lỗi", () => {
     expect(() =>
       resolveTimeFilter(
         timeFilterFromSearchParams(new URLSearchParams("range=year&anchor=9999-12-31"), fallback),
@@ -28,7 +28,7 @@ describe("FND-1: URL ?anchor/?to ở mép năm 9999 làm sập trang (ném lỗi
       ),
     ).not.toThrow();
   });
-  it.fails("FND-1: range=custom&from=9999-12-01&to=9999-12-31 không ném lỗi", () => {
+  it("FND-1: range=custom&from=9999-12-01&to=9999-12-31 không ném lỗi", () => {
     expect(() =>
       timeFilterFromSearchParams(
         new URLSearchParams("range=custom&from=9999-12-01&to=9999-12-31"),
@@ -36,25 +36,51 @@ describe("FND-1: URL ?anchor/?to ở mép năm 9999 làm sập trang (ném lỗi
       ),
     ).not.toThrow();
   });
-  it.fails("FND-1: payPeriodContaining('9999-12-28', 25) không ném lỗi", () => {
-    expect(() => payPeriodContaining("9999-12-28", 25)).not.toThrow();
+  it("FND-1: payPeriodContaining('9999-12-28', 25) từ chối đầu vào bằng lỗi có kiểu, không tràn ngày", () => {
+    // 9999 nằm ngoài khoảng năm hợp lệ: hàm thuần từ chối rõ ràng; URL/Zod chặn trước nên trang không 500.
+    expect(() => payPeriodContaining("9999-12-28", 25)).toThrow(/Ngày không hợp lệ/);
+  });
+  it("FND-1: mép khoảng nghiệp vụ (2100-12-31) vẫn tính được kỳ/năm, không tràn", () => {
+    const fb = { kind: "payPeriod" as const, anchor: "2026-12-13" as const };
+    const f = timeFilterFromSearchParams(new URLSearchParams("range=year&anchor=2100-12-31"), fb);
+    expect(() => resolveTimeFilter(f, { payDay: 25 })).not.toThrow();
+    const c = timeFilterFromSearchParams(
+      new URLSearchParams("range=custom&from=2100-12-01&to=2100-12-31"),
+      fb,
+    );
+    expect(c.kind).toBe("custom");
+  });
+  it("FND-1: ngày ngoài 2000–2100 trong URL rơi về mặc định", () => {
+    const fb = { kind: "payPeriod" as const, anchor: "2026-12-13" as const };
+    expect(
+      timeFilterFromSearchParams(new URLSearchParams("range=year&anchor=9999-12-31"), fb),
+    ).toEqual({ kind: "year", anchor: "2026-12-13" });
+    expect(
+      timeFilterFromSearchParams(
+        new URLSearchParams("range=custom&from=1999-12-01&to=2000-01-05"),
+        fb,
+      ),
+    ).toEqual(fb);
   });
 });
 
 describe("FND-2: năm 0001–0099 bị Date.UTC hiểu thành 1901–1999", () => {
-  it("đối chứng: localDateSchema hiện CHẤP NHẬN năm 0050", () => {
-    expect(localDateSchema.safeParse("0050-01-01").success).toBe(true);
-    expect(isLocalDate("0050-01-01")).toBe(true);
-  });
-  it.fails("FND-2: addDays('0050-01-01', 1) = '0050-01-02' (hiện ra '1950-01-02')", () => {
-    expect(addDays("0050-01-01", 1)).toBe("0050-01-02");
-  });
-  it.fails("FND-2: payPeriodContaining('0050-03-10', 25) nằm trong năm 0050", () => {
-    expect(payPeriodContaining("0050-03-10", 25).start).toBe("0050-02-25");
-    expect(addDays(payPeriodContaining("0050-03-10", 25).endExclusive, -1)).toBe("0050-03-24");
-  });
-  it.fails("FND-2: localDateSchema từ chối năm ngoài phạm vi nghiệp vụ (ví dụ < 1900)", () => {
+  it("năm 0050 bị từ chối ở cả Zod lẫn isLocalDate", () => {
     expect(localDateSchema.safeParse("0050-01-01").success).toBe(false);
+    expect(isLocalDate("0050-01-01")).toBe(false);
+  });
+  it("FND-2: addDays('0050-01-01', 1) bị từ chối, không còn trả '1950-01-02'", () => {
+    expect(() => addDays("0050-01-01", 1)).toThrow(/Ngày không hợp lệ/);
+  });
+  it("FND-2: payPeriodContaining('0050-03-10', 25) bị từ chối, không tính sang năm 1950", () => {
+    expect(() => payPeriodContaining("0050-03-10", 25)).toThrow(/Ngày không hợp lệ/);
+  });
+  it("FND-2: localDateSchema từ chối năm ngoài phạm vi nghiệp vụ (ví dụ < 1900)", () => {
+    expect(localDateSchema.safeParse("0050-01-01").success).toBe(false);
+    expect(localDateSchema.safeParse("1999-12-31").success).toBe(false);
+    expect(localDateSchema.safeParse("2101-01-01").success).toBe(false);
+    expect(localDateSchema.safeParse("2000-01-01").success).toBe(true);
+    expect(localDateSchema.safeParse("2100-12-31").success).toBe(true);
   });
 });
 
@@ -89,14 +115,14 @@ describe("FND-4: updatePlannedItem cho phép khoản chi 'confirmed' (create th�
 });
 
 describe("FND-5: allocateByWeights dồn phần dư vào phần tử cuối kể cả khi trọng số = 0", () => {
-  it.fails("FND-5: phần có trọng số 0 nhận 0", () => {
+  it("FND-5: phần có trọng số 0 nhận 0", () => {
     // 50/50/0 của ¥5: phần thứ ba (0%) không được nhận ¥1.
     expect(allocateByWeights(yen(5), [1, 1, 0])).toEqual([2, 3, 0]);
   });
 });
 
 describe("FND-6: parseYenInput nhận chuỗi hai dấu '+-5'", () => {
-  it.fails("FND-6: '+-5' và '+¥-5' không hợp lệ", () => {
+  it("FND-6: '+-5' và '+¥-5' không hợp lệ", () => {
     expect(parseYenInput("+-5", { allowNegative: true }).ok).toBe(false);
     expect(parseYenInput("+¥-5", { allowNegative: true }).ok).toBe(false);
   });

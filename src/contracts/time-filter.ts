@@ -8,7 +8,7 @@ import {
   addDays,
   diffDays,
   formatRangeVi,
-  isLocalDate,
+  isBusinessDate,
   parseLocalDate,
   periodContaining,
   PERIOD_KINDS,
@@ -20,7 +20,7 @@ import {
   type PeriodKind,
 } from "@/domain/dates";
 import type { BudgetMode } from "./enums";
-import { localDateSchema } from "./primitives";
+import { localDateSchema, rangeEdgeDateSchema } from "./primitives";
 import { getParam, type SearchParamsLike } from "./search-params";
 import type { DateRangeVM } from "./view-models/common";
 
@@ -50,7 +50,11 @@ export type TimeFilter =
 export const timeFilterSchema = z.union([
   z.object({ kind: z.enum(PERIOD_KINDS), anchor: localDateSchema }),
   z
-    .object({ kind: z.literal("custom"), start: localDateSchema, endExclusive: localDateSchema })
+    .object({
+      kind: z.literal("custom"),
+      start: localDateSchema,
+      endExclusive: rangeEdgeDateSchema,
+    })
     .refine((v) => v.endExclusive > v.start, {
       message: "Ngày kết thúc phải sau ngày bắt đầu",
       path: ["endExclusive"],
@@ -142,7 +146,7 @@ export function timeFilterFromSearchParams(
   if (kind === "custom") {
     const from = getParam(params, "from");
     const to = getParam(params, "to");
-    if (!isLocalDate(from) || !isLocalDate(to) || to < from) return fallback;
+    if (!isBusinessDate(from) || !isBusinessDate(to) || to < from) return fallback;
     const parsed = timeFilterSchema.safeParse({
       kind: "custom",
       start: from,
@@ -153,6 +157,7 @@ export function timeFilterFromSearchParams(
 
   const anchorParam = getParam(params, "anchor");
   const fallbackAnchor = fallback.kind === "custom" ? fallback.start : fallback.anchor;
-  const anchor = isLocalDate(anchorParam) ? anchorParam : fallbackAnchor;
+  // Ngày ngoài khoảng năm nghiệp vụ (2000–2100) → dùng anchor mặc định (FND-1), không ném lỗi.
+  const anchor = isBusinessDate(anchorParam) ? anchorParam : fallbackAnchor;
   return { kind: kind as PeriodKind, anchor };
 }
