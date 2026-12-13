@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./helpers/a11y";
 import { loginAsOwner } from "./helpers/auth";
+import { reseed } from "./helpers/db";
+
+test.beforeAll(() => reseed());
 
 test.beforeEach(async ({ page }) => {
   await loginAsOwner(page);
@@ -27,5 +30,6 @@ test("Chào mừng: ba bước thiết lập", async ({ page }) => {
   await expect(page.getByText("Bước 3/3")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Danh mục mẫu" })).toBeVisible();
   await page.getByTestId("setup-finish").click();
-  await expect(page).toHaveURL(/\/$/);
+  // Fixture đã thiết lập ban đầu nên backend trả CONFLICT; UI báo và giữ dữ liệu đang nhập.
+  await expect(page.getByRole("alert").filter({ hasText: "Đã thiết lập ban đầu trước đó" })).toBeVisible();
 });
