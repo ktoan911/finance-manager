@@ -34,14 +34,14 @@ Lỗi đáng kể:
 
 Config tạm `playwright.review.config.ts` là bản sao `playwright.config.ts` với cổng 3800/3801. File này không commit. Cần chạy `pnpm build` trước để có dự án `prod-csp`.
 
-| Lệnh                                                                                         | Kết quả                                                                        |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `pnpm build`                                                                                 | đạt; mọi route đều `ƒ` (động)                                                  |
-| `playwright test -c playwright.review.config.ts --grep-invert @screenshots` (bộ e2e hiện có) | 17 đạt, 2 bỏ qua (mobile)                                                      |
+| Lệnh                                                                                         | Kết quả                                                                                                                                     |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm build`                                                                                 | đạt; mọi route đều `ƒ` (động)                                                                                                               |
+| `playwright test -c playwright.review.config.ts --grep-invert @screenshots` (bộ e2e hiện có) | 17 đạt, 2 bỏ qua (mobile)                                                                                                                   |
 | `playwright test -c playwright.review.config.ts e2e/review-frontend.spec.ts`                 | 32 test: 24 xanh (trong đó 9 là `test.fail`: lỗi đang có, tái hiện đúng), 8 bỏ qua ở mobile; chạy cả bộ (gồm bộ hiện có): 42 đạt, 10 bỏ qua |
-| `playwright test -c playwright.review.config.ts e2e/review-csp.spec.ts` (`prod-csp`)         | đạt                                                                            |
-| `pnpm vitest run tests/review/frontend-drilldown.test.ts`                                    | 1 đạt, 1 expected fail (FE-1)                                                  |
-| `pnpm lint`, `pnpm typecheck`, `pnpm test`                                                   | đạt                                                                            |
+| `playwright test -c playwright.review.config.ts e2e/review-csp.spec.ts` (`prod-csp`)         | đạt                                                                                                                                         |
+| `pnpm vitest run tests/review/frontend-drilldown.test.ts`                                    | 1 đạt, 1 expected fail (FE-1)                                                                                                               |
+| `pnpm lint`, `pnpm typecheck`, `pnpm test`                                                   | đạt                                                                                                                                         |
 
 ### Test thêm
 
