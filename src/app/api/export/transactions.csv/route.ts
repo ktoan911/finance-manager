@@ -8,7 +8,32 @@ import { buildTransactionsCsv, exportInputFromSearchParams } from "@/server/repo
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Xuất CSV giao dịch theo bộ lọc đang áp dụng (toàn bộ kết quả, không phân trang). */
+/**
+ * R6-3: trả CSV theo luồng (từng khối dòng, mã hóa UTF-8 dần) để phản hồi không bị giới hạn 4,5 MB
+ * của Vercel Functions khi xuất hàng chục nghìn giao dịch. Cắt theo ranh giới dòng (`\r\n`) nên
+ * không bao giờ tách đôi một ký tự nhiều byte; BOM ở đầu chuỗi (nếu có) đi trong khối đầu tiên.
+ */
+function streamCsv(text: string, linesPerChunk = 2_000): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= text.length) {
+        controller.close();
+        return;
+      }
+      let end = offset;
+      for (let i = 0; i < linesPerChunk && end < text.length; i++) {
+        const next = text.indexOf("\r\n", end);
+        end = next === -1 ? text.length : next + 2;
+      }
+      controller.enqueue(encoder.encode(text.slice(offset, end)));
+      offset = end;
+    },
+  });
+}
+
+/** Xuất CSV giao dịch theo bộ lọc đang áp dụng (toàn bộ kết quả, không phân trang), dạng stream. */
 export async function GET(request: NextRequest) {
   const auth = await requireOwnerForRoute();
   if (!auth.ok) return auth.response;
@@ -21,7 +46,7 @@ export async function GET(request: NextRequest) {
       "Content-Disposition": `attachment; filename="${result.fileName}"`,
       "X-Content-Type-Options": "nosniff",
     });
-    return new Response(result.body, { status: 200, headers });
+    return new Response(streamCsv(result.body), { status: 200, headers });
   } catch (error) {
     console.error("[export] failed", error);
     return privateJson(
