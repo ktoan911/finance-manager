@@ -42,7 +42,8 @@ describe("seed Đợt 3", () => {
     await insertFixture(t.db, fx, { reset: true });
     await insertWave3Fixture(t.db, fx);
     expect(await t.db.select().from(w3.categoryRules)).toHaveLength(3);
-    // Không xóa Đợt 3 trước thì reset bị khóa ngoại chặn: đó là lý do script gọi deleteWave3Data trước.
-    await expect(insertFixture(t.db, fx, { reset: true })).rejects.toThrow();
+    // D16.3: reset dùng wipeBusinessData chung nên xóa được cả Đợt 3 mà không cần deleteWave3Data trước.
+    await insertFixture(t.db, fx, { reset: true });
+    expect(await t.db.select().from(w3.categoryRules)).toHaveLength(0);
   });
 });

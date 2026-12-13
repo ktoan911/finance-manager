@@ -53,8 +53,8 @@ describe("IMP-1: regex quy tắc chống ReDoS", () => {
 });
 
 describe("IMP-2: giới hạn kích thước tệp khớp với giới hạn body của server action", () => {
-  it.fails(
-    "IMP-2: next.config.ts đặt serverActions.bodySizeLimit đủ cho MAX_IMPORT_FILE_BYTES",
+  it(
+    "IMP-2 (phần Next đã sửa: bodySizeLimit 12mb; phần giới hạn Vercel 4,5 MB còn mở): next.config.ts đặt serverActions.bodySizeLimit đủ cho MAX_IMPORT_FILE_BYTES",
     () => {
       const cfg = readFileSync(join(process.cwd(), "next.config.ts"), "utf8");
       expect(cfg).toMatch(/bodySizeLimit/);
