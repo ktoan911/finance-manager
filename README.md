@@ -69,3 +69,5 @@ pnpm build
 grep -rE "TURSO_|BETTER_AUTH_SECRET|GOOGLE_CLIENT_SECRET" .next/static   # phải không có kết quả
 # và grep giá trị thật của các secret đang dùng trong .env.local
 ```
+
+Kết quả lần kiểm gần nhất (build với secret "canary"): không có giá trị secret nào trong `.next/static`; chỉ có chuỗi **tên** biến `BETTER_AUTH_SECRET` do mã env của thư viện Better Auth được client bundle kèm (tên, không phải giá trị; không có `TURSO_*`, `GOOGLE_CLIENT_SECRET`).
