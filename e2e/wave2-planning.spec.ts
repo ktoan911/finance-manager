@@ -104,7 +104,7 @@ test("Nếu mua món này?: xem trước không ghi, đóng giữ nguyên dữ l
   await form.getByLabel("Tài khoản thanh toán").selectOption({ index: 1 });
   const result = page.getByTestId("simulation-result");
   await expect(result.getByTestId("sim-available")).toBeVisible();
-  await expect(result).toContainText("Đáy mới");
+  await expect(result).toContainText("Số dư thấp nhất sau khi mua");
   await expectNoSeriousA11yViolations(page, "[data-testid=simulation-form]");
   await form.getByTestId("sim-continue").click();
   await expect(page.getByTestId("simulation-confirm")).toContainText("Chưa mua?");
