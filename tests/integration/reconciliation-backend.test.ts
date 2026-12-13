@@ -209,6 +209,7 @@ describe("getReconciliation", () => {
     });
     if (!pv.ok) throw new Error("preview");
     const done = await importActions.commitImport({
+      moneyEpoch: 0,
       batchId: pv.data.batchId,
       idempotencyKey: pv.data.idempotencyKey,
       decisions: [
@@ -227,6 +228,7 @@ describe("getReconciliation", () => {
 describe("saveReconciliation", () => {
   const save = (vm: { bookFingerprint: string }, over: Record<string, unknown> = {}) =>
     reconActions.saveReconciliation({
+      moneyEpoch: 0,
       ...range,
       idempotencyKey: crypto.randomUUID(),
       statementBalance: 100_000,
@@ -314,6 +316,7 @@ describe("saveReconciliation", () => {
   it("validate đầu vào và lỗi không lộ SQL", async () => {
     expect(
       await reconActions.saveReconciliation({
+        moneyEpoch: 0,
         ...range,
         idempotencyKey: "x",
         statementBalance: 1,

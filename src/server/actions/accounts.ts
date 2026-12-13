@@ -15,7 +15,7 @@ import {
 import { getDb } from "@/db/client";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
-import { revalidateFinancialPages } from "@/server/action-support";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { getToday } from "@/server/clock";
 import { accountsRepo, withWriteTransaction } from "@/server/repo";
 import * as s from "@/db/schema";
@@ -42,7 +42,7 @@ export async function createAccount(input: CreateAccountInput): Promise<Result<A
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const out = await withWriteTransaction(await getDb(), async (tx) => {
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       const existing = await accountsRepo.listAccounts(tx, { includeArchived: true });
       const row = await accountsRepo.createAccount(tx, {
         name: d.name,
@@ -69,7 +69,7 @@ export async function updateAccount(input: UpdateAccountInput): Promise<Result<A
   if (!parsed.ok) return parsed;
   try {
     const { id, ...patch } = parsed.data;
-    const result = await withWriteTransaction(await getDb(), async (tx) => {
+    const result = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       await accountsRepo.updateAccount(tx, id, patch);
       return accountResult(tx, id);
     });

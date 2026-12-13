@@ -8,11 +8,10 @@ import {
 } from "@/contracts/wave2";
 import { getDb } from "@/db/client";
 import type { LocalDate } from "@/domain/dates";
-import { revalidateFinancialPages } from "@/server/action-support";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { parseInput, toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
-import { withWriteTransaction } from "@/server/repo";
 import * as kakeiboRepo from "@/server/repo/kakeibo";
 
 /**
@@ -28,7 +27,7 @@ export async function saveReflection(
   if (!parsed.ok) return parsed;
   try {
     const today = getToday();
-    const vm = await withWriteTransaction(await getDb(), async (tx) => {
+    const vm = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       const { period } = await kakeiboRepo.saveReflection(tx, parsed.data);
       return kakeiboRepo.reflectionVM(tx, period.start as LocalDate, today);
     });

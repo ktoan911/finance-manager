@@ -72,6 +72,7 @@ describe("tiền giữ quỹ (D7, D14.1)", () => {
 
     okData(
       await goalsActions.holdToGoal({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         goalId: FX.goals.travel,
         periodStart: A,
@@ -83,6 +84,7 @@ describe("tiền giữ quỹ (D7, D14.1)", () => {
     ).find((x) => x.amount >= 5_000 && x.deletedAt === null)!;
     okData(
       await goalsActions.linkGoalSpending({
+        moneyEpoch: 0,
         goalId: FX.goals.travel,
         transactionId: expense.id,
         amount: 5_000,
@@ -110,6 +112,7 @@ describe("lần định kỳ ảo (D13)", () => {
   it("lần chưa sinh hiện dạng ảo, không trùng lần đã sinh (occurrenceKey)", async () => {
     const rule = okData(
       await recurringActions.createRecurringRule({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         kind: "bill" as const,
         name: "Phí gym",
@@ -169,7 +172,7 @@ describe("lần định kỳ ảo (D13)", () => {
 
 describe("trả thẻ theo kỳ sao kê (D13.1/D13.3)", () => {
   it("trả một phần: còn phải trả giảm ngay, không tính trùng với lần quẹt hay khoản đã trả", async () => {
-    okData(await settingsActions.updateSettings({ forecastExtraDays: 40 }));
+    okData(await settingsActions.updateSettings({ moneyEpoch: 0, forecastExtraDays: 40 }));
     okData(
       await cardActions.setCardSchedule({
         cardAccountId: FX.accounts.card,
@@ -196,6 +199,7 @@ describe("trả thẻ theo kỳ sao kê (D13.1/D13.3)", () => {
     // Trả trước 5.000 hôm nay (không đồng bộ kế hoạch): dự báo vẫn đúng ngay.
     okData(
       await transactionsActions.createTransfer({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         date: TODAY,
         fromAccountId: FX.accounts.bank,

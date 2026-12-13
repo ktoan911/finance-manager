@@ -34,7 +34,7 @@ import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useActionForm } from "@/hooks/use-action-form";
+import { useActionForm, type SubmitMoney } from "@/hooks/use-action-form";
 import { fmtDate, fmtDateFull } from "@/lib/ui/format";
 import { personStatus } from "./sharing-labels";
 
@@ -392,8 +392,8 @@ function CostShareForm({
   };
 
   const save = async () => {
-    const r = await form.run(() =>
-      actions.upsertCostShare({
+    const r = await form.run((_key, submitMoney) =>
+      submitMoney(actions.upsertCostShare, {
         splitId,
         kind,
         myShare: mine,
@@ -654,8 +654,8 @@ function RefundForm({
   if (!line) return <Notice>Dòng này đã được hoàn đủ.</Notice>;
 
   const save = async () => {
-    const r = await form.run(async (idempotencyKey) => {
-      const created = await actions.createTransaction({
+    const r = await form.run(async (idempotencyKey, submitMoney) => {
+      const created = await submitMoney(actions.createTransaction, {
         type: "refund",
         idempotencyKey,
         date: date as LocalDate,
@@ -666,7 +666,7 @@ function RefundForm({
         note: `Hoàn tiền: ${describe(tx)}`,
       });
       if (!created.ok) return created;
-      return actions.linkRefund({
+      return submitMoney(actions.linkRefund, {
         refundTransactionId: created.data.transaction.id,
         originalTransactionId: tx.id,
         originalSplitId: line.splitId,
@@ -811,7 +811,10 @@ function ReimburseForm({
     return null;
   };
 
-  const run = async (fn: () => Promise<Result<unknown>>, message: string) => {
+  const run = async (
+    fn: (key: string, submitMoney: SubmitMoney) => Promise<Result<unknown>>,
+    message: string,
+  ) => {
     const r = await form.run(fn);
     if (r?.ok) {
       toast.success(message);
@@ -850,8 +853,8 @@ function ReimburseForm({
             disabled={form.pending}
             onClick={() =>
               run(
-                () =>
-                  actions.linkReimbursement({
+                (_key, submitMoney) =>
+                  submitMoney(actions.linkReimbursement, {
                     incomeTransactionId: income.id,
                     links: links.map((l) => ({ participantId: l.p.id, amount: l.amount })),
                   }),

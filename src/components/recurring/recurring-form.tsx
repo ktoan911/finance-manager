@@ -18,6 +18,7 @@ import type {
   ResumeRecurringRuleInput,
   SeriesChangePreviewVM,
   UpdateRecurringSeriesInput,
+  PreviewSeriesChangeInput,
 } from "@/contracts/wave2";
 import { addDays, daysInMonth, isLocalDate, type LocalDate } from "@/domain/dates";
 import { previewOccurrences, type RecurrenceFrequency } from "@/domain/planning";
@@ -40,10 +41,7 @@ import { cn } from "@/lib/utils";
 import { FREQUENCY_OPTIONS, WEEKDAYS } from "./labels";
 
 /** Tham số xem trước "Sửa cả chuỗi" (query `previewSeriesChange`, không ghi). */
-export type SeriesPreviewRequest = Omit<
-  UpdateRecurringSeriesInput,
-  "idempotencyKey" | "previewToken"
->;
+export type SeriesPreviewRequest = PreviewSeriesChangeInput;
 
 export interface RecurringActions {
   createRecurringRule: (i: CreateRecurringRuleInput) => Promise<Result<RecurringRuleResult>>;
@@ -163,8 +161,8 @@ export function RecurringRulePanel({
       ];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(formRef.current);
-    const r = await form.run((key) =>
-      createRecurringRule({
+    const r = await form.run((key, submitMoney) =>
+      submitMoney(createRecurringRule, {
         idempotencyKey: key,
         kind,
         name: name.trim(),
@@ -529,8 +527,8 @@ export function SeriesEditPanel({
 
   const save = async () => {
     if (!preview) return;
-    const r = await form.run((key) =>
-      actions.updateRecurringSeries({
+    const r = await form.run((key, submitMoney) =>
+      submitMoney(actions.updateRecurringSeries, {
         idempotencyKey: key,
         ruleId: rule.id,
         fromOriginalDate: fromDate,
@@ -544,7 +542,7 @@ export function SeriesEditPanel({
       toast.success(`Đã cập nhật chuỗi từ ${fmtDate(preview.firstDate ?? fromDate, today)}.`);
       onOpenChange(false);
       router.refresh();
-    } else if (r && !r.ok && r.error.code === "CONFLICT") {
+    } else if (r && r.error.code === "CONFLICT" && r.error.details?.reason !== "currency_changed") {
       setConflict(true);
       setPreview(null);
       void runPreview();

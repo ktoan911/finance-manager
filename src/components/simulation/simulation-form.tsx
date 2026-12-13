@@ -234,8 +234,8 @@ export function SimulationForm({
     if (!sim) return;
     const d = sim.draft;
     const account = d.method.kind === "cash" ? d.method.accountId : d.method.cardAccountId;
-    const r = await save.run((key) =>
-      actions.createTransaction({
+    const r = await save.run((key, submitMoney) =>
+      submitMoney(actions.createTransaction, {
         type: "expense",
         idempotencyKey: key,
         date: d.date,
@@ -257,8 +257,8 @@ export function SimulationForm({
 
   const savePlan = async () => {
     if (!sim) return;
-    const r = await save.run((key) =>
-      actions.savePlannedPurchase({
+    const r = await save.run((key, submitMoney) =>
+      submitMoney(actions.savePlannedPurchase, {
         ...sim.draft,
         idempotencyKey: key,
         simulationHash: sim.vm.simulationHash,
@@ -271,7 +271,7 @@ export function SimulationForm({
       onDirtyChange?.(false);
       onClose();
       router.refresh();
-    } else if (r && !r.ok && r.error.code === "CONFLICT") {
+    } else if (r && r.error.code === "CONFLICT" && r.error.details?.reason !== "currency_changed") {
       setStale(true);
       setStep("form");
       reqId.current++;

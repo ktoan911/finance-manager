@@ -1,9 +1,9 @@
 import "server-only";
 import {
-  updateRecurringSeriesInputSchema,
+  previewSeriesChangeInputSchema,
+  type PreviewSeriesChangeInput,
   type RecurringListVM,
   type SeriesChangePreviewVM,
-  type UpdateRecurringSeriesInput,
 } from "@/contracts/wave2";
 import { AppError, zodFieldErrors, type TimeFilter } from "@/contracts";
 import { getDb } from "@/db/client";
@@ -25,21 +25,14 @@ export async function getRecurringList(
   return buildRecurringListVM(await getDb(), getToday());
 }
 
-export type PreviewSeriesChangeInput = Omit<
-  UpdateRecurringSeriesInput,
-  "idempotencyKey" | "previewToken"
->;
+export type { PreviewSeriesChangeInput } from "@/contracts/wave2";
 
 /** Xem trước "Sửa cả chuỗi" (không ghi). Trả `previewToken` để gửi kèm `updateRecurringSeries`. */
 export async function previewSeriesChange(
   input: PreviewSeriesChangeInput,
 ): Promise<SeriesChangePreviewVM> {
   await requireOwner();
-  const parsed = updateRecurringSeriesInputSchema.safeParse({
-    ...input,
-    idempotencyKey: "00000000-0000-4000-8000-000000000000",
-    previewToken: "preview",
-  });
+  const parsed = previewSeriesChangeInputSchema.safeParse(input);
   if (!parsed.success) {
     throw new AppError("VALIDATION", "Dữ liệu chưa hợp lệ", zodFieldErrors(parsed.error));
   }

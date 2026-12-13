@@ -81,6 +81,7 @@ const preview = async (text: string | Uint8Array, extra: Record<string, unknown>
 };
 const commit = (vm: ImportPreviewVM, over: Record<string, unknown> = {}) =>
   importActions.commitImport({
+    moneyEpoch: 0,
     batchId: vm.batchId,
     idempotencyKey: vm.idempotencyKey,
     decisions: [],
@@ -576,6 +577,7 @@ describe("commitImport", () => {
     const vm = await preview(BASIC);
     expect(
       await importActions.commitImport({
+        moneyEpoch: 0,
         batchId: vm.batchId,
         idempotencyKey: "0".repeat(64),
         decisions: [],
@@ -583,6 +585,7 @@ describe("commitImport", () => {
     ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
     expect(
       await importActions.commitImport({
+        moneyEpoch: 0,
         batchId: "zzz",
         idempotencyKey: vm.idempotencyKey,
         decisions: [],
@@ -590,6 +593,7 @@ describe("commitImport", () => {
     ).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
     expect(
       await importActions.commitImport({
+        moneyEpoch: 0,
         batchId: vm.batchId,
         idempotencyKey: "xyz",
         decisions: [],

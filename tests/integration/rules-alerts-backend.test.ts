@@ -283,6 +283,7 @@ describe("evaluateThreshold (thuần)", () => {
 describe("cảnh báo theo ngưỡng", () => {
   const th = async (over: Record<string, unknown>) => {
     const r = await rulesActions.createAlertThreshold({
+      moneyEpoch: 0,
       scope: "category",
       categoryId: FX.categories.dining,
       thresholdType: "percent",
@@ -308,6 +309,7 @@ describe("cảnh báo theo ngưỡng", () => {
     });
     expect(
       await rulesActions.createAlertThreshold({
+        moneyEpoch: 0,
         scope: "category",
         categoryId: FX.categories.dining,
         thresholdType: "percent",
@@ -316,6 +318,7 @@ describe("cảnh báo theo ngưỡng", () => {
     ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
     expect(
       await rulesActions.createAlertThreshold({
+        moneyEpoch: 0,
         scope: "total",
         thresholdType: "amount",
         value: 1000,
@@ -323,6 +326,7 @@ describe("cảnh báo theo ngưỡng", () => {
     ).toMatchObject({ ok: true });
     expect(
       await rulesActions.createAlertThreshold({
+        moneyEpoch: 0,
         scope: "total",
         thresholdType: "amount",
         value: 1000,
@@ -330,6 +334,7 @@ describe("cảnh báo theo ngưỡng", () => {
     ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
     expect(
       await rulesActions.createAlertThreshold({
+        moneyEpoch: 0,
         scope: "category",
         thresholdType: "percent",
         value: 80,
@@ -337,6 +342,7 @@ describe("cảnh báo theo ngưỡng", () => {
     ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
     expect(
       await rulesActions.createAlertThreshold({
+        moneyEpoch: 0,
         scope: "category",
         categoryId: FX.categories.income,
         thresholdType: "percent",
@@ -345,6 +351,7 @@ describe("cảnh báo theo ngưỡng", () => {
     ).toMatchObject({ ok: false });
     expect(
       await rulesActions.createAlertThreshold({
+        moneyEpoch: 0,
         scope: "total",
         thresholdType: "percent",
         value: 5000,
@@ -352,19 +359,29 @@ describe("cảnh báo theo ngưỡng", () => {
     ).toMatchObject({ ok: false });
     expect(
       await rulesActions.createAlertThreshold({
+        moneyEpoch: 0,
         scope: "category",
         categoryId: "nope",
         thresholdType: "percent",
         value: 80,
       }),
     ).toMatchObject({ ok: false });
-    const upd = await rulesActions.updateAlertThreshold({ id: a.id, value: 90, enabled: false });
+    const upd = await rulesActions.updateAlertThreshold({
+      moneyEpoch: 0,
+      id: a.id,
+      value: 90,
+      enabled: false,
+    });
     expect(upd).toMatchObject({ ok: true, data: { value: 90, enabled: false } });
-    expect(await rulesActions.updateAlertThreshold({ id: a.id, value: 2000 })).toMatchObject({
+    expect(
+      await rulesActions.updateAlertThreshold({ moneyEpoch: 0, id: a.id, value: 2000 }),
+    ).toMatchObject({
       ok: false,
       error: { code: "VALIDATION" },
     });
-    expect(await rulesActions.updateAlertThreshold({ id: "zzz", value: 5 })).toMatchObject({
+    expect(
+      await rulesActions.updateAlertThreshold({ moneyEpoch: 0, id: "zzz", value: 5 }),
+    ).toMatchObject({
       ok: false,
       error: { code: "NOT_FOUND" },
     });
@@ -508,6 +525,7 @@ describe("cảnh báo theo ngưỡng", () => {
   it("scope cashflow chỉ nhận ngưỡng tiền, không danh mục; trùng thì CONFLICT, khác scope total thì không trùng", async () => {
     expect(
       await rulesActions.createAlertThreshold({
+        moneyEpoch: 0,
         scope: "cashflow",
         thresholdType: "percent",
         value: 50,
@@ -515,6 +533,7 @@ describe("cảnh báo theo ngưỡng", () => {
     ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
     expect(
       await rulesActions.createAlertThreshold({
+        moneyEpoch: 0,
         scope: "cashflow",
         categoryId: FX.categories.dining,
         thresholdType: "amount",
@@ -523,6 +542,7 @@ describe("cảnh báo theo ngưỡng", () => {
     ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
     expect(
       await rulesActions.createAlertThreshold({
+        moneyEpoch: 0,
         scope: "cashflow",
         thresholdType: "amount",
         value: 50_000,
@@ -530,6 +550,7 @@ describe("cảnh báo theo ngưỡng", () => {
     ).toMatchObject({ ok: true });
     expect(
       await rulesActions.createAlertThreshold({
+        moneyEpoch: 0,
         scope: "cashflow",
         thresholdType: "amount",
         value: 50_000,
@@ -537,6 +558,7 @@ describe("cảnh báo theo ngưỡng", () => {
     ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
     expect(
       await rulesActions.createAlertThreshold({
+        moneyEpoch: 0,
         scope: "total",
         thresholdType: "amount",
         value: 50_000,
@@ -549,7 +571,7 @@ describe("cảnh báo theo ngưỡng", () => {
     const key = (await rulesQueries.getAlerts()).alerts[0]!.alertKey!;
     await rulesActions.dismissAlert({ alertKey: key, idempotencyKey: crypto.randomUUID() });
     expect(await t.db.select().from(w3.alertEvents)).toHaveLength(1);
-    await rulesActions.updateAlertThreshold({ id: low.id, enabled: false });
+    await rulesActions.updateAlertThreshold({ moneyEpoch: 0, id: low.id, enabled: false });
     expect((await rulesQueries.getAlerts()).alerts[0]).toMatchObject({
       level: "below",
       firstReachedAt: null,

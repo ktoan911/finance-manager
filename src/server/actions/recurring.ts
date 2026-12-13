@@ -21,7 +21,7 @@ import {
 import { getDb } from "@/db/client";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
-import { revalidateFinancialPages } from "@/server/action-support";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { getToday } from "@/server/clock";
 import { withWriteTransaction } from "@/server/repo";
 import { loadRule, type LoadedRule } from "@/server/repo/recurring";
@@ -57,7 +57,7 @@ export async function createRecurringRule(
   if (!parsed.ok) return parsed;
   try {
     const today = getToday();
-    const res = await withWriteTransaction(await getDb(), (tx) =>
+    const res = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
       createRule(tx, parsed.data, today),
     );
     revalidateFinancialPages();
@@ -77,7 +77,7 @@ export async function updateRecurringSeries(
   if (!parsed.ok) return parsed;
   try {
     const today = getToday();
-    const res = await withWriteTransaction(await getDb(), (tx) =>
+    const res = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
       splitSeriesOp(tx, parsed.data, today),
     );
     revalidateFinancialPages();
@@ -98,7 +98,9 @@ export async function modifyOccurrence(
   try {
     const today = getToday();
     return done(
-      await withWriteTransaction(await getDb(), (tx) => modifyOccurrenceOp(tx, parsed.data, today)),
+      await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
+        modifyOccurrenceOp(tx, parsed.data, today),
+      ),
     );
   } catch (error) {
     return toErr(error);

@@ -24,7 +24,7 @@ import {
   type UpsertCostShareInput,
 } from "@/contracts/wave3/sharing";
 import { getDb } from "@/db/client";
-import { revalidateFinancialPages } from "@/server/action-support";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { parseInput, toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { withWriteTransaction } from "@/server/repo/executor";
@@ -69,7 +69,7 @@ export async function upsertCostShare(input: UpsertCostShareInput): Promise<Resu
   const parsed = parseInput(upsertCostShareInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    const out = await withWriteTransaction(await getDb(), (tx) =>
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
       sharing.upsertCostShare(tx, parsed.data),
     );
     if (!out.replayed) revalidateFinancialPages();
@@ -105,7 +105,7 @@ export async function linkReimbursement(
   const parsed = parseInput(linkReimbursementInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    const out = await withWriteTransaction(await getDb(), (tx) =>
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
       sharing.linkReimbursement(tx, parsed.data),
     );
     if (!out.replayed) revalidateFinancialPages();
@@ -140,7 +140,7 @@ export async function linkRefund(input: LinkRefundInput): Promise<Result<RefundS
   const parsed = parseInput(linkRefundInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    const out = await withWriteTransaction(await getDb(), (tx) =>
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
       sharing.linkRefund(tx, parsed.data),
     );
     if (!out.replayed) revalidateFinancialPages();

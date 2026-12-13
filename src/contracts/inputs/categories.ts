@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  moneyWriteBase,
   categoryKindSchema,
   idSchema,
   idempotencyKeySchema,
@@ -11,6 +12,7 @@ import {
 
 export const createCategoryInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     /** FND-3/D5: gửi lại cùng khóa → trả danh mục gốc, không tạo trùng. */
     idempotencyKey: idempotencyKeySchema,
     name: nameSchema,
@@ -55,6 +57,7 @@ export type CreateCategoryData = z.output<typeof createCategoryInputSchema>;
 /** Không đổi được `kind`. Đổi chính sách phần dư chỉ ảnh hưởng các lần chốt kỳ sau. */
 export const updateCategoryInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     id: idSchema,
     name: nameSchema.optional(),
     spendingGroup: spendingGroupSchema.optional(),

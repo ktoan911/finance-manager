@@ -22,6 +22,7 @@ import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput } from "@/components/forms/money-input";
 import {
   firstError,
+  showCurrencyChanged,
   focusFirstInvalid,
   useActionForm,
   type FieldErrors,
@@ -199,8 +200,8 @@ export function TransferBudgetDialog({
 
   const submit = async () => {
     const expected = seenSource ?? src?.remaining;
-    const result = await form.run((idempotencyKey) =>
-      actions.transferBudget({
+    const result = await form.run((idempotencyKey, submitMoney) =>
+      submitMoney(actions.transferBudget, {
         idempotencyKey,
         periodStart: period.start,
         fromCategoryId: decode(from),
@@ -410,10 +411,12 @@ export function AdvanceBudgetDialog({
   const runPreview = async (): Promise<BudgetEffectVM | null> => {
     setChecking(true);
     try {
-      const r: Result<BudgetMovementResult> = await actions.advanceBudget(
-        input(form.idempotencyKey, true),
-      );
+      const r: Result<BudgetMovementResult> = await actions.advanceBudget({
+        ...input(form.idempotencyKey, true),
+        moneyEpoch: form.moneyEpoch,
+      });
       if (!r.ok) {
+        showCurrencyChanged(r.error);
         form.setFieldErrors(r.error.fieldErrors ?? {});
         form.setFormError(r.error.fieldErrors ? null : r.error.message);
         return null;
@@ -448,8 +451,8 @@ export function AdvanceBudgetDialog({
       setStep("shortage");
       return;
     }
-    const result = await form.run((key) =>
-      actions.advanceBudget(input(key, false, preview.remainingBefore)),
+    const result = await form.run((key, submitMoney) =>
+      submitMoney(actions.advanceBudget, input(key, false, preview.remainingBefore)),
     );
     if (!result) return;
     if (!result.ok) {
@@ -722,8 +725,8 @@ export function BaseLimitDialog({
             return;
           }
           setError(undefined);
-          const r = await form.run(() =>
-            actions.setBaseAllocations({
+          const r = await form.run((_key, submitMoney) =>
+            submitMoney(actions.setBaseAllocations, {
               periodStart: vm.period.start,
               items: [{ categoryId, amount: value }],
             }),
@@ -819,8 +822,8 @@ export function AdjustBudgetDialog({
           if (!reason.trim()) v.reason = ["Nhập lý do điều chỉnh."];
           setErrors(v);
           if (Object.keys(v).length) return focusFirstInvalid(formRef.current);
-          const r = await form.run((key) =>
-            actions.adjustBudget({
+          const r = await form.run((key, submitMoney) =>
+            submitMoney(actions.adjustBudget, {
               idempotencyKey: key,
               periodStart: vm.period.start,
               categoryId: decode(cat),

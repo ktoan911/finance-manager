@@ -146,6 +146,7 @@ describe.skipIf(!ENABLED)(`BE-perf: ${N} giao dịch`, () => {
     await measure("createTransaction (expense)", async () =>
       expectOk(
         await createTransaction({
+          moneyEpoch: 0,
           type: "expense",
           idempotencyKey: key(),
           date: "2026-12-10",
@@ -158,6 +159,7 @@ describe.skipIf(!ENABLED)(`BE-perf: ${N} giao dịch`, () => {
     await measure("transferBudget", async () =>
       expectOk(
         await transferBudget({
+          moneyEpoch: 0,
           idempotencyKey: key(),
           periodStart: "2026-11-25",
           fromCategoryId: ids.cat.shopping,
@@ -170,6 +172,7 @@ describe.skipIf(!ENABLED)(`BE-perf: ${N} giao dịch`, () => {
     await measure("advanceBudget", async () =>
       expectOk(
         await advanceBudget({
+          moneyEpoch: 0,
           idempotencyKey: key(),
           toPeriodStart: "2026-11-25",
           toCategoryId: ids.cat.dining,

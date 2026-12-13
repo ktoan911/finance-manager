@@ -48,12 +48,12 @@ function okData<T>(r: { ok: true; data: T } | { ok: false; error: unknown }): T 
   return r.data;
 }
 
-
 describe("W2-1: lịch định kỳ không được sinh tiếp khi thời gian trôi", () => {
   // D19: lần định kỳ được tính ảo khi đọc cho mọi tầm nhìn; query không ghi DB.
   it("W2-1: sau 6 tháng vẫn có khoản kế hoạch cho tháng tới mà không cần thao tác trên luật", async () => {
     const rule = okData(
       await recurringActions.createRecurringRule({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         kind: "bill",
         name: "Tiền nhà",
@@ -91,7 +91,7 @@ describe("W2-1: lịch định kỳ không được sinh tiếp khi thời gian 
 describe("W2-2: kế hoạch trả thẻ không cập nhật khi quẹt/trả thẻ qua giao dịch thường", () => {
   // D19: nghĩa vụ trả thẻ tính khi đọc từ giao dịch thật của thẻ.
   it("W2-2: quẹt thêm ¥5.000 trong kỳ hiện tại → kế hoạch trả 10/01 tăng ¥5.000", async () => {
-    okData(await settingsActions.updateSettings({ forecastExtraDays: 40 }));
+    okData(await settingsActions.updateSettings({ moneyEpoch: 0, forecastExtraDays: 40 }));
     okData(
       await cardActions.setCardSchedule({
         cardAccountId: FX.accounts.card,
@@ -114,6 +114,7 @@ describe("W2-2: kế hoạch trả thẻ không cập nhật khi quẹt/trả th
     expect(before.event).toBe(before.outstanding);
     okData(
       await txActions.createTransaction({
+        moneyEpoch: 0,
         type: "expense",
         idempotencyKey: key(),
         date: "2026-12-12",
@@ -131,9 +132,10 @@ describe("W2-2: kế hoạch trả thẻ không cập nhật khi quẹt/trả th
 describe("W2-3: dư nợ đầu của thẻ không có kế hoạch trả", () => {
   // D19: dư nợ đầu vào kỳ sao kê đầu tiên (chốt ≥ ngày số dư đầu), trả vào ngày trích của kỳ đó.
   it("W2-3: thẻ mới có dư nợ đầu ¥50.000 → có khoản kế hoạch trả ¥50.000", async () => {
-    okData(await settingsActions.updateSettings({ forecastExtraDays: 40 }));
+    okData(await settingsActions.updateSettings({ moneyEpoch: 0, forecastExtraDays: 40 }));
     const card = okData(
       await accountActions.createAccount({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         name: "Thẻ phụ",
         type: "credit_card",
@@ -175,6 +177,7 @@ describe("W2-4: chi bằng tiền quỹ rồi xóa giao dịch", () => {
     const GOAL = FX.goals.travel;
     okData(
       await goalsActions.holdToGoal({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         goalId: GOAL,
         periodStart: "2026-11-25",
@@ -183,6 +186,7 @@ describe("W2-4: chi bằng tiền quỹ rồi xóa giao dịch", () => {
     );
     const tx = okData(
       await txActions.createTransaction({
+        moneyEpoch: 0,
         type: "expense",
         idempotencyKey: key(),
         date: "2026-12-12",
@@ -192,7 +196,12 @@ describe("W2-4: chi bằng tiền quỹ rồi xóa giao dịch", () => {
       }),
     ).transaction;
     okData(
-      await goalsActions.linkGoalSpending({ goalId: GOAL, transactionId: tx.id, amount: 3_000 }),
+      await goalsActions.linkGoalSpending({
+        moneyEpoch: 0,
+        goalId: GOAL,
+        transactionId: tx.id,
+        amount: 3_000,
+      }),
     );
     expect(await goalsRepo.heldOf(t.db, GOAL)).toBe(17_000);
     okData(await txActions.deleteTransaction({ id: tx.id }));
@@ -206,6 +215,7 @@ describe("hiệu năng: 200 luật định kỳ", () => {
     for (let i = 0; i < 200; i++) {
       okData(
         await recurringActions.createRecurringRule({
+          moneyEpoch: 0,
           idempotencyKey: key(),
           kind: "bill",
           name: `Hóa đơn ${i}`,
@@ -232,6 +242,7 @@ describe("hiệu năng: 5 năm sao kê thẻ", () => {
   it("thẻ 5 năm, 3.000 lần quẹt: setCardSchedule và gọi lại (đồng bộ 60 kỳ)", async () => {
     const card = okData(
       await accountActions.createAccount({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         name: "Thẻ 5 năm",
         type: "credit_card",

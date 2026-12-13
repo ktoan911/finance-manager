@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   AppError,
   changeCurrencyInputSchema,
@@ -21,7 +21,7 @@ import type { LocalDate } from "@/domain/dates";
 import { ZERO_YEN } from "@/domain/money";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
-import { revalidateFinancialPages } from "@/server/action-support";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { getToday } from "@/server/clock";
 import {
   accountsRepo,
@@ -56,7 +56,7 @@ export async function completeOnboarding(
   try {
     const d = parsed.data;
     const today = getToday();
-    const out = await withWriteTransaction(await getDb(), async (tx) => {
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       // Giành quyền thiết lập một cách nguyên tử (không "kiểm rồi mới ghi", FND-3): chỉ một lần
       // gửi chuyển được onboarding_completed 0 → 1; lần gửi lại/song song nhận CONFLICT.
       await settingsRepo.getSettings(tx);
@@ -66,6 +66,7 @@ export async function completeOnboarding(
           payDay: d.payDay,
           budgetMode: d.budgetMode,
           currency: d.currency,
+          moneyEpoch: sql`case when ${s.settings.currency} <> ${d.currency} then ${s.settings.moneyEpoch} + 1 else ${s.settings.moneyEpoch} end`,
           onboardingCompleted: true,
           onboardingCompletedAt: Date.now(),
         })
@@ -138,7 +139,7 @@ export async function updateSettings(
   try {
     const d = parsed.data;
     const today = getToday();
-    const out = await withWriteTransaction(await getDb(), async (tx) => {
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       const current = await settingsRepo.getSettings(tx);
       await settingsRepo.updateSettings(tx, {
         reserveAmount: d.reserveAmount,

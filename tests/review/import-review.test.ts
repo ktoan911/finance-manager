@@ -117,6 +117,7 @@ describe("IMP-5: CSV bom và hiệu năng", () => {
     if (!pv.ok) throw new Error(JSON.stringify(pv.error));
     const t1 = performance.now();
     const cm = await importActions.commitImport({
+      moneyEpoch: 0,
       batchId: pv.data.batchId,
       idempotencyKey: pv.data.idempotencyKey,
       decisions: pv.data.rows.map((r) => ({

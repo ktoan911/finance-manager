@@ -26,6 +26,7 @@ import {
   closedPeriodWarnings,
   futureDateWarnings,
   revalidateFinancialPages,
+  withMoneyWriteTransaction,
 } from "@/server/action-support";
 import { getToday } from "@/server/clock";
 import { plannedRepo, transactionsRepo, withWriteTransaction, type Executor } from "@/server/repo";
@@ -87,7 +88,7 @@ export async function createTransaction(
     const d = parsed.data;
     const today = getToday();
     const db = await getDb();
-    const out = await withWriteTransaction(db, async (tx) => {
+    const out = await withMoneyWriteTransaction(db, parsed.data, async (tx) => {
       const res = await transactionsRepo.createTransaction(tx, {
         type: d.type,
         date: d.date,
@@ -134,7 +135,7 @@ export async function updateTransaction(
     const d = parsed.data;
     const today = getToday();
     const db = await getDb();
-    const out = await withWriteTransaction(db, async (tx) => {
+    const out = await withMoneyWriteTransaction(db, parsed.data, async (tx) => {
       const current = await currentForUpdate(tx, d.id, d.expectedUpdatedAt);
       const was = current.transaction.type;
       if (was === "transfer")
@@ -187,7 +188,7 @@ export async function createTransfer(
     const d = parsed.data;
     const today = getToday();
     const db = await getDb();
-    const out = await withWriteTransaction(db, async (tx) => {
+    const out = await withMoneyWriteTransaction(db, parsed.data, async (tx) => {
       const res = await transactionsRepo.createTransaction(tx, {
         type: "transfer",
         date: d.date,
@@ -233,7 +234,7 @@ export async function updateTransfer(
     const d = parsed.data;
     const today = getToday();
     const db = await getDb();
-    const out = await withWriteTransaction(db, async (tx) => {
+    const out = await withMoneyWriteTransaction(db, parsed.data, async (tx) => {
       const current = await currentForUpdate(tx, d.id, d.expectedUpdatedAt);
       if (current.transaction.type !== "transfer") {
         throw new AppError("VALIDATION", "Chỉ dùng cho giao dịch chuyển");

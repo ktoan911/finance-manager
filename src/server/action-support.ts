@@ -4,10 +4,31 @@ import "server-only";
  * ngoài `src/server/actions` để test tĩnh D8 chỉ quét các điểm vào thật.
  */
 import { revalidatePath } from "next/cache";
-import type { Warning } from "@/contracts";
+import { currencyChangedError, type MoneyWriteBase, type Warning } from "@/contracts";
+import type { Db } from "@/db/create-client";
 import type { BudgetWarning } from "@/domain/budget";
 import { formatRangeVi, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
+import { formatYen, type Currency } from "@/domain/money";
+import { withWriteTransaction, type Executor } from "@/server/repo/executor";
+import { DEFAULT_SETTINGS, readSettings } from "@/server/repo/settings";
+
+/** Kiểm trước mọi thay đổi, trong cùng transaction ghi với thao tác của người dùng. */
+export function withMoneyWriteTransaction<T>(
+  db: Db,
+  input: MoneyWriteBase & { computedCurrency?: Currency },
+  work: (tx: Executor, currency: Currency) => Promise<T>,
+): Promise<T> {
+  return withWriteTransaction(db, async (tx) => {
+    const { moneyEpoch, currency } = (await readSettings(tx)) ?? DEFAULT_SETTINGS;
+    if (
+      input.moneyEpoch !== moneyEpoch ||
+      (input.computedCurrency !== undefined && input.computedCurrency !== currency)
+    ) {
+      throw currencyChangedError(currency);
+    }
+    return work(tx, currency);
+  });
+}
 
 /** Dữ liệu tài chính thay đổi ⇒ làm mới mọi trang (Tổng quan, Giao dịch, Ngân sách, Dòng tiền…). */
 export function revalidateFinancialPages(): void {

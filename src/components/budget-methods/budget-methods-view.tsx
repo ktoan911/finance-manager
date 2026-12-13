@@ -26,7 +26,7 @@ import { FormError } from "@/components/forms/field";
 import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { BeforeAfter, SectionHeader, StatusPill, linkClass } from "@/components/cashflow/w2-ui";
-import { useActionForm } from "@/hooks/use-action-form";
+import { showCurrencyChanged, useActionForm } from "@/hooks/use-action-form";
 import { cn } from "@/lib/utils";
 import { METHOD_HINT, METHOD_LABEL, MethodConfigEditor, type GoalOption } from "./method-config";
 
@@ -173,10 +173,11 @@ export function BudgetMethodsView({
     try {
       const r = await actions.saveBudgetMethodConfig({
         ...drafts[m]!,
+        moneyEpoch: apply.moneyEpoch,
         enabled: selected.includes(m),
       } as SaveBudgetMethodConfigInput);
       if (r.ok) toast.success(`Đã lưu cấu hình ${METHOD_LABEL[m]}.`);
-      else
+      else if (!showCurrencyChanged(r.error))
         toast.error(
           r.error.fieldErrors
             ? (Object.values(r.error.fieldErrors).flat()[0] ?? r.error.message)
@@ -191,8 +192,8 @@ export function BudgetMethodsView({
 
   const doApply = async () => {
     if (!preview) return;
-    const r = await apply.run((key) =>
-      actions.applyBudgetTemplate({
+    const r = await apply.run((key, submitMoney) =>
+      submitMoney(actions.applyBudgetTemplate, {
         ...request(resolutions),
         idempotencyKey: key,
         previewHash: preview.previewHash,
@@ -205,7 +206,12 @@ export function BudgetMethodsView({
         r.data.changedCount === 0 ? "Không có thay đổi để áp dụng." : "Đã áp dụng mẫu.",
       );
       router.refresh();
-    } else if (r && !r.ok && r.error.code === "CONFLICT") {
+    } else if (
+      r &&
+      !r.ok &&
+      r.error.code === "CONFLICT" &&
+      r.error.details?.reason !== "currency_changed"
+    ) {
       apply.setFormError("Nguồn tiền vừa đổi. Xem trước lại trước khi áp dụng.");
       void runPreview();
     } else if (r && !r.ok && r.error.code === "PERIOD_CLOSED") {

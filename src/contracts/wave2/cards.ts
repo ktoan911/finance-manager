@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
-import { idSchema, localDateSchema, positiveYenSchema } from "../primitives";
+import { idSchema, localDateSchema, positiveYenSchema, moneyWriteBase } from "../primitives";
 import type { AccountRef, DateRangeVM, PlannedItemRef } from "../view-models/common";
 import { CARD_PAYMENT_MONTHS, type CardPaymentMonth } from "./enums";
 
@@ -55,6 +55,7 @@ export type OverrideStatementDueDateInput = z.input<typeof overrideStatementDueD
  */
 export const setManualPaymentAllocationsInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     paymentTransactionId: idSchema,
     allocations: z
       .array(z.object({ statementId: idSchema.nullable(), amount: positiveYenSchema }))

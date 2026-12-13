@@ -19,6 +19,7 @@ export async function getAppStatus(): Promise<AppStatusVM> {
   return {
     onboardingCompleted: row?.onboardingCompleted ?? false,
     currency: row?.currency ?? settingsRepo.DEFAULT_SETTINGS.currency,
+    moneyEpoch: row?.moneyEpoch ?? settingsRepo.DEFAULT_SETTINGS.moneyEpoch,
     today: getToday(),
   };
 }

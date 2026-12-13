@@ -76,8 +76,8 @@ export function OccurrencePanel({
     if (!accountId) v.accountId = ["Chọn tài khoản đang dùng."];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(formRef.current);
-    const r = await form.run(() =>
-      actions.modifyOccurrence({
+    const r = await form.run((_key, submitMoney) =>
+      submitMoney(actions.modifyOccurrence, {
         ...ref,
         date: date as LocalDate,
         amount: money.read(amount) ?? undefined,

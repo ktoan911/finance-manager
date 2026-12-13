@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS = {
   reserveAmount: 0,
   forecastExtraDays: 14,
   currency: "JPY" as Currency,
+  moneyEpoch: 0,
   onboardingCompleted: false,
 } as const;
 

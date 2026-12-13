@@ -28,6 +28,7 @@ import {
   firstError,
   focusFirstInvalid,
   useActionForm,
+  type SubmitMoney,
   type FieldErrors,
 } from "@/hooks/use-action-form";
 import { fmtDateFull } from "@/lib/ui/format";
@@ -90,8 +91,10 @@ export function GoalFormPanel({
       targetDate: date ? (date as LocalDate) : null,
       note: note.trim() || null,
     };
-    const r = await form.run(() =>
-      goal ? actions.updateGoal({ id: goal.id, ...common }) : actions.createGoal(common),
+    const r = await form.run((_key, submitMoney) =>
+      goal
+        ? submitMoney(actions.updateGoal, { id: goal.id, ...common })
+        : submitMoney(actions.createGoal, { ...common }),
     );
     if (r?.ok) {
       toast.success(goal ? "Đã cập nhật quỹ." : "Đã tạo quỹ.");
@@ -204,7 +207,7 @@ export function GoalMovementPanel({
   const isHold = kind === "hold";
   const verb = isHold ? "Nạp" : "Rút";
 
-  const call = (dryRun: boolean, key: string) => {
+  const call = (dryRun: boolean, key: string, submitMoney: SubmitMoney) => {
     const base = {
       idempotencyKey: key,
       goalId: goal.id,
@@ -214,8 +217,8 @@ export function GoalMovementPanel({
       dryRun,
     };
     return isHold
-      ? actions.holdToGoal({ ...base, fromCategoryId: source || null })
-      : actions.releaseFromGoal(base);
+      ? submitMoney(actions.holdToGoal, { ...base, fromCategoryId: source || null })
+      : submitMoney(actions.releaseFromGoal, base);
   };
 
   const runPreview = async (e: React.FormEvent) => {
@@ -228,7 +231,7 @@ export function GoalMovementPanel({
       v.amount = [`Quỹ đang giữ ${money.format(goal.held)}. Nhập số rút tối đa bằng số này.`];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
-    const r = await form.run((key) => call(true, key));
+    const r = await form.run((key, submitMoney) => call(true, key, submitMoney));
     if (r?.ok) setPreview(r.data);
     else {
       setPreview(null);
@@ -237,7 +240,7 @@ export function GoalMovementPanel({
   };
 
   const commit = async () => {
-    const r = await form.run((key) => call(false, key));
+    const r = await form.run((key, submitMoney) => call(false, key, submitMoney));
     if (r?.ok) {
       setConfirm(false);
       toast.success(`${isHold ? "Đã nạp" : "Đã rút"} ${money.format(money.read(amount) ?? 0)}.`);

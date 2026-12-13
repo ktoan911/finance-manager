@@ -1,5 +1,9 @@
 "use client";
 
+import { showCurrencyChanged } from "@/hooks/use-action-form";
+
+import { useMoneyEpoch } from "@/components/providers/currency-provider";
+
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
@@ -89,6 +93,7 @@ function RateTableEditor({
   const [f, setF] = useState(init);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const moneyEpoch = useMoneyEpoch();
   const [pending, start] = useTransition();
 
   function change(o: boolean) {
@@ -150,6 +155,7 @@ function RateTableEditor({
     if (Object.keys(errs).length > 0) return;
     start(async () => {
       const res = await upsert({
+        moneyEpoch,
         id: table?.id ?? null,
         institution: f.institution,
         productName: f.productName,
@@ -161,6 +167,7 @@ function RateTableEditor({
         rows,
       });
       if (!res.ok) {
+        showCurrencyChanged(res.error);
         const fe: Record<string, string> = {};
         for (const [k, v] of Object.entries(res.error.fieldErrors ?? {})) if (v[0]) fe[k] = v[0];
         setErrors(fe);

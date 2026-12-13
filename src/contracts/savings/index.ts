@@ -10,6 +10,7 @@ import type { LocalDate } from "@/domain/dates";
 import type { Currency, Yen } from "@/domain/money";
 import { currencySchema } from "../inputs/settings";
 import {
+  moneyWriteBase,
   idSchema,
   idempotencyKeySchema,
   localDateSchema,
@@ -176,6 +177,7 @@ const shortText = (max: number) =>
 
 export const upsertRateTableInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     /** Không có = tạo mới. */
     id: idSchema.nullish(),
     institution: shortText(100),
@@ -210,6 +212,7 @@ export const deleteByIdInputSchema = z.object({ id: idSchema });
 // ---------------------------------------------------------------------------
 
 export const saveScenarioInputSchema = z.object({
+  ...moneyWriteBase.shape,
   idempotencyKey: idempotencyKeySchema,
   name: shortText(100),
   note: optionalTextSchema(500),

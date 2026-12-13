@@ -39,6 +39,7 @@ async function arrangeA(ids: Ids) {
   // Chuyển 2.000 từ Mua sắm (A) sang Ăn ngoài (A).
   expectOk(
     await transferBudget({
+      moneyEpoch: 0,
       idempotencyKey: key(),
       periodStart: A,
       fromCategoryId: ids.cat.shopping,
@@ -102,7 +103,7 @@ describe("1 · Ca bắt buộc ¥30.000/¥36.000", () => {
     const ids = await onboard();
     expect(ids.firstPeriodStart).toBe(A);
     await arrangeA(ids);
-    const res = await advanceBudget(advanceInput(ids, key()));
+    const res = await advanceBudget({ moneyEpoch: 0, ...advanceInput(ids, key()) });
     expectOk(res, "advanceBudget");
     expect(res.ok && res.replayed).toBeFalsy();
     await expectFinalState();
@@ -113,9 +114,9 @@ describe("1 · Ca bắt buộc ¥30.000/¥36.000", () => {
     const ids = await onboard();
     await arrangeA(ids);
     const k = key();
-    const first = await advanceBudget(advanceInput(ids, k));
-    const again = await advanceBudget(advanceInput(ids, k));
-    const third = await advanceBudget(advanceInput(ids, k));
+    const first = await advanceBudget({ moneyEpoch: 0, ...advanceInput(ids, k) });
+    const again = await advanceBudget({ moneyEpoch: 0, ...advanceInput(ids, k) });
+    const third = await advanceBudget({ moneyEpoch: 0, ...advanceInput(ids, k) });
     expect(expectOk(first).movement?.id).toBeTruthy();
     expect(again.ok && again.replayed).toBe(true);
     expect(third.ok && third.replayed).toBe(true);
@@ -129,7 +130,7 @@ describe("1 · Ca bắt buộc ¥30.000/¥36.000", () => {
     await arrangeA(ids);
     const k = key();
     const results = await Promise.all(
-      Array.from({ length: 5 }, () => advanceBudget(advanceInput(ids, k))),
+      Array.from({ length: 5 }, () => advanceBudget({ moneyEpoch: 0, ...advanceInput(ids, k) })),
     );
     for (const r of results) expectOk(r, "advanceBudget song song");
     const movementIds = new Set(results.map((r) => (r.ok ? r.data.movement?.id : null)));

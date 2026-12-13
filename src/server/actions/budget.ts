@@ -45,6 +45,7 @@ import {
   DryRunRollback,
   revalidateFinancialPages,
   runDry,
+  withMoneyWriteTransaction,
 } from "@/server/action-support";
 import { getToday } from "@/server/clock";
 import {
@@ -205,13 +206,13 @@ async function outcomeOf(
 
 /** dryRun: chạy đúng thao tác ghi rồi rollback (không trả movement). */
 async function runMaybeDry(
-  dryRun: boolean,
+  input: { dryRun: boolean; moneyEpoch: number },
   work: (tx: Executor) => Promise<MovementOutcome>,
 ): Promise<MovementOutcome> {
   const db = await getDb();
-  if (!dryRun) return withWriteTransaction(db, work);
+  if (!input.dryRun) return withMoneyWriteTransaction(db, input, work);
   return runDry<MovementOutcome>(() =>
-    withWriteTransaction(db, async (tx) => {
+    withMoneyWriteTransaction(db, input, async (tx) => {
       throw new DryRunRollback({ ...(await work(tx)), movement: null, replayed: false });
     }),
   );
@@ -270,7 +271,7 @@ export async function setBaseAllocations(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const out = await withWriteTransaction(await getDb(), async (tx) => {
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       const period = await storedPeriod(tx, d.periodStart);
       const items = [];
       for (const [i, item] of d.items.entries()) {
@@ -304,7 +305,7 @@ export async function transferBudget(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const out = await runMaybeDry(d.dryRun, async (tx) => {
+    const out = await runMaybeDry(d, async (tx) => {
       const period = await storedPeriod(tx, d.periodStart);
       await assertSourceUnchanged(tx, d.idempotencyKey, d.expectedSourceRemaining, {
         period,
@@ -344,7 +345,7 @@ export async function advanceBudget(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const out = await runMaybeDry(d.dryRun, async (tx) => {
+    const out = await runMaybeDry(d, async (tx) => {
       const toPeriod = await storedPeriod(tx, d.toPeriodStart);
       // Kỳ nguồn chưa có thì được tạo (kèm hạn mức mặc định, D6a/D6b) trong cùng transaction.
       const ensured = await periodsRepo.ensurePeriodContaining(tx, d.fromPeriodStart);
@@ -384,7 +385,7 @@ export async function adjustBudget(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const out = await withWriteTransaction(await getDb(), async (tx) => {
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       const period = await storedPeriod(tx, d.periodStart);
       const res = await budgetRepo.createBudgetAdjustment(tx, {
         periodId: period.id,

@@ -194,6 +194,7 @@ describe("D18: đổi đơn vị tiền", () => {
       } else {
         must(
           await txActions.createTransaction({
+            moneyEpoch: 0,
             type: "expense",
             idempotencyKey: key(),
             date: TODAY,
@@ -293,6 +294,7 @@ describe("D18: đổi đơn vị tiền", () => {
     try {
       must(
         await saveSavingsScenario({
+          moneyEpoch: 0,
           idempotencyKey: key(),
           name: "Tiết kiệm",
           computedCurrency: "JPY",
@@ -341,6 +343,7 @@ describe("D18: đổi đơn vị tiền", () => {
 
   it("chỉ đổi ký hiệu: số giữ nguyên, settings + AppStatus theo đơn vị mới", async () => {
     const before = await dump();
+    const { moneyEpoch } = await settingsQueries.getAppStatus();
     const preview = must(
       await settingsActions.changeCurrency({
         idempotencyKey: key(),
@@ -352,11 +355,15 @@ describe("D18: đổi đơn vị tiền", () => {
     expect(Object.values(preview.displayAffected).some((n) => n > 1)).toBe(true);
     expect(preview.examples.length).toBeGreaterThan(0);
     expect(preview.examples.every((example) => example.before === example.after)).toBe(true);
+    expect((await settingsQueries.getAppStatus()).moneyEpoch).toBe(moneyEpoch);
     const res = must(await confirmFresh({ idempotencyKey: key(), to: "VND", mode: "relabel" }));
     expect(res).toMatchObject({ mode: "relabel", affected: { settings: 1 }, rateNum: null });
     expect(res.settings.currency).toBe("VND");
     expect(await dump()).toEqual(before);
-    expect((await settingsQueries.getAppStatus()).currency).toBe("VND");
+    expect(await settingsQueries.getAppStatus()).toMatchObject({
+      currency: "VND",
+      moneyEpoch: moneyEpoch + 1,
+    });
     expect((await settingsQueries.getSettings()).settings.currency).toBe("VND");
     expect(await confirmFresh({ idempotencyKey: key(), to: "VND", mode: "relabel" })).toMatchObject(
       { ok: false, error: { code: "VALIDATION" } },
@@ -466,6 +473,7 @@ describe("D18: đổi đơn vị tiền", () => {
   });
 
   it("idempotent: gửi lại và gửi song song cùng khóa chỉ quy đổi một lần", async () => {
+    const { moneyEpoch } = await settingsQueries.getAppStatus();
     const input = {
       idempotencyKey: key(),
       to: "VND" as const,
@@ -488,6 +496,7 @@ describe("D18: đổi đơn vị tiền", () => {
     });
     expect((await settingsQueries.getSettings()).settings.reserveAmount).toBe(3_000_000);
     expect(await t.db.select().from(s.currencyChanges)).toHaveLength(1);
+    expect((await settingsQueries.getAppStatus()).moneyEpoch).toBe(moneyEpoch + 1);
     expect(await settingsActions.changeCurrency({ ...input, rateNum: 200 })).toMatchObject({
       ok: false,
       error: { code: "CONFLICT" },
@@ -514,6 +523,7 @@ describe("D18: đổi đơn vị tiền", () => {
   it("cấu hình phương pháp ngân sách (JSON) cũng được quy đổi", async () => {
     must(
       await methodsActions.saveBudgetMethodConfig({
+        moneyEpoch: 0,
         method: "envelope",
         enabled: true,
         params: { version: 1, envelopes: [{ categoryId: "cat_dining", limit: 35_000 }] },
@@ -536,8 +546,10 @@ describe("D18: đổi đơn vị tiền", () => {
 
   it("R6-1: dòng tách nhỏ không bị đẩy về 0/âm (phần dư lớn nhất); R6-2: số giữ mọi quỹ = quy đổi số cũ", async () => {
     must(await confirmFresh({ idempotencyKey: key(), to: "VND", mode: "relabel" }));
+    const { moneyEpoch } = await settingsQueries.getAppStatus();
     const tx = must(
       await txActions.createTransaction({
+        moneyEpoch,
         type: "expense",
         idempotencyKey: key(),
         date: "2026-12-12",
@@ -555,6 +567,7 @@ describe("D18: đổi đơn vị tiền", () => {
     for (const amount of [1_085, 2_255, 935]) {
       must(
         await goalsActions.holdToGoal({
+          moneyEpoch,
           idempotencyKey: key(),
           goalId: FX.goals.travel,
           periodStart: "2026-11-25",
@@ -564,6 +577,7 @@ describe("D18: đổi đơn vị tiền", () => {
     }
     must(
       await goalsActions.releaseFromGoal({
+        moneyEpoch,
         idempotencyKey: key(),
         goalId: FX.goals.travel,
         periodStart: "2026-11-25",
@@ -572,6 +586,7 @@ describe("D18: đổi đơn vị tiền", () => {
     );
     must(
       await goalsActions.linkGoalSpending({
+        moneyEpoch,
         goalId: FX.goals.travel,
         transactionId: tx.id,
         amount: 1_000,

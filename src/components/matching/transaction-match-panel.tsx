@@ -1,6 +1,8 @@
 "use client";
 
-import { useMoney } from "@/components/providers/currency-provider";
+import { showCurrencyChanged } from "@/hooks/use-action-form";
+
+import { useMoney, useMoneyEpoch } from "@/components/providers/currency-provider";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
@@ -40,6 +42,7 @@ export function TransactionMatchPanel({
 }) {
   const money = useMoney();
   const router = useRouter();
+  const moneyEpoch = useMoneyEpoch();
   const [nonce, setNonce] = useState(0);
   const [loaded, setLoaded] = useState<{ key: number; data: Loaded } | null>(null);
   const [selected, setSelected] = useState("");
@@ -99,6 +102,7 @@ export function TransactionMatchPanel({
     setError(null);
     try {
       const r = await actions.matchPlannedItem({
+        moneyEpoch,
         plannedItemId: chosen.plannedItem.id,
         transactionId: transaction.id,
         ...(cmp?.shortfall
@@ -115,6 +119,8 @@ export function TransactionMatchPanel({
         });
         onOpenChange(false);
         router.refresh();
+      } else if (showCurrencyChanged(r.error)) {
+        setError(r.error.message);
       } else if (r.error.code === "CONFLICT") {
         setError("Giao dịch này đã được khớp ở nơi khác.");
         setNonce((n) => n + 1);

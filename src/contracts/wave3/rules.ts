@@ -2,7 +2,13 @@
 import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
-import { idSchema, idempotencyKeySchema, nameSchema, positiveYenSchema } from "../primitives";
+import {
+  idSchema,
+  idempotencyKeySchema,
+  nameSchema,
+  positiveYenSchema,
+  moneyWriteBase,
+} from "../primitives";
 import type { BudgetPeriodRefVM } from "../view-models/budget";
 import type { AccountRef, CategoryRef } from "../view-models/common";
 import {
@@ -112,6 +118,7 @@ export const testCategoryRulesInputSchema = z.object({
 
 export const alertThresholdInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     scope: z.enum(ALERT_SCOPES),
     categoryId: idSchema.nullish(),
     thresholdType: z.enum(ALERT_THRESHOLD_TYPES),
@@ -143,6 +150,7 @@ export const alertThresholdInputSchema = z
   });
 export type AlertThresholdInput = z.input<typeof alertThresholdInputSchema>;
 export const updateAlertThresholdInputSchema = z.object({
+  ...moneyWriteBase.shape,
   id: idSchema,
   value: z.number().int().positive().optional(),
   enabled: z.boolean().optional(),

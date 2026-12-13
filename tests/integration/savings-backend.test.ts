@@ -235,6 +235,7 @@ describe("bảng lãi, kịch bản, nhắc", () => {
 
   it("trùng kỳ hạn → VALIDATION tại dòng; trùng tên → CONFLICT; sửa thay dòng", async () => {
     const dup = await actions.upsertSavingsRateTable({
+      moneyEpoch: 0,
       ...table,
       rows: [table.rows[0]!, table.rows[0]!],
     });
@@ -243,13 +244,14 @@ describe("bảng lãi, kịch bản, nhắc", () => {
       expect(dup.error.fieldErrors?.["rows.1.termMonths"]?.[0]).toContain(
         "Kỳ hạn này đã có trong bảng",
       );
-    const created = must(await actions.upsertSavingsRateTable(table));
+    const created = must(await actions.upsertSavingsRateTable({ moneyEpoch: 0, ...table }));
     expect(created.rows.map((r) => r.termLabel)).toEqual(["3 tháng", "1 năm"]);
-    const conflict = await actions.upsertSavingsRateTable(table);
+    const conflict = await actions.upsertSavingsRateTable({ moneyEpoch: 0, ...table });
     expect(conflict.ok).toBe(false);
     if (!conflict.ok) expect(conflict.error.code).toBe("CONFLICT");
     const edited = must(
       await actions.upsertSavingsRateTable({
+        moneyEpoch: 0,
         ...table,
         id: created.id,
         rows: [{ termMonths: 6, ratePpm: 350 }],
@@ -259,7 +261,7 @@ describe("bảng lãi, kịch bản, nhắc", () => {
   });
 
   it("lưu kịch bản idempotent, giữ số cũ khi bảng lãi đổi, nhắc đáo hạn, xóa kèm nhắc", async () => {
-    const tableVm = must(await actions.upsertSavingsRateTable(table));
+    const tableVm = must(await actions.upsertSavingsRateTable({ moneyEpoch: 0, ...table }));
     const before = await businessCounts();
     const key = crypto.randomUUID();
     const input = {
@@ -269,8 +271,8 @@ describe("bảng lãi, kịch bản, nhắc", () => {
       goalId: FX.goals.travel,
       calc: calc({ rateTableId: tableVm.id, target: 1_100_000 }),
     };
-    const first = must(await actions.saveSavingsScenario(input));
-    const again = must(await actions.saveSavingsScenario(input));
+    const first = must(await actions.saveSavingsScenario({ moneyEpoch: 0, ...input }));
+    const again = must(await actions.saveSavingsScenario({ moneyEpoch: 0, ...input }));
     expect(again).toEqual({ id: first.id, replayed: true });
     expect((await t.db.select().from(sv.savingsScenarios)).length).toBe(1);
     expect(await businessCounts()).toEqual(before);
@@ -287,6 +289,7 @@ describe("bảng lãi, kịch bản, nhắc", () => {
     await new Promise((r) => setTimeout(r, 5));
     must(
       await actions.upsertSavingsRateTable({
+        moneyEpoch: 0,
         ...table,
         id: tableVm.id,
         rows: [{ termMonths: 12, ratePpm: 900 }],
@@ -344,6 +347,7 @@ describe("D18: đơn vị tiền", () => {
   it("VND: VM mang currency, câu gợi ý định dạng ₫, hồ sơ thuế mặc định Không chịu thuế; kịch bản giữ đơn vị lúc lưu", async () => {
     const jpy = must(
       await actions.saveSavingsScenario({
+        moneyEpoch: 0,
         idempotencyKey: crypto.randomUUID(),
         name: "Bản yên",
         computedCurrency: "JPY",
@@ -368,6 +372,7 @@ describe("D18: đơn vị tiền", () => {
     expect(g14.message).not.toContain("¥");
     const vnd = must(
       await actions.saveSavingsScenario({
+        moneyEpoch: 0,
         idempotencyKey: crypto.randomUUID(),
         name: "Bản đồng",
         computedCurrency: vm.currency,

@@ -354,6 +354,7 @@ export function buildAppStatusVM(ds: Pick<CoreData, "settings">, today: LocalDat
   return {
     onboardingCompleted: ds.settings.onboardingCompleted,
     currency: ds.settings.currency,
+    moneyEpoch: ds.settings.moneyEpoch,
     today,
   };
 }

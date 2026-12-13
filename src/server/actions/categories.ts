@@ -17,7 +17,7 @@ import { getDb } from "@/db/client";
 import * as s from "@/db/schema";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
-import { revalidateFinancialPages } from "@/server/action-support";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { categoriesRepo, withWriteTransaction, type Executor } from "@/server/repo";
 import { getToday } from "@/server/clock";
 import { loadCategorySettingsVM } from "@/server/repo/views";
@@ -46,7 +46,7 @@ export async function createCategory(input: CreateCategoryInput): Promise<Result
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const out = await withWriteTransaction(await getDb(), async (tx) => {
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       await assertGoal(tx, d.rolloverGoalId);
       const existing = await categoriesRepo.listCategories(tx, { includeArchived: true });
       const row = await categoriesRepo.createCategory(tx, {
@@ -76,7 +76,7 @@ export async function updateCategory(input: UpdateCategoryInput): Promise<Result
   if (!parsed.ok) return parsed;
   try {
     const { id, ...patch } = parsed.data;
-    const result = await withWriteTransaction(await getDb(), async (tx) => {
+    const result = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       await assertGoal(tx, patch.rolloverGoalId);
       await categoriesRepo.updateCategory(tx, id, patch);
       return categoryResult(tx, id);

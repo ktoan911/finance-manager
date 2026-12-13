@@ -46,6 +46,7 @@ afterEach(() => t?.cleanup());
 const movementCount = async () => (await t.db.select().from(s.budgetMovements)).length;
 const advance = (amount: number, extra: Record<string, unknown> = {}) =>
   budgetActions.advanceBudget({
+    moneyEpoch: 0,
     idempotencyKey: key(),
     toPeriodStart: A,
     toCategoryId: FX.categories.dining,
@@ -114,8 +115,13 @@ describe("UI-12: expectedSourceRemaining", () => {
       amount: 1_000,
       expectedSourceRemaining: 26_000,
     };
-    expect(await budgetActions.advanceBudget(input)).toMatchObject({ ok: true });
-    expect(await budgetActions.advanceBudget(input)).toMatchObject({ ok: true, replayed: true });
+    expect(await budgetActions.advanceBudget({ moneyEpoch: 0, ...input })).toMatchObject({
+      ok: true,
+    });
+    expect(await budgetActions.advanceBudget({ moneyEpoch: 0, ...input })).toMatchObject({
+      ok: true,
+      replayed: true,
+    });
   });
 
   it("chuyển ngân sách: lệch → CONFLICT; không gửi trường thì hành vi cũ giữ nguyên", async () => {
@@ -127,6 +133,7 @@ describe("UI-12: expectedSourceRemaining", () => {
       amount: 500,
     };
     const dry = await budgetActions.transferBudget({
+      moneyEpoch: 0,
       ...base,
       idempotencyKey: key(),
       dryRun: true,
@@ -137,11 +144,13 @@ describe("UI-12: expectedSourceRemaining", () => {
     const n0 = await movementCount();
     const parallel = await Promise.all([
       budgetActions.transferBudget({
+        moneyEpoch: 0,
         ...base,
         idempotencyKey: key(),
         expectedSourceRemaining: remaining,
       }),
       budgetActions.transferBudget({
+        moneyEpoch: 0,
         ...base,
         idempotencyKey: key(),
         expectedSourceRemaining: remaining,
@@ -157,7 +166,9 @@ describe("UI-12: expectedSourceRemaining", () => {
       },
     });
     expect(await movementCount()).toBe(n0 + 1);
-    expect(await budgetActions.transferBudget({ ...base, idempotencyKey: key() })).toMatchObject({
+    expect(
+      await budgetActions.transferBudget({ moneyEpoch: 0, ...base, idempotencyKey: key() }),
+    ).toMatchObject({
       ok: true,
     });
   });

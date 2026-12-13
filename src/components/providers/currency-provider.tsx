@@ -11,21 +11,32 @@ import {
 } from "@/domain/money";
 import { moneyErrorText, readMoney } from "@/lib/ui/money";
 
-const CurrencyContext = createContext<Currency>(DEFAULT_CURRENCY);
+const CurrencyContext = createContext<{ currency: Currency; moneyEpoch: number }>({
+  currency: DEFAULT_CURRENCY,
+  moneyEpoch: 0,
+});
 
 /** D18: đơn vị tiền của cả sổ, lấy từ máy chủ ở layout (app) (`AppStatusVM.currency`). */
 export function CurrencyProvider({
   currency,
+  moneyEpoch,
   children,
 }: {
   currency: Currency;
+  moneyEpoch: number;
   children: React.ReactNode;
 }) {
-  return <CurrencyContext.Provider value={currency}>{children}</CurrencyContext.Provider>;
+  return (
+    <CurrencyContext.Provider value={{ currency, moneyEpoch }}>{children}</CurrencyContext.Provider>
+  );
 }
 
 export function useCurrency(): Currency {
-  return useContext(CurrencyContext);
+  return useContext(CurrencyContext).currency;
+}
+
+export function useMoneyEpoch(): number {
+  return useContext(CurrencyContext).moneyEpoch;
 }
 
 export interface MoneyApi {

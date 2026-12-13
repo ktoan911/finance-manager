@@ -1,12 +1,30 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import type { Result, Warning } from "@/contracts";
+import { toast } from "sonner";
+import { useMoneyEpoch } from "@/components/providers/currency-provider";
+import type { AppErrorShape, MoneyWriteBase, Result, Warning } from "@/contracts";
 
 export type FieldErrors = Record<string, string[]>;
 
+type WithoutMoneyEpoch<T> = T extends MoneyWriteBase ? Omit<T, "moneyEpoch"> : never;
+export type SubmitMoney = <Input extends MoneyWriteBase, Output>(
+  action: (input: Input) => Promise<Result<Output>>,
+  input: NoInfer<WithoutMoneyEpoch<Input>>,
+) => Promise<Result<Output>>;
+
 function newKey(): string {
   return crypto.randomUUID();
+}
+
+export function showCurrencyChanged(error: AppErrorShape): boolean {
+  if (error.code !== "CONFLICT" || error.details?.reason !== "currency_changed") return false;
+  toast.error(error.message, {
+    id: "currency-changed",
+    duration: Infinity,
+    action: { label: "Tải lại", onClick: () => window.location.reload() },
+  });
+  return true;
 }
 
 /**
@@ -17,6 +35,7 @@ function newKey(): string {
  * - `fieldErrors` từ máy chủ hiện dưới ô, focus trường lỗi đầu tiên.
  */
 export function useActionForm() {
+  const moneyEpoch = useMoneyEpoch();
   const [idempotencyKey, setKey] = useState<string>(() => newKey());
   const [pending, setPending] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -34,22 +53,27 @@ export function useActionForm() {
   }, []);
 
   /**
-   * Gọi `fn`; trả `Result` hoặc `null` khi đang gửi dở / lỗi chưa rõ kết quả.
+   * Gọi `fn` với khóa và hàm tự gắn phiên bản tiền; trả `null` khi đang gửi dở / lỗi chưa rõ kết quả.
    * Khi thành công, sinh khóa mới để lần gửi tiếp theo là thao tác mới.
    */
   const run = useCallback(
-    async <T>(fn: (key: string) => Promise<Result<T>>): Promise<Result<T> | null> => {
+    async <T>(
+      fn: (key: string, submitMoney: SubmitMoney) => Promise<Result<T>>,
+    ): Promise<Result<T> | null> => {
       if (inFlight.current) return null;
       inFlight.current = true;
       setPending(true);
       setFormError(null);
       try {
-        const result = await fn(idempotencyKey);
+        const result = await fn(idempotencyKey, (action, input) =>
+          action({ ...input, moneyEpoch } as unknown as Parameters<typeof action>[0]),
+        );
         if (result.ok) {
           setFieldErrors({});
           setWarnings(result.warnings ?? []);
           setKey(newKey());
         } else {
+          showCurrencyChanged(result.error);
           setFieldErrors(result.error.fieldErrors ?? {});
           const hasFieldErrors = Object.keys(result.error.fieldErrors ?? {}).some(
             (k) => k !== "_form",
@@ -68,11 +92,12 @@ export function useActionForm() {
         setPending(false);
       }
     },
-    [idempotencyKey],
+    [idempotencyKey, moneyEpoch],
   );
 
   return {
     idempotencyKey,
+    moneyEpoch,
     pending,
     fieldErrors,
     setFieldErrors,

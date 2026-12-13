@@ -78,6 +78,7 @@ export const settings = sqliteTable(
     forecastExtraDays: integer("forecast_extra_days").notNull().default(14),
     /** D18: một đơn vị tiền cho cả ứng dụng (JPY/VND, đều không có phần lẻ). */
     currency: text("currency", { enum: CURRENCIES }).notNull().default("JPY"),
+    moneyEpoch: integer("money_epoch").notNull().default(0),
     onboardingCompleted: integer("onboarding_completed", { mode: "boolean" })
       .notNull()
       .default(false),

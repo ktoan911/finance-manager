@@ -8,6 +8,7 @@ import { z } from "zod";
 import { daysInMonth, type LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
 import {
+  moneyWriteBase,
   idSchema,
   idempotencyKeySchema,
   localDateSchema,
@@ -88,19 +89,13 @@ function refineRule(
 
 /** Tạo lịch và sinh kế hoạch trong tầm dự báo (idempotent theo (lịch, ngày gốc)). */
 export const createRecurringRuleInputSchema = z
-  .object({ idempotencyKey: idempotencyKeySchema, ...ruleFields })
+  .object({ ...moneyWriteBase.shape, idempotencyKey: idempotencyKeySchema, ...ruleFields })
   .superRefine(refineRule);
 export type CreateRecurringRuleInput = z.input<typeof createRecurringRuleInputSchema>;
 export type CreateRecurringRuleData = z.output<typeof createRecurringRuleInputSchema>;
 
-/**
- * "Sửa cả chuỗi": tách chuỗi tại `fromOriginalDate` (`from_this`) hoặc lần kế tiếp (`from_next`).
- * Lần đã khớp/đã qua giữ nguyên; lần đã chỉnh riêng giữ nếu `keepModified`. Gửi kèm `previewToken`
- * lấy từ `SeriesChangePreviewVM` → dữ liệu đổi trong lúc xem trước thì trả CONFLICT.
- */
-export const updateRecurringSeriesInputSchema = z
+export const previewSeriesChangeInputSchema = z
   .object({
-    idempotencyKey: idempotencyKeySchema,
     ruleId: idSchema,
     fromOriginalDate: localDateSchema,
     mode: z.enum(["from_this", "from_next"]),
@@ -110,14 +105,27 @@ export const updateRecurringSeriesInputSchema = z
       .omit({ kind: true })
       .partial(),
     keepModified: z.boolean().default(true),
-    previewToken: z.string().min(1).max(128),
   })
   .superRefine((v, ctx) => refineRule(v.changes, ctx));
+export type PreviewSeriesChangeInput = z.input<typeof previewSeriesChangeInputSchema>;
+export type PreviewSeriesChangeData = z.output<typeof previewSeriesChangeInputSchema>;
+
+/**
+ * "Sửa cả chuỗi": tách chuỗi tại `fromOriginalDate` (`from_this`) hoặc lần kế tiếp (`from_next`).
+ * Lần đã khớp/đã qua giữ nguyên; lần đã chỉnh riêng giữ nếu `keepModified`. Gửi kèm `previewToken`
+ * lấy từ `SeriesChangePreviewVM` → dữ liệu đổi trong lúc xem trước thì trả CONFLICT.
+ */
+export const updateRecurringSeriesInputSchema = previewSeriesChangeInputSchema.safeExtend({
+  ...moneyWriteBase.shape,
+  idempotencyKey: idempotencyKeySchema,
+  previewToken: z.string().min(1).max(128),
+});
 export type UpdateRecurringSeriesInput = z.input<typeof updateRecurringSeriesInputSchema>;
 export type UpdateRecurringSeriesData = z.output<typeof updateRecurringSeriesInputSchema>;
 
 /** "Sửa lần này" (ngoại lệ `modify` theo ngày gốc). Bỏ trống trường = giữ theo lịch. */
 export const modifyOccurrenceInputSchema = z.object({
+  ...moneyWriteBase.shape,
   ruleId: idSchema,
   originalDate: localDateSchema,
   date: localDateSchema.optional(),

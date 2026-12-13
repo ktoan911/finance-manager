@@ -130,7 +130,12 @@ describe("D8: chưa đăng nhập bị chặn trước khi chạm DB", () => {
 describe("quỹ mục tiêu", () => {
   it("W2-5: lịch góp đếm kỳ theo D4c (kỳ đã lưu + lịch mới có kỳ chuyển tiếp), không theo payDay mới", async () => {
     must(
-      await goalsActions.updateGoal({ id: GOAL, targetAmount: 50_000, targetDate: "2027-03-24" }),
+      await goalsActions.updateGoal({
+        moneyEpoch: 0,
+        id: GOAL,
+        targetAmount: 50_000,
+        targetDate: "2027-03-24",
+      }),
     );
     const before = (await goalsQueries.getGoalDetail({ goalId: GOAL })).goal.contributionPlan;
     expect(before.map((x) => x.period.start)).toEqual([
@@ -139,7 +144,7 @@ describe("quỹ mục tiêu", () => {
       "2027-01-25",
       "2027-02-25",
     ]);
-    must(await settingsActions.updateSettings({ payDay: 10 }));
+    must(await settingsActions.updateSettings({ moneyEpoch: 0, payDay: 10 }));
     const after = (await goalsQueries.getGoalDetail({ goalId: GOAL })).goal.contributionPlan;
     // A, B đã lưu giữ mốc; kỳ chuyển tiếp 25/01–09/02; rồi theo ngày 10.
     expect(after.map((x) => [x.period.start, x.period.endExclusive])).toEqual([
@@ -156,6 +161,7 @@ describe("quỹ mục tiêu", () => {
   it("W2-4: sửa khoản chi nhỏ hơn số đã liên kết → quỹ chỉ bị trừ số thực chi; xóa → trả lại", async () => {
     must(
       await goalsActions.holdToGoal({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         goalId: GOAL,
         periodStart: A,
@@ -164,6 +170,7 @@ describe("quỹ mục tiêu", () => {
     );
     const tx = must(
       await txActions.createTransaction({
+        moneyEpoch: 0,
         type: "expense",
         idempotencyKey: key(),
         date: "2026-12-12",
@@ -173,11 +180,17 @@ describe("quỹ mục tiêu", () => {
       }),
     ).transaction;
     must(
-      await goalsActions.linkGoalSpending({ goalId: GOAL, transactionId: tx.id, amount: 5_000 }),
+      await goalsActions.linkGoalSpending({
+        moneyEpoch: 0,
+        goalId: GOAL,
+        transactionId: tx.id,
+        amount: 5_000,
+      }),
     );
     expect(await held()).toBe(15_000);
     must(
       await txActions.updateTransaction({
+        moneyEpoch: 0,
         id: tx.id,
         type: "expense",
         date: "2026-12-12",
@@ -195,6 +208,7 @@ describe("quỹ mục tiêu", () => {
   it("CRUD + danh sách/chi tiết", async () => {
     const g = must(
       await goalsActions.createGoal({
+        moneyEpoch: 0,
         name: "Dự phòng",
         targetAmount: 30_000,
         targetDate: "2027-03-24",
@@ -204,12 +218,17 @@ describe("quỹ mục tiêu", () => {
     expect(g.contributionPlan.map((x) => x.amount).reduce((a, b) => a + b, 0)).toBe(30_000);
     expect(g.contributionPlan).toHaveLength(4); // 25/11, 25/12, 25/01, 25/02 → chứa 24/03
     const u = must(
-      await goalsActions.updateGoal({ id: g.id, name: "Quỹ dự phòng", targetDate: null }),
+      await goalsActions.updateGoal({
+        moneyEpoch: 0,
+        id: g.id,
+        name: "Quỹ dự phòng",
+        targetDate: null,
+      }),
     );
     expect(u).toMatchObject({ name: "Quỹ dự phòng", targetDate: null, contributionPlan: [] });
     const list = await goalsQueries.getGoalsList();
     expect(list.goals.map((x) => x.name)).toEqual(["Quỹ du lịch", "Quỹ dự phòng"]);
-    const bad = await goalsActions.createGoal({ name: "", targetAmount: 0 });
+    const bad = await goalsActions.createGoal({ moneyEpoch: 0, name: "", targetAmount: 0 });
     expect(bad).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
     await expect(goalsQueries.getGoalDetail({ goalId: "nope" })).rejects.toThrow(/quỹ/);
   });
@@ -224,19 +243,19 @@ describe("quỹ mục tiêu", () => {
       reason: "Nạp",
     };
     const n0 = await movementCount();
-    const dry = must(await goalsActions.holdToGoal({ ...input, dryRun: true }));
+    const dry = must(await goalsActions.holdToGoal({ moneyEpoch: 0, ...input, dryRun: true }));
     expect(dry).toMatchObject({ heldBefore: 0, heldAfter: 10_000, movementId: null });
     expect(dry.availableAfter).toBe(dry.availableBefore - 10_000);
     expect(await movementCount()).toBe(n0);
 
     const [r1, r2] = await Promise.all([
-      goalsActions.holdToGoal(input),
-      goalsActions.holdToGoal(input),
+      goalsActions.holdToGoal({ moneyEpoch: 0, ...input }),
+      goalsActions.holdToGoal({ moneyEpoch: 0, ...input }),
     ]);
     const d1 = must(r1);
     must(r2);
     expect([r1, r2].filter((r) => r.ok && r.replayed)).toHaveLength(1);
-    const r3 = await goalsActions.holdToGoal(input);
+    const r3 = await goalsActions.holdToGoal({ moneyEpoch: 0, ...input });
     expect(r3).toMatchObject({ ok: true, replayed: true });
     expect(await held()).toBe(10_000);
     expect(await movementCount()).toBe(n0 + 1);
@@ -248,14 +267,17 @@ describe("quỹ mục tiêu", () => {
     expect(lineFor(comp, null).transferOut).toBe(10_000);
 
     // Cùng key, khác nội dung → CONFLICT.
-    expect(await goalsActions.holdToGoal({ ...input, amount: 9_000 })).toMatchObject({
-      ok: false,
-      error: { code: "CONFLICT" },
-    });
+    expect(await goalsActions.holdToGoal({ moneyEpoch: 0, ...input, amount: 9_000 })).toMatchObject(
+      {
+        ok: false,
+        error: { code: "CONFLICT" },
+      },
+    );
   });
 
   it("nguồn không đủ / rút quá số giữ → VALIDATION kèm số tối đa; rút về Chưa phân bổ", async () => {
     const tooMuch = await goalsActions.holdToGoal({
+      moneyEpoch: 0,
       idempotencyKey: key(),
       goalId: GOAL,
       periodStart: A,
@@ -265,6 +287,7 @@ describe("quỹ mục tiêu", () => {
     expect(!tooMuch.ok && tooMuch.error.fieldErrors?.amount?.[0]).toMatch(/^Tối đa ¥/);
 
     const fromCat = await goalsActions.holdToGoal({
+      moneyEpoch: 0,
       idempotencyKey: key(),
       goalId: GOAL,
       periodStart: A,
@@ -275,6 +298,7 @@ describe("quỹ mục tiêu", () => {
 
     must(
       await goalsActions.holdToGoal({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         goalId: GOAL,
         periodStart: A,
@@ -282,6 +306,7 @@ describe("quỹ mục tiêu", () => {
       }),
     );
     const over = await goalsActions.releaseFromGoal({
+      moneyEpoch: 0,
       idempotencyKey: key(),
       goalId: GOAL,
       periodStart: A,
@@ -293,6 +318,7 @@ describe("quỹ mục tiêu", () => {
     });
     const rel = must(
       await goalsActions.releaseFromGoal({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         goalId: GOAL,
         periodStart: A,
@@ -313,6 +339,7 @@ describe("quỹ mục tiêu", () => {
     must(await budgetActions.closePeriod({ periodStart: P }));
     expect(
       await goalsActions.holdToGoal({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         goalId: GOAL,
         periodStart: P,
@@ -322,6 +349,7 @@ describe("quỹ mục tiêu", () => {
     must(await goalsActions.archiveGoal({ id: GOAL }));
     expect(
       await goalsActions.holdToGoal({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         goalId: GOAL,
         periodStart: A,
@@ -334,6 +362,7 @@ describe("quỹ mục tiêu", () => {
   it("chi bằng tiền quỹ giảm số giữ đúng một lần; lưu trữ cần quỹ về 0", async () => {
     must(
       await goalsActions.holdToGoal({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         goalId: GOAL,
         periodStart: A,
@@ -344,10 +373,15 @@ describe("quỹ mục tiêu", () => {
       await t.db.select().from(s.transactions).where(eq(s.transactions.type, "expense"))
     ).find((x) => x.amount >= 1_000 && x.deletedAt === null)!;
     const link = { goalId: GOAL, transactionId: expense.id, amount: 1_000 };
-    expect(must(await goalsActions.linkGoalSpending(link)).held).toBe(19_000);
-    expect(await goalsActions.linkGoalSpending(link)).toMatchObject({ ok: true, replayed: true });
+    expect(must(await goalsActions.linkGoalSpending({ moneyEpoch: 0, ...link })).held).toBe(19_000);
+    expect(await goalsActions.linkGoalSpending({ moneyEpoch: 0, ...link })).toMatchObject({
+      ok: true,
+      replayed: true,
+    });
     expect(await held()).toBe(19_000);
-    expect(await goalsActions.linkGoalSpending({ ...link, amount: 500 })).toMatchObject({
+    expect(
+      await goalsActions.linkGoalSpending({ moneyEpoch: 0, ...link, amount: 500 }),
+    ).toMatchObject({
       ok: false,
       error: { code: "CONFLICT" },
     });
@@ -355,7 +389,12 @@ describe("quỹ mục tiêu", () => {
       await t.db.select().from(s.transactions).where(eq(s.transactions.type, "income"))
     )[0]!;
     expect(
-      await goalsActions.linkGoalSpending({ goalId: GOAL, transactionId: income.id, amount: 1 }),
+      await goalsActions.linkGoalSpending({
+        moneyEpoch: 0,
+        goalId: GOAL,
+        transactionId: income.id,
+        amount: 1,
+      }),
     ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
 
     expect(await goalsActions.archiveGoal({ id: GOAL })).toMatchObject({
@@ -367,6 +406,7 @@ describe("quỹ mục tiêu", () => {
     ).toBe(20_000);
     must(
       await goalsActions.releaseFromGoal({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         goalId: GOAL,
         periodStart: A,
@@ -399,6 +439,7 @@ describe("quỹ mục tiêu", () => {
     expect(detail.rolloverSourceCategories.map((c) => c.id)).toEqual([source]);
     must(
       await goalsActions.releaseFromGoal({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         goalId: GOAL,
         periodStart: A,
@@ -419,7 +460,12 @@ describe("quỹ mục tiêu", () => {
 describe("phương pháp ngân sách và mẫu", () => {
   const travelSetup = async () => {
     must(
-      await goalsActions.updateGoal({ id: GOAL, targetAmount: 60_000, targetDate: "2027-02-01" }),
+      await goalsActions.updateGoal({
+        moneyEpoch: 0,
+        id: GOAL,
+        targetAmount: 60_000,
+        targetDate: "2027-02-01",
+      }),
     );
   };
   const methods = ["pay_yourself_first", "sinking_fund", "envelope"] as const;
@@ -443,7 +489,9 @@ describe("phương pháp ngân sách và mẫu", () => {
   ];
 
   it("lưu cấu hình và đọc lại kèm thu nhập cơ sở D13.2", async () => {
-    must(await methodsActions.saveBudgetMethodConfig({ ...configs[0]!, enabled: true }));
+    must(
+      await methodsActions.saveBudgetMethodConfig({ moneyEpoch: 0, ...configs[0]!, enabled: true }),
+    );
     const vm = await methodsQueries.getBudgetMethodConfig({ periodStart: A });
     expect(vm.configs).toHaveLength(6);
     const pyf = vm.configs.find((c) => c.method === "pay_yourself_first")!;
@@ -498,6 +546,7 @@ describe("phương pháp ngân sách và mẫu", () => {
     // Áp dụng với hash cũ (bản có xung đột) → CONFLICT.
     expect(
       await methodsActions.applyBudgetTemplate({
+        moneyEpoch: 0,
         periodStart: A,
         methods: [...methods],
         configs,
@@ -517,8 +566,8 @@ describe("phương pháp ngân sách và mẫu", () => {
       previewHash: ok.previewHash,
     };
     const [a1, a2] = await Promise.all([
-      methodsActions.applyBudgetTemplate(req),
-      methodsActions.applyBudgetTemplate(req),
+      methodsActions.applyBudgetTemplate({ moneyEpoch: 0, ...req }),
+      methodsActions.applyBudgetTemplate({ moneyEpoch: 0, ...req }),
     ]);
     const res = must(a1);
     must(a2);
@@ -528,7 +577,7 @@ describe("phương pháp ngân sách và mẫu", () => {
       changedCount: 2,
       unassignedAfter: ok.unassignedAfter,
     });
-    expect(await methodsActions.applyBudgetTemplate(req)).toMatchObject({
+    expect(await methodsActions.applyBudgetTemplate({ moneyEpoch: 0, ...req })).toMatchObject({
       ok: true,
       replayed: true,
     });
@@ -588,6 +637,7 @@ describe("phương pháp ngân sách và mẫu", () => {
       .where(eq(s.categories.id, FX.categories.fees));
     const n0 = await movementCount();
     const res = await methodsActions.applyBudgetTemplate({
+      moneyEpoch: 0,
       periodStart: A,
       methods: ["pay_yourself_first", "envelope"],
       configs: cfg,
@@ -611,12 +661,14 @@ describe("phương pháp ngân sách và mẫu", () => {
     );
     must(
       await budgetActions.setBaseAllocations({
+        moneyEpoch: 0,
         periodStart: A,
         items: [{ categoryId: FX.categories.dining, amount: 31_000 }],
       }),
     );
     expect(
       await methodsActions.applyBudgetTemplate({
+        moneyEpoch: 0,
         periodStart: A,
         methods: ["envelope"],
         configs: cfg,
@@ -637,6 +689,7 @@ describe("phương pháp ngân sách và mẫu", () => {
     expect(closed.issues.map((i) => i.code)).toContain("period_closed");
     expect(
       await methodsActions.applyBudgetTemplate({
+        moneyEpoch: 0,
         periodStart: P,
         methods: ["envelope"],
         configs: cfg,
@@ -667,6 +720,7 @@ describe("phương pháp ngân sách và mẫu", () => {
     expect(await t.db.select().from(s.budgetPeriods)).toHaveLength(3);
     const res = must(
       await methodsActions.applyBudgetTemplate({
+        moneyEpoch: 0,
         periodStart: C,
         methods: ["envelope"],
         configs: cfg,
@@ -735,16 +789,23 @@ describe("kakeibo", () => {
     expect(vm0.figures.spent).toBeGreaterThan(0);
 
     const draft = must(
-      await kakeiboActions.saveReflection({ periodStart: A, answers: { save: " 30.000 " } }),
+      await kakeiboActions.saveReflection({
+        moneyEpoch: 0,
+        periodStart: A,
+        answers: { save: " 30.000 " },
+      }),
     );
     expect(draft).toMatchObject({ status: "draft" });
     expect(draft.questions.find((q) => q.id === "save")?.answer).toBe("30.000");
-    expect(await kakeiboActions.saveReflection({ periodStart: A, status: "final" })).toMatchObject({
+    expect(
+      await kakeiboActions.saveReflection({ moneyEpoch: 0, periodStart: A, status: "final" }),
+    ).toMatchObject({
       ok: false,
       error: { code: "VALIDATION" },
     });
     const final = must(
       await kakeiboActions.saveReflection({
+        moneyEpoch: 0,
         periodStart: A,
         answers: { save: "30.000" },
         closingNote: "Ít ăn ngoài hơn",
@@ -755,6 +816,7 @@ describe("kakeibo", () => {
     expect(final).toMatchObject({ status: "final", closingNote: "Ít ăn ngoài hơn" });
     expect(
       await kakeiboActions.saveReflection({
+        moneyEpoch: 0,
         periodStart: A,
         closingNote: "x",
         expectedUpdatedAt: draft.updatedAt!,
@@ -764,14 +826,19 @@ describe("kakeibo", () => {
 
     must(await budgetActions.closePeriod({ periodStart: P }));
     expect(
-      must(await kakeiboActions.saveReflection({ periodStart: P, closingNote: "Kỳ trước ổn" }))
-        .period.status,
+      must(
+        await kakeiboActions.saveReflection({
+          moneyEpoch: 0,
+          periodStart: P,
+          closingNote: "Kỳ trước ổn",
+        }),
+      ).period.status,
     ).toBe("closed");
-    expect(await kakeiboActions.saveReflection({ periodStart: C, closingNote: "?" })).toMatchObject(
-      {
-        ok: false,
-        error: { code: "NOT_FOUND" },
-      },
-    );
+    expect(
+      await kakeiboActions.saveReflection({ moneyEpoch: 0, periodStart: C, closingNote: "?" }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND" },
+    });
   });
 });

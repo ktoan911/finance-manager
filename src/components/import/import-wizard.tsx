@@ -1,6 +1,8 @@
 "use client";
 
-import { useMoney } from "@/components/providers/currency-provider";
+import { showCurrencyChanged } from "@/hooks/use-action-form";
+
+import { useMoney, useMoneyEpoch } from "@/components/providers/currency-provider";
 
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -75,6 +77,7 @@ export function ImportWizard({
   actions: ImportActions;
 }) {
   const money = useMoney();
+  const moneyEpoch = useMoneyEpoch();
   const active = accounts.filter((a) => !a.archived);
   const [step, setStep] = useState<Step>(1);
   const [accountId, setAccountId] = useState(
@@ -282,6 +285,7 @@ export function ImportWizard({
     setBusy("Đang nhập giao dịch…");
     try {
       const r = await actions.commitImport({
+        moneyEpoch,
         batchId: preview.batchId,
         idempotencyKey: preview.idempotencyKey,
         decisions: rows.flatMap((row): CommitImportInput["decisions"] => {
@@ -307,6 +311,9 @@ export function ImportWizard({
         setResult(r.data);
         setConfirmOpen(false);
         setStep("done");
+      } else if (showCurrencyChanged(r.error)) {
+        setConfirmOpen(false);
+        setCommitError(r.error.message);
       } else if (r.error.code === "CONFLICT") {
         setConfirmOpen(false);
         setCommitError("Dữ liệu đã đổi từ lúc xem trước. Kiểm tra các dòng được đánh dấu.");

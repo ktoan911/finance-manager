@@ -22,7 +22,7 @@ import type { LocalDate } from "@/domain/dates";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
 import { cancelRemainderOf, matchWithRemainder } from "@/server/repo/matching";
-import { revalidateFinancialPages } from "@/server/action-support";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { getToday } from "@/server/clock";
 import { eq } from "drizzle-orm";
 import * as s from "@/db/schema";
@@ -68,7 +68,7 @@ export async function createPlannedItem(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const res = await withWriteTransaction(await getDb(), async (tx) => {
+    const res = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       const r = await plannedRepo.createPlannedItem(tx, {
         date: d.date,
         direction: d.direction,
@@ -102,7 +102,7 @@ export async function updatePlannedItem(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const row = await withWriteTransaction(await getDb(), async (tx) => {
+    const row = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       const current = await plannedRepo.getPlannedItem(tx, d.id);
       if (d.expectedUpdatedAt !== undefined && current.updatedAt !== d.expectedUpdatedAt) {
         throw new AppError("CONFLICT", "Khoản kế hoạch đã được sửa ở nơi khác. Hãy tải lại.");
@@ -164,7 +164,7 @@ export async function matchPlannedItem(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const out = await withWriteTransaction(await getDb(), async (tx) => {
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       // D20: kiểm hướng/tài khoản, số tiền; thiếu tiền bắt buộc chọn giữ hoặc đóng phần còn lại.
       await matchWithRemainder(
         tx,

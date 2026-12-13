@@ -21,7 +21,10 @@ import {
 withFreshDb();
 
 async function arrangePlan(ids: Ids) {
-  expectOk(await updateSettings({ reserveAmount: 30_000 }), "updateSettings(reserve)");
+  expectOk(
+    await updateSettings({ moneyEpoch: 0, reserveAmount: 30_000 }),
+    "updateSettings(reserve)",
+  );
   const bank = ids.acc.bank;
   const salary = await addPlanned({
     date: "2026-12-20",
@@ -82,7 +85,7 @@ async function arrangePlan(ids: Ids) {
     amount: 12_000,
   });
   expectOk(
-    await matchPlannedItem({ plannedItemId: matched.id, transactionId: paid.id }),
+    await matchPlannedItem({ moneyEpoch: 0, plannedItemId: matched.id, transactionId: paid.id }),
     "matchPlannedItem",
   );
   expectOk(await cancelPlannedItem({ id: cancelled.id }), "cancelPlannedItem");

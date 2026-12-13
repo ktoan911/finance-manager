@@ -6,7 +6,13 @@
 import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
-import { idSchema, noteSchema, nonNegativeYenSchema, positiveYenSchema } from "../primitives";
+import {
+  idSchema,
+  noteSchema,
+  nonNegativeYenSchema,
+  positiveYenSchema,
+  moneyWriteBase,
+} from "../primitives";
 import type { CategoryRef } from "../view-models/common";
 import { COST_SHARE_KINDS, type CostShareKind } from "./enums";
 
@@ -37,6 +43,7 @@ const participantSchema = z
  */
 export const upsertCostShareInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     splitId: idSchema,
     kind: z.enum(COST_SHARE_KINDS),
     myShare: nonNegativeYenSchema,
@@ -65,6 +72,7 @@ export type DeleteCostShareInput = z.input<typeof deleteCostShareInputSchema>;
  * `createTransaction` của Đợt 1 trước.
  */
 export const linkReimbursementInputSchema = z.object({
+  ...moneyWriteBase.shape,
   incomeTransactionId: idSchema,
   links: z
     .array(z.object({ participantId: idSchema, amount: positiveYenSchema }))
@@ -80,6 +88,7 @@ export type UnlinkReimbursementInput = z.input<typeof unlinkReimbursementInputSc
 
 /** Liên kết hoàn tiền với giao dịch gốc (từng phần được; Σ ≤ dòng gốc). */
 export const linkRefundInputSchema = z.object({
+  ...moneyWriteBase.shape,
   refundTransactionId: idSchema,
   originalTransactionId: idSchema,
   originalSplitId: idSchema.nullish(),

@@ -1,5 +1,7 @@
 "use server";
 
+import { withMoneyWriteTransaction } from "@/server/action-support";
+
 import { revalidatePath } from "next/cache";
 import { ok, type Result } from "@/contracts";
 import {
@@ -86,7 +88,7 @@ export async function upsertSavingsRateTable(
   if (!parsed.ok) return parsed;
   try {
     const db = await getDb();
-    const vm = await withWriteTransaction(db, async (tx) => {
+    const vm = await withMoneyWriteTransaction(db, parsed.data, async (tx) => {
       const id = await savingsRepo.upsertRateTable(tx, parsed.data);
       const saved = await savingsRepo.getRateTable(tx, id);
       return rateTableVM(saved!);
@@ -130,16 +132,7 @@ export async function saveSavingsScenario(
     const d = parsed.data;
     const today = getToday();
     const db = await getDb();
-    const res = await withWriteTransaction(db, async (tx) => {
-      const currency = await currencyOf(tx);
-      if (d.computedCurrency !== currency) {
-        throw new DomainError(
-          "CONFLICT",
-          `Đơn vị tiền của sổ vừa thay đổi. Tải lại trang để nhập theo ${currency}.`,
-          undefined,
-          { reason: "currency_changed" },
-        );
-      }
+    const res = await withMoneyWriteTransaction(db, d, async (tx, currency) => {
       const vm = buildCalcVM(d.calc, today, currency);
       if (vm.noDeposits) {
         throw new DomainError(

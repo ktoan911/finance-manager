@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
-import { localDateSchema, nonNegativeYenSchema } from "../primitives";
+import { localDateSchema, nonNegativeYenSchema, moneyWriteBase } from "../primitives";
 import type { BudgetPeriodRefVM } from "../view-models/budget";
 import { KAKEIBO_NOTE_STATUSES, type KakeiboNoteStatus } from "./enums";
 
@@ -26,6 +26,7 @@ export const kakeiboAnswersSchema = z
 /** "Lưu nháp" (`draft`, có thể rỗng) / "Lưu ghi chú" (`final`, cần ít nhất một nội dung). */
 export const saveReflectionInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     periodStart: localDateSchema,
     answers: kakeiboAnswersSchema.default({}),
     closingNote: z.string().trim().max(KAKEIBO_NOTE_MAX).default(""),

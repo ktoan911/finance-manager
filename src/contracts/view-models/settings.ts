@@ -67,6 +67,7 @@ export interface SettingsVM {
 
 /** Trạng thái app tối thiểu cho layout/điều hướng (đã thiết lập chưa). */
 export interface AppStatusVM {
+  moneyEpoch: number;
   onboardingCompleted: boolean;
   /** D18: cho `CurrencyProvider` ở layout. */
   currency: Currency;

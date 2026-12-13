@@ -39,6 +39,7 @@ export async function seedWave2(db: Db, fx: Fixture): Promise<Wave2SeedSummary> 
     await createRule(
       tx,
       {
+        moneyEpoch: 0,
         idempotencyKey: WAVE2_KEYS.internet,
         kind: "bill",
         name: "Internet gia đình",
@@ -57,6 +58,7 @@ export async function seedWave2(db: Db, fx: Fixture): Promise<Wave2SeedSummary> 
     await createRule(
       tx,
       {
+        moneyEpoch: 0,
         idempotencyKey: WAVE2_KEYS.gym,
         kind: "bill",
         name: "Phòng tập",
@@ -75,6 +77,7 @@ export async function seedWave2(db: Db, fx: Fixture): Promise<Wave2SeedSummary> 
     await createRule(
       tx,
       {
+        moneyEpoch: 0,
         idempotencyKey: WAVE2_KEYS.salary,
         kind: "salary",
         name: "Lương thực nhận",

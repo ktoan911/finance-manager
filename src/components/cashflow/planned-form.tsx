@@ -94,10 +94,10 @@ export function PlannedFormSheet({
       categoryId: categoryId || null,
       confirmed: direction === "in" ? confirmed : false,
     };
-    const r = await form.run((key) =>
+    const r = await form.run((key, submitMoney) =>
       initial
-        ? actions.updatePlannedItem({ id: initial.id, ...common })
-        : actions.createPlannedItem({ idempotencyKey: key, ...common }),
+        ? submitMoney(actions.updatePlannedItem, { id: initial.id, ...common })
+        : submitMoney(actions.createPlannedItem, { idempotencyKey: key, ...common }),
     );
     if (r?.ok) {
       toast.success("Đã lưu kế hoạch.");

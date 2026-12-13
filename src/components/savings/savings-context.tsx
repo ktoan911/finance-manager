@@ -19,6 +19,7 @@ import type {
 } from "@/contracts/savings";
 import type { LocalDate } from "@/domain/dates";
 import { formatMoney, type Currency } from "@/domain/money";
+import { useMoneyEpoch } from "@/components/providers/currency-provider";
 import { defaultDraft, inputKey, parseDraft, type SavingsDraft } from "./draft-model";
 
 /** Server action truyền từ page (D2: UI chỉ gọi action qua chữ ký hợp đồng). */
@@ -63,6 +64,7 @@ export function SavingsProvider({
   defaultTaxKind: TaxKind;
   children: React.ReactNode;
 }) {
+  const moneyEpoch = useMoneyEpoch();
   const [draft, setDraftState] = useState<SavingsDraft>(() =>
     defaultDraft(today, defaultTaxKind, currency),
   );
@@ -78,31 +80,38 @@ export function SavingsProvider({
       const raw = sessionStorage.getItem(STORAGE_KEY);
       if (raw) {
         const saved = JSON.parse(raw) as {
+          moneyEpoch?: number;
+          currency?: Currency;
           draft?: Partial<SavingsDraft>;
           result?: SavingsCalcVM | null;
           resultKey?: string;
         };
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- khôi phục phiên một lần sau hydrate
-        if (saved.draft) setDraftState((d) => ({ ...d, legacySchedule: true, ...saved.draft }));
-        if (saved.result) {
-          setResultState(saved.result);
-          setResultKey(saved.resultKey ?? "");
+        if (saved.moneyEpoch === moneyEpoch && saved.currency === currency) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- khôi phục phiên một lần sau hydrate
+          if (saved.draft) setDraftState((d) => ({ ...d, legacySchedule: true, ...saved.draft }));
+          if (saved.result?.currency === currency) {
+            setResultState(saved.result);
+            setResultKey(saved.resultKey ?? "");
+          }
         }
       }
     } catch {
       /* sessionStorage có thể bị chặn: dùng mặc định */
     }
     setHydrated(true);
-  }, []);
+  }, [currency, moneyEpoch]);
 
   useEffect(() => {
     if (!hydrated) return;
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ draft, result, resultKey }));
+      sessionStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ currency, moneyEpoch, draft, result, resultKey }),
+      );
     } catch {
       /* bỏ qua: hết chỗ hoặc bị chặn */
     }
-  }, [draft, result, resultKey, hydrated]);
+  }, [currency, moneyEpoch, draft, result, resultKey, hydrated]);
 
   const setDraft = useCallback((update: (d: SavingsDraft) => SavingsDraft) => {
     setDraftState((d) => update(d));

@@ -14,11 +14,10 @@ import {
 } from "@/contracts/wave2";
 import { getDb } from "@/db/client";
 import { DomainError } from "@/domain/errors";
-import { revalidateFinancialPages } from "@/server/action-support";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { parseInput, toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
-import { withWriteTransaction } from "@/server/repo";
 import {
   applicationResult,
   applyTemplate,
@@ -40,9 +39,9 @@ export async function saveBudgetMethodConfig(
   const parsed = parseInput(saveBudgetMethodConfigInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    const { enabled, ...config } = parsed.data;
+    const { enabled, moneyEpoch, ...config } = parsed.data;
     const today = getToday();
-    const vm = await withWriteTransaction(await getDb(), async (tx) => {
+    const vm = await withMoneyWriteTransaction(await getDb(), { moneyEpoch }, async (tx) => {
       await saveMethodConfig(tx, config, enabled);
       const stored = await loadMethodConfigs(tx);
       const ctx = await loadTemplateContext(tx, today);
@@ -90,7 +89,9 @@ export async function applyBudgetTemplate(
   try {
     const db = await getDb();
     try {
-      const out = await withWriteTransaction(db, (tx) => applyTemplate(tx, parsed.data));
+      const out = await withMoneyWriteTransaction(db, parsed.data, (tx) =>
+        applyTemplate(tx, parsed.data),
+      );
       if (!out.replayed) revalidateFinancialPages();
       return ok(out.result, { replayed: out.replayed });
     } catch (error) {

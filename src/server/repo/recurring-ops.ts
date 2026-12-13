@@ -7,6 +7,7 @@ import type {
   CreateRecurringRuleData,
   ModifyOccurrenceData,
   OccurrenceRefData,
+  PreviewSeriesChangeData,
   RecurrenceFrequencyData,
   SeriesChangePreviewVM,
   UpdateRecurringSeriesData,
@@ -293,8 +294,6 @@ async function touchRule(ex: Executor, ruleId: string) {
 // Sửa cả chuỗi (tách chuỗi) + xem trước
 // ---------------------------------------------------------------------------
 
-type SeriesRequest = Omit<UpdateRecurringSeriesData, "idempotencyKey" | "previewToken">;
-
 interface PlannedSplit {
   loaded: LoadedRule;
   pivot: LocalDate;
@@ -305,7 +304,7 @@ interface PlannedSplit {
 
 async function planSplit(
   ex: Executor,
-  d: SeriesRequest,
+  d: PreviewSeriesChangeData,
   today: LocalDate,
   newRuleId: string,
 ): Promise<PlannedSplit> {
@@ -370,7 +369,7 @@ async function planSplit(
 
 export async function previewSeries(
   ex: Executor,
-  d: SeriesRequest,
+  d: PreviewSeriesChangeData,
   today: LocalDate,
 ): Promise<SeriesChangePreviewVM> {
   const plan = await planSplit(ex, d, today, `${d.ruleId}:preview`);

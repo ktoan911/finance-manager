@@ -35,6 +35,7 @@ const tableNames = (mod: Record<string, unknown>) =>
 
 describe("wave 2 inputs", () => {
   const rule = {
+    moneyEpoch: 0,
     idempotencyKey: KEY,
     kind: "bill",
     name: "Tiền điện",
@@ -71,6 +72,7 @@ describe("wave 2 inputs", () => {
 
   it("series changes are partial and do not inject defaults", () => {
     const parsed = updateRecurringSeriesInputSchema.parse({
+      moneyEpoch: 0,
       idempotencyKey: KEY,
       ruleId: "r1",
       fromOriginalDate: "2027-01-31",
@@ -121,6 +123,7 @@ describe("wave 2 inputs", () => {
     ).toBe(false);
     expect(
       saveBudgetMethodConfigInputSchema.parse({
+        moneyEpoch: 0,
         method: "kakeibo",
         enabled: true,
         params: { version: 1 },
@@ -132,6 +135,7 @@ describe("wave 2 inputs", () => {
     });
     expect(
       saveBudgetMethodConfigInputSchema.safeParse({
+        moneyEpoch: 0,
         method: "kakeibo",
         enabled: true,
         params: { version: 2 },
@@ -140,7 +144,7 @@ describe("wave 2 inputs", () => {
   });
 
   it("kakeibo: known question ids only; a final note needs content", () => {
-    const base = { periodStart: "2026-11-25" };
+    const base = { moneyEpoch: 0, periodStart: "2026-11-25" };
     expect(saveReflectionInputSchema.parse(base)).toMatchObject({
       status: "draft",
       closingNote: "",
@@ -193,19 +197,25 @@ describe("wave 3 inputs", () => {
   it("commit requires the sha256 idempotency key", () => {
     expect(
       commitImportInputSchema.safeParse({
+        moneyEpoch: 0,
         batchId: "b",
         idempotencyKey: "a".repeat(64),
         decisions: [],
       }).success,
     ).toBe(true);
     expect(
-      commitImportInputSchema.safeParse({ batchId: "b", idempotencyKey: KEY, decisions: [] })
-        .success,
+      commitImportInputSchema.safeParse({
+        moneyEpoch: 0,
+        batchId: "b",
+        idempotencyKey: KEY,
+        decisions: [],
+      }).success,
     ).toBe(false);
   });
 
   it("cost share: split needs my share; each participant is a person or a new name", () => {
     const share = {
+      moneyEpoch: 0,
       splitId: "s",
       kind: "split",
       myShare: 3_000,
@@ -232,19 +242,28 @@ describe("wave 3 inputs", () => {
       true,
     );
     expect(
-      alertThresholdInputSchema.safeParse({ scope: "total", thresholdType: "percent", value: 80 })
-        .success,
+      alertThresholdInputSchema.safeParse({
+        moneyEpoch: 0,
+        scope: "total",
+        thresholdType: "percent",
+        value: 80,
+      }).success,
     ).toBe(true);
     expect(
       alertThresholdInputSchema.safeParse({
+        moneyEpoch: 0,
         scope: "total",
         thresholdType: "percent",
         value: 5_000,
       }).success,
     ).toBe(false);
     expect(
-      alertThresholdInputSchema.safeParse({ scope: "category", thresholdType: "amount", value: 1 })
-        .success,
+      alertThresholdInputSchema.safeParse({
+        moneyEpoch: 0,
+        scope: "category",
+        thresholdType: "amount",
+        value: 1,
+      }).success,
     ).toBe(false);
   });
 });

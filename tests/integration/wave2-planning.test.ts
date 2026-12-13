@@ -85,7 +85,7 @@ const bill = (extra: Record<string, unknown> = {}) => ({
 describe("recurring rules", () => {
   it("creates a rule, generates occurrences from today (clamped to month end) and replays idempotently", async () => {
     const input = bill();
-    const res = await recurringActions.createRecurringRule(input);
+    const res = await recurringActions.createRecurringRule({ moneyEpoch: 0, ...input });
     const data = okData(res);
     expect(data.generatedCount).toBeGreaterThanOrEqual(4);
     expect(data.rule.frequencyLabel).toBe("Hằng tháng ngày 31");
@@ -99,7 +99,7 @@ describe("recurring rules", () => {
     expect(items[0]!.key).toBe(`${data.rule.id}:2026-12-31`);
     expect(items.every((i) => i.item.status === "planned" && i.item.amount === 6_800)).toBe(true);
 
-    const again = await recurringActions.createRecurringRule(input);
+    const again = await recurringActions.createRecurringRule({ moneyEpoch: 0, ...input });
     expect(again.ok && again.replayed).toBe(true);
     expect(await plannedFor(data.rule.id)).toHaveLength(items.length);
   });
@@ -107,8 +107,8 @@ describe("recurring rules", () => {
   it("concurrent creates with the same key make one rule; re-sync never duplicates", async () => {
     const input = bill();
     const [a, b] = await Promise.all([
-      recurringActions.createRecurringRule(input),
-      recurringActions.createRecurringRule(input),
+      recurringActions.createRecurringRule({ moneyEpoch: 0, ...input }),
+      recurringActions.createRecurringRule({ moneyEpoch: 0, ...input }),
     ]);
     expect(okData(a).rule.id).toBe(okData(b).rule.id);
     const before = await plannedFor(okData(a).rule.id);
@@ -118,7 +118,9 @@ describe("recurring rules", () => {
   });
 
   it("skip, restore and modify a single occurrence", async () => {
-    const rule = okData(await recurringActions.createRecurringRule(bill())).rule;
+    const rule = okData(
+      await recurringActions.createRecurringRule({ moneyEpoch: 0, ...bill() }),
+    ).rule;
     const ref = { ruleId: rule.id, originalDate: "2027-01-31" };
     const skipped = okData(await recurringActions.skipOccurrence(ref));
     expect(skipped.rule.upcoming.map((o) => o.originalDate)).not.toContain("2027-01-31");
@@ -131,6 +133,7 @@ describe("recurring rules", () => {
 
     okData(
       await recurringActions.modifyOccurrence({
+        moneyEpoch: 0,
         ruleId: rule.id,
         originalDate: "2027-02-28",
         date: "2027-03-01",
@@ -149,7 +152,9 @@ describe("recurring rules", () => {
   });
 
   it("pause cancels future occurrences, resume brings them back, end cuts the series", async () => {
-    const rule = okData(await recurringActions.createRecurringRule(bill())).rule;
+    const rule = okData(
+      await recurringActions.createRecurringRule({ moneyEpoch: 0, ...bill() }),
+    ).rule;
     const paused = okData(
       await recurringActions.pauseRecurringRule({ ruleId: rule.id, from: "2027-01-01" }),
     );
@@ -174,7 +179,9 @@ describe("recurring rules", () => {
   });
 
   it("series change: preview token, split at pivot, old unmatched items cancelled, new ones generated", async () => {
-    const rule = okData(await recurringActions.createRecurringRule(bill())).rule;
+    const rule = okData(
+      await recurringActions.createRecurringRule({ moneyEpoch: 0, ...bill() }),
+    ).rule;
     const request = {
       ruleId: rule.id,
       fromOriginalDate: "2027-02-28",
@@ -186,6 +193,7 @@ describe("recurring rules", () => {
     expect(preview.affectedCount).toBeGreaterThan(0);
 
     const stale = await recurringActions.updateRecurringSeries({
+      moneyEpoch: 0,
       ...request,
       idempotencyKey: key(),
       previewToken: "x".repeat(64),
@@ -193,7 +201,7 @@ describe("recurring rules", () => {
     expect(!stale.ok && stale.error.code).toBe("CONFLICT");
 
     const input = { ...request, idempotencyKey: key(), previewToken: preview.previewToken };
-    const res = okData(await recurringActions.updateRecurringSeries(input));
+    const res = okData(await recurringActions.updateRecurringSeries({ moneyEpoch: 0, ...input }));
     expect(res.rule.supersedesRuleId).toBe(rule.id);
     expect(res.rule.startDate).toBe("2027-02-28");
     const old = await t.db
@@ -216,12 +224,14 @@ describe("recurring rules", () => {
       status: "planned",
     });
 
-    const replay = await recurringActions.updateRecurringSeries(input);
+    const replay = await recurringActions.updateRecurringSeries({ moneyEpoch: 0, ...input });
     expect(replay.ok && replay.replayed).toBe(true);
   });
 
   it("matched occurrences are never touched", async () => {
-    const rule = okData(await recurringActions.createRecurringRule(bill())).rule;
+    const rule = okData(
+      await recurringActions.createRecurringRule({ moneyEpoch: 0, ...bill() }),
+    ).rule;
     const dec = (await plannedFor(rule.id))[0]!.item;
     await t.db
       .update(s.plannedItems)
@@ -242,14 +252,15 @@ describe("recurring rules", () => {
   });
 
   it("validation errors roll back; unauthenticated calls write nothing", async () => {
-    const wrongKind = await recurringActions.createRecurringRule(
-      bill({ categoryId: FX.categories.income }),
-    );
+    const wrongKind = await recurringActions.createRecurringRule({
+      moneyEpoch: 0,
+      ...bill({ categoryId: FX.categories.income }),
+    });
     expect(!wrongKind.ok && wrongKind.error.code).toBe("VALIDATION");
     expect(await t.db.select().from(p.recurringRules)).toHaveLength(0);
 
     state.authorized = false;
-    const denied = await recurringActions.createRecurringRule(bill());
+    const denied = await recurringActions.createRecurringRule({ moneyEpoch: 0, ...bill() });
     expect(!denied.ok && denied.error.code).toBe("UNAUTHORIZED");
     await expect(recurringQueries.getRecurringList()).rejects.toThrow(/login/);
     expect(await t.db.select().from(p.recurringRules)).toHaveLength(0);
@@ -259,6 +270,7 @@ describe("recurring rules", () => {
   it("salary on payday with auto-confirm and the list view", async () => {
     okData(
       await recurringActions.createRecurringRule({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         kind: "salary",
         name: "Lương thực nhận",
@@ -421,6 +433,7 @@ describe("card schedules and statements (D13.1, D13.3)", () => {
     const dec = (await cardStatements()).find((x) => x.statementCloseDate === "2026-12-24")!;
     const vm = okData(
       await cardActions.setManualPaymentAllocations({
+        moneyEpoch: 0,
         paymentTransactionId: "pay_extra",
         allocations: [{ statementId: dec.id, amount: 3_000 }],
       }),
@@ -433,11 +446,13 @@ describe("card schedules and statements (D13.1, D13.3)", () => {
       manual: true,
     });
     const tooMuch = await cardActions.setManualPaymentAllocations({
+      moneyEpoch: 0,
       paymentTransactionId: "pay_extra",
       allocations: [{ statementId: dec.id, amount: 3_001 }],
     });
     expect(!tooMuch.ok && tooMuch.error.code).toBe("VALIDATION");
     const notTransfer = await cardActions.setManualPaymentAllocations({
+      moneyEpoch: 0,
       paymentTransactionId: "tx_0001",
       allocations: [],
     });
@@ -492,6 +507,7 @@ describe("match candidates", () => {
 
     okData(
       await plannedActions.matchPlannedItem({
+        moneyEpoch: 0,
         plannedItemId: "plan_electric_A",
         transactionId: "elec_paid",
       }),
@@ -607,6 +623,7 @@ describe("purchase simulation", () => {
     const draft = purchase({ kind: "card", cardAccountId: FX.accounts.card });
     const sim = okData(await simulationActions.simulatePurchase(draft));
     const stale = await simulationActions.savePlannedPurchase({
+      moneyEpoch: 0,
       ...draft,
       idempotencyKey: key(),
       simulationHash: "0".repeat(64),
@@ -617,14 +634,14 @@ describe("purchase simulation", () => {
       cardQueries.getCardStatement({ accountId: FX.accounts.card, closeDate: "2026-12-24" });
     const outstandingBefore = (await dec()).outstanding;
     const input = { ...draft, idempotencyKey: key(), simulationHash: sim.simulationHash };
-    const saved = okData(await simulationActions.savePlannedPurchase(input));
+    const saved = okData(await simulationActions.savePlannedPurchase({ moneyEpoch: 0, ...input }));
     expect(saved.plannedItem).toMatchObject({ amount: 12_000, status: "planned" });
     expect(saved.plannedItem.account.id).toBe(FX.accounts.card);
     const after = await dec();
     expect(after.outstanding).toBe(outstandingBefore + 12_000);
     expect(after.plannedItem!.amount).toBe(after.outstanding);
 
-    const replay = await simulationActions.savePlannedPurchase(input);
+    const replay = await simulationActions.savePlannedPurchase({ moneyEpoch: 0, ...input });
     expect(replay.ok && replay.replayed).toBe(true);
     expect(
       (await t.db.select().from(s.plannedItems).where(eq(s.plannedItems.label, "Tai nghe"))).length,

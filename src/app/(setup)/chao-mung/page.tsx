@@ -12,6 +12,8 @@ export default async function WelcomePage() {
   const status = await getAppStatus();
   return (
     <SetupWizard
+      key={status.moneyEpoch}
+      moneyEpoch={status.moneyEpoch}
       today={status.today}
       alreadyCompleted={status.onboardingCompleted}
       completeOnboarding={completeOnboarding}

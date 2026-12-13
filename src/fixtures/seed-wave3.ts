@@ -84,6 +84,7 @@ export async function insertWave3Fixture(db: Db, fx: Fixture): Promise<void> {
     await saveReconciliationWrite(
       tx,
       {
+        moneyEpoch: 0,
         ...q,
         idempotencyKey: "00000000-0000-4000-8000-0000000000c1",
         statementBalance: core.bookBalance,

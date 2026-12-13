@@ -82,6 +82,10 @@ export const rangeEdgeDateSchema = z
 export const idSchema = z.string().trim().min(1, "Thiếu id").max(64);
 
 /** D5: khóa idempotency là UUID do client tạo (`crypto.randomUUID()`), mỗi lần mở form một khóa. */
+/** D23: phiên bản đơn vị tiền tại thời điểm người dùng nhập số tiền. */
+export const moneyWriteBase = z.object({ moneyEpoch: z.number().int().nonnegative() });
+export type MoneyWriteBase = z.input<typeof moneyWriteBase>;
+
 export const idempotencyKeySchema = z.uuid({ error: "idempotencyKey phải là UUID" });
 
 export const nameSchema = z

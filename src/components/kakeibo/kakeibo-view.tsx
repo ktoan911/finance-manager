@@ -56,8 +56,8 @@ export function KakeiboView({
       form.setFieldErrors({ savingsTarget: [targetError] });
       return;
     }
-    const r = await form.run(() =>
-      saveReflection({
+    const r = await form.run((_key, submitMoney) =>
+      submitMoney(saveReflection, {
         periodStart: vm.period.start,
         answers,
         closingNote: note,

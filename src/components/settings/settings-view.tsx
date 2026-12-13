@@ -93,8 +93,8 @@ function ScheduleForm({ vm, actions }: { vm: SettingsVM; actions: SettingsAction
       v.forecastExtraDays = ["Nhập số ngày là số nguyên từ 0 đến 366."];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
-    const r = await form.run(() =>
-      actions.updateSettings({
+    const r = await form.run((_key, submitMoney) =>
+      submitMoney(actions.updateSettings, {
         payDay: pd,
         budgetMode: mode,
         reserveAmount: money.read(reserve) ?? 0,
@@ -226,9 +226,9 @@ function CategoryForm({
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
     const defaultLimit = kind === "expense" && limit.trim() ? money.read(limit) : null;
-    const r = await form.run((idempotencyKey) =>
+    const r = await form.run((idempotencyKey, submitMoney) =>
       initial
-        ? actions.updateCategory({
+        ? submitMoney(actions.updateCategory, {
             id: initial.id,
             name: name.trim(),
             ...(kind === "expense"
@@ -239,7 +239,7 @@ function CategoryForm({
               : {}),
             defaultLimit,
           })
-        : actions.createCategory({
+        : submitMoney(actions.createCategory, {
             idempotencyKey,
             name: name.trim(),
             kind,

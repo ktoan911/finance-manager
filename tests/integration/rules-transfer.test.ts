@@ -177,6 +177,7 @@ describe("nhập CSV với quy tắc transfer", () => {
   };
   const commit = (vm: { batchId: string; idempotencyKey: string }, decisions: object[]) =>
     importActions.commitImport({
+      moneyEpoch: 0,
       batchId: vm.batchId,
       idempotencyKey: vm.idempotencyKey,
       decisions,
