@@ -9,11 +9,31 @@ import type { DateRange } from "@/domain/dates";
 /** Tham số URL lưu trang nguồn nội bộ khi drill-down ("Về Tổng quan"). */
 export const BACK_PARAM = "back";
 
-/** Chỉ chấp nhận đường dẫn nội bộ ("/…", không "//"), tránh mở chuyển hướng ra ngoài. */
+const SAFE_BASE = "http://so-tien.invalid";
+
+/**
+ * Chỉ chấp nhận đường dẫn nội bộ (FE-1, chống open redirect):
+ * - bắt đầu bằng đúng một "/" (không "//", không "/\\");
+ * - không có ký tự điều khiển, tab, CR/LF, khoảng trắng đầu/cuối hay "\\" (trình duyệt bỏ/đổi
+ *   các ký tự này khi phân tích URL, "/\t/evil" sẽ thành "//evil");
+ * - phân tích bằng `URL` với base cố định vẫn ở cùng origin và đường dẫn không bắt đầu "//".
+ * Trả về dạng chuẩn hóa `pathname + search + hash`, hoặc `null`.
+ */
 export function safeBackHref(value: string | undefined | null): string | null {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\"))
+  if (!value || value.length > 2048) return null;
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001F\u007F\\]/.test(value) || value !== value.trim()) return null;
+  if (!value.startsWith("/") || value.startsWith("//")) return null;
+  let url: URL;
+  try {
+    url = new URL(value, SAFE_BASE);
+  } catch {
     return null;
-  return value;
+  }
+  if (url.origin !== SAFE_BASE || url.pathname.startsWith("//")) return null;
+  // Chỉ quay về các trang của ứng dụng.
+  if (!(url.pathname in PAGE_NAMES)) return null;
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 export const PAGE_NAMES: Record<string, string> = {

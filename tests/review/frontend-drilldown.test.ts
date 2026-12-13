@@ -19,7 +19,7 @@ describe("FE-1: safeBackHref", () => {
     );
   });
 
-  it.fails("FE-1: ký tự tab/xuống dòng không biến thành liên kết ra ngoài", () => {
+  it("FE-1 (đã sửa): ký tự tab/xuống dòng không biến thành liên kết ra ngoài", () => {
     for (const raw of ["/\t/evil.example", "/\n/evil.example", "/\r/evil.example"]) {
       expect(staysOnSite(safeBackHref(raw)), JSON.stringify(raw)).toBe(true);
     }

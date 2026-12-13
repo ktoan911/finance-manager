@@ -171,10 +171,6 @@ test.describe("Drill-down và quay lại", () => {
   test("tham số back có ký tự tab không được thành liên kết ra ngoài (open redirect)", async ({
     page,
   }) => {
-    test.fail(
-      true,
-      "FE-1: safeBackHref nhận '/\\t/example.com', trình duyệt bỏ tab thành //example.com",
-    );
     await page.goto("/giao-dich?back=%2F%09%2Fexample.com");
     const link = page.getByTestId("back-link");
     // Mong đợi: không hiện liên kết, hoặc liên kết vẫn trỏ về cùng origin.
