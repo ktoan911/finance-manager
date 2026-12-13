@@ -73,3 +73,7 @@ Hàng chờ (giao Codex nếu Claude thấp):
 2. Kiểm định: savings full-stack; frontend Đợt 2/3 + D18 UI (code review như vòng 3).
 3. Sửa theo kết quả rà ảnh CUR-/SAV-/UI2-.
 4. Nghiệm thu cuối: lint/typecheck/test/acceptance/build/e2e đầy đủ, check:secrets, README/docs bàn giao, tổng kết từng đợt; nếu Codex kết luận Đợt 1 đạt → fast-forward main = develop và push.
+
+## 2026-12-14 00:50 — chủ dự án đi ngủ, yêu cầu xong hết trước sáng
+main = v0.1.0 (63a4937). develop đang tiến. Đang chạy: Claude w2-frontend (D20+UI2), Codex cx-cur-sav (CUR/SAV), Codex cx-docs (README/HANDOFF).
+Sau 01:30 (Claude reset): (a) briefs/d18-wave2-sweep.md khi w2-frontend xong; (b) briefs/light-review-final.md (Claude, kiểm định nhẹ); (c) sửa FIN-*; (d) cổng cuối (D22: test, acceptance, build, e2e, check:secrets) → điền số liệu vào docs/HANDOFF.md → main = develop + tag v1.0.0 → push.
