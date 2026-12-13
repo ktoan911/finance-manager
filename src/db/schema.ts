@@ -34,6 +34,7 @@ import {
   SPENDING_GROUPS,
   TRANSACTION_TYPES,
 } from "../contracts/enums";
+import type { LocalDate } from "../domain/dates/local-date";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -111,7 +112,7 @@ export const payScheduleHistory = sqliteTable(
     id: id(),
     payDay: integer("pay_day").notNull(),
     budgetMode: text("budget_mode", { enum: BUDGET_MODES }).notNull(),
-    effectiveFrom: text("effective_from").notNull().unique(),
+    effectiveFrom: text("effective_from").$type<LocalDate>().notNull().unique(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -133,7 +134,7 @@ export const accounts = sqliteTable(
     type: text("type", { enum: ACCOUNT_TYPES }).notNull(),
     /** Số dư đầu tại `opening_date` (thẻ tín dụng: âm = dư nợ). */
     openingBalance: integer("opening_balance").notNull().default(0),
-    openingDate: text("opening_date").notNull(),
+    openingDate: text("opening_date").$type<LocalDate>().notNull(),
     /** D5/D7: mặc định bật với cash/bank/ewallet, tắt với credit_card. */
     includeInCashflow: integer("include_in_cashflow", { mode: "boolean" }).notNull(),
     sortOrder: integer("sort_order").notNull().default(0),
@@ -156,7 +157,7 @@ export const goals = sqliteTable(
     id: id(),
     name: text("name").notNull(),
     targetAmount: integer("target_amount"),
-    targetDate: text("target_date"),
+    targetDate: text("target_date").$type<LocalDate>(),
     sortOrder: integer("sort_order").notNull().default(0),
     archivedAt: integer("archived_at"),
     createdAt: createdAt(),
@@ -182,6 +183,11 @@ export const categories = sqliteTable(
     spendingGroup: text("spending_group", { enum: SPENDING_GROUPS }),
     rolloverPolicy: text("rollover_policy", { enum: ROLLOVER_POLICIES }).notNull().default("carry"),
     rolloverGoalId: text("rollover_goal_id").references(() => goals.id, { onDelete: "restrict" }),
+    /**
+     * D6a: hạn mức mặc định (chỉ danh mục chi). Khi một kỳ được tạo, `budget_allocations` được
+     * sinh từ giá trị này trong cùng transaction (bỏ qua NULL).
+     */
+    defaultLimit: integer("default_limit"),
     sortOrder: integer("sort_order").notNull().default(0),
     archivedAt: integer("archived_at"),
     createdAt: createdAt(),
@@ -196,6 +202,10 @@ export const categories = sqliteTable(
         OR (${t.kind} = 'income' AND ${t.spendingGroup} IS NULL)`,
     ),
     check("categories_rollover_policy", sql`${t.rolloverPolicy} IN (${inList(ROLLOVER_POLICIES)})`),
+    check(
+      "categories_default_limit",
+      sql`${t.defaultLimit} IS NULL OR (${t.defaultLimit} >= 0 AND ${yenRangeCheck(t.defaultLimit)} AND ${t.kind} = 'expense')`,
+    ),
     check(
       "categories_rollover_goal",
       sql`(${t.rolloverPolicy} = 'to_goal') = (${t.rolloverGoalId} IS NOT NULL)`,
@@ -218,7 +228,7 @@ export const transactions = sqliteTable(
   {
     id: id(),
     type: text("type", { enum: TRANSACTION_TYPES }).notNull(),
-    date: text("date").notNull(),
+    date: text("date").$type<LocalDate>().notNull(),
     amount: integer("amount").notNull(),
     accountId: text("account_id")
       .notNull()
@@ -297,7 +307,7 @@ export const plannedItems = sqliteTable(
   "planned_items",
   {
     id: id(),
-    date: text("date").notNull(),
+    date: text("date").$type<LocalDate>().notNull(),
     direction: text("direction", { enum: PLANNED_DIRECTIONS }).notNull(),
     amount: integer("amount").notNull(),
     accountId: text("account_id")
@@ -339,8 +349,8 @@ export const budgetPeriods = sqliteTable(
   "budget_periods",
   {
     id: id(),
-    start: text("start").notNull().unique(),
-    endExclusive: text("end_exclusive").notNull(),
+    start: text("start").$type<LocalDate>().notNull().unique(),
+    endExclusive: text("end_exclusive").$type<LocalDate>().notNull(),
     mode: text("mode", { enum: BUDGET_MODES }).notNull(),
     /** Kỳ chuyển tiếp khi đổi lịch lương mà ranh giới không khớp (D4). */
     isTransition: integer("is_transition", { mode: "boolean" }).notNull().default(false),

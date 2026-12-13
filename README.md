@@ -1,6 +1,59 @@
 # Sổ Tiền
 
-Quản lý tài chính cá nhân (JPY, Asia/Tokyo) cho một chủ tài khoản. Xem `docs/decisions.md` cho các quyết định kiến trúc.
+Quản lý tài chính cá nhân (JPY, Asia/Tokyo) cho một chủ tài khoản. Xem `docs/spec/so-tien-spec.md` (đặc tả),
+`docs/decisions.md` (quyết định kiến trúc D1–D12) và `docs/contracts.md` (hợp đồng dữ liệu giữa các phần).
+
+## Yêu cầu
+
+- Node.js **24** (`.nvmrc`; `engines` chặn bản khác)
+- pnpm **12** (khai báo ở `packageManager`; `corepack enable` sẽ chọn đúng bản)
+- Không cần dịch vụ ngoài khi chạy local: DB là file SQLite/libSQL ở `.data/dev.db`
+
+Stack: Next.js 16 (App Router, Node.js runtime) · TypeScript strict · Tailwind CSS v4 + shadcn/ui ·
+Drizzle ORM + `@libsql/client` (Turso ở production) · Zod · Recharts · Vitest. Mọi dependency được pin
+chính xác; `pnpm-workspace.yaml` chặn bản phát hành mới dưới 7 ngày (`minimumReleaseAge`).
+
+## Cài đặt local
+
+```bash
+pnpm install
+cp .env.example .env.local      # sửa OWNER_EMAIL, BETTER_AUTH_SECRET; bật AUTH_DEV_LOGIN=1 để đăng nhập dev
+pnpm db:migrate                 # tạo .data/dev.db và chạy migration trong drizzle/
+pnpm db:seed                    # nạp dữ liệu HƯ CẤU (buildFixture theo hôm nay); --reset để nạp lại
+pnpm dev                        # http://localhost:3000
+```
+
+## Lệnh
+
+| Lệnh                           | Việc                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------- |
+| `pnpm dev` / `build` / `start` | Next.js                                                                     |
+| `pnpm lint`                    | ESLint (cấu hình Next + ranh giới import D2)                                |
+| `pnpm typecheck`               | `tsc --noEmit` (strict + `noUncheckedIndexedAccess`)                        |
+| `pnpm test` / `test:watch`     | Vitest: unit (`src/**/*.test.ts`) + integration (`tests/**`, DB libSQL tạm) |
+| `pnpm test:e2e`                | Playwright (worker frontend cài sau)                                        |
+| `pnpm db:generate`             | `drizzle-kit generate` từ `src/db/*schema.ts` vào `drizzle/`                |
+| `pnpm db:migrate`              | Chạy migration lên `TURSO_DATABASE_URL` (mặc định `file:./.data/dev.db`)    |
+| `pnpm db:seed`                 | Nạp fixture hư cấu (chỉ DB file local; từ chối ở production)                |
+| `pnpm format` / `format:check` | Prettier                                                                    |
+
+CI (`.github/workflows/ci.yml`): install `--frozen-lockfile` → lint → typecheck → test → migrate (DB tạm) → build, với env giả.
+
+## Cấu trúc
+
+```
+src/
+  app/           route & page (frontend); app/(auth), app/api/auth thuộc auth
+  components/ui/ shadcn/ui
+  contracts/     HỢP ĐỒNG CHUNG: Result, enum, Zod input, view-model, TimeFilter
+  domain/        logic thuần: money.ts, dates/ (backend thêm budget/, cashflow/)
+  db/            schema.ts, auth-schema.ts, create-client.ts, client.ts (server-only)
+  server/        env.ts, clock.ts, auth/, queries/, actions/, (repo/ của backend)
+  fixtures/      buildFixture(today) + view-model stub + insertFixture
+drizzle/         migration đã sinh (commit vào Git)
+scripts/         migrate.ts, seed.ts
+tests/           integration (Vitest), auth, support/test-db.ts
+```
 
 ## Xác thực (D8)
 
