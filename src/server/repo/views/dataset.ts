@@ -51,6 +51,8 @@ export interface CoreData {
     budgetMode: s.SettingsRow["budgetMode"];
     reserveAmount: number;
     forecastExtraDays: number;
+    /** D18. */
+    currency: s.SettingsRow["currency"];
     onboardingCompleted: boolean;
     createdAt: number | null;
   };
@@ -145,6 +147,7 @@ export async function loadCore(ex: Executor, today: LocalDate): Promise<CoreData
     budgetMode: row?.budgetMode ?? DEFAULT_SETTINGS.budgetMode,
     reserveAmount: row?.reserveAmount ?? DEFAULT_SETTINGS.reserveAmount,
     forecastExtraDays: row?.forecastExtraDays ?? DEFAULT_SETTINGS.forecastExtraDays,
+    currency: row?.currency ?? DEFAULT_SETTINGS.currency,
     onboardingCompleted: row?.onboardingCompleted ?? false,
     createdAt: row?.createdAt ?? null,
   };

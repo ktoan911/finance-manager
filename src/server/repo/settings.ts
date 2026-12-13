@@ -4,7 +4,7 @@ import * as s from "@/db/schema";
 import type { BudgetMode } from "@/contracts/enums";
 import { effectiveFromForChange, type PaySchedule } from "@/domain/budget";
 import type { LocalDate } from "@/domain/dates";
-import { yen } from "@/domain/money";
+import { yen, type Currency } from "@/domain/money";
 import { FieldErrorCollector } from "@/domain/errors";
 import type { Executor } from "./executor";
 import { toLocalDate } from "./mappers";
@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS = {
   budgetMode: "pay_period" as BudgetMode,
   reserveAmount: 0,
   forecastExtraDays: 14,
+  currency: "JPY" as Currency,
   onboardingCompleted: false,
 } as const;
 

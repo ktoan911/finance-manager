@@ -3,9 +3,12 @@
 import { and, eq } from "drizzle-orm";
 import {
   AppError,
+  changeCurrencyInputSchema,
   completeOnboardingInputSchema,
   ok,
   updateSettingsInputSchema,
+  type ChangeCurrencyInput,
+  type ChangeCurrencyResult,
   type CompleteOnboardingInput,
   type OnboardingResult,
   type Result,
@@ -27,6 +30,7 @@ import {
   withWriteTransaction,
 } from "@/server/repo";
 import type { Executor } from "@/server/repo";
+import * as currencyRepo from "@/server/repo/currency";
 import { settingsBlock } from "@/server/repo/views";
 
 /** Cài đặt sau khi ghi, đọc TRONG transaction (BE-7). */
@@ -58,6 +62,7 @@ export async function completeOnboarding(
         .set({
           payDay: d.payDay,
           budgetMode: d.budgetMode,
+          currency: d.currency,
           onboardingCompleted: true,
           onboardingCompletedAt: Date.now(),
         })
@@ -150,6 +155,48 @@ export async function updateSettings(
     });
     revalidateFinancialPages();
     return ok({ settings: out.settings, scheduleEffectiveFrom: out.effectiveFrom });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/**
+ * D18 "Đổi đơn vị tiền" (JPY ↔ VND). `relabel` giữ nguyên số; `convert` quy đổi mọi số tiền theo
+ * `rateNum/rateDen` (half-even, dồn phần dư để tổng dòng tách/phân bổ không lệch). Một
+ * transaction, idempotent theo `idempotencyKey`. `dryRun` trả số bản ghi bị ảnh hưởng, không ghi.
+ * Kỳ đã chốt nhận cờ xem lại. Nên tải bản sao lưu trước khi quy đổi.
+ */
+export async function changeCurrency(
+  input: ChangeCurrencyInput,
+): Promise<Result<ChangeCurrencyResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(changeCurrencyInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const d = parsed.data;
+    const out = await withWriteTransaction(await getDb(), async (tx) => {
+      const res = await currencyRepo.changeCurrency(tx, d, { dryRun: d.dryRun });
+      return { res, settings: await currentSettings(tx) };
+    });
+    if (!d.dryRun && !out.res.replayed) revalidateFinancialPages();
+    const r = out.res;
+    return ok(
+      {
+        dryRun: d.dryRun,
+        from: r.from,
+        to: r.to,
+        mode: r.mode,
+        rateNum: r.rateNum,
+        rateDen: r.rateDen,
+        affected: r.affected,
+        affectedTotal: r.affectedTotal,
+        flaggedPeriods: r.flaggedPeriodIds.length,
+        changeId: r.changeId,
+        settings: out.settings,
+      },
+      { replayed: r.replayed },
+    );
   } catch (error) {
     return toErr(error);
   }

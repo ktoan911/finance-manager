@@ -44,6 +44,8 @@ import * as budgetActions from "@/server/actions/budget";
 import * as goalsActions from "@/server/actions/goals";
 import * as methodsActions from "@/server/actions/budget-methods";
 import * as kakeiboActions from "@/server/actions/kakeibo";
+import * as settingsActions from "@/server/actions/settings";
+import * as txActions from "@/server/actions/transactions";
 import * as goalsQueries from "@/server/queries/goals";
 import * as methodsQueries from "@/server/queries/budget-methods";
 import * as kakeiboQueries from "@/server/queries/kakeibo";
@@ -126,6 +128,70 @@ describe("D8: chưa đăng nhập bị chặn trước khi chạm DB", () => {
 // ---------------------------------------------------------------------------
 
 describe("quỹ mục tiêu", () => {
+  it("W2-5: lịch góp đếm kỳ theo D4c (kỳ đã lưu + lịch mới có kỳ chuyển tiếp), không theo payDay mới", async () => {
+    must(
+      await goalsActions.updateGoal({ id: GOAL, targetAmount: 50_000, targetDate: "2027-03-24" }),
+    );
+    const before = (await goalsQueries.getGoalDetail({ goalId: GOAL })).goal.contributionPlan;
+    expect(before.map((x) => x.period.start)).toEqual([
+      A,
+      "2026-12-25",
+      "2027-01-25",
+      "2027-02-25",
+    ]);
+    must(await settingsActions.updateSettings({ payDay: 10 }));
+    const after = (await goalsQueries.getGoalDetail({ goalId: GOAL })).goal.contributionPlan;
+    // A, B đã lưu giữ mốc; kỳ chuyển tiếp 25/01–09/02; rồi theo ngày 10.
+    expect(after.map((x) => [x.period.start, x.period.endExclusive])).toEqual([
+      [A, "2026-12-25"],
+      ["2026-12-25", "2027-01-25"],
+      ["2027-01-25", "2027-02-10"],
+      ["2027-02-10", "2027-03-10"],
+      ["2027-03-10", "2027-04-10"],
+    ]);
+    expect(after.reduce((x, y) => x + y.amount, 0)).toBe(50_000);
+    expect(after.map((x) => x.amount)).toEqual([10_000, 10_000, 10_000, 10_000, 10_000]);
+  });
+
+  it("W2-4: sửa khoản chi nhỏ hơn số đã liên kết → quỹ chỉ bị trừ số thực chi; xóa → trả lại", async () => {
+    must(
+      await goalsActions.holdToGoal({
+        idempotencyKey: key(),
+        goalId: GOAL,
+        periodStart: A,
+        amount: 20_000,
+      }),
+    );
+    const tx = must(
+      await txActions.createTransaction({
+        type: "expense",
+        idempotencyKey: key(),
+        date: "2026-12-12",
+        accountId: FX.accounts.bank,
+        amount: 5_000,
+        splits: [{ categoryId: FX.categories.shopping, amount: 5_000 }],
+      }),
+    ).transaction;
+    must(
+      await goalsActions.linkGoalSpending({ goalId: GOAL, transactionId: tx.id, amount: 5_000 }),
+    );
+    expect(await held()).toBe(15_000);
+    must(
+      await txActions.updateTransaction({
+        id: tx.id,
+        type: "expense",
+        date: "2026-12-12",
+        accountId: FX.accounts.bank,
+        amount: 2_000,
+        splits: [{ categoryId: FX.categories.shopping, amount: 2_000 }],
+      }),
+    );
+    expect(await held()).toBe(18_000);
+    must(await txActions.deleteTransaction({ id: tx.id }));
+    expect(await held()).toBe(20_000);
+    expect((await goalsQueries.getGoalsList()).totalHeld).toBe(20_000);
+  });
+
   it("CRUD + danh sách/chi tiết", async () => {
     const g = must(
       await goalsActions.createGoal({
