@@ -172,5 +172,9 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
   - **Tính ngược**: số phải gửi mỗi tháng để đạt mục tiêu T sau H tháng, theo từng chiến lược. Dùng nghiệm tuyến tính rồi kiểm lại bằng mô phỏng số nguyên, tăng dần tới khi đạt (vì có làm tròn). Tính thêm: số tháng cần để đạt T với số gửi P.
   - **Gợi ý**: luật minh bạch, không dùng AI. Ví dụ: chọn chiến lược có tổng cuối ròng cao nhất; nêu chênh lệch bằng yên. Nếu chênh lệch nhỏ hơn ngưỡng thì ưu tiên chiến lược thanh khoản tốt hơn. Cảnh báo khi kỳ hạn vượt tầm nhìn. Codex đề xuất bộ luật chi tiết; điều phối duyệt.
   - Máy tính là công cụ mô phỏng: không tự ghi giao dịch. Có thể lưu kịch bản và liên kết với Quỹ mục tiêu (dùng mục tiêu làm T).
+- 2026-12-13 · **D16 – Khôi phục và sửa giao dịch** (từ báo cáo backend 3B):
+  1. `confirmRestore` **bắt buộc** client gửi lại nội dung tệp, kèm `previewHash` (sha256 của tệp lúc xem trước). Server so hash rồi mới ghi. Bỏ bộ nhớ đệm 15 phút trong RAM vì không tin được trên serverless. `bodySizeLimit` 12 MB được chấp nhận.
+  2. `updateTransaction` **giữ id dòng tách**: dòng có id thì cập nhật tại chỗ, dòng mới thì chèn, dòng bị bỏ thì xóa. Nếu dòng bị bỏ có `cost_shares` hoặc liên kết hoàn tiền, trả `CONFLICT` kèm danh sách. UI hỏi lại người dùng; sau khi xác nhận (`confirmDetach: true`) mới gỡ liên kết. Không bao giờ âm thầm làm mất dữ liệu chia tiền/hoàn tiền.
+  3. `seed --reset` và khôi phục dùng chung một hàm xóa dữ liệu nghiệp vụ (`wipeBusinessData`), biết mọi bảng Đợt 1/2/3, theo thứ tự FK.
 - 2026-12-13 · Chạy song song: điều phối merge phần nền móng đã commit (e69e7ec) vào `develop`, rồi khởi động backend/auth/frontend trước khi hợp đồng xong. Mỗi worker làm phần không phụ thuộc trước, rồi `git merge develop` khi được báo.
 - 2026-12-13 · Migration: trước khi có DB production, điều phối được phép xóa và sinh lại `drizzle/` từ schema đã gộp khi tích hợp các nhánh song song, để tránh xung đột số thứ tự/snapshot.
