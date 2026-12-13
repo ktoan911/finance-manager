@@ -2,12 +2,20 @@ import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
 import type { PlannedItemRef } from "@/contracts";
 import type { LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
+import { formatMoney, type Currency } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { fmtDate } from "@/lib/ui/format";
 
 /** "Sắp đến hạn": quá hạn ở đầu, xếp theo ngày; bấm mở khoản kế hoạch trên Dòng tiền. */
-export function UpcomingList({ items, today }: { items: PlannedItemRef[]; today: LocalDate }) {
+export function UpcomingList({
+  items,
+  today,
+  currency,
+}: {
+  items: PlannedItemRef[];
+  today: LocalDate;
+  currency: Currency;
+}) {
   const sorted = [...items].sort(
     (a, b) =>
       Number(b.overdue) - Number(a.overdue) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0),
@@ -62,7 +70,7 @@ export function UpcomingList({ items, today }: { items: PlannedItemRef[]; today:
               </Link>
             </th>
             <td className="num py-1 pl-3 text-right align-middle font-semibold">
-              {formatYen(p.direction === "out" ? -p.amount : p.amount, {
+              {formatMoney(p.direction === "out" ? -p.amount : p.amount, currency, {
                 sign: p.direction === "in" ? "always" : "auto",
               })}
             </td>

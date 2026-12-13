@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -14,7 +16,6 @@ import {
   type MovementKind,
 } from "@/contracts";
 import { tokyoDateOf, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
@@ -60,6 +61,7 @@ export function AdvanceSummaryLine({
   historyHref?: string;
   onOpenHistory?: () => void;
 }) {
+  const money = useMoney();
   const items =
     summary.items.length > 0
       ? summary.items
@@ -79,11 +81,11 @@ export function AdvanceSummaryLine({
     >
       {items.map((it, i) => (
         <p key={it.category?.id ?? i} className="num flex flex-wrap items-baseline gap-x-2 text-sm">
-          <strong className="text-base text-forecast">Bù kỳ sau {formatYen(it.amount)}</strong>
+          <strong className="text-base text-forecast">Bù kỳ sau {money.format(it.amount)}</strong>
           <span aria-hidden="true" className="text-muted-foreground">
             ·
           </span>
-          <strong className="text-base">Kỳ sau còn {formatYen(it.nextPeriodRemaining)}</strong>
+          <strong className="text-base">Kỳ sau còn {money.format(it.nextPeriodRemaining)}</strong>
           {it.category ? <span className="text-muted-foreground">· {it.category.name}</span> : null}
         </p>
       ))}
@@ -129,6 +131,7 @@ export function HistoryDialog({
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
+  const money = useMoney();
   const { vm, actions } = ctx;
   const router = useRouter();
   const form = useActionForm();
@@ -173,7 +176,7 @@ export function HistoryDialog({
                       {fmtDate(day, vm.today)} ·{" "}
                       <span className="font-medium text-foreground">{KIND_LABEL[m.kind]}</span>
                     </span>
-                    <span className="num font-semibold">{formatYen(m.amount)}</span>
+                    <span className="num font-semibold">{money.format(m.amount)}</span>
                   </div>
                   <p className="flex flex-wrap items-center gap-1 text-sm">
                     {sideText(m.from, vm)}
@@ -231,7 +234,7 @@ export function HistoryDialog({
         {reversing ? (
           <>
             <p className="num">
-              Sổ Tiền sẽ ghi khoản đảo {formatYen(reversing.amount)} và giữ khoản gốc trong lịch sử.
+              Sổ Tiền sẽ ghi khoản đảo {money.format(reversing.amount)} và giữ khoản gốc trong lịch sử.
             </p>
             {reversing.touchesClosedPeriod ? (
               <p className="font-semibold">Kỳ đã chốt bị ảnh hưởng sẽ cần xem lại.</p>
@@ -258,6 +261,7 @@ export function ClosePeriodDialog({
   onOpenChange: (o: boolean) => void;
   onCoverShortfall: (categoryId: string) => void;
 }) {
+  const money = useMoney();
   const { vm, actions } = ctx;
   const router = useRouter();
   const form = useActionForm();
@@ -302,7 +306,7 @@ export function ClosePeriodDialog({
               >
                 <span className="num text-sm">
                   <strong>{o.category.name}</strong> thiếu{" "}
-                  <strong className="text-over-budget">{formatYen(-o.remaining)}</strong>
+                  <strong className="text-over-budget">{money.format(-o.remaining)}</strong>
                 </span>
                 <Button
                   type="button"
@@ -333,7 +337,7 @@ export function ClosePeriodDialog({
                   <ArrowRight aria-label="sang" className="size-4 text-muted-foreground" />
                   {r.destinationLabel}
                 </span>
-                <span className="num font-semibold">{formatYen(r.amount)}</span>
+                <span className="num font-semibold">{money.format(r.amount)}</span>
               </li>
             ))}
           </ul>
@@ -346,7 +350,7 @@ export function ClosePeriodDialog({
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span>
             {closing.overspent
-              .map((o) => `${o.category.name} thiếu ${formatYen(-o.remaining)}`)
+              .map((o) => `${o.category.name} thiếu ${money.format(-o.remaining)}`)
               .join(", ")}
             . Khoản thiếu sẽ nằm trong số liệu chốt và không tự chuyển sang kỳ sau.
           </span>
@@ -476,6 +480,7 @@ export function ReviewFlagBanner({
 // ---------------------------------------------------------------------------
 
 export function BudgetSetupPanel({ ctx }: { ctx: BudgetContext }) {
+  const money = useMoney();
   const { vm, actions } = ctx;
   const router = useRouter();
   const form = useActionForm();
@@ -534,7 +539,7 @@ export function BudgetSetupPanel({ ctx }: { ctx: BudgetContext }) {
                   <th scope="row" className="py-2 text-left font-medium">
                     {a.category.name}
                   </th>
-                  <td className="num py-2 text-right">{formatYen(a.amount)}</td>
+                  <td className="num py-2 text-right">{money.format(a.amount)}</td>
                 </tr>
               ))}
             </tbody>
@@ -544,7 +549,7 @@ export function BudgetSetupPanel({ ctx }: { ctx: BudgetContext }) {
                   Tổng
                 </th>
                 <td className="num py-2 text-right font-semibold">
-                  {formatYen(setup.previewTotal)}
+                  {money.format(setup.previewTotal)}
                 </td>
               </tr>
             </tfoot>

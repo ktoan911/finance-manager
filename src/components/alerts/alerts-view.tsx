@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -14,10 +16,9 @@ import type {
   AlertVM,
   DismissAlertInput,
 } from "@/contracts/wave3";
-import { formatYen } from "@/domain/money";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { EmptyState } from "@/components/states/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -72,6 +73,7 @@ export function AlertsView({
   modeLabel: string;
   actions: AlertActions;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -148,7 +150,7 @@ export function AlertsView({
                       : t.scope === "cashflow"
                         ? "Số dư dưới"
                         : "Số tiền đã chi"}{" "}
-                    {thresholdLabel(t)}
+                    {thresholdLabel(t, money.currency)}
                   </p>
                   <span className="flex items-center gap-2">
                     {a && t.enabled ? <LevelBadge level={a.level} /> : null}
@@ -166,7 +168,7 @@ export function AlertsView({
                 </div>
                 {a && t.enabled ? (
                   <p className="num text-sm">
-                    {alertSentence(a)}
+                    {alertSentence(a, money.currency)}
                     <span className="block text-caption font-medium text-muted-foreground">
                       Kỳ {a.period.label}
                       {a.firstReachedAt
@@ -257,7 +259,7 @@ export function AlertsView({
       >
         {deleting ? (
           <p>
-            Cảnh báo ngưỡng {thresholdLabel(deleting)} sẽ thôi hiển thị cho {scopeLabel(deleting)}.
+            Cảnh báo ngưỡng {thresholdLabel(deleting, money.currency)} sẽ thôi hiển thị cho {scopeLabel(deleting)}.
           </p>
         ) : null}
       </ConfirmDialog>
@@ -280,6 +282,7 @@ function AlertForm({
   onCancel: () => void;
   onDone: () => void;
 }) {
+  const money = useMoney();
   const form = useActionForm();
   const ref = useRef<HTMLFormElement>(null);
   const usable = categories.filter((c) => !c.archived && c.kind === "expense");
@@ -291,7 +294,7 @@ function AlertForm({
   const [errors, setErrors] = useState<FieldErrors>({});
   const all = { ...form.fieldErrors, ...errors };
   const effectiveType: AlertThresholdType = scope === "cashflow" ? "amount" : type;
-  const numeric = effectiveType === "percent" ? Number(value) : readYen(value);
+  const numeric = effectiveType === "percent" ? Number(value) : money.read(value);
   const sample = alerts.find(
     (a) =>
       a.threshold.scope === scope &&
@@ -377,7 +380,7 @@ function AlertForm({
         </Field>
       ) : null}
       <Field
-        label={effectiveType === "percent" ? "Ngưỡng (%)" : "Ngưỡng (JPY)"}
+        label={effectiveType === "percent" ? "Ngưỡng (%)" : money.label("Ngưỡng")}
         error={firstError(all, "value")}
       >
         {(p) =>
@@ -399,8 +402,8 @@ function AlertForm({
         {limitNotPositive && effectiveType === "percent"
           ? "Hạn mức hiện tại chưa dương. Chọn ngưỡng theo số tiền để nhận cảnh báo."
           : sample && sample.adjustedLimit !== null && effectiveType === "percent" && numeric
-            ? `Ví dụ: ${scopeLabel(sample.threshold)} đã chi ${formatYen(sample.spent)} / ${formatYen(sample.adjustedLimit)}, ngưỡng ${numeric}% = ${formatYen(Math.round((sample.adjustedLimit * numeric) / 100))}.`
-            : "Ví dụ: Ăn ngoài đã chi ¥24.000 / ¥30.000, đạt ngưỡng 80%."}
+            ? `Ví dụ: ${scopeLabel(sample.threshold)} đã chi ${money.format(sample.spent)} / ${money.format(sample.adjustedLimit)}, ngưỡng ${numeric}% = ${money.format(Math.round((sample.adjustedLimit * numeric) / 100))}.`
+            : `Ví dụ: Ăn ngoài đã chi ${money.format(24000)} / ${money.format(30000)}, đạt ngưỡng 80%.`}
       </p>
       <label className="flex min-h-11 items-center gap-3">
         <input

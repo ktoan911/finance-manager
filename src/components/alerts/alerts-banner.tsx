@@ -1,6 +1,7 @@
 import { TextLink } from "@/components/common/text-link";
 import { Notice } from "@/components/states/notice";
 import { getAlerts } from "@/server/queries/rules";
+import { getAppStatus } from "@/server/queries/settings";
 import { alertSentence, LEVEL_LABELS } from "./alert-text";
 
 /**
@@ -9,8 +10,10 @@ import { alertSentence, LEVEL_LABELS } from "./alert-text";
  */
 export async function AlertsBanner({ context }: { context: "overview" | "budget" }) {
   let alerts;
+  let currency: Awaited<ReturnType<typeof getAppStatus>>["currency"];
   try {
     alerts = (await getAlerts()).alerts;
+    currency = (await getAppStatus()).currency;
   } catch {
     return null;
   }
@@ -48,7 +51,7 @@ export async function AlertsBanner({ context }: { context: "overview" | "budget"
             </TextLink>
           }
         >
-          <span className="num">{alertSentence(a)}</span>
+          <span className="num">{alertSentence(a, currency)}</span>
         </Notice>
       ))}
     </section>

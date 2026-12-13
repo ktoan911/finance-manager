@@ -5,7 +5,7 @@ import {
   type DateRange,
   type LocalDate,
 } from "@/domain/dates";
-import { formatYen, type FormatYenOptions } from "@/domain/money";
+import { formatMoney, type Currency, type FormatYenOptions } from "@/domain/money";
 
 /** `25/12` (cùng năm với `today`) hoặc `24/01/2027` (D12). */
 export function fmtDate(date: LocalDate, today: LocalDate): string {
@@ -31,8 +31,8 @@ export function fmtRange(range: DateRange, today: LocalDate): string {
   return formatRangeVi(range, { referenceYear: Number(today.slice(0, 4)) });
 }
 
-export function yen(amount: number, options?: FormatYenOptions): string {
-  return formatYen(amount, options);
+export function money(amount: number, currency: Currency, options?: FormatYenOptions): string {
+  return formatMoney(amount, currency, options);
 }
 
 /**
@@ -42,6 +42,7 @@ export function yen(amount: number, options?: FormatYenOptions): string {
 export function shortfallText(
   shortfall: { amount: number; date: LocalDate },
   today: LocalDate,
+  currency: Currency = "JPY",
 ): string {
-  return `Bắt đầu thiếu ngày ${fmtDate(shortfall.date, today)} · Thiếu nhiều nhất ${formatYen(shortfall.amount)} trước kỳ lương`;
+  return `Bắt đầu thiếu ngày ${fmtDate(shortfall.date, today)} · Thiếu nhiều nhất ${formatMoney(shortfall.amount, currency)} trước kỳ lương`;
 }

@@ -1,4 +1,4 @@
-import { formatYen } from "@/domain/money";
+import { formatMoney, type Currency } from "@/domain/money";
 
 export const GROUP_LABELS: Record<string, string> = {
   fixed: "Cố định",
@@ -20,7 +20,11 @@ export const MEASURE_HINTS = {
 } as const;
 
 /** "Tăng ¥4.000 (12%)" · "Giảm …" · "Bằng kỳ trước"; tỷ lệ chỉ khi mẫu số khác 0. */
-export function deltaText(current: number, comparison: number | null): string {
+export function deltaText(
+  current: number,
+  comparison: number | null,
+  currency: Currency = "JPY",
+): string {
   if (comparison === null) return "—";
   const delta = current - comparison;
   if (delta === 0) return "Bằng kỳ trước";
@@ -29,5 +33,5 @@ export function deltaText(current: number, comparison: number | null): string {
     comparison === 0
       ? ""
       : ` (${Math.round((Math.abs(delta) / Math.abs(comparison)) * 100).toLocaleString("vi-VN")}%)`;
-  return `${verb} ${formatYen(Math.abs(delta))}${pct}`;
+  return `${verb} ${formatMoney(Math.abs(delta), currency)}${pct}`;
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import {
   CartesianGrid,
   ComposedChart,
@@ -14,26 +16,15 @@ import {
 } from "recharts";
 import type { DotItemDotProps } from "recharts/types/util/types";
 import type { LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { fmtDate } from "@/lib/ui/format";
 import type { BalanceRow } from "@/lib/ui/balance-series";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { axisMoney } from "@/lib/ui/money";
 import { cn } from "@/lib/utils";
 import { LegendSwatch } from "./chart-frame";
 
 const COLOR_ACTUAL = "var(--chart-1)";
 const COLOR_FORECAST = "var(--forecast)";
-
-/** Nhãn trục tiền (UI-8): desktop ghi đủ "¥1.000.000"; mobile rút gọn "¥1 triệu", "¥650 nghìn". */
-export function axisYen(v: number, compact: boolean): string {
-  if (!compact) return formatYen(Math.round(v));
-  const abs = Math.abs(v);
-  const sign = v < 0 ? "−" : "";
-  const fmt = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
-  if (abs >= 1_000_000) return `${sign}¥${fmt(abs / 1_000_000)} triệu`;
-  if (abs >= 1_000) return `${sign}¥${fmt(Math.round(abs / 1000))} nghìn`;
-  return formatYen(Math.round(v));
-}
 
 /**
  * Nhãn điểm thấp nhất có nền `--card`, đặt về phía còn trống: bên trái chấm khi ngày thấp nhất
@@ -75,6 +66,7 @@ function LowestLabel({
 
 /** Tooltip: tiêu đề là ngày; chỉ hiện mục có dữ liệu (charts.md). */
 export function BalanceTooltipBody({ row, today }: { row: BalanceRow; today: LocalDate }) {
+  const money = useMoney();
   return (
     <div className="min-w-48 rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-md">
       <p className="num mb-1 font-semibold">{fmtDate(row.date, today)}</p>
@@ -82,13 +74,13 @@ export function BalanceTooltipBody({ row, today }: { row: BalanceRow; today: Loc
         {row.actual !== null ? (
           <>
             <dt>{row.isToday ? "Số dư hiện tại" : "Thực tế"}</dt>
-            <dd className="num text-right font-medium">{formatYen(row.actual)}</dd>
+            <dd className="num text-right font-medium">{money.format(row.actual)}</dd>
           </>
         ) : null}
         {row.forecast !== null ? (
           <>
             <dt className="text-forecast">Dự kiến cuối ngày</dt>
-            <dd className="num text-right font-medium text-forecast">{formatYen(row.forecast)}</dd>
+            <dd className="num text-right font-medium text-forecast">{money.format(row.forecast)}</dd>
           </>
         ) : null}
         {row.events.map((e, i) => (
@@ -97,7 +89,7 @@ export function BalanceTooltipBody({ row, today }: { row: BalanceRow; today: Loc
               {e.label}
               {e.overdue ? " · Quá hạn" : ""}
             </dt>
-            <dd className="num text-right">{formatYen(e.amount, { sign: "always" })}</dd>
+            <dd className="num text-right">{money.format(e.amount, { sign: "always" })}</dd>
           </div>
         ))}
       </dl>
@@ -142,6 +134,7 @@ export function BalanceChart({
   className?: string;
   compact?: boolean;
 }) {
+  const money = useMoney();
   const paydayInData = rows.some((r) => r.date === nextPayday);
   const isMobile = useMediaQuery("(max-width: 767px)");
   const small = compact || isMobile;
@@ -172,7 +165,7 @@ export function BalanceChart({
             interval="preserveStartEnd"
           />
           <YAxis
-            tickFormatter={(v: number) => axisYen(v, small)}
+            tickFormatter={(v: number) => axisMoney(v, small, money.currency)}
             tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
             tickLine={false}
             axisLine={false}
@@ -255,7 +248,7 @@ export function BalanceChart({
                   text={
                     small
                       ? `Thấp nhất · ${fmtDate(lowest.date, today)}`
-                      : `Thấp nhất · ${fmtDate(lowest.date, today)} · ${formatYen(lowest.balance)}`
+                      : `Thấp nhất · ${fmtDate(lowest.date, today)} · ${money.format(lowest.balance)}`
                   }
                 />
               )}
@@ -293,6 +286,7 @@ export function BalanceTable({
   onSelect?: (date: LocalDate) => void;
   selectedDate?: LocalDate | null;
 }) {
+  const money = useMoney();
   return (
     <div
       className="max-h-96 overflow-auto rounded-lg border border-border"
@@ -326,7 +320,7 @@ export function BalanceTable({
               r.isPayday ? "Ngày lương" : null,
               ...r.events.map(
                 (e) =>
-                  `${e.label} ${formatYen(e.amount, { sign: "always" })}${e.overdue ? " · Quá hạn" : ""}`,
+                  `${e.label} ${money.format(e.amount, { sign: "always" })}${e.overdue ? " · Quá hạn" : ""}`,
               ),
             ].filter(Boolean);
             const selected = selectedDate === r.date;
@@ -351,7 +345,7 @@ export function BalanceTable({
                   )}
                 </th>
                 <td className="num px-3 py-2 text-right">
-                  {r.actual === null ? "—" : formatYen(r.actual)}
+                  {r.actual === null ? "—" : money.format(r.actual)}
                 </td>
                 <td
                   className={cn(
@@ -359,7 +353,7 @@ export function BalanceTable({
                     r.forecast !== null && r.forecast < 0 && "text-negative",
                   )}
                 >
-                  {r.forecast === null ? "—" : formatYen(r.forecast)}
+                  {r.forecast === null ? "—" : money.format(r.forecast)}
                 </td>
                 <td className="px-3 py-2 text-muted-foreground">{marks.join(" · ")}</td>
               </tr>

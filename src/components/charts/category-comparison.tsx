@@ -1,16 +1,22 @@
+"use client";
+
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import type { CategorySpendComparisonVM } from "@/contracts";
-import { formatYen } from "@/domain/money";
 import { cn } from "@/lib/utils";
 
 const rowLink =
   "-mx-1 grid min-h-11 grid-cols-[4.5rem_1fr_auto] items-center gap-x-2 rounded-md px-1 hover:bg-muted/60 [&:hover_.amt]:underline [&:focus-visible_.amt]:underline";
 
-function deltaText(c: CategorySpendComparisonVM): string {
+function deltaText(
+  c: CategorySpendComparisonVM,
+  money: { format: (n: number) => string },
+): string {
   if (c.delta === 0) return "Bằng kỳ trước";
   const verb = c.delta > 0 ? "Tăng" : "Giảm";
   const pct = c.deltaPct === null ? "" : ` (${Math.abs(c.deltaPct).toLocaleString("vi-VN")}%)`;
-  return `${verb} ${formatYen(Math.abs(c.delta))}${pct}`;
+  return `${verb} ${money.format(Math.abs(c.delta))}${pct}`;
 }
 
 /**
@@ -26,6 +32,7 @@ export function CategoryComparisonBars({
   hrefThis: (categoryId: string) => string;
   hrefPrev: (categoryId: string) => string;
 }) {
+  const money = useMoney();
   const max = Math.max(1, ...items.flatMap((c) => [Math.abs(c.current), Math.abs(c.previous)]));
   const hasNegative = items.some((c) => c.current < 0 || c.previous < 0);
   const bar = (v: number, kind: "this" | "prev") => {
@@ -62,7 +69,7 @@ export function CategoryComparisonBars({
                 c.delta > 0 ? "text-warning" : "text-muted-foreground",
               )}
             >
-              {deltaText(c)}
+              {deltaText(c, money)}
             </span>
           </div>
           {/* UI-5: mỗi hàng kỳ là một đích bấm riêng, cao ≥ 44 px. */}
@@ -70,14 +77,14 @@ export function CategoryComparisonBars({
             <Link href={hrefThis(c.category.id)} className={rowLink}>
               <span className="text-muted-foreground">Kỳ này</span>
               {bar(c.current, "this")}
-              <span className="amt num text-right underline-offset-4">{formatYen(c.current)}</span>
+              <span className="amt num text-right underline-offset-4">{money.format(c.current)}</span>
               <span className="sr-only"> · {c.category.name}, xem giao dịch</span>
             </Link>
             <Link href={hrefPrev(c.category.id)} className={rowLink}>
               <span className="text-muted-foreground">Kỳ trước</span>
               {bar(c.previous, "prev")}
               <span className="amt num text-right text-muted-foreground underline-offset-4">
-                {formatYen(c.previous)}
+                {money.format(c.previous)}
               </span>
               <span className="sr-only"> · {c.category.name}, xem giao dịch</span>
             </Link>
@@ -89,6 +96,7 @@ export function CategoryComparisonBars({
 }
 
 export function CategoryComparisonTable({ items }: { items: CategorySpendComparisonVM[] }) {
+  const money = useMoney();
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
       <table className="w-full text-sm">
@@ -115,10 +123,10 @@ export function CategoryComparisonTable({ items }: { items: CategorySpendCompari
               <th scope="row" className="px-3 py-2 text-left font-medium">
                 {c.category.name}
               </th>
-              <td className="num px-3 py-2 text-right">{formatYen(c.current)}</td>
-              <td className="num px-3 py-2 text-right">{formatYen(c.previous)}</td>
+              <td className="num px-3 py-2 text-right">{money.format(c.current)}</td>
+              <td className="num px-3 py-2 text-right">{money.format(c.previous)}</td>
               <td className="num px-3 py-2 text-right">
-                {formatYen(c.delta, { sign: "always" })}
+                {money.format(c.delta, { sign: "always" })}
                 {c.deltaPct === null ? (
                   <span className="block type-caption text-muted-foreground">
                     — · Không có mẫu số để tính tỷ lệ.

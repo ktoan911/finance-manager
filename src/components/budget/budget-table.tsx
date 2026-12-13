@@ -1,10 +1,11 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Ellipsis } from "lucide-react";
 import type { BudgetLineAmounts, BudgetLineVM, UnassignedFundVM } from "@/contracts";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -19,13 +20,16 @@ import { cn } from "@/lib/utils";
 
 export type BudgetRowAction = "base" | "adjust" | "transfer" | "advance";
 
-const pair = (a: number, b: number) => (
+function Pair({ a, b }: { a: number; b: number }) {
+  const money = useMoney();
+  return (
   <span className="num whitespace-nowrap">
-    {formatYen(a, { sign: a > 0 ? "always" : "auto" })}
+    {money.format(a, { sign: a > 0 ? "always" : "auto" })}
     <span className="text-muted-foreground"> / </span>
-    {formatYen(b > 0 ? -b : 0)}
+    {money.format(b > 0 ? -b : 0)}
   </span>
-);
+  );
+}
 
 const TONE = {
   ok: "",
@@ -39,11 +43,12 @@ function Remaining({
 }: {
   line: Pick<BudgetLineAmounts, "adjustedLimit" | "spent" | "remaining">;
 }) {
-  const status = budgetStatusText(line);
+  const money = useMoney();
+  const status = budgetStatusText(line, money.currency);
   return (
     <span className="flex flex-col items-end">
       <span className={cn("num font-semibold", line.remaining < 0 && "text-over-budget")}>
-        {formatYen(line.remaining)}
+        {money.format(line.remaining)}
       </span>
       {line.remaining < 0 || status.tone === "muted" ? (
         <span className={cn("type-caption font-semibold whitespace-nowrap", TONE[status.tone])}>
@@ -127,6 +132,7 @@ export function BudgetTable({
   spentHref: (categoryId: string) => string;
   onAction: (action: BudgetRowAction, categoryId: string | null) => void;
 }) {
+  const money = useMoney();
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const th = "px-3 py-2 text-right font-semibold align-bottom";
   const td = "num px-3 py-2 text-right";
@@ -184,21 +190,21 @@ export function BudgetTable({
                   {l.category.name}
                   <BudgetBar line={l} />
                 </th>
-                <td className={td}>{formatYen(l.base)}</td>
+                <td className={td}>{money.format(l.base)}</td>
                 <td className={td}>
-                  {formatYen(l.adjustments, { sign: l.adjustments > 0 ? "always" : "auto" })}
+                  {money.format(l.adjustments, { sign: l.adjustments > 0 ? "always" : "auto" })}
                 </td>
-                <td className={td}>{pair(l.transferIn, l.transferOut)}</td>
-                <td className={td}>{pair(l.advanceIn, l.advanceOut)}</td>
-                <td className={td}>{pair(l.rolloverIn, l.rolloverOut)}</td>
-                <td className={cn(td, "font-semibold")}>{formatYen(l.adjustedLimit)}</td>
+                <td className={td}><Pair a={l.transferIn} b={l.transferOut} /></td>
+                <td className={td}><Pair a={l.advanceIn} b={l.advanceOut} /></td>
+                <td className={td}><Pair a={l.rolloverIn} b={l.rolloverOut} /></td>
+                <td className={cn(td, "font-semibold")}>{money.format(l.adjustedLimit)}</td>
                 <td className={td}>
                   <Link
                     href={spentHref(l.category.id)}
                     className="inline-flex min-h-11 min-w-11 items-center justify-end underline-offset-4 hover:underline focus-visible:underline"
-                    aria-label={`Đã chi ${l.category.name} ${formatYen(l.spent)}, xem giao dịch`}
+                    aria-label={`Đã chi ${l.category.name} ${money.format(l.spent)}, xem giao dịch`}
                   >
-                    {formatYen(l.spent)}
+                    {money.format(l.spent)}
                   </Link>
                 </td>
                 <td className="px-3 py-2 text-right">
@@ -219,21 +225,21 @@ export function BudgetTable({
               <th scope="row" className="px-3 py-2 text-left font-medium">
                 Chưa phân bổ
               </th>
-              <td className={td}>{formatYen(unassigned.base)}</td>
+              <td className={td}>{money.format(unassigned.base)}</td>
               <td className={td}>
-                {formatYen(unassigned.adjustments, {
+                {money.format(unassigned.adjustments, {
                   sign: unassigned.adjustments > 0 ? "always" : "auto",
                 })}
               </td>
-              <td className={td}>{pair(unassigned.transferIn, unassigned.transferOut)}</td>
-              <td className={td}>{pair(unassigned.advanceIn, unassigned.advanceOut)}</td>
-              <td className={td}>{pair(unassigned.rolloverIn, unassigned.rolloverOut)}</td>
-              <td className={cn(td, "font-semibold")}>{formatYen(unassigned.adjustedLimit)}</td>
+              <td className={td}><Pair a={unassigned.transferIn} b={unassigned.transferOut} /></td>
+              <td className={td}><Pair a={unassigned.advanceIn} b={unassigned.advanceOut} /></td>
+              <td className={td}><Pair a={unassigned.rolloverIn} b={unassigned.rolloverOut} /></td>
+              <td className={cn(td, "font-semibold")}>{money.format(unassigned.adjustedLimit)}</td>
               <td className={cn(td, "text-muted-foreground")}>—</td>
               <td
                 className={cn(td, "font-semibold", unassigned.remaining < 0 && "text-over-budget")}
               >
-                {formatYen(unassigned.remaining)}
+                {money.format(unassigned.remaining)}
               </td>
               <td className="px-2 py-1 text-right">
                 <RowMenu
@@ -250,15 +256,15 @@ export function BudgetTable({
               <th scope="row" className="px-3 py-2 text-left">
                 Tổng danh mục
               </th>
-              <td className={td}>{formatYen(totals.base)}</td>
-              <td className={td}>{formatYen(totals.adjustments)}</td>
-              <td className={td}>{pair(totals.transferIn, totals.transferOut)}</td>
-              <td className={td}>{pair(totals.advanceIn, totals.advanceOut)}</td>
-              <td className={td}>{pair(totals.rolloverIn, totals.rolloverOut)}</td>
-              <td className={td}>{formatYen(totals.adjustedLimit)}</td>
-              <td className={td}>{formatYen(totals.spent)}</td>
+              <td className={td}>{money.format(totals.base)}</td>
+              <td className={td}>{money.format(totals.adjustments)}</td>
+              <td className={td}><Pair a={totals.transferIn} b={totals.transferOut} /></td>
+              <td className={td}><Pair a={totals.advanceIn} b={totals.advanceOut} /></td>
+              <td className={td}><Pair a={totals.rolloverIn} b={totals.rolloverOut} /></td>
+              <td className={td}>{money.format(totals.adjustedLimit)}</td>
+              <td className={td}>{money.format(totals.spent)}</td>
               <td className={cn(td, totals.remaining < 0 && "text-over-budget")}>
-                {formatYen(totals.remaining)}
+                {money.format(totals.remaining)}
               </td>
               <td />
             </tr>
@@ -304,7 +310,7 @@ export function BudgetTable({
                           line.remaining < 0 && "text-over-budget",
                         )}
                       >
-                        {formatYen(line.remaining)}
+                        {money.format(line.remaining)}
                       </span>
                     </span>
                   </div>
@@ -321,13 +327,13 @@ export function BudgetTable({
                         <span className="num">
                           Đã chi{" "}
                           <span className="amt font-semibold underline-offset-4">
-                            {formatYen(line.spent)}
+                            {money.format(line.spent)}
                           </span>{" "}
-                          / {formatYen(line.adjustedLimit)}
+                          / {money.format(line.adjustedLimit)}
                         </span>
                         {line.remaining < 0 ? (
                           <span className="font-semibold whitespace-nowrap text-over-budget">
-                            Vượt {formatYen(-line.remaining)}
+                            Vượt {money.format(-line.remaining)}
                           </span>
                         ) : null}
                         <span className="sr-only">, xem giao dịch {name}</span>
@@ -361,17 +367,17 @@ export function BudgetTable({
                 className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 pt-1 text-sm"
               >
                 <dt className="text-muted-foreground">Hạn mức cơ bản</dt>
-                <dd className="num text-right">{formatYen(line.base)}</dd>
+                <dd className="num text-right">{money.format(line.base)}</dd>
                 <dt className="text-muted-foreground">Điều chỉnh / Ngoại lệ</dt>
-                <dd className="num text-right">{formatYen(line.adjustments)}</dd>
+                <dd className="num text-right">{money.format(line.adjustments)}</dd>
                 <dt className="text-muted-foreground">Chuyển vào / ra</dt>
-                <dd className="text-right">{pair(line.transferIn, line.transferOut)}</dd>
+                <dd className="text-right"><Pair a={line.transferIn} b={line.transferOut} /></dd>
                 <dt className="text-muted-foreground">Ứng / Phải bù</dt>
-                <dd className="text-right">{pair(line.advanceIn, line.advanceOut)}</dd>
+                <dd className="text-right"><Pair a={line.advanceIn} b={line.advanceOut} /></dd>
                 <dt className="text-muted-foreground">Chuyển dư vào / ra</dt>
-                <dd className="text-right">{pair(line.rolloverIn, line.rolloverOut)}</dd>
+                <dd className="text-right"><Pair a={line.rolloverIn} b={line.rolloverOut} /></dd>
                 <dt className="font-medium">Hạn mức sau điều chỉnh</dt>
-                <dd className="num text-right font-semibold">{formatYen(line.adjustedLimit)}</dd>
+                <dd className="num text-right font-semibold">{money.format(line.adjustedLimit)}</dd>
               </dl>
             </li>
           );

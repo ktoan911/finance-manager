@@ -1,5 +1,5 @@
 import type { BudgetLineAmounts } from "@/contracts";
-import { formatYen } from "@/domain/money";
+import { formatMoney, type Currency } from "@/domain/money";
 
 /**
  * Nhãn trạng thái có số (copy-vi "Trạng thái có số"; charts.md "Ngân sách và so sánh").
@@ -7,24 +7,25 @@ import { formatYen } from "@/domain/money";
  */
 export function budgetStatusText(
   line: Pick<BudgetLineAmounts, "adjustedLimit" | "spent" | "remaining">,
+  currency: Currency = "JPY",
 ): {
   text: string;
   tone: "ok" | "over" | "warn" | "muted";
 } {
   if (line.spent < 0)
-    return { text: `Hoàn tiền ròng · Còn ${formatYen(line.remaining)}`, tone: "muted" };
+    return { text: `Hoàn tiền ròng · Còn ${formatMoney(line.remaining, currency)}`, tone: "muted" };
   if (line.adjustedLimit < 0)
     return {
-      text: `Hạn mức sau điều chỉnh âm · Vượt ${formatYen(line.spent - line.adjustedLimit)}`,
+      text: `Hạn mức sau điều chỉnh âm · Vượt ${formatMoney(line.spent - line.adjustedLimit, currency)}`,
       tone: "over",
     };
   if (line.adjustedLimit === 0 && line.spent === 0)
     return { text: "Chưa có hạn mức", tone: "muted" };
-  if (line.remaining < 0) return { text: `Vượt ${formatYen(-line.remaining)}`, tone: "over" };
+  if (line.remaining < 0) return { text: `Vượt ${formatMoney(-line.remaining, currency)}`, tone: "over" };
   if (line.adjustedLimit > 0 && line.remaining <= line.adjustedLimit * 0.1) {
-    return { text: `Còn ${formatYen(line.remaining)}`, tone: "warn" };
+    return { text: `Còn ${formatMoney(line.remaining, currency)}`, tone: "warn" };
   }
-  return { text: `Còn ${formatYen(line.remaining)}`, tone: "ok" };
+  return { text: `Còn ${formatMoney(line.remaining, currency)}`, tone: "ok" };
 }
 
 /** Sắp danh mục sắp hết/vượt lên đầu (design-spec Tổng quan). */

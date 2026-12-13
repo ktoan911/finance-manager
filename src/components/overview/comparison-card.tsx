@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import type { CategorySpendComparisonVM, DateRangeVM, TimeFilter } from "@/contracts";
 import {
   CategoryComparisonBars,
@@ -28,6 +30,7 @@ export function ComparisonCard({
   back: string;
   className?: string;
 }) {
+  const money = useMoney();
   const t = (r: DateRangeVM): TimeFilter => ({
     kind: "custom",
     start: r.start,
@@ -62,7 +65,7 @@ export function ComparisonCard({
               Chưa có dữ liệu kỳ trước cho {fmtRange(prevRange, today)}.
             </p>
           ) : previousZero ? (
-            <p className="text-sm text-muted-foreground">Chi ròng kỳ trước là ¥0.</p>
+            <p className="text-sm text-muted-foreground">Chi ròng kỳ trước là {money.format(0)}.</p>
           ) : null}
           <CategoryComparisonBars
             items={items}

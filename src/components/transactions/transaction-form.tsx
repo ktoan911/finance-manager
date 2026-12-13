@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import type {
@@ -15,13 +17,12 @@ import type {
   UpdateTransferInput,
 } from "@/contracts";
 import { isLocalDate, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateInput } from "@/components/forms/date-input";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import {
   firstError,
   focusFirstInvalid,
@@ -116,6 +117,7 @@ export function TransactionForm({
   onCancel: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
+  const money = useMoney();
   const mode = initial ? "edit" : "create";
   const [state, setState] = useState(() => initialState(initial, today));
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
@@ -157,13 +159,13 @@ export function TransactionForm({
     });
   };
 
-  const total = readYen(state.amount);
+  const total = money.read(state.amount);
   const multi = state.splits.length > 1;
   const allocated = multi
-    ? state.splits.reduce((sum, l) => sum + (readYen(l.amount) ?? 0), 0)
+    ? state.splits.reduce((sum, l) => sum + (money.read(l.amount) ?? 0), 0)
     : (total ?? 0);
   const diff = (total ?? 0) - allocated;
-  const feeValue = readYen(state.fee);
+  const feeValue = money.read(state.fee);
   const typeLocked = (t: TransactionType) => {
     if (!initial) return false;
     if (isCategorized(initial.type)) return !isCategorized(t);
@@ -206,12 +208,12 @@ export function TransactionForm({
     const add = (k: string, m: string) => (e[k] ??= []).push(m);
     if (!isLocalDate(state.date)) add("date", "Nhập ngày hợp lệ, ví dụ 13/12/2026.");
     if (state.type === "adjustment") {
-      const m = moneyError(state.amount);
+      const m = money.error(state.amount);
       if (m) add("amount", m);
       if (!state.accountId) add("accountId", "Chọn tài khoản đang dùng.");
       return e;
     }
-    const m = moneyError(state.amount);
+    const m = money.error(state.amount);
     if (m) add("amount", m);
     if (state.type === "transfer") {
       if (!state.accountId) add("fromAccountId", "Chọn tài khoản đang dùng.");
@@ -219,8 +221,8 @@ export function TransactionForm({
       if (state.accountId && state.accountId === state.toAccountId)
         add("toAccountId", "Chọn hai tài khoản khác nhau.");
       if (state.fee.trim() !== "") {
-        const fe = moneyError(state.fee, { allowZero: true });
-        if (fe) add("fee.amount", "Nhập phí là số nguyên yên từ 0 trở lên.");
+        const fe = money.error(state.fee, { allowZero: true });
+        if (fe) add("fee.amount", `Nhập phí là số nguyên ${money.unitWord} từ 0 trở lên.`);
         else if ((feeValue ?? 0) > 0 && !state.feeCategoryId)
           add("fee.categoryId", "Chọn danh mục cho khoản phí.");
       }
@@ -237,7 +239,7 @@ export function TransactionForm({
         );
       }
       if (multi) {
-        const lm = moneyError(l.amount);
+        const lm = money.error(l.amount);
         if (lm) add(`splits.${i}.amount`, lm);
       }
     });
@@ -304,7 +306,7 @@ export function TransactionForm({
         ? state.splits.map((l) => ({
             ...keepId(l),
             categoryId: l.categoryId,
-            amount: readYen(l.amount) ?? 0,
+            amount: money.read(l.amount) ?? 0,
           }))
         : [{ ...keepId(state.splits[0]!), categoryId: state.splits[0]!.categoryId, amount }];
       const base = {
@@ -345,7 +347,7 @@ export function TransactionForm({
   function describeDetach(raw: string): string {
     let text = raw;
     for (const sp of initial?.splits ?? []) {
-      text = text.split(sp.id).join(`dòng ${sp.category.name} (${formatYen(sp.amount)})`);
+      text = text.split(sp.id).join(`dòng ${sp.category.name} (${money.format(sp.amount)})`);
     }
     return text.replace(/^Hoàn tiền \S+ liên kết /, "Khoản hoàn tiền liên kết với ");
   }
@@ -418,9 +420,9 @@ export function TransactionForm({
 
         <div className="grid grid-cols-2 gap-3">
           <Field
-            label="Số tiền (JPY)"
+            label={money.label("Số tiền")}
             error={err("amount")}
-            hint={!err("amount") ? "Ví dụ: 1200 · Nhập số nguyên yên." : undefined}
+            hint={!err("amount") ? money.hint : undefined}
           >
             {(p) => (
               <MoneyInput
@@ -556,12 +558,12 @@ export function TransactionForm({
                     aria-live="polite"
                     data-testid="split-summary"
                   >
-                    Đã chia {formatYen(allocated)}
+                    Đã chia {money.format(allocated)}
                     {" · "}
                     {diff > 0 ? (
-                      <span className="text-warning">Còn phải chia {formatYen(diff)}</span>
+                      <span className="text-warning">Còn phải chia {money.format(diff)}</span>
                     ) : diff < 0 ? (
-                      <span className="text-negative">Chia vượt {formatYen(-diff)}</span>
+                      <span className="text-negative">Chia vượt {money.format(-diff)}</span>
                     ) : (
                       <span className="text-positive">Đã chia đủ</span>
                     )}
@@ -646,7 +648,7 @@ export function TransactionForm({
             </div>
             {total !== null ? (
               <p className="num rounded-lg bg-muted px-3 py-2 text-sm" aria-live="polite">
-                Tổng tiền rời tài khoản nguồn <strong>{formatYen(total + (feeValue ?? 0))}</strong>
+                Tổng tiền rời tài khoản nguồn <strong>{money.format(total + (feeValue ?? 0))}</strong>
               </p>
             ) : null}
           </>

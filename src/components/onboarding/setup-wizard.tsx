@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -26,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import {
   firstError,
@@ -70,6 +72,7 @@ export function SetupWizard({
   alreadyCompleted: boolean;
   completeOnboarding: (input: CompleteOnboardingInput) => Promise<Result<OnboardingResult>>;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const ref = useRef<HTMLDivElement>(null);
@@ -116,11 +119,11 @@ export function SetupWizard({
         if (!a.name.trim()) e[`accounts.${i}.name`] = ["Nhập tên tài khoản."];
         if (!isLocalDate(a.date))
           e[`accounts.${i}.openingDate`] = ["Nhập ngày hợp lệ, ví dụ 13/12/2026."];
-        if (moneyError(a.balance, { allowZero: true }) && a.balance.trim() !== "") {
+        if (money.error(a.balance, { allowZero: true }) && a.balance.trim() !== "") {
           e[`accounts.${i}.openingBalance`] = [
             a.type === "credit_card"
               ? "Nhập dư nợ từ 0 trở lên."
-              : "Nhập số dư đầu bằng số nguyên yên, kể cả 0.",
+              : `Nhập số dư đầu bằng số nguyên ${money.unitWord}, kể cả 0.`,
           ];
         }
       });
@@ -129,8 +132,8 @@ export function SetupWizard({
       categories.forEach((c, i) => {
         if (!c.enabled) return;
         if (!c.name.trim()) e[`categories.${i}.name`] = ["Nhập tên danh mục."];
-        if (c.kind === "expense" && c.limit.trim() && moneyError(c.limit, { allowZero: true })) {
-          e[`categories.${i}.defaultLimit`] = ["Nhập hạn mức là số nguyên yên từ 0 trở lên."];
+        if (c.kind === "expense" && c.limit.trim() && money.error(c.limit, { allowZero: true })) {
+          e[`categories.${i}.defaultLimit`] = [`Nhập hạn mức là số nguyên ${money.unitWord} từ 0 trở lên.`];
         }
       });
     }
@@ -170,7 +173,7 @@ export function SetupWizard({
         payDay: pd,
         budgetMode: mode,
         accounts: accounts.map((a) => {
-          const raw = readYen(a.balance) ?? 0;
+          const raw = money.read(a.balance) ?? 0;
           return {
             name: a.name.trim(),
             type: a.type,
@@ -184,7 +187,7 @@ export function SetupWizard({
           kind: c.kind,
           spendingGroup: c.kind === "expense" ? (c.spendingGroup ?? "flexible") : null,
           rolloverPolicy: c.policy,
-          defaultLimit: c.kind === "expense" && c.limit.trim() ? readYen(c.limit) : null,
+          defaultLimit: c.kind === "expense" && c.limit.trim() ? money.read(c.limit) : null,
         })),
       }),
     );
@@ -388,7 +391,7 @@ export function SetupWizard({
                   )}
                 </Field>
                 <Field
-                  label={card ? "Dư nợ đầu (JPY)" : "Số dư đầu (JPY)"}
+                  label={money.label(card ? "Dư nợ đầu" : "Số dư đầu")}
                   error={firstError(all, `accounts.${i}.openingBalance`)}
                 >
                   {(p) => (

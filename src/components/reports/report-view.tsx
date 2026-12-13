@@ -1,3 +1,7 @@
+"use client";
+
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ChevronRight, Filter, ListFilter, X } from "lucide-react";
 import {
@@ -9,7 +13,6 @@ import {
 } from "@/contracts";
 import type { ComparisonReportVM, ReportRowVM } from "@/contracts/wave3";
 import { addDays, minDate, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { ChartFrame, LegendSwatch } from "@/components/charts/chart-frame";
 import { KpiCard } from "@/components/common/kpi-card";
 import { Money } from "@/components/common/money";
@@ -123,6 +126,7 @@ export function ReportView({
   accounts: AccountRef[];
   categories: CategoryRef[];
 }) {
+  const money = useMoney();
   const back = reportHref(state);
   const t = vm.totals;
   const isAvg = state.compare === "avg";
@@ -225,7 +229,7 @@ export function ReportView({
         </p>
         <p className="num text-muted-foreground" data-testid="report-compare-caption">
           Số liệu kỳ này đến hết {fmtDateFull(lastDataDay)}. {compareCaption}
-          {isAvg && sampleCount > 0 ? " Số tiền trung bình được làm tròn đến yên." : ""}
+          {isAvg && sampleCount > 0 ? ` Số tiền trung bình được làm tròn đến ${money.unitWord}.` : ""}
         </p>
       </div>
 
@@ -336,7 +340,7 @@ export function ReportView({
           }
           status={
             comparison === null || noCurrentData ? null : (
-              <span className="num text-muted-foreground">{deltaText(t.current, comparison)}</span>
+              <span className="num text-muted-foreground">{deltaText(t.current, comparison, money.currency)}</span>
             )
           }
           caption={
@@ -378,7 +382,7 @@ export function ReportView({
           </div>
           <p className="col-span-3 text-caption font-medium text-muted-foreground">
             Mua bằng thẻ phản ánh vào ví khi trả thẻ. Chuyển giữa hai tài khoản đang xem có tác động
-            ròng ¥0.
+            ròng {money.format(0)}.
           </p>
         </dl>
       ) : (
@@ -598,6 +602,7 @@ function SeriesChart({
   back: string;
   className?: string;
 }) {
+  const money = useMoney();
   const max = Math.max(1, ...vm.series.map((s) => Math.abs(s.total)));
   const hasNegative = vm.series.some((s) => s.total < 0);
   const avg = vm.totals.average;
@@ -617,7 +622,7 @@ function SeriesChart({
       summary={
         <span className="num">
           {MEASURE_LABELS[vm.measure]}
-          {avg !== null ? ` · Trung bình ${formatYen(avg)}` : ""}
+          {avg !== null ? ` · Trung bình ${money.format(avg)}` : ""}
         </span>
       }
       legend={
@@ -648,7 +653,7 @@ function SeriesChart({
                     {s.range.label}
                     {s.isPartial ? " · đang dở" : ""}
                   </th>
-                  <td className="num px-3 py-2 text-right">{formatYen(s.total)}</td>
+                  <td className="num px-3 py-2 text-right">{money.format(s.total)}</td>
                 </tr>
               ))}
             </tbody>
@@ -688,9 +693,9 @@ function SeriesChart({
               <Link
                 href={linkFor(s)}
                 className="num inline-flex min-h-11 items-center justify-end text-sm underline-offset-4 hover:underline"
-                aria-label={`${s.range.label}: ${formatYen(s.total)}, xem giao dịch gốc`}
+                aria-label={`${s.range.label}: ${money.format(s.total)}, xem giao dịch gốc`}
               >
-                {formatYen(s.total)}
+                {money.format(s.total)}
               </Link>
             </li>
           );
@@ -709,6 +714,7 @@ function GroupsCard({
   state: ReportUrlState;
   className?: string;
 }) {
+  const money = useMoney();
   const total = vm.byGroup.reduce((s, g) => s + g.total, 0);
   return (
     <section
@@ -750,7 +756,7 @@ function GroupsCard({
         })}
       </ul>
       <p className="num text-caption font-medium text-muted-foreground">
-        Tổng các nhóm {formatYen(total)}. Dòng chưa gán nhóm nằm ở Chưa phân nhóm để tổng không hụt.
+        Tổng các nhóm {money.format(total)}. Dòng chưa gán nhóm nằm ở Chưa phân nhóm để tổng không hụt.
       </p>
     </section>
   );
@@ -774,6 +780,7 @@ function BreakdownTable({
   back: string;
   isAvg: boolean;
 }) {
+  const money = useMoney();
   const by = vm.query.breakdown;
   const nameLabel = by === "merchant" ? "Cửa hàng" : by === "group" ? "Nhóm" : "Danh mục";
   const sortHeader = (key: SortBy, align: "left" | "right") => {
@@ -841,7 +848,7 @@ function BreakdownTable({
         </nav>
       </div>
       <p className="num text-sm text-muted-foreground" data-testid="breakdown-summary">
-        {vm.purchaseCount} lần mua · Tổng {formatYen(sum)}
+        {vm.purchaseCount} lần mua · Tổng {money.format(sum)}
       </p>
       {vm.measure === "wallet" ? (
         <Notice>Khoản trả thẻ chưa quy theo từng cửa hàng. Mở Trả thẻ để xem kỳ sao kê.</Notice>
@@ -883,15 +890,15 @@ function BreakdownTable({
                         {r.averagePerPurchase === null ? (
                           <span title="Không có lần mua để tính trung bình.">—</span>
                         ) : (
-                          formatYen(r.averagePerPurchase)
+                          money.format(r.averagePerPurchase)
                         )}
                       </td>
                       <td className="num px-4 py-1 text-right font-semibold">
                         <Money value={r.total} tone="signed" />
                       </td>
                       <td className="num px-4 py-1 text-right text-muted-foreground">
-                        {cmp === null ? "—" : formatYen(cmp)}
-                        <span className="block text-caption">{deltaText(r.total, cmp)}</span>
+                        {cmp === null ? "—" : money.format(cmp)}
+                        <span className="block text-caption">{deltaText(r.total, cmp, money.currency)}</span>
                       </td>
                       <td className="px-4 py-1 text-right">
                         {href ? (
@@ -931,8 +938,8 @@ function BreakdownTable({
                     {r.count} lần ·{" "}
                     {r.averagePerPurchase === null
                       ? "—"
-                      : `${formatYen(r.averagePerPurchase)} / lần`}{" "}
-                    · {deltaText(r.total, cmpOf(r))}
+                      : `${money.format(r.averagePerPurchase)} / lần`}{" "}
+                    · {deltaText(r.total, cmpOf(r), money.currency)}
                   </span>
                   {href ? (
                     <TextLink href={href} className="self-start">

@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -13,12 +15,11 @@ import type {
   SaveReconciliationInput,
 } from "@/contracts/wave3";
 import { addDays, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { KpiCard } from "@/components/common/kpi-card";
 import { Money } from "@/components/common/money";
 import { Field, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { useQuickAdd } from "@/components/shell/quick-add-context";
 import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
@@ -49,14 +50,19 @@ const LINE_LABELS: Record<ReconcileLineVM["kind"], string> = {
   date_differs: "Ngày khác",
 };
 
-function hrefFor(accountId: string, v: ReconcileFormValues, isCard: boolean): string {
+function hrefFor(
+  accountId: string,
+  v: ReconcileFormValues,
+  isCard: boolean,
+  money: { read: (raw: string, allowNegative?: boolean) => number | null },
+): string {
   const p = new URLSearchParams();
   if (v.from) p.set("from", v.from);
   if (v.to) p.set("to", v.to);
-  const st = readYen(v.statement, true);
+  const st = money.read(v.statement, true);
   if (st !== null) p.set("statement", String(st));
   if (isCard && st !== null) p.set("debt", "1");
-  const op = readYen(v.opening, true);
+  const op = money.read(v.opening, true);
   if (op !== null) p.set("opening", String(op));
   if (v.batch) p.set("batch", v.batch);
   return `/tai-khoan/${encodeURIComponent(accountId)}/doi-soat?${p.toString()}`;
@@ -99,6 +105,7 @@ export function ReconciliationView({
   today: LocalDate;
   actions: ReconciliationActions;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const { openQuickAdd } = useQuickAdd();
   const isCard = account.type === "credit_card";
@@ -118,13 +125,13 @@ export function ReconciliationView({
     if (!values.to) v.to = ["Chọn một tài khoản và khoảng ngày."];
     else if (values.from && values.to < values.from)
       v.to = ["Ngày kết thúc phải từ ngày bắt đầu trở đi."];
-    if (values.statement && readYen(values.statement, true) === null)
-      v.statement = ["Nhập số nguyên yên."];
-    if (values.opening && readYen(values.opening, true) === null)
-      v.opening = ["Nhập số nguyên yên."];
+    if (values.statement && money.read(values.statement, true) === null)
+      v.statement = [`Nhập số nguyên ${money.unitWord}.`];
+    if (values.opening && money.read(values.opening, true) === null)
+      v.opening = [`Nhập số nguyên ${money.unitWord}.`];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(formRef.current);
-    router.push(hrefFor(account.id, values, isCard));
+    router.push(hrefFor(account.id, values, isCard, money));
   };
 
   const lines = vm ? vm.days.flatMap((d) => d.lines) : [];
@@ -185,7 +192,7 @@ export function ReconciliationView({
               value={account.id}
               onChange={(e) =>
                 router.push(
-                  hrefFor(e.target.value, { ...values, statement: "", opening: "" }, false),
+                  hrefFor(e.target.value, { ...values, statement: "", opening: "" }, false, money),
                 )
               }
             >
@@ -296,7 +303,7 @@ export function ReconciliationView({
                   </span>
                 ) : (
                   <span className="font-medium text-negative">
-                    Còn chênh {formatYen(Math.abs(diff))} ở {vm.differenceDays} ngày
+                    Còn chênh {money.format(Math.abs(diff))} ở {vm.differenceDays} ngày
                   </span>
                 )
               }
@@ -311,7 +318,7 @@ export function ReconciliationView({
           {vm.openingDifference !== null && vm.openingDifference !== 0 ? (
             <Notice
               tone="warning"
-              title={`Chênh số dư đầu ${formatYen(vm.openingDifference, { sign: "always" })}`}
+              title={`Chênh số dư đầu ${money.format(vm.openingDifference, { sign: "always" })}`}
             >
               Số dư sổ đầu khoảng khác số dư đầu sao kê. Kiểm tra giao dịch trước{" "}
               {fmtDate(vm.range.start, today)}.
@@ -387,8 +394,8 @@ export function ReconciliationView({
                         <span className="num">{fmtDate(l.date, today)}</span>
                       </p>
                       <p className="num text-muted-foreground">
-                        Sổ {l.bookAmount === null ? "—" : formatYen(l.bookAmount)} · Sao kê{" "}
-                        {l.statementAmount === null ? "—" : formatYen(l.statementAmount)}
+                        Sổ {l.bookAmount === null ? "—" : money.format(l.bookAmount)} · Sao kê{" "}
+                        {l.statementAmount === null ? "—" : money.format(l.statementAmount)}
                         {l.statementLine ? ` · Dòng ${l.statementLine} của tệp` : ""}
                       </p>
                       {l.description ? <p>{l.description}</p> : null}
@@ -450,8 +457,8 @@ export function ReconciliationView({
                     className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm"
                   >
                     <span className="num">
-                      {h.range.label} · sao kê {formatYen(h.statementBalance)} · chênh{" "}
-                      {formatYen(h.difference, { sign: "always" })}
+                      {h.range.label} · sao kê {money.format(h.statementBalance)} · chênh{" "}
+                      {money.format(h.difference, { sign: "always" })}
                       {h.note ? ` · ${h.note}` : ""}
                     </span>
                     <StatusBadge status={h.changedSince ? "changed" : h.status} />
@@ -474,12 +481,12 @@ export function ReconciliationView({
           >
             <p className="num">
               Khoảng {vm.range.label}, số dư cuối{" "}
-              {vm.statementBalance === null ? "—" : formatYen(vm.statementBalance)}, chênh{" "}
-              {diff === null ? "—" : formatYen(diff, { sign: "always" })}.
+              {vm.statementBalance === null ? "—" : money.format(vm.statementBalance)}, chênh{" "}
+              {diff === null ? "—" : money.format(diff, { sign: "always" })}.
             </p>
             {diff !== 0 && diff !== null ? (
               <>
-                <p>Khoản chênh {formatYen(Math.abs(diff))} vẫn còn.</p>
+                <p>Khoản chênh {money.format(Math.abs(diff))} vẫn còn.</p>
                 <label htmlFor="reconcile-note" className="font-medium">
                   Ghi chú đối soát
                 </label>
@@ -506,6 +513,7 @@ export function ReconciliationView({
 }
 
 function DaysTable({ vm, today }: { vm: ReconciliationVM; today: LocalDate }) {
+  const money = useMoney();
   const statusText = (d: ReconciliationVM["days"][number]) =>
     d.status === "match" ? "Khớp" : d.status === "difference" ? "Cần xem" : "Chưa đối chiếu";
   return (
@@ -553,14 +561,14 @@ function DaysTable({ vm, today }: { vm: ReconciliationVM; today: LocalDate }) {
                     <th scope="row" className="num px-3 py-2 text-left font-medium">
                       {fmtDate(d.date, today)}
                     </th>
-                    <td className="num px-3 py-2 text-right">{formatYen(d.opening)}</td>
-                    <td className="num px-3 py-2 text-right">{formatYen(d.inflow)}</td>
-                    <td className="num px-3 py-2 text-right">{formatYen(d.outflow)}</td>
+                    <td className="num px-3 py-2 text-right">{money.format(d.opening)}</td>
+                    <td className="num px-3 py-2 text-right">{money.format(d.inflow)}</td>
+                    <td className="num px-3 py-2 text-right">{money.format(d.outflow)}</td>
                     <td className="num px-3 py-2 text-right font-semibold">
-                      {formatYen(d.closing)}
+                      {money.format(d.closing)}
                     </td>
                     <td className="num px-3 py-2 text-right">
-                      {d.statementClosing === null ? "—" : formatYen(d.statementClosing)}
+                      {d.statementClosing === null ? "—" : money.format(d.statementClosing)}
                     </td>
                     <td
                       className={cn(
@@ -568,7 +576,7 @@ function DaysTable({ vm, today }: { vm: ReconciliationVM; today: LocalDate }) {
                         d.difference ? "font-semibold text-negative" : "",
                       )}
                     >
-                      {d.difference === null ? "—" : formatYen(d.difference, { sign: "always" })}
+                      {d.difference === null ? "—" : money.format(d.difference, { sign: "always" })}
                     </td>
                     <td className="px-3 py-2">{statusText(d)}</td>
                   </tr>
@@ -587,22 +595,22 @@ function DaysTable({ vm, today }: { vm: ReconciliationVM; today: LocalDate }) {
                     <span className="num">
                       {fmtDate(d.date, today)} · {statusText(d)}
                     </span>
-                    <span className="num">{formatYen(d.closing)}</span>
+                    <span className="num">{money.format(d.closing)}</span>
                   </summary>
                   <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 border-t border-border px-4 py-2 text-sm">
                     <dt className="text-muted-foreground">Số dư đầu ngày</dt>
-                    <dd className="num text-right">{formatYen(d.opening)}</dd>
+                    <dd className="num text-right">{money.format(d.opening)}</dd>
                     <dt className="text-muted-foreground">Tiền vào</dt>
-                    <dd className="num text-right">{formatYen(d.inflow)}</dd>
+                    <dd className="num text-right">{money.format(d.inflow)}</dd>
                     <dt className="text-muted-foreground">Tiền ra</dt>
-                    <dd className="num text-right">{formatYen(d.outflow)}</dd>
+                    <dd className="num text-right">{money.format(d.outflow)}</dd>
                     <dt className="text-muted-foreground">Số dư sao kê</dt>
                     <dd className="num text-right">
-                      {d.statementClosing === null ? "—" : formatYen(d.statementClosing)}
+                      {d.statementClosing === null ? "—" : money.format(d.statementClosing)}
                     </dd>
                     <dt className="text-muted-foreground">Chênh lệch</dt>
                     <dd className="num text-right">
-                      {d.difference === null ? "—" : formatYen(d.difference, { sign: "always" })}
+                      {d.difference === null ? "—" : money.format(d.difference, { sign: "always" })}
                     </dd>
                   </dl>
                 </details>
