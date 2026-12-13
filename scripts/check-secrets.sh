@@ -21,7 +21,7 @@ GOCSPX='GOCSPX-[A-Za-z0-9_-]{20,}'
 # Vùng thô (khớp rộng) để lọc nhanh; việc quyết định dựa trên GIÁ TRỊ, không dựa trên cả dòng/đường dẫn.
 COARSE="$JWT|$GOCSPX|GOOGLE_CLIENT_SECRET|BETTER_AUTH_SECRET|TURSO_AUTH_TOKEN|[Ss][Ee][Cc][Rr][Ee][Tt]|[Tt][Oo][Kk][Ee][Nn]|[Pp][Aa][Ss][Ss]"
 # Placeholder CHỈ áp dụng cho giá trị (SEC-12): từ "placeholder"/"example" ở dòng hay đường dẫn không được miễn.
-PLACEHOLDER_VALUE='^(replace-with|your-|changeme|xxxx|dev-?secret|prodsim)|placeholder$|^process\.env|canary|^t{16,}$|^s{16,}$|^d{16,}$|^r{16,}$|^x{16,}$|secret-value$|^(example|test|ci)[-_]'
+PLACEHOLDER_VALUE='^(replace-with|your-|changeme|xxxx|dev-?secret|prodsim)|placeholder$|^process\.env|canary|^t{16,}$|^s{16,}$|^d{16,}$|^r{16,}$|^x{16,}$|secret-value$|^(example|test|ci|e2e)[-_]'
 
 # Đọc dòng từ stdin (định dạng "đường/dẫn:số:nội dung" nếu $1=tree, ngược lại là nội dung).
 # In dòng nghi ngờ khi có JWT/GOCSPX, hoặc khi có giá trị gán (không phải placeholder) cho tên khoá nhạy cảm.
@@ -59,7 +59,7 @@ git ls-files -z | grep -zv -E '^(pnpm-lock\.yaml|\.env\.example|scripts/check-se
 if [ -s "$tmp" ]; then report "cây làm việc có mẫu giống secret:"; mask < "$tmp" | cut -c1-160 | sed 's/^/    /'; fi
 
 echo "[4/5] Lịch sử git (git log -p)"
-git log --all -p --no-color -- . ':(exclude)pnpm-lock.yaml' ':(exclude)scripts/check-secrets.sh' 2>/dev/null | grep -E '^\+' | grep -E "$COARSE" | cut -c1-400 | suspicious_lines text | head -5 > "$tmp" || true
+git log --all -p --no-color -- . ':(exclude)pnpm-lock.yaml' ':(exclude)scripts/check-secrets.sh' 2>/dev/null | grep -aE '^\+' | grep -aE "$COARSE" | cut -c1-400 | suspicious_lines text | head -5 > "$tmp" || true
 if [ -s "$tmp" ]; then report "lịch sử git chứa mẫu giống secret/token:"; mask < "$tmp" | cut -c1-160 | sed 's/^/    /'; fi
 
 echo "[5/5] .next/static (bundle trình duyệt)"

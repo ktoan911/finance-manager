@@ -134,13 +134,16 @@ export function parseYenInput(input: string, options: ParseYenOptions = {}): Par
   if (s === "") return { ok: false, error: "empty" };
 
   let negative = false;
+  let sawSign = false;
   if (s.startsWith("-") || s.startsWith("+")) {
     negative = s.startsWith("-");
+    sawSign = true;
     s = s.slice(1);
   }
   s = s.replace(/^[¥\uFFE5\\]/, "").replace(/(円|yen|JPY)$/i, "");
   // Cho phép dấu đặt sau ký hiệu: "¥-4.000".
-  if (!negative && s.startsWith("-")) {
+  // Chỉ khi chưa có dấu ở đầu: "+-5", "-¥-5" là không hợp lệ (FND-6).
+  if (!sawSign && s.startsWith("-")) {
     negative = true;
     s = s.slice(1);
   }
@@ -186,7 +189,8 @@ export function splitEvenly(total: Yen, parts: number): Yen[] {
 
 /**
  * Chia `total` theo trọng số nguyên không âm (ví dụ 50/30/20).
- * Mỗi phần = floor(|total| × w / Σw); phần dư dồn vào phần tử cuối.
+ * Mỗi phần = floor(|total| × w / Σw); phần dư dồn vào phần tử cuối CÓ trọng số > 0
+ * (phần trọng số 0 luôn nhận 0, FND-5).
  * `allocateByWeights(100001, [50, 30, 20])` → `[50000, 30000, 20001]`.
  */
 export function allocateByWeights(total: Yen, weights: readonly number[]): Yen[] {
@@ -204,7 +208,7 @@ export function allocateByWeights(total: Yen, weights: readonly number[]): Yen[]
   const sum = BigInt(weightSum);
   const shares = weights.map((w) => (abs * BigInt(w)) / sum);
   const allocated = shares.reduce((a, b) => a + b, BigInt(0));
-  const lastIndex = shares.length - 1;
+  const lastIndex = weights.findLastIndex((w) => w > 0);
   shares[lastIndex] = (shares[lastIndex] ?? BigInt(0)) + (abs - allocated);
   return shares.map((s) => yen(sign * Number(s)));
 }
