@@ -35,6 +35,29 @@ export interface BudgetLineVM extends BudgetLineAmounts {
   status: BudgetLineStatus;
   /** spent / adjustedLimit × 100 (làm tròn); null khi adjustedLimit ≤ 0. */
   usedPct: number | null;
+  /**
+   * Chỉ kỳ đã chốt: chênh "Hiện tại − Số liệu khi chốt" ở từng cột có lệch (cột không lệch thì
+   * không có khóa); `null` khi không lệch cột nào. Danh mục không có trong snapshot so với 0.
+   * Bỏ trống (undefined) với kỳ chưa chốt.
+   */
+  snapshotDiff?: BudgetLineDiff | null;
+}
+
+/** Chênh từng cột (số sống − snapshot); chỉ có khóa ở cột khác 0. */
+export type BudgetLineDiff = Partial<Record<keyof BudgetLineAmounts, Yen>>;
+
+/** Một dòng của snapshot lúc chốt kỳ (`period_snapshots`). `categoryId` null = Chưa phân bổ. */
+export interface BudgetLineSnapshot extends BudgetLineAmounts {
+  categoryId: string | null;
+  /** null với Chưa phân bổ. */
+  category: CategoryRef | null;
+}
+
+/** "Số liệu khi chốt" (D6: báo cáo đã chốt không bị sửa im lặng). */
+export interface ClosedSnapshotVM {
+  /** Thời điểm chốt, ISO 8601 UTC. */
+  closedAt: string;
+  lines: BudgetLineSnapshot[];
 }
 
 /** Quỹ "Chưa phân bổ" của kỳ (category NULL), cùng các cột; `spent` luôn 0. */
@@ -173,4 +196,9 @@ export interface BudgetPeriodVM {
   warnings: BudgetWarningVM[];
   reviewFlags: ReviewFlagVM[];
   closing: PeriodClosingVM;
+  /**
+   * Kỳ đã chốt: snapshot bất biến lúc chốt để UI hiện song song "Số liệu khi chốt" và "Hiện tại"
+   * (kèm `lines[].snapshotDiff`) khi có cờ xem lại. `null` với kỳ chưa chốt hoặc chưa tạo.
+   */
+  closedSnapshot?: ClosedSnapshotVM | null;
 }

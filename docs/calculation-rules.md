@@ -130,7 +130,7 @@ Phần đã chuyển đi để bù danh mục khác nằm trong `transferOut`, n
 - Sửa hạn mức cơ bản của kỳ đã chốt ⇒ `PERIOD_CLOSED`. Transfer/advance chạm kỳ đã chốt ⇒ `PERIOD_CLOSED`.
 - `adjustment` trên kỳ đã chốt được phép và sinh cờ `movement_created`; đảo movement chạm kỳ đã chốt sinh cờ `movement_reversed`.
 - Người dùng xử lý cờ bằng movement `adjustment` (có thể kèm `resolvesReviewFlagIds` để đánh dấu đã xem trong cùng transaction) hoặc đánh dấu đã xem (`resolved_at`).
-- Trang Ngân sách của kỳ đã chốt hiển thị **số liệu sống** từ `computeBudgetPeriod` (gồm cả thay đổi sau chốt) cùng danh sách cờ; snapshot là bản ghi kiểm toán bất biến của lúc chốt.
+- Trang Ngân sách của kỳ đã chốt hiển thị **số liệu sống** từ `computeBudgetPeriod` (gồm cả thay đổi sau chốt) cùng danh sách cờ, **và** "Số liệu khi chốt" (`closedSnapshot`, bất biến). Mỗi dòng có `snapshotDiff` = hiện tại − khi chốt ở từng cột lệch. Ví dụ: sửa một khoản chi cũ +100 ⇒ `{ spent: +100, remaining: −100 }`; điều chỉnh +100 sau đó ⇒ `{ adjustments: +100, adjustedLimit: +100, spent: +100 }` (còn lại khớp lúc chốt).
 - DB bảo đảm "chỉ thêm": trigger chặn UPDATE/DELETE trên `budget_movements` và `period_snapshots` (migration `0004_ledger_triggers.sql`). Chỉ thao tác reset dữ liệu dev (`pnpm db:seed --reset`) được xóa, bằng cách chèn một dòng vào `ledger_reset_guard` trong cùng transaction rồi xóa nó.
 
 ### 5.5 Ví dụ số: ca bắt buộc

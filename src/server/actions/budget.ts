@@ -209,12 +209,12 @@ export async function setBaseAllocations(
     const out = await withWriteTransaction(await getDb(), async (tx) => {
       const period = await storedPeriod(tx, d.periodStart);
       const items = [];
-      for (const item of d.items) {
-        const row = await allocationsRepo.setAllocation(tx, {
-          periodId: period.id,
-          categoryId: item.categoryId,
-          amount: item.amount,
-        });
+      for (const [i, item] of d.items.entries()) {
+        const row = await allocationsRepo.setAllocation(
+          tx,
+          { periodId: period.id, categoryId: item.categoryId, amount: item.amount },
+          `items.${i}.categoryId`,
+        );
         items.push({ categoryId: row.categoryId, amount: yen(row.amount) });
       }
       return { period, items };
