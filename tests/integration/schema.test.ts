@@ -38,9 +38,9 @@ afterAll(() => t?.cleanup());
 const rejects = (p: PromiseLike<unknown>) => expect(Promise.resolve(p)).rejects.toThrow();
 
 describe("migration", () => {
-  it("creates every MVP table", async () => {
+  it("creates every MVP table (bảng auth kiểm ở tests/auth)", async () => {
     const res = await t.db.$client.execute(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%' ORDER BY name",
+      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%' AND name NOT IN ('user','session','account','verification') ORDER BY name",
     );
     expect(res.rows.map((r) => r.name)).toEqual([
       "accounts",
