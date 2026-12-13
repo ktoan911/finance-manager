@@ -20,7 +20,12 @@ export interface PlannedInput {
   idempotencyKey?: string | null;
 }
 
-async function validate(ex: Executor, input: Omit<PlannedInput, "idempotencyKey">) {
+async function validate(
+  ex: Executor,
+  input: Omit<PlannedInput, "idempotencyKey">,
+  /** Tham chiếu đã có từ trước (khi sửa) vẫn được dùng dù đã lưu trữ. */
+  allowArchivedIds: ReadonlySet<string> = new Set(),
+) {
   const errors = new FieldErrorCollector();
   if (!isLocalDate(input.date)) errors.add("date", "Ngày không hợp lệ");
   if (!isYen(input.amount) || input.amount <= 0) errors.add("amount", "Số tiền phải lớn hơn 0");
@@ -29,7 +34,8 @@ async function validate(ex: Executor, input: Omit<PlannedInput, "idempotencyKey"
     errors.add("confirmed", "Chỉ khoản thu mới cần xác nhận");
   const acc = await ex.select().from(s.accounts).where(eq(s.accounts.id, input.accountId)).get();
   if (!acc) errors.add("accountId", "Tài khoản không tồn tại");
-  else if (acc.archivedAt !== null) errors.add("accountId", "Tài khoản đã lưu trữ");
+  else if (acc.archivedAt !== null && !allowArchivedIds.has(acc.id))
+    errors.addArchived("accountId", "Tài khoản đã lưu trữ");
   if (input.categoryId) {
     const cat = await ex
       .select()
@@ -37,6 +43,8 @@ async function validate(ex: Executor, input: Omit<PlannedInput, "idempotencyKey"
       .where(eq(s.categories.id, input.categoryId))
       .get();
     if (!cat) errors.add("categoryId", "Danh mục không tồn tại");
+    else if (cat.archivedAt !== null && !allowArchivedIds.has(cat.id))
+      errors.addArchived("categoryId", "Danh mục đã lưu trữ");
   }
   errors.throwIfAny("Khoản kế hoạch chưa hợp lệ");
 }
@@ -85,7 +93,11 @@ export async function updatePlannedItem(
   const current = await getPlannedItem(ex, id);
   if (current.status !== "planned")
     throw new DomainError("CONFLICT", "Chỉ sửa được khoản kế hoạch chưa khớp và chưa hủy");
-  await validate(ex, input);
+  await validate(
+    ex,
+    input,
+    new Set([current.accountId, ...(current.categoryId ? [current.categoryId] : [])]),
+  );
   const [row] = await ex
     .update(s.plannedItems)
     .set({

@@ -39,6 +39,8 @@ export async function seedDefaultAllocations(ex: Executor, periodId: string): Pr
 export async function setAllocation(
   ex: Executor,
   input: { periodId: string; categoryId: string; amount: number },
+  /** Đường dẫn trường dùng trong `fieldErrors` (action nhiều dòng: `items.0.categoryId`). */
+  fieldPath = "categoryId",
 ): Promise<s.BudgetAllocationRow> {
   if (!isYen(input.amount) || input.amount < 0)
     throw new DomainError("VALIDATION", "Hạn mức không hợp lệ", {
@@ -63,7 +65,11 @@ export async function setAllocation(
   if (!cat) throw new DomainError("NOT_FOUND", "Không tìm thấy danh mục");
   if (cat.kind !== "expense")
     throw new DomainError("VALIDATION", "Chỉ danh mục chi mới có hạn mức", {
-      categoryId: ["Chỉ danh mục chi mới có hạn mức"],
+      [fieldPath]: ["Chỉ danh mục chi mới có hạn mức"],
+    });
+  if (cat.archivedAt !== null)
+    throw new DomainError("ARCHIVED", "Danh mục đã lưu trữ: không đặt hạn mức mới", {
+      [fieldPath]: ["Danh mục đã lưu trữ"],
     });
   const [row] = await ex
     .insert(s.budgetAllocations)

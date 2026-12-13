@@ -156,7 +156,7 @@ export function assertValidTransactionDraft(draft: TransactionDraft, ctx: DraftC
       errors.add(path, "Tài khoản không tồn tại");
       return undefined;
     }
-    if (acc.archived && !allow.has(id)) errors.add(path, "Tài khoản đã lưu trữ");
+    if (acc.archived && !allow.has(id)) errors.addArchived(path, "Tài khoản đã lưu trữ");
     if (draft.date < acc.openingDate)
       errors.add("date", "Ngày giao dịch trước ngày số dư đầu của tài khoản");
     return acc;
@@ -182,7 +182,7 @@ export function assertValidTransactionDraft(draft: TransactionDraft, ctx: DraftC
     if (!cat) errors.add("fee.categoryId", "Danh mục không tồn tại");
     else if (cat.kind !== "expense") errors.add("fee.categoryId", "Phí phải thuộc danh mục chi");
     else if (cat.archived && !allow.has(cat.id))
-      errors.add("fee.categoryId", "Danh mục đã lưu trữ");
+      errors.addArchived("fee.categoryId", "Danh mục đã lưu trữ");
     if (draft.fee.accountId) checkAccount("fee.accountId", draft.fee.accountId);
   }
 
@@ -205,7 +205,7 @@ export function assertValidTransactionDraft(draft: TransactionDraft, ctx: DraftC
               : "Khoản chi/hoàn phải dùng danh mục chi",
           );
         if (cat.archived && !allow.has(cat.id))
-          errors.add(`splits.${i}.categoryId`, "Danh mục đã lưu trữ");
+          errors.addArchived(`splits.${i}.categoryId`, "Danh mục đã lưu trữ");
       }
     });
     if (splits.length > 0 && isYen(draft.amount) && sum !== draft.amount)

@@ -61,6 +61,8 @@ export interface DataSet {
   reviewFlags: s.PeriodReviewFlagRow[];
   /** Đếm nhanh để biết danh mục/tài khoản đã có lịch sử chưa. */
   snapshotCategoryIds: Set<string>;
+  /** Snapshot lúc chốt kỳ (bất biến). */
+  snapshots: s.PeriodSnapshotRow[];
   // Tra cứu
   accountById: Map<string, s.AccountRow>;
   categoryById: Map<string, s.CategoryRow>;
@@ -101,7 +103,7 @@ export async function loadDataSet(ex: Executor): Promise<DataSet> {
       .from(s.plannedItems)
       .orderBy(asc(s.plannedItems.date), asc(s.plannedItems.createdAt)),
     ex.select().from(s.periodReviewFlags).orderBy(asc(s.periodReviewFlags.createdAt)),
-    ex.select({ categoryId: s.periodSnapshots.categoryId }).from(s.periodSnapshots),
+    ex.select().from(s.periodSnapshots),
   ]);
 
   const row = settingsRows[0];
@@ -164,6 +166,7 @@ export async function loadDataSet(ex: Executor): Promise<DataSet> {
       .map((t) => toLedgerTransaction(t, splitsByTx.get(t.id) ?? [])),
     plannedRows,
     reviewFlags,
+    snapshots,
     snapshotCategoryIds: new Set(
       snapshots.map((x) => x.categoryId).filter((x): x is string => !!x),
     ),
