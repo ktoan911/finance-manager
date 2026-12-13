@@ -95,6 +95,8 @@ export interface DataSet extends CoreData {
   cardPayments: CardPaymentFlow[];
   /** Lần định kỳ chưa sinh kế hoạch, hiện dạng ảo trong dự báo. */
   virtualOccurrences: VirtualOccurrence[];
+  /** D19: số tiền tính khi đọc của kế hoạch trả thẻ (0 = đã trả đủ). */
+  plannedAmountOverrides: Map<string, Yen>;
 }
 
 export async function loadCore(ex: Executor, today: LocalDate): Promise<CoreData> {
@@ -238,6 +240,7 @@ export async function loadDataSet(
     opts.planning === false
       ? Promise.resolve({
           goalReserve: { total: yen(0), byGoal: new Map<string, Yen>() },
+          plannedAmountOverrides: new Map<string, Yen>(),
           plannedFlows: core.plannedFlows,
           cardPayments: [],
           virtualOccurrences: [],
@@ -259,6 +262,7 @@ export async function loadDataSet(
     goalReserve: planning.goalReserve,
     cardPayments: planning.cardPayments,
     virtualOccurrences: planning.virtualOccurrences,
+    plannedAmountOverrides: planning.plannedAmountOverrides,
   };
 }
 

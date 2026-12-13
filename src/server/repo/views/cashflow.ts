@@ -191,9 +191,17 @@ export function components(core: CashflowCore): AvailableComponentVM[] {
   });
 }
 
-export function upcomingPlanned(ds: CoreData, today: LocalDate, endExclusive: LocalDate) {
+export function upcomingPlanned(
+  ds: CoreData & { plannedAmountOverrides?: ReadonlyMap<string, Yen> },
+  today: LocalDate,
+  endExclusive: LocalDate,
+) {
+  // D19: kế hoạch trả thẻ hiện số còn phải trả tính khi đọc; đã trả đủ thì không còn trong danh sách.
+  const override = ds.plannedAmountOverrides ?? new Map<string, Yen>();
   return ds.plannedRows
     .filter((p) => p.status === "planned" && p.date < endExclusive)
+    .filter((p) => override.get(p.id) !== 0)
+    .map((p) => (override.has(p.id) ? { ...p, amount: override.get(p.id)! } : p))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt))
     .map((p) => plannedRef(ds, p, today));
 }

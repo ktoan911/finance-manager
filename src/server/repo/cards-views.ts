@@ -6,7 +6,12 @@ import type { CardOverviewVM, CardScheduleVM, CardStatementVM } from "@/contract
 import * as s from "@/db/schema";
 import { diffDays, type LocalDate } from "@/domain/dates";
 import { yen, type Yen } from "@/domain/money";
-import { nextStatementPeriods, type StatementObligation } from "@/domain/planning";
+import {
+  nextStatementPeriods,
+  openingDebtStatement,
+  type StatementObligation,
+  type StatementPeriod,
+} from "@/domain/planning";
 import type * as p from "@/db/planning-schema";
 import type { Executor } from "./executor";
 import { computeCard, loadCardContext, type CardContext } from "./cards";
@@ -89,6 +94,7 @@ function statementVM(
   ctx: CardContext,
   refs: RefRows,
   today: LocalDate,
+  periods: readonly StatementPeriod[] = [],
 ): CardStatementVM {
   const row = o.statement
     ? ctx.statements.find((x) => x.statementCloseDate === o.statement!.closeDate)
@@ -101,7 +107,10 @@ function statementVM(
     key: o.key,
     closeDate: o.statement?.closeDate ?? null,
     range: o.statement ? toDateRangeVM(o.statement.range, yearOf(today)) : null,
-    paymentDate: o.statement?.paymentDate ?? null,
+    // W2-3/D19: dư nợ đầu trích vào ngày thanh toán của kỳ đầu tiên chốt sau ngày số dư đầu.
+    paymentDate: o.statement
+      ? o.statement.paymentDate
+      : (openingDebtStatement(periods, ctx.card.openingDate as LocalDate)?.paymentDate ?? null),
     dueDateOverridden: row?.dueDateOverridden ?? false,
     transitional: o.statement?.transitional ?? false,
     purchases: o.purchases,
@@ -119,8 +128,14 @@ function statementVM(
       amount: a.amount,
       manual: a.manual,
     })),
+    // D19: số tiền kế hoạch = còn phải trả tính khi đọc (quẹt/trả qua giao dịch thường phản ánh ngay).
     plannedItem:
-      planned && planned.status !== "cancelled" ? plannedItemRefOf(planned, refs, today) : null,
+      planned && planned.status !== "cancelled"
+        ? {
+            ...plannedItemRefOf(planned, refs, today),
+            ...(planned.status === "planned" ? { amount: o.outstanding } : {}),
+          }
+        : null,
     closedObligation: closedObligation === null ? null : yen(closedObligation),
     changedSinceClose: closedObligation === null ? null : yen(o.due - closedObligation),
   };
@@ -160,7 +175,7 @@ export async function buildCardOverviewVM(
             o.outstanding > 0 ||
             diffDays(o.statement.closeDate, today) <= HISTORY_DAYS,
         )
-        .map((o) => statementVM(o, ctx, refs, today))
+        .map((o) => statementVM(o, ctx, refs, today, comp.periods))
     : [];
   const unassigned = comp?.obligations.unassignedCharges ?? [];
   return {
@@ -189,5 +204,5 @@ export async function buildCardStatementVM(
   const comp = computeCard(ctx, today);
   const o = comp?.obligations.obligations.find((x) => x.statement?.closeDate === closeDate);
   if (!o) return null;
-  return statementVM(o, ctx, await loadRefRows(ex, ctx), today);
+  return statementVM(o, ctx, await loadRefRows(ex, ctx), today, comp!.periods);
 }

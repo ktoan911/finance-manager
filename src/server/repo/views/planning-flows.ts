@@ -12,7 +12,7 @@ import * as p from "@/db/planning-schema";
 import { computeGoalReserve, type GoalReserve, type PlannedFlow } from "@/domain/cashflow";
 import { addDays, type LocalDate } from "@/domain/dates";
 import { yen, type Yen } from "@/domain/money";
-import { expandRecurrence } from "@/domain/planning";
+import { expandRecurrence, openingDebtStatement, OPENING_KEY } from "@/domain/planning";
 import { computeCard, loadCardContext, paymentPlanLabel } from "../cards";
 import type { Executor } from "../executor";
 import { loadRules } from "../recurring";
@@ -54,6 +54,8 @@ export interface VirtualOccurrence {
 
 export interface CashflowPlanning {
   goalReserve: GoalReserve;
+  /** D19: số tiền tính khi đọc của kế hoạch trả thẻ đang `planned` (0 = đã trả đủ, rời dự báo). */
+  plannedAmountOverrides: Map<string, Yen>;
   /** `plannedFlows` của core sau khi ghi đè trả thẻ + khoản ảo (định kỳ, trả thẻ). */
   plannedFlows: PlannedFlow[];
   cardPayments: CardPaymentFlow[];
@@ -121,7 +123,32 @@ export async function loadCashflowPlanning(
       ctx.statements.map((x) => [x.statementCloseDate as string, x]),
     );
     for (const o of comp.obligations.obligations) {
-      if (!o.statement) continue;
+      if (!o.statement) {
+        // W2-3/D19: dư nợ đầu thuộc kỳ sao kê đầu tiên có ngày chốt ≥ ngày số dư đầu.
+        const first = openingDebtStatement(comp.periods, ctx.card.openingDate as LocalDate);
+        if (!first || o.outstanding <= 0 || first.paymentDate >= horizonEndExclusive) continue;
+        let v0 = ctx.schedules[0]!;
+        for (const v of ctx.schedules) if (v.effectiveFrom <= first.closeDate) v0 = v;
+        cardPayments.push({
+          cardAccountId: ctx.card.id,
+          cardName: ctx.card.name,
+          statementKey: o.key,
+          statementStart: first.range.start,
+          statementEndExclusive: first.range.endExclusive,
+          closeDate: first.closeDate,
+          dueDate: first.paymentDate,
+          paymentAccountId: v0.paymentAccountId,
+          due: o.due,
+          paid: o.paid,
+          outstanding: o.outstanding,
+          closed: o.closed,
+          overdue: first.paymentDate < today,
+          settlement: o.settlement,
+          plannedItemId: null,
+          virtual: true,
+        });
+        continue;
+      }
       const period = o.statement;
       if (period.paymentDate >= horizonEndExclusive) continue;
       const recent = period.paymentDate >= addDays(today, -CARD_LOOKBACK_DAYS);
@@ -194,13 +221,22 @@ export async function loadCashflowPlanning(
       amount: c.outstanding,
       accountId: c.paymentAccountId,
       categoryId: null,
-      label: paymentPlanLabel(c.cardName, {
-        range: { start: c.statementStart, endExclusive: c.statementEndExclusive },
-      } as Parameters<typeof paymentPlanLabel>[1]),
+      label:
+        c.statementKey === OPENING_KEY
+          ? `Thanh toán ${c.cardName} · dư nợ đầu`
+          : paymentPlanLabel(c.cardName, {
+              range: { start: c.statementStart, endExclusive: c.statementEndExclusive },
+            } as Parameters<typeof paymentPlanLabel>[1]),
       confirmed: false,
       status: "planned",
       origin: "card",
     });
   }
-  return { goalReserve, plannedFlows, cardPayments, virtualOccurrences };
+  return {
+    goalReserve,
+    plannedAmountOverrides: overrides,
+    plannedFlows,
+    cardPayments,
+    virtualOccurrences,
+  };
 }

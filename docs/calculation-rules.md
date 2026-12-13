@@ -181,6 +181,12 @@ availableUntilPayday = currentBalance
 - Kết quả trả kèm **dòng cấu thành** (số dư hiện tại, từng khoản thu/chi có ngày, dự phòng) để UI cho bấm xem.
 - **Thiếu hụt**: đi từng ngày, số dư cuối ngày trừ dự phòng; ngày đầu tiên < 0 là ngày thiếu hụt, kèm các khoản chi của ngày đó và mức thiếu nhất. Ví dụ: số dư 320.000, chi 15.000 ngày 15/12 và 300.000 ngày 20/12, dự phòng 10.000 ⇒ còn tiêu được −5.000, thiếu hụt ngày 20/12 do "Tiền nhà".
 
+### 6.2a Đợt 2: quỹ, định kỳ, trả thẻ (tính khi đọc, D19)
+
+- **Tiền giữ cho quỹ** (D14.1): `Σ(goal_hold + rollover to_goal) − Σ goal_release ± reversal − Σ goal_spendings`, kẹp ≥ 0 theo từng quỹ (`computeGoalReserve`). Trừ đúng một lần khỏi "Còn tiêu được" (dòng `goal_hold`); khoản chi bằng tiền quỹ đã làm giảm số dư nên đã nằm trong `goal_spendings`, không trừ thêm. Dự báo số dư không trừ khoản này.
+- **Định kỳ**: mỗi luật được nở ra trong `[hôm nay, hết tầm dự báo)`; lần chưa có bản ghi `recurring_occurrences` thành khoản ảo cùng ngày, số tiền, tài khoản (thu chỉ tính khi tự xác nhận). Lần đã ghi (kể cả đã khớp/hủy) thay thế lần ảo cùng `occurrenceKey`, nên không có lần nào bị tính hai lần. Không cần đồng bộ định kỳ ở runtime.
+- **Trả thẻ** (D13.1/D13.3): nghĩa vụ mỗi kỳ sao kê tính lại từ giao dịch thật của thẻ (chi/hoàn/ứng tiền mặt) và khoản trả (phân tay trước, rồi FIFO). Kế hoạch trả đang `planned` của kỳ dùng số `outstanding = due − paid` (0 ⇒ rời dự báo); kỳ còn nợ mà chưa có kế hoạch ⇒ khoản ảo ở ngày trích. Dư nợ đầu thuộc kỳ đầu tiên có ngày chốt ≥ ngày số dư đầu. Thẻ không thuộc thanh khoản nên lần quẹt không bao giờ vào dòng tiền: không tính trùng. Ví dụ: kỳ chốt 24/12 phải trả 45.710, trả trước 5.000 hôm nay ⇒ số dư hôm nay −5.000 và khoản trả các kỳ giảm tổng 5.000 (theo FIFO), số dư cuối tầm dự báo không đổi.
+
 ### 6.3 Dự báo theo ngày
 
 - Từ hôm nay đến `ngày lương kế + settings.forecast_extra_days` (nửa mở).
