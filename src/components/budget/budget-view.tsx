@@ -1,0 +1,181 @@
+"use client";
+
+import { usePathname, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { ArrowLeftRight, CalendarClock, History, LockKeyhole } from "lucide-react";
+import type { BudgetPeriodVM } from "@/contracts";
+import { formatYen } from "@/domain/money";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/shell/page-header";
+import { Notice } from "@/components/states/notice";
+import { transactionsHref } from "@/lib/ui/drilldown";
+import { fmtRange } from "@/lib/ui/format";
+import type { BudgetActions } from "./budget-actions";
+import {
+  AdjustBudgetDialog,
+  AdvanceBudgetDialog,
+  BaseLimitDialog,
+  TransferBudgetDialog,
+  type BudgetContext,
+} from "./budget-dialogs";
+import { AdvanceSummaryLine, BudgetSetupPanel, ClosePeriodDialog, HistoryDialog, ReviewFlagBanner } from "./budget-panels";
+import { BudgetTable, type BudgetRowAction } from "./budget-table";
+
+type OpenDialog =
+  | { kind: "transfer"; from?: string | null; to?: string | null }
+  | { kind: "advance"; categoryId: string | null }
+  | { kind: "base"; categoryId: string }
+  | { kind: "adjust"; categoryId?: string | null; flagIds?: string[] }
+  | { kind: "history" }
+  | { kind: "close" }
+  | null;
+
+/** Trang Ngân sách (client): bảng, thao tác phân bổ, lịch sử, chốt kỳ, cờ xem lại. */
+export function BudgetView({
+  vm,
+  payDay,
+  actions,
+  filter,
+  initialHistoryOpen = false,
+}: {
+  vm: BudgetPeriodVM;
+  payDay: number;
+  actions: BudgetActions;
+  filter: React.ReactNode;
+  initialHistoryOpen?: boolean;
+}) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [dialog, setDialog] = useState<OpenDialog>(initialHistoryOpen ? { kind: "history" } : null);
+  const [dialogKey, setDialogKey] = useState(0);
+  const ctx: BudgetContext = { vm, payDay, actions };
+  const closed = vm.period.status === "closed";
+  const notCreated = vm.period.status === "not_created";
+  const back = `${pathname}?${searchParams.toString()}`;
+  const periodTime = { kind: "custom" as const, start: vm.period.start, endExclusive: vm.period.endExclusive };
+  const spentHref = (categoryId: string) => transactionsHref({ time: periodTime, categoryId, back });
+
+  const open = (d: OpenDialog) => {
+    setDialogKey((k) => k + 1);
+    setDialog(d);
+  };
+  const close = (o: boolean) => !o && setDialog(null);
+
+  const onRowAction = (action: BudgetRowAction, categoryId: string | null) => {
+    if (action === "base" && categoryId) open({ kind: "base", categoryId });
+    else if (action === "adjust") open({ kind: "adjust", categoryId });
+    else if (action === "transfer") open({ kind: "transfer", to: categoryId });
+    else if (action === "advance") open({ kind: "advance", categoryId });
+  };
+
+  const extraWarnings = vm.warnings.filter((w) => w.code !== "CATEGORY_OVERSPENT");
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Ngân sách"
+        actions={
+          <>
+            {!notCreated && !closed ? (
+              <Button type="button" variant="outline" onClick={() => open({ kind: "close" })} className="hidden sm:inline-flex">
+                <LockKeyhole aria-hidden="true" />
+                Chốt kỳ
+              </Button>
+            ) : null}
+            <Button type="button" variant="outline" onClick={() => open({ kind: "history" })} disabled={notCreated}>
+              <History aria-hidden="true" />
+              Lịch sử
+            </Button>
+          </>
+        }
+      />
+      {filter}
+
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="num font-medium">Kỳ ngân sách {fmtRange(vm.period, vm.today)}</span>
+        {closed ? (
+          <Badge variant="secondary" className="gap-1">
+            <LockKeyhole aria-hidden="true" className="size-3" />
+            Đã chốt
+          </Badge>
+        ) : notCreated ? (
+          <Badge variant="outline">Dự kiến theo hạn mức mặc định</Badge>
+        ) : (
+          <Badge variant="outline">Đang mở</Badge>
+        )}
+        {vm.period.isTransition ? (
+          <Badge variant="outline" className="gap-1">
+            <CalendarClock aria-hidden="true" className="size-3" />
+            Kỳ chuyển tiếp
+          </Badge>
+        ) : null}
+      </div>
+
+      <ReviewFlagBanner ctx={ctx} onCreateAdjustment={(flagIds) => open({ kind: "adjust", flagIds })} />
+      {notCreated ? <BudgetSetupPanel ctx={ctx} /> : null}
+      {extraWarnings.map((w) => (
+        <Notice key={`${w.code}-${w.categoryId}`} tone="warning" title={w.message}>
+          <span className="num">{formatYen(w.amount)}</span>
+        </Notice>
+      ))}
+
+      <BudgetTable
+        lines={vm.lines}
+        unassigned={vm.unassigned}
+        totals={vm.totals}
+        closed={closed}
+        preview={notCreated}
+        spentHref={spentHref}
+        onAction={onRowAction}
+      />
+
+      {vm.advanceSummary ? <AdvanceSummaryLine summary={vm.advanceSummary} onOpenHistory={() => open({ kind: "history" })} /> : null}
+
+      {!notCreated && !closed ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => open({ kind: "transfer" })} data-testid="open-transfer-budget">
+            <ArrowLeftRight aria-hidden="true" />
+            Chuyển ngân sách
+          </Button>
+          <Button type="button" variant="outline" onClick={() => open({ kind: "advance", categoryId: null })} data-testid="open-advance">
+            <CalendarClock aria-hidden="true" />
+            Ứng kỳ sau
+          </Button>
+          <Button type="button" variant="outline" onClick={() => open({ kind: "adjust" })}>
+            Điều chỉnh hạn mức
+          </Button>
+          <Button type="button" variant="outline" onClick={() => open({ kind: "close" })} className="sm:hidden">
+            <LockKeyhole aria-hidden="true" />
+            Chốt kỳ
+          </Button>
+        </div>
+      ) : closed ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => open({ kind: "adjust" })}>
+            Điều chỉnh hạn mức
+          </Button>
+        </div>
+      ) : null}
+
+      <p className="text-caption font-medium text-muted-foreground">
+        Hạn mức sau điều chỉnh = Hạn mức cơ bản + điều chỉnh + chuyển vào − chuyển ra + ứng − phải bù + chuyển dư vào − chuyển dư ra. Còn lại = Hạn mức sau điều chỉnh − đã chi.
+      </p>
+
+      {dialog?.kind === "transfer" ? (
+        <TransferBudgetDialog key={dialogKey} ctx={ctx} open onOpenChange={close} initialFrom={dialog.from} initialTo={dialog.to} />
+      ) : null}
+      {dialog?.kind === "advance" ? (
+        <AdvanceBudgetDialog key={dialogKey} ctx={ctx} open onOpenChange={close} initialCategoryId={dialog.categoryId} />
+      ) : null}
+      {dialog?.kind === "base" ? <BaseLimitDialog key={dialogKey} ctx={ctx} open onOpenChange={close} categoryId={dialog.categoryId} /> : null}
+      {dialog?.kind === "adjust" ? (
+        <AdjustBudgetDialog key={dialogKey} ctx={ctx} open onOpenChange={close} categoryId={dialog.categoryId} resolvesReviewFlagIds={dialog.flagIds} />
+      ) : null}
+      {dialog?.kind === "history" ? <HistoryDialog key={dialogKey} ctx={ctx} open onOpenChange={close} /> : null}
+      {dialog?.kind === "close" ? (
+        <ClosePeriodDialog key={dialogKey} ctx={ctx} open onOpenChange={close} onCoverShortfall={(categoryId) => open({ kind: "transfer", to: categoryId })} />
+      ) : null}
+    </div>
+  );
+}

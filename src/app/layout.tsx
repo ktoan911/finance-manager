@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import { headers } from "next/headers";
 import { AppProviders } from "@/components/providers/app-providers";
 import { cn } from "@/lib/utils";
 import "./globals.css";
@@ -27,11 +28,13 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // CSP có nonce (src/proxy.ts): script chống nháy giao diện của next-themes cần nonce.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="vi" className={cn("font-sans", inter.variable)} suppressHydrationWarning>
       <body>
-        <AppProviders>{children}</AppProviders>
+        <AppProviders nonce={nonce}>{children}</AppProviders>
       </body>
     </html>
   );
