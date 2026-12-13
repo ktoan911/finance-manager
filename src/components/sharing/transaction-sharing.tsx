@@ -158,7 +158,7 @@ export function TransactionSharing({
                     <th scope="row" className="px-4 py-2 text-left font-medium">
                       {p.person.name}
                       <span className="block text-caption font-medium text-muted-foreground">
-                        {personStatus(p.amount, p.received, p.outstanding)}
+                        {personStatus(p.amount, p.received, p.outstanding, p.person.name)}
                       </span>
                     </th>
                     <td className="num px-4 py-2 text-right">{formatYen(p.amount)}</td>

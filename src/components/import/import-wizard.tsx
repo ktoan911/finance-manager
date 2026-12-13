@@ -91,6 +91,9 @@ export function ImportWizard({
   const [mappingError, setMappingError] = useState<string | null>(null);
   const [decisions, setDecisions] = useState<Record<number, ImportRowDecision | null>>({});
   const [rowCategories, setRowCategories] = useState<Record<number, string>>({});
+  /** Tài khoản đối ứng khi nhập thành chuyển nội bộ; `""` = người dùng chọn ghi là chi/thu. */
+  const [rowTransfers, setRowTransfers] = useState<Record<number, string>>({});
+  const [lineErrors, setLineErrors] = useState<Record<number, string[]>>({});
   const [filter, setFilter] = useState<RowFilter>("all");
   const [shown, setShown] = useState(ROW_PAGE);
   const [comparing, setComparing] = useState<number | null>(null);
@@ -219,18 +222,35 @@ export function ImportWizard({
   const setDecision = (line: number, d: ImportRowDecision | null) =>
     setDecisions((prev) => ({ ...prev, [line]: d }));
 
+  const transferOf = (r: ImportRowVM): string | null =>
+    r.line in rowTransfers
+      ? rowTransfers[r.line] || null
+      : (r.suggestedTransfer?.account.id ?? null);
+  const categoryOf = (r: ImportRowVM): string | null =>
+    rowCategories[r.line] || r.suggestedCategory?.id || null;
+
   const stats = useMemo(() => {
     const dec = (r: ImportRowVM) => (r.line in decisions ? decisions[r.line] : r.decision);
+    const transfer = (r: ImportRowVM) =>
+      r.line in rowTransfers
+        ? rowTransfers[r.line] || null
+        : (r.suggestedTransfer?.account.id ?? null);
     const toImport = rows.filter((r) => {
       const d = dec(r);
       return r.status !== "error" && (d === "import" || d === "keep_both");
     });
     const undecided = rows.filter((r) => dec(r) === null || dec(r) === undefined);
+    const missingCategory = toImport.filter(
+      (r) => !transfer(r) && !(rowCategories[r.line] || r.suggestedCategory?.id),
+    );
+    const transfers = toImport.filter((r) => transfer(r)).length;
     const skipped = rows.filter((r) => dec(r) === "skip");
     const dates = toImport.flatMap((r) => (r.date ? [r.date] : [])).sort();
     return {
       toImport,
       undecided,
+      missingCategory,
+      transfers,
       skipped,
       keptBoth: toImport.filter((r) => dec(r) === "keep_both").length,
       inflow: toImport.reduce((s, r) => s + Math.max(0, r.signedAmount ?? 0), 0),
@@ -242,7 +262,7 @@ export function ImportWizard({
         (r) => r.status === "possible_duplicate" || r.status === "external_id_conflict",
       ).length,
     };
-  }, [rows, decisions]);
+  }, [rows, decisions, rowCategories, rowTransfers]);
 
   const commit = async () => {
     if (!preview || inFlight.current) return;
@@ -253,11 +273,21 @@ export function ImportWizard({
       const r = await actions.commitImport({
         batchId: preview.batchId,
         idempotencyKey: preview.idempotencyKey,
-        decisions: rows.flatMap((row) => {
+        decisions: rows.flatMap((row): CommitImportInput["decisions"] => {
           const d = decisionOf(row);
           if (!d) return [];
-          const cat = rowCategories[row.line] ?? row.suggestedCategory?.id ?? null;
-          return [{ line: row.line, decision: d, categoryId: d === "skip" ? null : cat }];
+          if (d === "skip") return [{ line: row.line, decision: d, categoryId: null }];
+          const transferAccountId = transferOf(row);
+          return [
+            transferAccountId
+              ? { line: row.line, decision: d, transferAccountId }
+              : {
+                  line: row.line,
+                  decision: d,
+                  categoryId: categoryOf(row),
+                  transferAccountId: null,
+                },
+          ];
         }),
         ...(saveProfile && account ? { saveProfileAs: `Sao kê ${account.name}` } : {}),
       });
@@ -271,9 +301,20 @@ export function ImportWizard({
         setCommitError("Dữ liệu đã đổi từ lúc xem trước. Kiểm tra các dòng được đánh dấu.");
         setStep(3);
       } else {
+        const byLine: Record<number, string[]> = {};
+        for (const [k, msgs] of Object.entries(r.error.fieldErrors ?? {})) {
+          const m = /(\d+)/.exec(k);
+          if (m) byLine[Number(m[1])] = msgs;
+        }
+        setLineErrors(byLine);
+        const lineMsgs = Object.values(byLine).flat();
         setCommitError(
-          `Chưa nhập được các dòng đã chọn. Bản nhập nháp vẫn còn. ${r.error.message}`,
+          `Chưa nhập được các dòng đã chọn. Bản nhập nháp vẫn còn. ${lineMsgs.length ? lineMsgs.slice(0, 3).join(" ") : r.error.message}`,
         );
+        if (lineMsgs.length) {
+          setConfirmOpen(false);
+          setStep(3);
+        }
       }
     } catch {
       setCommitError("Chưa xác nhận được kết quả. Thử lại để kiểm tra lần nhập hiện tại.");
@@ -581,6 +622,10 @@ export function ImportWizard({
             setDecision={setDecision}
             rowCategories={rowCategories}
             setRowCategory={(line, id) => setRowCategories((p) => ({ ...p, [line]: id }))}
+            accounts={active.filter((a) => a.id !== preview.account.id)}
+            transferOf={transferOf}
+            setRowTransfer={(line, id) => setRowTransfers((p) => ({ ...p, [line]: id }))}
+            lineErrors={lineErrors}
             comparing={comparing}
             setComparing={setComparing}
           />
@@ -596,6 +641,11 @@ export function ImportWizard({
             <p className="num text-sm" aria-live="polite">
               {stats.errors} lỗi · {stats.duplicates} nghi trùng · {stats.toImport.length} dòng sẽ
               nhập
+              {stats.missingCategory.length > 0 ? (
+                <span className="block font-semibold text-negative">
+                  Còn {stats.missingCategory.length} dòng cần chọn danh mục.
+                </span>
+              ) : null}
               {stats.undecided.length > 0 ? (
                 <span className="block font-semibold text-negative">
                   Còn {stats.undecided.length} dòng cần sửa hoặc quyết định.
@@ -608,7 +658,7 @@ export function ImportWizard({
               </Button>
               <Button
                 type="button"
-                disabled={stats.undecided.length > 0}
+                disabled={stats.undecided.length > 0 || stats.missingCategory.length > 0}
                 onClick={() => setStep(4)}
                 data-testid="import-next"
               >
@@ -924,6 +974,10 @@ function RowList({
   setDecision,
   rowCategories,
   setRowCategory,
+  accounts,
+  transferOf,
+  setRowTransfer,
+  lineErrors,
   comparing,
   setComparing,
 }: {
@@ -934,10 +988,17 @@ function RowList({
   setDecision: (line: number, d: ImportRowDecision | null) => void;
   rowCategories: Record<number, string>;
   setRowCategory: (line: number, id: string) => void;
+  accounts: AccountRef[];
+  transferOf: (r: ImportRowVM) => string | null;
+  setRowTransfer: (line: number, id: string) => void;
+  lineErrors: Record<number, string[]>;
   comparing: number | null;
   setComparing: (line: number | null) => void;
 }) {
-  const usable = categories.filter((c) => !c.archived);
+  const usable = (r: ImportRowVM) =>
+    categories.filter(
+      (c) => !c.archived && ((r.signedAmount ?? 0) > 0 ? true : c.kind === "expense"),
+    );
   if (rows.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-border p-4 text-sm">
@@ -1041,7 +1102,44 @@ function RowList({
                 </div>
               </div>
             ) : null}
+            {lineErrors[r.line]?.length ? (
+              <ul className="text-sm font-medium text-negative" role="alert">
+                {lineErrors[r.line]!.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            ) : null}
             {r.status !== "error" && !skipped ? (
+              <div className="flex flex-col gap-1 sm:max-w-xs">
+                <label
+                  htmlFor={`row-kind-${r.line}`}
+                  className="text-caption font-medium text-muted-foreground"
+                >
+                  Ghi dòng {r.line} thành
+                </label>
+                <NativeSelect
+                  id={`row-kind-${r.line}`}
+                  value={transferOf(r) ?? ""}
+                  onChange={(e) => setRowTransfer(r.line, e.target.value)}
+                >
+                  <option value="">
+                    {(r.signedAmount ?? 0) > 0 ? "Thu hoặc hoàn tiền" : "Chi"}
+                  </option>
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      Chuyển nội bộ {(r.signedAmount ?? 0) > 0 ? "từ" : "sang"} {a.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+                {r.suggestedTransfer ? (
+                  <span className="text-caption font-medium text-muted-foreground">
+                    Gợi ý chuyển nội bộ với {r.suggestedTransfer.account.name}. Xác nhận tài khoản
+                    nguồn và đích cho khoản chuyển này.
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+            {r.status !== "error" && !skipped && !transferOf(r) ? (
               <div className="flex flex-col gap-1 sm:max-w-xs">
                 <label
                   htmlFor={`row-cat-${r.line}`}
@@ -1055,7 +1153,7 @@ function RowList({
                   onChange={(e) => setRowCategory(r.line, e.target.value)}
                 >
                   <option value="">Chọn danh mục</option>
-                  {usable.map((c) => (
+                  {usable(r).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>

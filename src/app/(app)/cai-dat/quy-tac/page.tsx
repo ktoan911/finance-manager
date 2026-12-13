@@ -32,6 +32,7 @@ export default async function RulesPage() {
       <RulesView
         rules={rules}
         categories={options.categories}
+        accounts={options.accounts}
         actions={{
           createCategoryRule,
           updateCategoryRule,

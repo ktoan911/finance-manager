@@ -45,7 +45,13 @@ test("Nhập CSV: chọn tệp, ánh xạ, kiểm tra lỗi và nghi trùng, xá
   await dup.getByRole("button", { name: "So sánh" }).click();
   await expect(page.getByTestId("duplicate-compare")).toContainText("Dòng 4");
   await dup.getByRole("button", { name: "Giữ cả hai" }).click();
+  await expect(summary).toContainText("cần chọn danh mục");
+  await page.getByLabel("Danh mục dòng 2").selectOption({ label: "Thu nhập" });
+  await page.getByLabel("Danh mục dòng 3").selectOption({ label: "Ăn ngoài" });
+  await page.getByLabel("Danh mục dòng 4").selectOption({ label: "Siêu thị" });
+  await page.getByLabel("Danh mục dòng 5").selectOption({ label: "Siêu thị" });
   await expect(summary).not.toContainText("cần sửa");
+  await expect(summary).not.toContainText("cần chọn danh mục");
   await a11y(page);
   await page.getByTestId("import-next").click();
 

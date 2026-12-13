@@ -66,7 +66,7 @@ export function PeopleView({ vm, actions }: { vm: PeopleBalancesVM; actions: Peo
   };
 
   const row = (p: PeopleBalancesVM["people"][number]) => {
-    const status = personStatus(p.owed, p.received, p.outstanding);
+    const status = personStatus(p.owed, p.received, p.outstanding, p.name);
     return (
       <li
         key={p.id}

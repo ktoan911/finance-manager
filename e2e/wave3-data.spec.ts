@@ -110,6 +110,9 @@ test("Quy tắc gợi ý: thử tên, đổi thứ tự bằng bàn phím", asyn
     await page.getByRole("button", { name: "Thêm quy tắc" }).first().click();
     await page.getByRole("button", { name: "Lưu quy tắc" }).click();
     await expect(page.getByText("Nhập tên và cụm chữ cho quy tắc.").first()).toBeVisible();
+    await page.getByLabel("Gợi ý thành").selectOption("transfer");
+    await page.getByRole("button", { name: "Lưu quy tắc" }).click();
+    await expect(page.getByText("Chọn tài khoản đối ứng.")).toBeVisible();
   }
 });
 

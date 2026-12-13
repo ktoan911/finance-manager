@@ -1,7 +1,15 @@
-/** Nhãn trạng thái theo người (copy-vi-wave3 "Nhận lại"). */
-export function personStatus(owed: number, received: number, outstanding: number): string {
+import { formatYen } from "@/domain/money";
+
+/** Nhãn trạng thái theo người (copy-vi-wave3 "Nhận lại"). Còn cần nhận âm = đã trả dư, cần trả lại. */
+export function personStatus(
+  owed: number,
+  received: number,
+  outstanding: number,
+  name?: string,
+): string {
+  if (outstanding < 0) return `Cần trả lại cho ${name ?? "người này"} ${formatYen(-outstanding)}`;
   if (owed === 0 && received === 0) return "Chưa có khoản";
-  if (outstanding <= 0) return "Đã nhận đủ";
+  if (outstanding === 0) return "Đã nhận đủ";
   if (received > 0) return "Đã nhận một phần";
   return "Còn cần nhận";
 }

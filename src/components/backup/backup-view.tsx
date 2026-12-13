@@ -6,6 +6,8 @@ import { CheckCircle2, Download, FileJson, Loader2 } from "lucide-react";
 import type { Result } from "@/contracts";
 import {
   BACKUP_SCHEMA_VERSION,
+  MAX_RESTORE_DECOMPRESSED_BYTES,
+  MAX_RESTORE_WIRE_BYTES,
   type ConfirmRestoreInput,
   type PreviewRestoreInput,
   type RestorePreviewVM,
@@ -45,14 +47,53 @@ const GROUPS: { label: string; match: (t: string) => boolean }[] = [
 ];
 
 const groupOf = (t: string) => GROUPS.find((g) => g.match(t))!.label;
-const MAX_RESTORE_BYTES = 10 * 1024 * 1024;
+type Payload = { content: string } | { contentGzipBase64: string };
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
+  const out = new Blob([bytes as BlobPart]).stream().pipeThrough(stream);
+  return new Uint8Array(await new Response(out).arrayBuffer());
+}
+
+/**
+ * Chuẩn bị nội dung gửi server (D17): tệp `.json.gz` gửi nguyên dạng nén; tệp `.json` được nén gzip bằng
+ * `CompressionStream` nếu trình duyệt hỗ trợ. Trả thêm văn bản JSON đã giải nén để hiện tóm tắt.
+ */
+async function preparePayload(f: File): Promise<{ payload: Payload; text: string | null }> {
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const isGzip = bytes[0] === 0x1f && bytes[1] === 0x8b;
+  if (isGzip) {
+    let text: string | null = null;
+    try {
+      text = new TextDecoder().decode(await pipe(bytes, new DecompressionStream("gzip")));
+    } catch {
+      text = null;
+    }
+    return { payload: { contentGzipBase64: toBase64(bytes) }, text };
+  }
+  const text = new TextDecoder().decode(bytes);
+  if (typeof CompressionStream === "undefined") return { payload: { content: text }, text };
+  return {
+    payload: { contentGzipBase64: toBase64(await pipe(bytes, new CompressionStream("gzip"))) },
+    text,
+  };
+}
+
+const wireLength = (p: Payload) => ("content" in p ? p.content.length : p.contentGzipBase64.length);
 
 /** Sao lưu JSON và khôi phục toàn bộ (wave3-spec §6). */
 export function BackupView({ actions }: { actions: BackupActions }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<{
     name: string;
-    content: string;
+    payload: Payload;
     exportedAt: string | null;
     txCount: number | null;
   } | null>(null);
@@ -65,13 +106,13 @@ export function BackupView({ actions }: { actions: BackupActions }) {
   const [stale, setStale] = useState(false);
   const restore = useActionForm();
 
-  const check = async (f: { name: string; content: string }) => {
+  const check = async (f: { name: string; payload: Payload }) => {
     setChecking(true);
     setFileError(null);
     setPreview(null);
     setStale(false);
     try {
-      const r = await actions.previewRestore({ fileName: f.name, content: f.content });
+      const r = await actions.previewRestore({ fileName: f.name, ...f.payload });
       if (r.ok) setPreview(r.data);
       else if (r.error.code === "UNAUTHORIZED") setNeedsLogin(true);
       else setFileError(r.error.fieldErrors?.content?.[0] ?? r.error.message);
@@ -85,12 +126,25 @@ export function BackupView({ actions }: { actions: BackupActions }) {
   const choose = async (f: File | undefined) => {
     if (!f) return;
     setResult(null);
-    if (f.size > MAX_RESTORE_BYTES) {
+    if (f.size > MAX_RESTORE_DECOMPRESSED_BYTES) {
       setFile(null);
-      setFileError("Tệp vượt giới hạn 10 MB.");
+      setFileError("Tệp vượt giới hạn 50 MB.");
       return;
     }
-    const content = await f.text();
+    let prepared: Awaited<ReturnType<typeof preparePayload>>;
+    try {
+      prepared = await preparePayload(f);
+    } catch {
+      setFile(null);
+      setFileError("Không đọc được tệp JSON.");
+      return;
+    }
+    if (wireLength(prepared.payload) >= MAX_RESTORE_WIRE_BYTES) {
+      setFile(null);
+      setFileError("Tệp quá lớn để gửi: sau khi nén cần dưới khoảng 3 MB.");
+      return;
+    }
+    const content = prepared.text ?? "";
     let exportedAt: string | null = null;
     let txCount: number | null = null;
     try {
@@ -103,7 +157,7 @@ export function BackupView({ actions }: { actions: BackupActions }) {
     } catch {
       // Server báo lỗi cụ thể; ở đây chỉ để hiện tóm tắt nếu đọc được.
     }
-    const next = { name: f.name, content, exportedAt, txCount };
+    const next = { name: f.name, payload: prepared.payload, exportedAt, txCount };
     setFile(next);
     restore.reset();
     await check(next);
@@ -117,7 +171,7 @@ export function BackupView({ actions }: { actions: BackupActions }) {
         previewHash: preview.previewHash,
         previewToken: preview.previewToken,
         confirmReplaceAll: true,
-        content: file.content,
+        ...file.payload,
       }),
     );
     if (!r) return; // lỗi chưa rõ: giữ khóa, thông điệp đã đặt trong form
@@ -173,6 +227,13 @@ export function BackupView({ actions }: { actions: BackupActions }) {
             Tải bản sao lưu
           </a>
         </Button>
+        <a
+          href="/api/backup?format=gz"
+          download
+          className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Tải bản nén (.json.gz)
+        </a>
         <details className="text-sm">
           <summary className="flex min-h-11 cursor-pointer items-center font-medium">
             Xem dữ liệu có trong bản sao
@@ -195,7 +256,7 @@ export function BackupView({ actions }: { actions: BackupActions }) {
         <input
           ref={inputRef}
           type="file"
-          accept=".json,application/json"
+          accept=".json,.gz,application/json,application/gzip"
           className="sr-only"
           aria-label="Tệp JSON"
           data-testid="restore-file-input"

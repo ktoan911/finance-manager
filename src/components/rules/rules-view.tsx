@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
-import type { CategoryRef, Result } from "@/contracts";
+import type { AccountRef, CategoryRef, Result } from "@/contracts";
 import {
   MAX_REGEX_PATTERN_LENGTH,
+  type CategoryRuleKind,
   type CategoryRuleMatchType,
   type CategoryRuleVM,
   type CreateCategoryRuleInput,
@@ -53,6 +54,13 @@ export const MATCH_LABELS: Record<CategoryRuleMatchType, string> = {
   regex: "Biểu thức",
 };
 
+/** Đích của quy tắc: danh mục gợi ý hoặc "Chuyển nội bộ → {tài khoản}". */
+export function ruleTarget(r: CategoryRuleVM): string {
+  if (r.kind === "transfer")
+    return `Chuyển nội bộ → ${r.transferAccount?.name ?? "tài khoản đối ứng"}`;
+  return r.category?.name ?? "—";
+}
+
 function ruleState(r: CategoryRuleVM): { label: string; tone: string } {
   if (r.invalidReason === "category_archived")
     return { label: "Danh mục của quy tắc đã lưu trữ", tone: "bg-warning-surface text-warning" };
@@ -67,10 +75,12 @@ function ruleState(r: CategoryRuleVM): { label: string; tone: string } {
 export function RulesView({
   rules: initialRules,
   categories,
+  accounts,
   actions,
 }: {
   rules: CategoryRuleVM[];
   categories: CategoryRef[];
+  accounts: AccountRef[];
   actions: RuleActions;
 }) {
   const router = useRouter();
@@ -171,7 +181,7 @@ export function RulesView({
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{r.name}</p>
                   <p className="text-sm text-muted-foreground">
-                    {MATCH_LABELS[r.matchType]} “{r.pattern}” → {r.category.name}
+                    {MATCH_LABELS[r.matchType]} “{r.pattern}” → {ruleTarget(r)}
                   </p>
                 </div>
                 <Badge variant="secondary" className={cn("h-6 text-sm", st.tone)}>
@@ -252,6 +262,7 @@ export function RulesView({
               key={formKey}
               initial={editing === "new" ? undefined : editing}
               categories={categories}
+              accounts={accounts}
               actions={actions}
               onDone={() => {
                 toast.success("Đã lưu quy tắc.");
@@ -282,11 +293,13 @@ export function RulesView({
 function RuleForm({
   initial,
   categories,
+  accounts,
   actions,
   onDone,
 }: {
   initial?: CategoryRuleVM;
   categories: CategoryRef[];
+  accounts: AccountRef[];
   actions: RuleActions;
   onDone: () => void;
 }) {
@@ -298,8 +311,12 @@ function RuleForm({
     initial?.matchType ?? "contains",
   );
   const [pattern, setPattern] = useState(initial?.pattern ?? "");
+  const [kind, setKind] = useState<CategoryRuleKind>(initial?.kind ?? "category");
   const [categoryId, setCategoryId] = useState(
-    initial && !initial.category.archived ? initial.category.id : "",
+    initial?.category && !initial.category.archived ? initial.category.id : "",
+  );
+  const [transferAccountId, setTransferAccountId] = useState(
+    initial?.transferAccount && !initial.transferAccount.archived ? initial.transferAccount.id : "",
   );
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -312,10 +329,20 @@ function RuleForm({
     if (!pattern.trim()) v.pattern = ["Nhập tên và cụm chữ cho quy tắc."];
     else if (matchType === "regex" && pattern.length > MAX_REGEX_PATTERN_LENGTH)
       v.pattern = [`Biểu thức tối đa ${MAX_REGEX_PATTERN_LENGTH} ký tự`];
-    if (!categoryId) v.categoryId = ["Chọn danh mục đang dùng."];
+    if (kind === "category" && !categoryId) v.categoryId = ["Chọn danh mục đang dùng."];
+    if (kind === "transfer" && !transferAccountId)
+      v.transferAccountId = ["Chọn tài khoản đối ứng."];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
-    const body = { name: name.trim(), matchType, pattern: pattern.trim(), categoryId, enabled };
+    const body = {
+      name: name.trim(),
+      matchType,
+      pattern: pattern.trim(),
+      kind,
+      categoryId: kind === "category" ? categoryId : null,
+      transferAccountId: kind === "transfer" ? transferAccountId : null,
+      enabled,
+    };
     const r = await form.run(() =>
       initial
         ? actions.updateCategoryRule({ id: initial.id, ...body })
@@ -378,18 +405,55 @@ function RuleForm({
           />
         )}
       </Field>
-      <Field label="Danh mục gợi ý" error={firstError(all, "categoryId")}>
+      <Field label="Gợi ý thành" error={firstError(all, "kind")}>
         {(p) => (
-          <NativeSelect {...p} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="">Chọn danh mục</option>
-            {usable.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+          <NativeSelect
+            {...p}
+            value={kind}
+            onChange={(e) => setKind(e.target.value as CategoryRuleKind)}
+          >
+            <option value="category">Danh mục</option>
+            <option value="transfer">Chuyển nội bộ</option>
           </NativeSelect>
         )}
       </Field>
+      {kind === "category" ? (
+        <Field label="Danh mục gợi ý" error={firstError(all, "categoryId")}>
+          {(p) => (
+            <NativeSelect {...p} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <option value="">Chọn danh mục</option>
+              {usable.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        </Field>
+      ) : (
+        <Field
+          label="Tài khoản đối ứng"
+          error={firstError(all, "transferAccountId")}
+          hint="Dùng cho trả thẻ, nạp PASMO, rút tiền: dòng khớp sẽ được gợi ý thành chuyển nội bộ."
+        >
+          {(p) => (
+            <NativeSelect
+              {...p}
+              value={transferAccountId}
+              onChange={(e) => setTransferAccountId(e.target.value)}
+            >
+              <option value="">Chọn tài khoản</option>
+              {accounts
+                .filter((a) => !a.archived)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+            </NativeSelect>
+          )}
+        </Field>
+      )}
       <label className="flex min-h-11 items-center gap-3">
         <input
           type="checkbox"
@@ -456,7 +520,7 @@ function RuleTester({ actions }: { actions: RuleActions }) {
           result.winner ? (
             <>
               <p className="font-semibold">
-                Kết quả · {result.winner.category.name} · Quy tắc {result.winner.name}
+                Kết quả · {ruleTarget(result.winner)} · Quy tắc {result.winner.name}
               </p>
               {result.matched.length > 1 ? (
                 <p className="text-muted-foreground">
