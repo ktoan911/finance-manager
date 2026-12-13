@@ -24,7 +24,7 @@ import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/forms/date-input";
 import { Textarea } from "@/components/ui/textarea";
 import { focusFirstInvalid, useActionForm, type FieldErrors } from "@/hooks/use-action-form";
 import { fmtDate, fmtDateFull } from "@/lib/ui/format";
@@ -114,8 +114,11 @@ export function ReconciliationView({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const v: FieldErrors = {};
-    if (!values.from) v.from = ["Chọn một tài khoản và khoảng ngày."];
-    if (!values.to) v.to = ["Chọn một tài khoản và khoảng ngày."];
+    const isIso = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+    if (!values.from) v.from = ["Nhập ngày bắt đầu."];
+    else if (!isIso(values.from)) v.from = ["Nhập ngày bắt đầu hợp lệ, ví dụ 13/12/2026."];
+    if (!values.to) v.to = ["Nhập ngày kết thúc."];
+    else if (!isIso(values.to)) v.to = ["Nhập ngày kết thúc hợp lệ, ví dụ 13/12/2026."];
     else if (values.from && values.to < values.from)
       v.to = ["Ngày kết thúc phải từ ngày bắt đầu trở đi."];
     if (values.statement && readYen(values.statement, true) === null)
@@ -129,8 +132,17 @@ export function ReconciliationView({
 
   const lines = vm ? vm.days.flatMap((d) => d.lines) : [];
   const shownLines = lines.filter((l) => lineFilter === "all" || l.kind === lineFilter);
-  const last = vm?.history[0];
-  const lastStatus = last ? (last.changedSince ? "changed" : last.status) : null;
+  // Huy hiệu cạnh khoảng đang xem chỉ phản ánh chính khoảng đó (UI3-1); bản ghi khoảng khác nằm ở Lịch sử.
+  const last = vm?.history.find(
+    (h) => h.range.start === vm.range.start && h.range.endExclusive === vm.range.endExclusive,
+  );
+  const currentStatus: "reconciled" | "needs_review" | null = vm
+    ? vm.reconciled
+      ? "reconciled"
+      : vm.difference !== null && vm.difference !== 0
+        ? "needs_review"
+        : null
+    : null;
   const diff = vm?.difference ?? null;
   const onlyEndStatement =
     vm !== null &&
@@ -200,23 +212,21 @@ export function ReconciliationView({
         </Field>
         <Field label="Từ ngày" error={errors.from?.[0]}>
           {(p) => (
-            <Input
+            <DateInput
               {...p}
-              type="date"
               className="num"
               value={values.from}
-              onChange={(e) => setValues({ ...values, from: e.target.value })}
+              onValueChange={(v) => setValues({ ...values, from: v })}
             />
           )}
         </Field>
         <Field label="Đến ngày" error={errors.to?.[0]}>
           {(p) => (
-            <Input
+            <DateInput
               {...p}
-              type="date"
               className="num"
               value={values.to}
-              onChange={(e) => setValues({ ...values, to: e.target.value })}
+              onValueChange={(v) => setValues({ ...values, to: v })}
             />
           )}
         </Field>
@@ -250,12 +260,12 @@ export function ReconciliationView({
         <EmptyState title="Chọn một tài khoản và khoảng ngày." />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2 text-sm">
+          <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="reconcile-status">
             <span className="num text-muted-foreground">
               {vm.account.name} · {vm.range.label}
             </span>
-            {lastStatus ? <StatusBadge status={lastStatus} /> : null}
-            {vm.reconciled ? <StatusBadge status="reconciled" /> : null}
+            {currentStatus ? <StatusBadge status={currentStatus} /> : null}
+            {last?.changedSince ? <StatusBadge status="changed" /> : null}
           </div>
 
           <div
@@ -295,8 +305,10 @@ export function ReconciliationView({
                     Khớp sao kê
                   </span>
                 ) : (
-                  <span className="font-medium text-negative">
-                    Còn chênh {formatYen(Math.abs(diff))} ở {vm.differenceDays} ngày
+                  <span className="font-medium text-warning">
+                    {vm.differenceDays > 0
+                      ? `Còn chênh ở ${vm.differenceDays} ngày`
+                      : `Số dư cuối kỳ chênh ${formatYen(diff, { sign: "always" })}`}
                   </span>
                 )
               }
@@ -370,7 +382,18 @@ export function ReconciliationView({
               })}
             </div>
             {shownLines.length === 0 ? (
-              <EmptyState title="Không có dòng cần xem thêm." />
+              <EmptyState
+                title={
+                  diff !== null && diff !== 0 && lines.length === 0
+                    ? "Chưa có sao kê theo ngày để tìm dòng chênh."
+                    : "Không có dòng cần xem thêm."
+                }
+                description={
+                  diff !== null && diff !== 0 && lines.length === 0
+                    ? "Nhập CSV sao kê của tài khoản để đối chiếu từng dòng, hoặc lưu để xem lại kèm ghi chú."
+                    : undefined
+                }
+              />
             ) : (
               <ul
                 className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card"
@@ -431,7 +454,7 @@ export function ReconciliationView({
               }}
               data-testid="reconcile-save"
             >
-              Ghi nhận đã đối soát
+              {diff !== null && diff !== 0 ? "Lưu để xem lại" : "Ghi nhận đã đối soát"}
             </Button>
             {vm.statementBalance === null ? (
               <span className="text-sm text-muted-foreground">Nhập số dư sao kê để so sánh.</span>
@@ -467,7 +490,7 @@ export function ReconciliationView({
             title={
               diff === 0 ? `Ghi nhận đối soát ${account.name}?` : "Lưu trạng thái cần xem lại?"
             }
-            confirmLabel={diff === 0 ? "Ghi nhận đã đối soát" : "Lưu cần xem lại"}
+            confirmLabel={diff === 0 ? "Ghi nhận đã đối soát" : "Lưu để xem lại"}
             pending={save.pending}
             onConfirm={confirmSave}
             error={save.formError}

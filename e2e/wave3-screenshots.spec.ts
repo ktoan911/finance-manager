@@ -95,3 +95,75 @@ test("@screenshots Sao lưu và xuất CSV", async ({ page }) => {
   await expect(page.getByTestId("export-dialog")).toBeVisible();
   await shot(page, "xuat-csv", false);
 });
+
+test("@screenshots Nhập CSV: nghi trùng, xác nhận, kết quả", async ({ page }) => {
+  await page.goto("/giao-dich/nhap");
+  await page.getByTestId("import-file-input").setInputFiles("e2e/fixtures/w3-sao-ke.csv");
+  await expect(page.getByTestId("import-file-summary")).toBeVisible();
+  await page.getByTestId("import-next").click();
+  await page.getByTestId("import-next").click();
+  await expect(page.getByTestId("import-check")).toBeVisible();
+  await page.getByRole("button", { name: "Bỏ qua dòng 6" }).click();
+  const dup = page.getByTestId("import-row-5");
+  await dup.getByRole("button", { name: "So sánh" }).click();
+  await dup.scrollIntoViewIfNeeded();
+  await shot(page, "nhap-nghi-trung", false);
+  await dup.getByRole("button", { name: "Giữ cả hai" }).click();
+  await page.getByLabel("Danh mục dòng 2").selectOption({ label: "Thu nhập" });
+  await page.getByLabel("Danh mục dòng 3").selectOption({ label: "Ăn ngoài" });
+  await page.getByLabel("Danh mục dòng 4").selectOption({ label: "Siêu thị" });
+  await page.getByLabel("Danh mục dòng 5").selectOption({ label: "Siêu thị" });
+  await page.getByTestId("import-next").click();
+  await page.getByTestId("import-confirm-open").click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await shot(page, "nhap-xac-nhan", false);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận nhập" }).click();
+  await expect(page.getByTestId("import-result")).toBeVisible();
+  await shot(page, "nhap-ket-qua", false);
+});
+
+test("@screenshots Đối soát khớp", async ({ page }) => {
+  await page.goto("/tai-khoan/acc_bank/doi-soat?from=2026-11-25&to=2026-12-13");
+  const book = await page.getByTestId("reconcile-kpis").locator("section").first().innerText();
+  const digits = /([−-]?)¥([\d.]+)/.exec(book)!;
+  const value = `${digits[1] ? "-" : ""}${digits[2]!.replace(/\./g, "")}`;
+  await page.goto(`/tai-khoan/acc_bank/doi-soat?from=2026-11-25&to=2026-12-13&statement=${value}`);
+  await expect(page.getByTestId("reconcile-status")).toContainText("Đã đối soát");
+  await shot(page, "doi-soat-khop");
+});
+
+test("@screenshots Liên kết khoản nhận lại", async ({ page }) => {
+  await page.goto("/nguoi?giao-dich=tx_w3b_dinner");
+  await page.getByRole("button", { name: "Liên kết khoản nhận lại" }).click();
+  await expect(page.getByTestId("reimburse-dialog")).toBeVisible();
+  await shot(page, "nhan-lai", false);
+});
+
+test("@screenshots Khôi phục: tệp lỗi, phiên bản, kết quả", async ({ page }) => {
+  await page.goto("/cai-dat/sao-luu");
+  const input = page.getByTestId("restore-file-input");
+  await input.setInputFiles({
+    name: "hong.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{oops"),
+  });
+  await expect(page.getByText("Không đọc được tệp JSON.").first()).toBeVisible();
+  await shot(page, "sao-luu-tep-loi", false);
+  const json = (await (await page.request.get("/api/backup")).json()) as Record<string, unknown>;
+  await input.setInputFiles({
+    name: "moi-qua.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ ...json, schemaVersion: 99 })),
+  });
+  await expect(page.getByText(/Phiên bản tệp 99 chưa được hỗ trợ/).first()).toBeVisible();
+  await shot(page, "sao-luu-phien-ban", false);
+  await input.setInputFiles({
+    name: "ban-sao.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(json)),
+  });
+  await page.getByTestId("restore-continue").click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận khôi phục" }).click();
+  await expect(page.getByTestId("restore-result")).toBeVisible();
+  await shot(page, "khoi-phuc-ket-qua", false);
+});

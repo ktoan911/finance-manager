@@ -21,16 +21,20 @@ test("Đối soát: nhập số dư sao kê, thấy chênh lệch và ghi nhận
   await expect(page.getByTestId("reconcile-kpis")).toContainText("Nhập số dư sao kê để so sánh.");
   await a11y(page);
   // Khoảng ngược → lỗi sát trường
-  await page.getByLabel("Từ ngày").fill("2026-12-10");
-  await page.getByLabel("Đến ngày").fill("2026-12-01");
+  await page.getByLabel("Từ ngày").fill("10/12/2026");
+  await page.getByLabel("Đến ngày").fill("01/12/2026");
   await page.getByRole("button", { name: "So sánh" }).click();
   await expect(page.getByText("Ngày kết thúc phải từ ngày bắt đầu trở đi.")).toBeVisible();
-  await page.getByLabel("Từ ngày").fill("2026-11-25");
-  await page.getByLabel("Đến ngày").fill("2026-12-13");
+  await page.getByLabel("Từ ngày").fill("25/11/2026");
+  await page.getByLabel("Đến ngày").fill("13/12/2026");
   await page.getByLabel("Số dư cuối sao kê").fill("1");
   await page.getByRole("button", { name: "So sánh" }).click();
   await expect(page).toHaveURL(/statement=1/);
-  await expect(page.getByTestId("reconcile-kpis")).toContainText("Còn chênh");
+  await expect(page.getByTestId("reconcile-kpis")).toContainText("Số dư cuối kỳ chênh");
+  // UI3-1: khoảng đang xem còn chênh → không được báo "Đã đối soát" (bản ghi cũ nằm ở Lịch sử).
+  await expect(page.getByTestId("reconcile-status")).toContainText("Cần xem lại");
+  await expect(page.getByTestId("reconcile-status")).not.toContainText("Đã đối soát");
+  await expect(page.getByText("Chưa có sao kê theo ngày để tìm dòng chênh.")).toBeVisible();
   const days =
     info.project.name === "mobile"
       ? page.getByTestId("reconcile-days-list")
@@ -40,10 +44,10 @@ test("Đối soát: nhập số dư sao kê, thấy chênh lệch và ghi nhận
   if (info.project.name === "desktop") {
     await page.getByTestId("reconcile-save").click();
     const dialog = page.getByRole("alertdialog", { name: "Lưu trạng thái cần xem lại?" });
-    await dialog.getByRole("button", { name: "Lưu cần xem lại" }).click();
+    await dialog.getByRole("button", { name: "Lưu để xem lại" }).click();
     await expect(dialog.getByText("Nhập ghi chú cho khoản chênh.")).toBeVisible();
     await dialog.getByLabel("Ghi chú đối soát").fill("Chờ sao kê bổ sung");
-    await dialog.getByRole("button", { name: "Lưu cần xem lại" }).click();
+    await dialog.getByRole("button", { name: "Lưu để xem lại" }).click();
     await expect(page.getByText("Đã lưu ghi chú cần xem lại.")).toBeVisible();
   }
   expect(noisy(errors)).toEqual([]);

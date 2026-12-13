@@ -12,7 +12,7 @@ import type {
   ComparisonReportVM,
   ReportComparisonVM,
 } from "@/contracts/wave3/reports";
-import { REPORT_ROW_ID_LIMIT } from "@/contracts/wave3/reports";
+import { REPORT_CARD_PAYMENT_KEY, REPORT_ROW_ID_LIMIT } from "@/contracts/wave3/reports";
 import { SPENDING_GROUPS, type SpendingGroup } from "@/contracts/enums";
 import { SPENDING_GROUP_LABELS } from "@/contracts/defaults";
 import { normalizeTimeFilter, resolveTimeFilter, type TimeFilter } from "@/contracts/time-filter";
@@ -119,7 +119,7 @@ export async function loadReportData(
 }
 
 const UNASSIGNED_KEY = "__none__";
-const CARD_PAYMENT_KEY = "__card_payment__";
+const CARD_PAYMENT_KEY = REPORT_CARD_PAYMENT_KEY;
 const CARD_PAYMENT_LABEL = "Trả thẻ tín dụng";
 
 // ---------------------------------------------------------------------------
@@ -544,5 +544,6 @@ export function buildComparisonReport(
     purchaseCount: summary.purchaseCount,
     series,
     generatedFor: today,
+    dataStart,
   };
 }

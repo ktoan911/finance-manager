@@ -7,7 +7,11 @@ import {
   type TimeFilter,
   type TransactionType,
 } from "@/contracts";
-import type { ComparisonReportVM, ReportRowVM } from "@/contracts/wave3";
+import {
+  REPORT_CARD_PAYMENT_KEY,
+  type ComparisonReportVM,
+  type ReportRowVM,
+} from "@/contracts/wave3";
 import { addDays, minDate, type LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { ChartFrame, LegendSwatch } from "@/components/charts/chart-frame";
@@ -18,7 +22,7 @@ import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { BACK_PARAM } from "@/lib/ui/drilldown";
-import { fmtDate, fmtDateFull } from "@/lib/ui/format";
+import { fmtDate, fmtDateFull, fmtRange } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 import { deltaText, GROUP_LABELS, MEASURE_HINTS, MEASURE_LABELS } from "./report-labels";
 import {
@@ -70,6 +74,14 @@ function usedRange(vm: ComparisonReportVM) {
   };
 }
 
+/** Có dữ liệu ghi sổ trong khoảng (UI3-4). VM cũ chưa có `dataStart` → coi như có. */
+function hasDataIn(vm: ComparisonReportVM, r: { endExclusive: LocalDate }): boolean {
+  if (vm.dataStart === undefined) return true;
+  return vm.dataStart !== null && vm.dataStart < r.endExclusive;
+}
+
+const isCardRow = (r: ReportRowVM) => r.key === REPORT_CARD_PAYMENT_KEY;
+
 function txHref(opts: {
   range: { start: LocalDate; endExclusive: LocalDate };
   categoryId?: string;
@@ -102,7 +114,7 @@ function rowTxHref(
   range = usedRange(vm),
 ): string | null {
   const scope = { range, accountId: state.accountId, back };
-  if (row.key === "card_payment") return txHref({ ...scope, type: "transfer" });
+  if (isCardRow(row)) return txHref({ ...scope, type: "transfer" });
   if (vm.query.breakdown === "category") return txHref({ ...scope, categoryId: row.key });
   if (vm.query.breakdown === "merchant") {
     return row.key ? txHref({ ...scope, q: row.key, categoryId: state.categoryId }) : null;
@@ -126,11 +138,17 @@ export function ReportView({
   const back = reportHref(state);
   const t = vm.totals;
   const isAvg = state.compare === "avg";
-  const comparison = isAvg ? t.average : t.previousSamePoint;
   const range = usedRange(vm);
   const lastDataDay = addDays(range.endExclusive, -1);
-  const noCurrentData = vm.rows.length === 0 && vm.purchaseCount === 0 && t.current === 0;
   const hasFilters = Boolean(state.accountId || state.categoryId || state.merchant || state.group);
+  // UI3-4: kỳ trước ngày có dữ liệu đầu tiên là "thiếu dữ liệu" (—), khác kỳ đủ phạm vi mà tổng bằng ¥0.
+  const currentMissing = !hasDataIn(vm, range);
+  const prevMissing = !isAvg && !hasDataIn(vm, t.previousRange);
+  const comparison = isAvg ? t.average : prevMissing ? null : t.previousSamePoint;
+  const noCurrentData =
+    currentMissing ||
+    (hasFilters && vm.rows.length === 0 && vm.purchaseCount === 0 && t.current === 0);
+  const usedLabel = fmtRange(range, today);
   const isWallet = vm.measure === "wallet";
   const sampleCount = t.averagePeriods.length;
 
@@ -272,7 +290,7 @@ export function ReportView({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4" data-testid="report-kpis">
         <KpiCard
           className="col-span-2 lg:col-span-1"
-          label="Kỳ này"
+          label={isWallet ? "Chi ròng từ ví · Kỳ này" : "Kỳ này"}
           value={
             noCurrentData ? (
               "—"
@@ -285,7 +303,14 @@ export function ReportView({
               </Link>
             )
           }
-          caption={<span className="num">{vm.range.label}</span>}
+          caption={
+            <span className="num">
+              {usedLabel}
+              {isWallet
+                ? ". Chi từ tài khoản thanh khoản trừ hoàn tiền và khoản nhận lại, cộng trả thẻ."
+                : ""}
+            </span>
+          }
           status={
             !isWallet && t.current < 0 ? (
               <span className="text-muted-foreground">Tổng chi ròng âm do có hoàn tiền.</span>
@@ -293,7 +318,7 @@ export function ReportView({
           }
         />
         <KpiCard
-          label="Kỳ so sánh"
+          label={isWallet ? "Chi ròng từ ví · Kỳ so sánh" : "Kỳ so sánh"}
           value={
             comparison === null ? (
               "—"
@@ -336,11 +361,17 @@ export function ReportView({
           }
           status={
             comparison === null || noCurrentData ? null : (
-              <span className="num text-muted-foreground">{deltaText(t.current, comparison)}</span>
+              <span className="num text-muted-foreground">
+                {deltaText(
+                  t.current,
+                  comparison,
+                  isAvg ? `Bằng trung bình ${sampleCount} kỳ` : "Bằng kỳ trước",
+                )}
+              </span>
             )
           }
           caption={
-            comparison === 0 ? (
+            comparison === 0 && !noCurrentData ? (
               "Không có mẫu số để tính tỷ lệ."
             ) : comparison === null ? (
               isAvg ? (
@@ -390,8 +421,16 @@ export function ReportView({
       {isAvg ? <AveragePeriods vm={vm} /> : null}
 
       <div className="grid items-start gap-4 lg:grid-cols-12 desk:gap-6">
-        <SeriesChart vm={vm} state={state} back={back} className="lg:col-span-7" />
-        <GroupsCard vm={vm} state={state} className="lg:col-span-5" />
+        <SeriesChart
+          vm={vm}
+          state={state}
+          back={back}
+          isAvg={isAvg}
+          usedLabel={usedLabel}
+          currentMissing={currentMissing}
+          className="lg:col-span-7"
+        />
+        <GroupsCard vm={vm} state={state} missing={currentMissing} className="lg:col-span-5" />
       </div>
 
       <BreakdownTable vm={vm} state={state} back={back} isAvg={isAvg} />
@@ -591,13 +630,23 @@ function SeriesChart({
   vm,
   state,
   back,
+  isAvg,
+  usedLabel,
+  currentMissing,
   className,
 }: {
   vm: ComparisonReportVM;
   state: ReportUrlState;
   back: string;
+  isAvg: boolean;
+  usedLabel: string;
+  currentMissing: boolean;
   className?: string;
 }) {
+  const labelOf = (s: ComparisonReportVM["series"][number]) =>
+    s.isPartial ? usedLabel : s.range.label;
+  const missing = (s: ComparisonReportVM["series"][number], i: number) =>
+    i === vm.series.length - 1 ? currentMissing : !hasDataIn(vm, s.range);
   const max = Math.max(1, ...vm.series.map((s) => Math.abs(s.total)));
   const hasNegative = vm.series.some((s) => s.total < 0);
   const avg = vm.totals.average;
@@ -612,12 +661,12 @@ function SeriesChart({
     });
   return (
     <ChartFrame
-      title="Các kỳ gần đây"
+      title="Xu hướng theo kỳ"
       className={className}
       summary={
         <span className="num">
-          {MEASURE_LABELS[vm.measure]}
-          {avg !== null ? ` · Trung bình ${formatYen(avg)}` : ""}
+          {MEASURE_LABELS[vm.measure]}. Các kỳ trước tính trọn kỳ; kỳ này tính {usedLabel}.
+          {isAvg && avg !== null ? ` Trung bình ${formatYen(avg)}.` : ""}
         </span>
       }
       legend={
@@ -642,13 +691,15 @@ function SeriesChart({
               </tr>
             </thead>
             <tbody>
-              {vm.series.map((s) => (
+              {vm.series.map((s, i) => (
                 <tr key={s.range.start} className="border-t border-border">
                   <th scope="row" className="num px-3 py-2 text-left font-medium">
-                    {s.range.label}
+                    {labelOf(s)}
                     {s.isPartial ? " · đang dở" : ""}
                   </th>
-                  <td className="num px-3 py-2 text-right">{formatYen(s.total)}</td>
+                  <td className="num px-3 py-2 text-right">
+                    {missing(s, i) ? "— · Chưa có dữ liệu" : formatYen(s.total)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -659,6 +710,16 @@ function SeriesChart({
       <ul className="flex flex-col gap-2.5" data-testid="report-series">
         {vm.series.map((s, i) => {
           const isCurrent = i === vm.series.length - 1;
+          if (missing(s, i)) {
+            return (
+              <li key={s.range.start} className="grid grid-cols-[7.5rem_1fr] items-center gap-2">
+                <span className="num text-caption font-medium text-muted-foreground">
+                  {labelOf(s)}
+                </span>
+                <span className="text-sm text-muted-foreground">— · Chưa có dữ liệu</span>
+              </li>
+            );
+          }
           const width = `${(Math.abs(s.total) / max) * (hasNegative ? 50 : 100)}%`;
           const style = hasNegative
             ? s.total < 0
@@ -668,7 +729,7 @@ function SeriesChart({
           return (
             <li key={s.range.start} className="grid grid-cols-[7.5rem_1fr_auto] items-center gap-2">
               <span className="num text-caption font-medium text-muted-foreground">
-                {s.range.label}
+                {labelOf(s)}
                 {s.isPartial ? <span className="block">Đang dở</span> : null}
               </span>
               <div className="relative h-3 w-full" aria-hidden="true">
@@ -688,7 +749,7 @@ function SeriesChart({
               <Link
                 href={linkFor(s)}
                 className="num inline-flex min-h-11 items-center justify-end text-sm underline-offset-4 hover:underline"
-                aria-label={`${s.range.label}: ${formatYen(s.total)}, xem giao dịch gốc`}
+                aria-label={`${labelOf(s)}: ${formatYen(s.total)}, xem giao dịch gốc`}
               >
                 {formatYen(s.total)}
               </Link>
@@ -703,10 +764,12 @@ function SeriesChart({
 function GroupsCard({
   vm,
   state,
+  missing,
   className,
 }: {
   vm: ComparisonReportVM;
   state: ReportUrlState;
+  missing: boolean;
   className?: string;
 }) {
   const total = vm.byGroup.reduce((s, g) => s + g.total, 0);
@@ -724,12 +787,16 @@ function GroupsCard({
       </h2>
       <ul className="flex flex-col divide-y divide-border">
         {vm.byGroup.map((g) => {
-          const filterable = g.group !== "card_payment";
+          const filterable = g.group !== "card_payment" && !missing;
           return (
             <li key={g.group} className="flex items-center justify-between gap-3 py-1">
               <span className="font-medium">{GROUP_LABELS[g.group] ?? g.group}</span>
               <span className="flex items-center gap-2">
-                <Money value={g.total} tone="signed" className="font-semibold" />
+                {missing ? (
+                  <span className="font-semibold">—</span>
+                ) : (
+                  <Money value={g.total} tone="signed" className="font-semibold" />
+                )}
                 {filterable ? (
                   <Link
                     href={reportHref(state, { group: g.group as ReportUrlState["group"] })}
@@ -808,6 +875,9 @@ function BreakdownTable({
     );
   };
   const cmpOf = (r: ReportRowVM) => (isAvg ? r.comparison.average : r.comparison.previousSamePoint);
+  const equalText = isAvg
+    ? `Bằng trung bình ${vm.totals.averagePeriods.length} kỳ`
+    : "Bằng kỳ trước";
   const sum = vm.rows.reduce((s, r) => s + r.total, 0);
 
   return (
@@ -844,7 +914,10 @@ function BreakdownTable({
         {vm.purchaseCount} lần mua · Tổng {formatYen(sum)}
       </p>
       {vm.measure === "wallet" ? (
-        <Notice>Khoản trả thẻ chưa quy theo từng cửa hàng. Mở Trả thẻ để xem kỳ sao kê.</Notice>
+        <Notice>
+          Khoản trả thẻ chưa quy theo từng cửa hàng và không tính là lần mua. Mở hàng Trả thẻ để xem
+          các khoản trả.
+        </Notice>
       ) : null}
       {vm.rows.length === 0 ? (
         <EmptyState title="Chưa có dữ liệu kỳ này." />
@@ -878,7 +951,13 @@ function BreakdownTable({
                       <th scope="row" className="px-4 py-1 text-left font-medium">
                         {r.label}
                       </th>
-                      <td className="num px-4 py-1 text-right">{r.count}</td>
+                      <td className="num px-4 py-1 text-right">
+                        {isCardRow(r) ? (
+                          <span title="Trả thẻ không phải lần mua.">—</span>
+                        ) : (
+                          r.count
+                        )}
+                      </td>
                       <td className="num px-4 py-1 text-right">
                         {r.averagePerPurchase === null ? (
                           <span title="Không có lần mua để tính trung bình.">—</span>
@@ -891,7 +970,9 @@ function BreakdownTable({
                       </td>
                       <td className="num px-4 py-1 text-right text-muted-foreground">
                         {cmp === null ? "—" : formatYen(cmp)}
-                        <span className="block text-caption">{deltaText(r.total, cmp)}</span>
+                        <span className="block text-caption">
+                          {deltaText(r.total, cmp, equalText)}
+                        </span>
                       </td>
                       <td className="px-4 py-1 text-right">
                         {href ? (
@@ -928,11 +1009,11 @@ function BreakdownTable({
                     <Money value={r.total} tone="signed" className="font-semibold" />
                   </span>
                   <span className="num text-caption font-medium text-muted-foreground">
-                    {r.count} lần ·{" "}
+                    {isCardRow(r) ? "Không tính là lần mua" : `${r.count} lần`} ·{" "}
                     {r.averagePerPurchase === null
                       ? "—"
                       : `${formatYen(r.averagePerPurchase)} / lần`}{" "}
-                    · {deltaText(r.total, cmpOf(r))}
+                    · {deltaText(r.total, cmpOf(r), equalText)}
                   </span>
                   {href ? (
                     <TextLink href={href} className="self-start">

@@ -505,6 +505,17 @@ describe("báo cáo so sánh", () => {
     expect(report.totals.average).not.toBeNull();
   });
 
+  it("dataStart: kỳ trước ngày có dữ liệu đầu tiên được nhận diện là thiếu dữ liệu (UI3-4)", async () => {
+    const report = await reportQueries.getComparisonReport({ time: PERIOD, measure: "my_cost" });
+    expect(report.dataStart).toBeTruthy();
+    expect(report.dataStart! <= report.totals.previousRange.start).toBe(true);
+    const empty = await reportQueries.getComparisonReport({
+      time: { kind: "month", anchor: "2025-01-01" },
+    });
+    expect(empty.dataStart).toBe(report.dataStart);
+    expect(empty.range.endExclusive <= empty.dataStart!).toBe(true);
+  });
+
   it("hàng theo cửa hàng và danh mục kèm id giao dịch gốc; đếm lần mua theo giao dịch", async () => {
     const { dinner } = await sharedDinner();
     const byMerchant = await reportQueries.getComparisonReport({
