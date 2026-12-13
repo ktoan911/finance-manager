@@ -9,8 +9,8 @@ import { FieldErrorCollector } from "@/domain/errors";
 import type { Executor } from "./executor";
 import { toLocalDate } from "./mappers";
 
-/** Mốc "từ đầu" cho lịch gốc khi chưa có lịch sử. */
-export const BASELINE_EFFECTIVE_FROM = "1900-01-01" as LocalDate;
+/** Mốc "từ đầu" cho lịch gốc khi chưa có lịch sử (= đầu khoảng ngày nghiệp vụ D4b). */
+export const BASELINE_EFFECTIVE_FROM = "2000-01-01" as LocalDate;
 
 /** Đọc cài đặt; nếu chưa có dòng nào thì tạo dòng mặc định (idempotent nhờ PK = 1). */
 export async function getSettings(ex: Executor): Promise<s.SettingsRow> {
