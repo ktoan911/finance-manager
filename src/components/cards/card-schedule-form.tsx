@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AccountRef, Result } from "@/contracts";
-import type { CardScheduleVM, SetCardScheduleInput } from "@/contracts/wave2";
+import type { CardOverviewVM, CardScheduleVM, SetCardScheduleInput } from "@/contracts/wave2";
 import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { nextStatementPeriods, validateCardSchedule } from "@/domain/planning";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ export function CardScheduleForm({
   current: CardScheduleVM | null;
   accounts: AccountRef[];
   today: LocalDate;
-  setCardSchedule: (i: SetCardScheduleInput) => Promise<Result<CardScheduleVM>>;
+  setCardSchedule: (i: SetCardScheduleInput) => Promise<Result<CardOverviewVM>>;
 }) {
   const router = useRouter();
   const form = useActionForm();

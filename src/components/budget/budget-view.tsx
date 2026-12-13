@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ArrowLeftRight, CalendarClock, History, LockKeyhole } from "lucide-react";
@@ -89,6 +90,16 @@ export function BudgetView({
         title="Ngân sách"
         actions={
           <>
+            <Button asChild variant="outline">
+              <Link href={`/ngan-sach/phuong-phap?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`} data-testid="open-budget-methods">
+                Mẫu ngân sách
+              </Link>
+            </Button>
+            <Button asChild variant="ghost">
+              <Link href={`/ngan-sach/kakeibo?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`}>
+                Kakeibo
+              </Link>
+            </Button>
             {!notCreated && !closed ? (
               <Button
                 type="button"
