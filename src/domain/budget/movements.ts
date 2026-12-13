@@ -29,10 +29,11 @@ export interface TransferRequest {
 export interface AdvanceRequest {
   /** Kỳ hưởng (thường là kỳ hiện tại). */
   toPeriodId: string;
-  toCategoryId: string;
+  /** `null` = Chưa phân bổ. */
+  toCategoryId: string | null;
   /** Kỳ chịu (kỳ tương lai). */
   fromPeriodId: string;
-  fromCategoryId: string;
+  fromCategoryId: string | null;
   amount: number;
 }
 
