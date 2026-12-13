@@ -74,6 +74,7 @@ Nhãn nút bắt đầu bằng động từ khi có hành động. Mỗi lỗi c
 | Hạn mức | Hạn mức mặc định / Hạn mức cơ bản (JPY) · Ví dụ: 30000 | Nhập hạn mức là số nguyên yên từ 0 trở lên. |
 | Phần dư | Cách xử lý phần dư · Giữ sang kỳ kế tiếp · Trả về Chưa phân bổ · Chuyển vào quỹ mục tiêu · Sắp có | Chọn cách xử lý phần dư. |
 | Dự phòng | Tiền dự phòng (JPY) · Ví dụ: 5000 · Số tiền này được trừ khi tính còn tiêu được. | Nhập số nguyên yên từ 0 trở lên. |
+| Số ngày dự báo thêm | Dự báo thêm sau ngày lương (ngày) · Mặc định 14 ngày. Nhập 0 để dự báo đến ngày lương kế tiếp. | Nhập số ngày là số nguyên từ 0 đến 366. |
 | Thao tác ngân sách | Từ danh mục · Đến danh mục · Danh mục nguồn · Danh mục nhận · Kỳ nguồn · Kỳ nhận · Số tiền (JPY) · Lý do · Ví dụ: Bù phần chi ăn ngoài · Còn lại trước / sau | Chọn nguồn và đích khác nhau. / Chọn kỳ nguồn bắt đầu sau kỳ nhận. / Chọn danh mục và nhập lý do. |
 | Điều chỉnh hạn mức | Tăng hạn mức · Giảm hạn mức · Số tiền điều chỉnh · Lý do | Chọn tăng hoặc giảm hạn mức và nhập số tiền lớn hơn 0. |
 | Khoản kế hoạch | Tên khoản · Ví dụ: Tiền nhà · Thu / Chi · Ngày đến hạn · Tài khoản · Danh mục (không bắt buộc) · Số tiền (JPY) | Nhập tên khoản. / Chọn thu hoặc chi. / Chọn ngày đến hạn và tài khoản. |
@@ -86,7 +87,9 @@ Hiện lỗi ràng buộc máy chủ theo trường nếu có. Nội dung chờ:
 | Vị trí | Nội dung |
 | --- | --- |
 | Bảng ngân sách | Danh mục · Hạn mức cơ bản · Điều chỉnh / Ngoại lệ · Chuyển vào · Chuyển ra · Ứng · Phải bù · Chuyển dư vào · Chuyển dư ra · Hạn mức sau điều chỉnh · Đã chi · Còn lại · Chưa phân bổ · Xem phân bổ |
-| Thao tác phân bổ | Chuyển ngân sách · Ứng kỳ sau · Sửa hạn mức cơ bản · Điều chỉnh hạn mức · Lịch sử phân bổ · Đảo khoản · Chốt kỳ · Bù thâm hụt · Kỳ chuyển tiếp |
+| Thao tác phân bổ | Thiết lập ngân sách · Chuyển ngân sách · Ứng kỳ sau · Sửa hạn mức cơ bản · Điều chỉnh hạn mức · Lịch sử phân bổ · Đảo khoản · Chốt kỳ · Bù thâm hụt · Kỳ chuyển tiếp |
+| Xem trước hạn mức | Hạn mức sau điều chỉnh: {số tiền trước} → {số tiền sau} · Còn lại: {số tiền trước} → {số tiền sau} |
+| Kỳ nguồn chưa tạo | Dự kiến theo hạn mức mặc định · Còn lại trước: {số tiền trước} · Còn lại sau: {số tiền sau} |
 | Lịch sử | Ngày · Loại · Nguồn · Đích · Số tiền · Lý do · Trạng thái · Đang áp dụng · Đã đảo ngày {ngày} · Xem khoản gốc · Xem khoản đảo |
 | Chốt kỳ | Số liệu khi chốt · Số liệu sau thay đổi · Phần dư và nơi chuyển đến · Thâm hụt chưa bù |
 | Cờ xem lại | **Kỳ đã chốt có thay đổi cần xem lại** · Có {số lượng} thay đổi sau khi chốt ngày {ngày}. · Xem thay đổi · Tạo điều chỉnh · Đã xử lý |
@@ -109,6 +112,8 @@ Hiện lỗi ràng buộc máy chủ theo trường nếu có. Nội dung chờ:
 | Tài khoản trống | Chưa có tài khoản đang dùng. · Thêm tài khoản |
 | Lịch sử trống | Chưa có thay đổi phân bổ trong kỳ này. |
 | Chưa thiết lập kỳ | Chưa có ngân sách cho {khoảng ngày}. · Thiết lập ngân sách |
+| Chưa có hạn mức mặc định khi thiết lập kỳ | Chưa có danh mục chi nào đặt hạn mức mặc định. Bạn có thể thêm hạn mức cơ bản sau khi tạo kỳ. |
+| Kỳ đã được tạo trong lúc xem trước | Ngân sách kỳ {khoảng ngày} đã có. · Xem ngân sách |
 | Khoảng có nhiều kỳ ngân sách | Chọn một kỳ ngân sách để xem và điều chỉnh phân bổ. |
 | Dữ liệu kỳ chưa đầy đủ | Kỳ này có dữ liệu từ {ngày}. Một số khoản trước ngày này chưa có để tính. |
 | Thiếu kỳ đối chiếu | Chưa có dữ liệu kỳ trước cho {khoảng ngày}. |
@@ -127,6 +132,9 @@ Hiện lỗi ràng buộc máy chủ theo trường nếu có. Nội dung chờ:
 | Bỏ nhập liệu | **Bỏ thay đổi chưa lưu?** · Quay lại chỉnh sửa / Bỏ thay đổi | — |
 | Lưu trữ tài khoản / danh mục | **Lưu trữ {tên}?** · Lịch sử vẫn xem được. {Tên} sẽ thôi xuất hiện khi tạo giao dịch mới. Với tài khoản thanh khoản: **Tài khoản này sẽ rời phạm vi tính dòng tiền.** Có khoản kế hoạch: **Kiểm tra {số lượng} khoản kế hoạch dùng tài khoản này.** · Hủy / Lưu trữ | Đã lưu trữ {tên}. |
 | Xóa tài khoản / danh mục đủ điều kiện | **Xóa {tên}?** · Hủy / Xóa | Đã xóa {tên}. |
+| Thiết lập ngân sách | **Thiết lập ngân sách cho kỳ {khoảng ngày}** · Xem trước hạn mức cơ bản lấy từ hạn mức mặc định của các danh mục chi đang dùng. · Danh mục / Hạn mức cơ bản · Hủy / Xác nhận tạo kỳ | Đã thiết lập ngân sách cho kỳ {khoảng ngày}. |
+| Sửa hạn mức cơ bản | **Sửa hạn mức cơ bản của {danh mục}** · Mức mới thay thế hạn mức gốc trong kỳ {khoảng ngày}. · Hủy / Lưu hạn mức | Đã lưu hạn mức cơ bản. |
+| Điều chỉnh hạn mức | **Điều chỉnh hạn mức của {danh mục}** · Khoản điều chỉnh có lý do và được ghi vào lịch sử. Với kỳ đã chốt: **Kỳ {khoảng ngày} sẽ cần xem lại.** · Hủy / Lưu điều chỉnh | Đã điều chỉnh hạn mức. |
 | Chuyển ngân sách | **Chuyển {số tiền} từ {nguồn} sang {đích}?** · {Nguồn} còn {số tiền}. {Đích} còn {số tiền}. Số dư tài khoản giữ nguyên vì đây là chuyển phân bổ. · Hủy / Xác nhận chuyển | Đã chuyển {số tiền} sang {đích}. |
 | Ứng kỳ sau | **Ứng {số tiền} từ kỳ {khoảng ngày}?** · {Danh mục nguồn} còn {số tiền} sau khi ứng. · Hủy / Xác nhận ứng | Đã ứng {số tiền} từ kỳ {khoảng ngày}. |
 | Ứng làm kỳ nguồn thiếu | **Kỳ nguồn sẽ thiếu ngân sách** · {Danh mục nguồn} kỳ {khoảng ngày} sẽ thiếu {số tiền thiếu} sau khi ứng {số tiền ứng}. · Quay lại / Vẫn ứng {số tiền ứng} | Đã ứng {số tiền ứng}. Kỳ {khoảng ngày} đang thiếu {số tiền thiếu} ở {danh mục}. |
@@ -134,7 +142,7 @@ Hiện lỗi ràng buộc máy chủ theo trường nếu có. Nội dung chờ:
 | Chốt kỳ | **Chốt kỳ {khoảng ngày}?** · Xem các khoản dư và nơi chuyển đến trước khi chốt. Nếu còn thiếu: **{Danh mục} thiếu {số tiền}. Khoản thiếu sẽ nằm trong số liệu chốt và không tự chuyển sang kỳ sau.** · Bù thâm hụt / Tiếp tục chốt · Hủy / Xác nhận chốt kỳ | Đã chốt kỳ {khoảng ngày}. |
 | Hủy kế hoạch | **Hủy kế hoạch {tên khoản}?** · {Số tiền} vào ngày {ngày} sẽ rời dự báo. · Quay lại / Hủy kế hoạch | Đã hủy kế hoạch. |
 
-Thông báo khác: **Đã thêm giao dịch.** · **Đã lưu thay đổi giao dịch.** · **Đã lưu. Giao dịch nằm ngoài bộ lọc hiện tại.** với nút **Xem giao dịch** · **Đã thêm tài khoản.** · **Đã lưu tài khoản.** · **Đã lưu danh mục.** · **Đã điều chỉnh hạn mức.** · **Đã lưu kế hoạch.** · **Đã lưu cài đặt.**
+Thông báo khác: **Đã thêm giao dịch.** · **Đã lưu thay đổi giao dịch.** · **Đã lưu. Giao dịch nằm ngoài bộ lọc hiện tại.** với nút **Xem giao dịch** · **Đã thêm tài khoản.** · **Đã lưu tài khoản.** · **Đã lưu danh mục.** · **Đã lưu kế hoạch.** · **Đã lưu cài đặt.**
 
 ## Sắp có và nội dung khung mở rộng
 
