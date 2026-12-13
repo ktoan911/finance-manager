@@ -3,7 +3,7 @@ import { timeFilterSchema, type OverviewVM, type TimeFilter } from "@/contracts"
 import { getDb } from "@/db/client";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
-import { buildOverviewVM, loadDataSet } from "@/server/repo/views";
+import { buildOverviewVM } from "@/server/repo/views";
 
 export interface GetOverviewParams {
   /** Bỏ trống hoặc sai → mặc định theo budgetMode (D4a). Phạm vi tác động: xem `OverviewVM`. */
@@ -17,6 +17,5 @@ export interface GetOverviewParams {
 export async function getOverview(params: GetOverviewParams = {}): Promise<OverviewVM> {
   await requireOwner();
   const time = params.time ? timeFilterSchema.safeParse(params.time) : undefined;
-  const ds = await loadDataSet(await getDb());
-  return buildOverviewVM(ds, getToday(), time?.success ? time.data : undefined);
+  return buildOverviewVM(await getDb(), getToday(), time?.success ? time.data : undefined);
 }

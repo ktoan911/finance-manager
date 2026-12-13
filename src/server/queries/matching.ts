@@ -9,7 +9,7 @@ import { getDb } from "@/db/client";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import { buildMatchCandidates } from "@/server/repo/matching";
-import { loadDataSet } from "@/server/repo/views";
+import { loadCore } from "@/server/repo/views";
 
 /**
  * Gợi ý khớp (cùng hướng, tài khoản, số tiền, ngày gần; trả thẻ: đúng thẻ nhận). Không ghi gì;
@@ -22,5 +22,6 @@ export async function getMatchCandidates(query: MatchCandidatesQuery): Promise<M
     throw new AppError("VALIDATION", "Dữ liệu chưa hợp lệ", zodFieldErrors(parsed.error));
   }
   const db = await getDb();
-  return buildMatchCandidates(db, await loadDataSet(db), parsed.data, getToday());
+  const today = getToday();
+  return buildMatchCandidates(db, await loadCore(db, today), parsed.data, today);
 }

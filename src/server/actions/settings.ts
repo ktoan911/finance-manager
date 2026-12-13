@@ -26,10 +26,13 @@ import {
   settingsRepo,
   withWriteTransaction,
 } from "@/server/repo";
-import { loadDataSet, settingsBlock } from "@/server/repo/views";
+import type { Executor } from "@/server/repo";
+import { settingsBlock } from "@/server/repo/views";
 
-async function currentSettings() {
-  return settingsBlock(await loadDataSet(await getDb()));
+/** Cài đặt sau khi ghi, đọc TRONG transaction (BE-7). */
+async function currentSettings(ex: Executor) {
+  const row = await settingsRepo.getSettings(ex);
+  return settingsBlock({ settings: row });
 }
 
 /**
@@ -102,10 +105,15 @@ export async function completeOnboarding(
       }
       // D6a: kỳ đầu tiên + hạn mức từ default_limit, cùng transaction.
       const { period } = await periodsRepo.ensurePeriodContaining(tx, today);
-      return { accountIds, categoryIds, firstPeriodStart: period.start as LocalDate };
+      return {
+        accountIds,
+        categoryIds,
+        firstPeriodStart: period.start as LocalDate,
+        settings: await currentSettings(tx),
+      };
     });
     revalidateFinancialPages();
-    return ok({ settings: await currentSettings(), ...out });
+    return ok(out);
   } catch (error) {
     return toErr(error);
   }
@@ -122,22 +130,26 @@ export async function updateSettings(
   try {
     const d = parsed.data;
     const today = getToday();
-    const effectiveFrom = await withWriteTransaction(await getDb(), async (tx) => {
+    const out = await withWriteTransaction(await getDb(), async (tx) => {
       const current = await settingsRepo.getSettings(tx);
       await settingsRepo.updateSettings(tx, {
         reserveAmount: d.reserveAmount,
         forecastExtraDays: d.forecastExtraDays,
       });
-      if (d.payDay === undefined && d.budgetMode === undefined) return null;
+      if (d.payDay === undefined && d.budgetMode === undefined)
+        return { effectiveFrom: null, settings: await currentSettings(tx) };
       const change = await settingsRepo.changePaySchedule(
         tx,
         { payDay: d.payDay ?? current.payDay, budgetMode: d.budgetMode ?? current.budgetMode },
         today,
       );
-      return change.changed ? change.effectiveFrom : null;
+      return {
+        effectiveFrom: change.changed ? change.effectiveFrom : null,
+        settings: await currentSettings(tx),
+      };
     });
     revalidateFinancialPages();
-    return ok({ settings: await currentSettings(), scheduleEffectiveFrom: effectiveFrom });
+    return ok({ settings: out.settings, scheduleEffectiveFrom: out.effectiveFrom });
   } catch (error) {
     return toErr(error);
   }

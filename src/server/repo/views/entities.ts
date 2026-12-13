@@ -1,4 +1,4 @@
-/** View-model giao dịch, tài khoản, cài đặt, lựa chọn form. */
+/** View-model giao dịch, tài khoản, cài đặt, lựa chọn form. Lọc/tổng hợp ở SQL (BE-3). */
 import type {
   AccountsVM,
   AccountVM,
@@ -12,13 +12,22 @@ import type {
   TransactionListVM,
   TransactionRowVM,
 } from "@/contracts";
-import { defaultTimeFilter, resolveTimeFilter } from "@/contracts";
 import { effectiveFromForChange, findPeriodContaining, scheduleFor } from "@/domain/budget";
-import { maxDate, rangeContains, type LocalDate } from "@/domain/dates";
+import { addDays, type LocalDate } from "@/domain/dates";
 import { sumYen, yen } from "@/domain/money";
-import { accountBalances, balanceEffects } from "@/domain/transactions";
+import { balanceEffects } from "@/domain/transactions";
 import type * as s from "@/db/schema";
-import type { DataSet } from "./dataset";
+import type { Executor } from "../executor";
+import {
+  accountActivity,
+  categoryIdsWithSplits,
+  loadFeesOf,
+  loadTransactionsByIds,
+  pagedTransactionIds,
+  sumEffectsBefore,
+} from "../transactions";
+import { loadCore, type CoreData } from "./dataset";
+import { filterNav, resolveFilter } from "./filter";
 import {
   accountRef,
   categoryRef,
@@ -33,6 +42,11 @@ import {
 // Giao dịch
 // ---------------------------------------------------------------------------
 
+export interface TxEntry {
+  row: s.TransactionRow;
+  splits: s.TransactionSplitRow[];
+}
+
 function signedOn(t: s.TransactionRow, accountId: string): number {
   let net = 0;
   for (const e of balanceEffects({
@@ -46,22 +60,22 @@ function signedOn(t: s.TransactionRow, accountId: string): number {
   return net;
 }
 
+/** Dựng một dòng giao dịch từ dữ liệu đã nạp (không đọc DB). */
 export function transactionRowVM(
-  ds: DataSet,
-  t: s.TransactionRow,
+  core: Pick<CoreData, "accountById" | "categoryById" | "plannedRows" | "periods">,
+  entry: TxEntry,
+  fee: TxEntry | null,
   perspectiveAccountId?: string,
 ): TransactionRowVM {
-  const splits = (ds.splitsByTx.get(t.id) ?? []).map((sp) => ({
+  const t = entry.row;
+  const lookup = core as CoreData;
+  const splits = entry.splits.map((sp) => ({
     id: sp.id,
-    category: categoryRef(mustCategory(ds, sp.categoryId)),
+    category: categoryRef(mustCategory(lookup, sp.categoryId)),
     amount: yen(sp.amount),
     note: sp.note,
   }));
-  const feeTx =
-    t.type === "transfer"
-      ? ds.transactionRows.find((x) => x.feeOfTransactionId === t.id && x.deletedAt === null)
-      : undefined;
-  const feeSplit = feeTx ? ds.splitsByTx.get(feeTx.id)?.[0] : undefined;
+  const feeSplit = fee?.splits[0];
   const perspective =
     perspectiveAccountId &&
     (t.accountId === perspectiveAccountId || t.toAccountId === perspectiveAccountId)
@@ -73,87 +87,104 @@ export function transactionRowVM(
     date: t.date as LocalDate,
     amount: yen(t.amount),
     signedAmount: yen(signedOn(t, perspective)),
-    account: accountRef(mustAccount(ds, t.accountId)),
-    toAccount: t.toAccountId ? accountRef(mustAccount(ds, t.toAccountId)) : null,
+    account: accountRef(mustAccount(lookup, t.accountId)),
+    toAccount: t.toAccountId ? accountRef(mustAccount(lookup, t.toAccountId)) : null,
     merchant: t.merchant,
     note: t.note,
     splits,
     primaryCategory: splits.length === 1 ? (splits[0]?.category ?? null) : null,
     fee:
-      feeTx && feeSplit
+      fee && feeSplit
         ? {
-            transactionId: feeTx.id,
-            amount: yen(feeTx.amount),
-            account: accountRef(mustAccount(ds, feeTx.accountId)),
-            category: categoryRef(mustCategory(ds, feeSplit.categoryId)),
+            transactionId: fee.row.id,
+            amount: yen(fee.row.amount),
+            account: accountRef(mustAccount(lookup, fee.row.accountId)),
+            category: categoryRef(mustCategory(lookup, feeSplit.categoryId)),
           }
         : null,
     feeOfTransactionId: t.feeOfTransactionId,
-    matchedPlannedItemId: ds.plannedRows.find((p) => p.matchedTransactionId === t.id)?.id ?? null,
-    inClosedPeriod: findPeriodContaining(ds.periods, t.date)?.status === "closed",
+    matchedPlannedItemId: core.plannedRows.find((p) => p.matchedTransactionId === t.id)?.id ?? null,
+    inClosedPeriod: findPeriodContaining(core.periods, t.date)?.status === "closed",
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
   };
 }
 
-export function transactionRowById(ds: DataSet, id: string): TransactionRowVM | null {
-  const t = ds.transactionRows.find((x) => x.id === id && x.deletedAt === null);
-  return t ? transactionRowVM(ds, t) : null;
+/** Một giao dịch theo id (2 câu lệnh: giao dịch + phí). `includeDeleted` cho kết quả gửi lại. */
+export async function loadTransactionRow(
+  ex: Executor,
+  core: Pick<CoreData, "accountById" | "categoryById" | "plannedRows" | "periods">,
+  id: string,
+  opts: { includeDeleted?: boolean } = {},
+): Promise<TransactionRowVM | null> {
+  const [[entry], fees] = await Promise.all([
+    loadTransactionsByIds(ex, [id]),
+    loadFeesOf(ex, [id]),
+  ]);
+  if (!entry || (entry.row.deletedAt !== null && !opts.includeDeleted)) return null;
+  return transactionRowVM(core, entry, fees.get(id) ?? null);
 }
 
-export function buildTransactionListVM(
-  ds: DataSet,
+export async function transactionRowById(
+  ex: Executor,
+  today: LocalDate,
+  id: string,
+): Promise<TransactionRowVM | null> {
+  return loadTransactionRow(ex, await loadCore(ex, today), id);
+}
+
+export async function buildTransactionListVM(
+  ex: Executor,
   today: LocalDate,
   query: TransactionListQueryData,
-): TransactionListVM {
-  const time = query.time ?? defaultTimeFilter(today, ds.settings.budgetMode);
-  const range = resolveTimeFilter(time, { payDay: ds.settings.payDay });
-  const q = query.q?.trim().toLocaleLowerCase("vi");
-  const matching = ds.transactionRows
-    .filter((t) => t.deletedAt === null && rangeContains(range, t.date as LocalDate))
-    .filter(
-      (t) =>
-        !query.accountId || t.accountId === query.accountId || t.toAccountId === query.accountId,
-    )
-    .filter((t) => !query.type || t.type === query.type)
-    .filter(
-      (t) =>
-        !query.categoryId ||
-        (ds.splitsByTx.get(t.id) ?? []).some((sp) => sp.categoryId === query.categoryId),
-    )
-    .filter((t) => !q || `${t.merchant ?? ""} ${t.note ?? ""}`.toLocaleLowerCase("vi").includes(q))
-    .sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : b.createdAt - a.createdAt));
-
-  const totalItems = matching.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / query.pageSize));
-  const page = Math.min(query.page, totalPages);
-  const items = matching
-    .slice((page - 1) * query.pageSize, page * query.pageSize)
-    .map((t) => transactionRowVM(ds, t, query.accountId));
-
-  let income = 0;
-  let spending = 0;
-  for (const t of matching) {
-    if (t.type === "income") income += t.amount;
-    // Chi tiêu = Σ dòng tách expense − Σ dòng tách refund (D5); lọc danh mục thì chỉ tính dòng đó.
-    if (t.type === "expense" || t.type === "refund") {
-      const sign = t.type === "expense" ? 1 : -1;
-      for (const sp of ds.splitsByTx.get(t.id) ?? []) {
-        if (!query.categoryId || sp.categoryId === query.categoryId) spending += sign * sp.amount;
-      }
-    }
+): Promise<TransactionListVM> {
+  const core = await loadCore(ex, today);
+  // BE-1/D4c: "Kỳ lương" theo kỳ đã lưu hoặc lịch có hiệu lực tại ngày neo.
+  const resolved = resolveFilter(core, today, query.time);
+  const { range, time } = resolved;
+  const filter = {
+    range,
+    accountId: query.accountId,
+    categoryId: query.categoryId,
+    type: query.type,
+    q: query.q,
+  };
+  // Tổng số trang cần trước khi biết trang hợp lệ: đếm một lần, rồi lấy đúng trang.
+  let page = Math.max(1, query.page);
+  let res = await pagedTransactionIds(ex, filter, {
+    limit: query.pageSize,
+    offset: (page - 1) * query.pageSize,
+  });
+  const totalPages = Math.max(1, Math.ceil(res.totalItems / query.pageSize));
+  if (page > totalPages) {
+    page = totalPages;
+    res = await pagedTransactionIds(ex, filter, {
+      limit: query.pageSize,
+      offset: (page - 1) * query.pageSize,
+    });
   }
+  const [entries, fees] = await Promise.all([
+    loadTransactionsByIds(ex, res.ids),
+    loadFeesOf(ex, res.ids),
+  ]);
+  const byId = new Map(entries.map((e) => [e.row.id, e]));
+  const items = res.ids
+    .map((id) => byId.get(id))
+    .filter((e): e is TxEntry => e !== undefined)
+    .map((e) => transactionRowVM(core, e, fees.get(e.row.id) ?? null, query.accountId));
+
   return {
     query: { ...query, time, page },
-    range: rangeVM(ds, range, today),
+    range: rangeVM(core, range, today),
+    nav: filterNav(core, resolved),
     items,
-    pagination: { page, pageSize: query.pageSize, totalItems, totalPages },
+    pagination: { page, pageSize: query.pageSize, totalItems: res.totalItems, totalPages },
     totals: {
-      income: yen(income),
-      spending: yen(spending),
-      transferCount: matching.filter((t) => t.type === "transfer").length,
+      income: yen(res.income),
+      spending: yen(res.spending),
+      transferCount: res.transferCount,
     },
-    options: formOptions(ds),
+    options: formOptions(core),
   };
 }
 
@@ -161,37 +192,40 @@ export function buildTransactionListVM(
 // Tài khoản
 // ---------------------------------------------------------------------------
 
-export function accountVMs(ds: DataSet, today: LocalDate): AccountVM[] {
-  const balances = accountBalances(ds.cashflowAccounts, ds.ledger, today);
-  return ds.accounts.map((a) => {
-    const all = ds.transactionRows.filter((t) => t.accountId === a.id || t.toAccountId === a.id);
-    const live = all.filter((t) => t.deletedAt === null);
-    const last = live.reduce<LocalDate | null>(
-      (m, t) => (m === null ? (t.date as LocalDate) : maxDate(m, t.date as LocalDate)),
-      null,
-    );
-    const planned = ds.plannedRows.filter((p) => p.accountId === a.id);
+/** Số dư (SUM ở SQL), số giao dịch, ngày gần nhất: không nạp giao dịch. */
+export async function accountVMs(
+  ex: Executor,
+  core: Pick<CoreData, "accounts" | "plannedRows">,
+  today: LocalDate,
+): Promise<AccountVM[]> {
+  const [effects, activity] = await Promise.all([
+    sumEffectsBefore(ex, addDays(today, 1)),
+    accountActivity(ex),
+  ]);
+  return core.accounts.map((a) => {
+    const act = activity.get(a.id);
+    const planned = core.plannedRows.filter((p) => p.accountId === a.id);
     return {
       id: a.id,
       name: a.name,
       type: a.type,
-      balance: balances.get(a.id) ?? yen(a.openingBalance),
+      balance: yen(a.openingBalance + (effects.get(a.id) ?? 0)),
       openingBalance: yen(a.openingBalance),
       openingDate: a.openingDate as LocalDate,
       includeInCashflow: a.includeInCashflow,
       sortOrder: a.sortOrder,
       archived: a.archivedAt !== null,
       archivedAt: a.archivedAt,
-      hasHistory: all.length > 0 || planned.length > 0,
-      transactionCount: live.length,
+      hasHistory: (act?.allCount ?? 0) > 0 || planned.length > 0,
+      transactionCount: act?.liveCount ?? 0,
       pendingPlannedCount: planned.filter((p) => p.status === "planned").length,
-      lastActivityDate: last,
+      lastActivityDate: act?.lastDate ?? null,
     };
   });
 }
 
-export function buildAccountsVM(ds: DataSet, today: LocalDate): AccountsVM {
-  const accounts = accountVMs(ds, today);
+export async function buildAccountsVM(ex: Executor, today: LocalDate): Promise<AccountsVM> {
+  const accounts = await accountVMs(ex, await loadCore(ex, today), today);
   const active = accounts.filter((a) => !a.archived);
   return {
     asOf: today,
@@ -210,14 +244,18 @@ export function buildAccountsVM(ds: DataSet, today: LocalDate): AccountsVM {
 // Danh mục, cài đặt, lựa chọn form
 // ---------------------------------------------------------------------------
 
-export function categorySettingsVM(ds: DataSet, c: s.CategoryRow): CategorySettingsVM {
-  const goal = c.rolloverGoalId ? ds.goalById.get(c.rolloverGoalId) : undefined;
+export function categorySettingsVM(
+  core: CoreData,
+  c: s.CategoryRow,
+  categoriesWithSplits: ReadonlySet<string>,
+): CategorySettingsVM {
+  const goal = c.rolloverGoalId ? core.goalById.get(c.rolloverGoalId) : undefined;
   const used =
-    [...ds.splitsByTx.values()].some((list) => list.some((sp) => sp.categoryId === c.id)) ||
-    ds.allocations.some((a) => a.categoryId === c.id) ||
-    ds.movements.some((m) => m.fromCategoryId === c.id || m.toCategoryId === c.id) ||
-    ds.plannedRows.some((p) => p.categoryId === c.id) ||
-    ds.snapshotCategoryIds.has(c.id);
+    categoriesWithSplits.has(c.id) ||
+    core.allocations.some((a) => a.categoryId === c.id) ||
+    core.movements.some((m) => m.fromCategoryId === c.id || m.toCategoryId === c.id) ||
+    core.plannedRows.some((p) => p.categoryId === c.id) ||
+    core.snapshots.some((x) => x.categoryId === c.id);
   return {
     ...categoryRef(c),
     rolloverPolicy: c.rolloverPolicy,
@@ -229,7 +267,19 @@ export function categorySettingsVM(ds: DataSet, c: s.CategoryRow): CategorySetti
   };
 }
 
-export function formOptions(ds: DataSet): FormOptionsVM {
+export async function loadCategorySettingsVM(
+  ex: Executor,
+  today: LocalDate,
+  id: string,
+): Promise<CategorySettingsVM | null> {
+  const [core, withSplits] = await Promise.all([loadCore(ex, today), categoryIdsWithSplits(ex)]);
+  const row = core.categoryById.get(id);
+  return row ? categorySettingsVM(core, row, withSplits) : null;
+}
+
+export function formOptions(
+  ds: Pick<CoreData, "accounts" | "categories" | "goals">,
+): FormOptionsVM {
   return {
     accounts: ds.accounts.map(accountRef),
     categories: ds.categories.map(categoryRef),
@@ -237,7 +287,7 @@ export function formOptions(ds: DataSet): FormOptionsVM {
   };
 }
 
-export function settingsBlock(ds: DataSet): SettingsVM["settings"] {
+export function settingsBlock(ds: Pick<CoreData, "settings">): SettingsVM["settings"] {
   return {
     payDay: ds.settings.payDay,
     budgetMode: ds.settings.budgetMode,
@@ -247,11 +297,12 @@ export function settingsBlock(ds: DataSet): SettingsVM["settings"] {
   };
 }
 
-export function buildSettingsVM(
-  ds: DataSet,
+export async function buildSettingsVM(
+  ex: Executor,
   today: LocalDate,
   owner: { email: string; name: string | null },
-): SettingsVM {
+): Promise<SettingsVM> {
+  const [ds, withSplits] = await Promise.all([loadCore(ex, today), categoryIdsWithSplits(ex)]);
   const history: PayScheduleEntryVM[] = [...ds.scheduleRows]
     .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1))
     .map((h) => ({
@@ -277,24 +328,24 @@ export function buildSettingsVM(
     owner,
     settings: settingsBlock(ds),
     schedule: { current, history, nextEffectiveFrom },
-    categories: ds.categories.map((c) => categorySettingsVM(ds, c)),
+    categories: ds.categories.map((c) => categorySettingsVM(ds, c, withSplits)),
     goals: ds.goals.filter((g) => g.archivedAt === null).map(goalRef),
   };
 }
 
-export function buildAppStatusVM(ds: DataSet, today: LocalDate): AppStatusVM {
+export function buildAppStatusVM(ds: Pick<CoreData, "settings">, today: LocalDate): AppStatusVM {
   return { onboardingCompleted: ds.settings.onboardingCompleted, today };
 }
 
 export function plannedItemResult(
-  ds: DataSet,
+  ds: Pick<CoreData, "plannedRows" | "accountById" | "categoryById">,
   id: string,
   today: LocalDate,
 ): PlannedItemResult["plannedItem"] {
   const row = ds.plannedRows.find((p) => p.id === id);
   if (!row) throw new Error(`Thiếu khoản kế hoạch ${id}`);
   return {
-    ...plannedRef(ds, row, today),
+    ...plannedRef(ds as CoreData, row, today),
     status: row.status,
     matchedTransactionId: row.matchedTransactionId,
   };

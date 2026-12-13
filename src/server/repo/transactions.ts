@@ -2,7 +2,20 @@
  * Giao dịch thực tế (D5): ghi nguyên tử (giao dịch + dòng tách + phí), idempotent theo
  * `idempotency_key` UNIQUE, xóa mềm, và cờ xem lại khi chạm kỳ đã chốt (D6).
  */
-import { and, desc, eq, gte, inArray, isNull, lt, lte, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import * as s from "@/db/schema";
 import * as w3 from "@/db/import-schema";
 import type { TransactionType } from "@/contracts/enums";
@@ -32,6 +45,8 @@ export interface WriteOutcome<T> {
   replayed: boolean;
   /** Số cờ xem lại đã tạo cho kỳ đã chốt. */
   flaggedPeriodIds: string[];
+  /** Tài khoản/danh mục đã đọc trong transaction (để action dựng kết quả không đọc lại). */
+  lookups?: { accounts: s.AccountRow[]; categories: s.CategoryRow[] };
 }
 
 export interface TransactionInput {
@@ -67,7 +82,7 @@ async function draftContext(ex: Executor, allowArchivedIds: ReadonlySet<string> 
   const categories = new Map<string, CategoryInfo>(
     cats.map((c) => [c.id, { id: c.id, kind: c.kind, archived: c.archivedAt !== null }]),
   );
-  return { accounts, categories, allowArchivedIds };
+  return { accounts, categories, allowArchivedIds, rows: { accounts: accs, categories: cats } };
 }
 
 function toDraft(input: TransactionInput): TransactionDraft {
@@ -130,16 +145,19 @@ async function insertSplits(
   transactionId: string,
   splits: TransactionInput["splits"],
 ) {
-  if (!splits || splits.length === 0) return;
-  await ex.insert(s.transactionSplits).values(
-    splits.map((sp, i) => ({
-      transactionId,
-      categoryId: sp.categoryId,
-      amount: sp.amount,
-      note: sp.note ?? null,
-      sortOrder: i,
-    })),
-  );
+  if (!splits || splits.length === 0) return [];
+  return ex
+    .insert(s.transactionSplits)
+    .values(
+      splits.map((sp, i) => ({
+        transactionId,
+        categoryId: sp.categoryId,
+        amount: sp.amount,
+        note: sp.note ?? null,
+        sortOrder: i,
+      })),
+    )
+    .returning();
 }
 
 async function insertFee(
@@ -158,8 +176,10 @@ async function insertFee(
       feeOfTransactionId: transfer.id,
     })
     .returning();
-  await insertSplits(ex, row!.id, [{ categoryId: fee.categoryId, amount: fee.amount }]);
-  return row!;
+  const splits = await insertSplits(ex, row!.id, [
+    { categoryId: fee.categoryId, amount: fee.amount },
+  ]);
+  return { ...row!, splits };
 }
 
 /**
@@ -170,7 +190,35 @@ export async function createTransaction(
   ex: Executor,
   input: TransactionInput,
 ): Promise<WriteOutcome<TransactionWithSplits>> {
-  assertValidTransactionDraft(toDraft(input), await draftContext(ex));
+  const replay = async (
+    originalId: string,
+    draft?: { rows: WriteOutcome<unknown>["lookups"] },
+  ) => ({
+    data: await getTransaction(ex, originalId, { includeDeleted: true }),
+    replayed: true,
+    flaggedPeriodIds: [],
+    lookups: draft?.rows,
+  });
+  const sameAsInput = (o: s.TransactionRow) =>
+    o.type === input.type &&
+    o.amount === input.amount &&
+    o.accountId === input.accountId &&
+    (o.toAccountId ?? null) === (input.type === "transfer" ? (input.toAccountId ?? null) : null);
+  const byKey = (key: string) =>
+    ex.select().from(s.transactions).where(eq(s.transactions.idempotencyKey, key)).get();
+
+  // Tra khóa trước (BE-6): gửi lại trả bản gốc dù tài khoản đã lưu trữ hay kỳ đã chốt.
+  // Khóa đã dùng cho thao tác khác → CONFLICT (BE-5). UNIQUE vẫn chặn ca song song bên dưới.
+  if (input.idempotencyKey) {
+    const original = await byKey(input.idempotencyKey);
+    if (original) {
+      if (!sameAsInput(original))
+        throw new DomainError("CONFLICT", "Khóa gửi lại đã được dùng cho thao tác khác");
+      return replay(original.id);
+    }
+  }
+  const ctx = await draftContext(ex);
+  assertValidTransactionDraft(toDraft(input), ctx);
 
   const inserted = await ex
     .insert(s.transactions)
@@ -188,29 +236,24 @@ export async function createTransaction(
     .returning();
   const row = inserted[0];
   if (!row) {
-    const original = await ex
-      .select({ id: s.transactions.id })
-      .from(s.transactions)
-      .where(eq(s.transactions.idempotencyKey, input.idempotencyKey!))
-      .get();
+    const original = await byKey(input.idempotencyKey!);
     if (!original) throw new Error("Xung đột idempotency nhưng không tìm thấy bản gốc");
-    return {
-      data: await getTransaction(ex, original.id, { includeDeleted: true }),
-      replayed: true,
-      flaggedPeriodIds: [],
-    };
+    if (!sameAsInput(original))
+      throw new DomainError("CONFLICT", "Khóa gửi lại đã được dùng cho thao tác khác");
+    return replay(original.id, ctx);
   }
-  await insertSplits(
+  const splits = await insertSplits(
     ex,
     row.id,
     input.type === "transfer" || input.type === "adjustment" ? [] : input.splits,
   );
-  if (input.type === "transfer" && input.fee) await insertFee(ex, row, input.fee);
+  const fee = input.type === "transfer" && input.fee ? await insertFee(ex, row, input.fee) : null;
   const flags = await flagClosedPeriodsForDates(ex, [input.date], "transaction_created", row.id);
   return {
-    data: await getTransaction(ex, row.id),
+    data: { transaction: row, splits, fee },
     replayed: false,
     flaggedPeriodIds: flags.map((f) => f.periodId),
+    lookups: ctx.rows,
   };
 }
 
@@ -361,7 +404,8 @@ export async function updateTransaction(
       ? [current.fee.accountId, ...current.fee.splits.map((sp) => sp.categoryId)]
       : []),
   ]);
-  assertValidTransactionDraft(toDraft(input), await draftContext(ex, allow));
+  const ctx = await draftContext(ex, allow);
+  assertValidTransactionDraft(toDraft(input), ctx);
 
   const plan = await planSplitSync(ex, id, current.splits, input);
   // Gỡ liên kết đã xác nhận rồi xóa dòng bị bỏ TRƯỚC khi đổi loại (trigger chặn transfer/adjustment có dòng tách).
@@ -446,6 +490,7 @@ export async function updateTransaction(
     data: await getTransaction(ex, id),
     replayed: false,
     flaggedPeriodIds: flags.map((f) => f.periodId),
+    lookups: ctx.rows,
   };
 }
 
@@ -565,6 +610,24 @@ export async function listTransactions(
 }
 
 /** Sổ giao dịch dạng domain (đã loại xóa mềm), có thể giới hạn `date ≤ until`. */
+/** Gom các hàng JOIN (giao dịch × dòng tách) thành giao dịch kèm dòng tách, giữ thứ tự xuất hiện. */
+export function groupJoined(
+  rows: readonly { t: s.TransactionRow; sp: s.TransactionSplitRow | null }[],
+): { row: s.TransactionRow; splits: s.TransactionSplitRow[] }[] {
+  const out = new Map<string, { row: s.TransactionRow; splits: s.TransactionSplitRow[] }>();
+  for (const { t, sp } of rows) {
+    let entry = out.get(t.id);
+    if (!entry) out.set(t.id, (entry = { row: t, splits: [] }));
+    if (sp) entry.splits.push(sp);
+  }
+  for (const e of out.values()) e.splits.sort((a, b) => a.sortOrder - b.sortOrder);
+  return [...out.values()];
+}
+
+/**
+ * Sổ giao dịch dạng domain (đã loại xóa mềm), MỘT câu lệnh (JOIN dòng tách). Query đọc luôn truyền
+ * `range` (BE-3); không truyền thì nạp toàn bộ (chỉ test/script).
+ */
 export async function loadLedger(
   ex: Executor,
   opts: { until?: LocalDate; range?: DateRange } = {},
@@ -577,12 +640,267 @@ export async function loadLedger(
       lt(s.transactions.date, opts.range.endExclusive),
     );
   const rows = await ex
-    .select()
+    .select({ t: s.transactions, sp: s.transactionSplits })
     .from(s.transactions)
+    .leftJoin(s.transactionSplits, eq(s.transactionSplits.transactionId, s.transactions.id))
     .where(and(...conds));
-  const splits = await loadSplits(
-    ex,
-    rows.map((r) => r.id),
-  );
-  return rows.map((r) => toLedgerTransaction(r, splits.get(r.id) ?? []));
+  return groupJoined(rows).map((g) => toLedgerTransaction(g.row, g.splits));
+}
+
+/** Giao dịch (kể cả đã xóa mềm) theo id, kèm dòng tách, một câu lệnh. */
+export async function loadTransactionsByIds(
+  ex: Executor,
+  ids: readonly string[],
+): Promise<{ row: s.TransactionRow; splits: s.TransactionSplitRow[] }[]> {
+  if (ids.length === 0) return [];
+  const out: { row: s.TransactionRow; splits: s.TransactionSplitRow[] }[] = [];
+  for (let i = 0; i < ids.length; i += 500) {
+    const rows = await ex
+      .select({ t: s.transactions, sp: s.transactionSplits })
+      .from(s.transactions)
+      .leftJoin(s.transactionSplits, eq(s.transactionSplits.transactionId, s.transactions.id))
+      .where(inArray(s.transactions.id, ids.slice(i, i + 500)));
+    out.push(...groupJoined(rows));
+  }
+  return out;
+}
+
+/** Phí (còn hiệu lực) của các giao dịch chuyển, kèm dòng tách. */
+export async function loadFeesOf(
+  ex: Executor,
+  transferIds: readonly string[],
+): Promise<Map<string, { row: s.TransactionRow; splits: s.TransactionSplitRow[] }>> {
+  const out = new Map<string, { row: s.TransactionRow; splits: s.TransactionSplitRow[] }>();
+  if (transferIds.length === 0) return out;
+  const rows = await ex
+    .select({ t: s.transactions, sp: s.transactionSplits })
+    .from(s.transactions)
+    .leftJoin(s.transactionSplits, eq(s.transactionSplits.transactionId, s.transactions.id))
+    .where(
+      and(
+        inArray(s.transactions.feeOfTransactionId, [...transferIds]),
+        isNull(s.transactions.deletedAt),
+      ),
+    );
+  for (const g of groupJoined(rows)) out.set(g.row.feeOfTransactionId!, g);
+  return out;
+}
+
+/**
+ * Tác động lên số dư (D5) cộng dồn theo tài khoản bằng SQL, cho giao dịch có ngày < `before`.
+ * Cùng quy tắc với `balanceEffects` (domain): income/refund/adjustment +, expense −,
+ * transfer −nguồn +đích. `tests/integration/sql-aggregates.test.ts` đối chiếu với domain.
+ */
+export async function sumEffectsBefore(
+  ex: Executor,
+  before: LocalDate,
+): Promise<Map<string, number>> {
+  const t = s.transactions;
+  const live = and(isNull(t.deletedAt), lt(t.date, before));
+  const [own, incoming] = await Promise.all([
+    ex
+      .select({
+        accountId: t.accountId,
+        total: sql<number>`coalesce(sum(case when ${t.type} in ('expense', 'transfer') then -${t.amount} else ${t.amount} end), 0)`,
+      })
+      .from(t)
+      .where(live)
+      .groupBy(t.accountId),
+    ex
+      .select({ accountId: t.toAccountId, total: sql<number>`coalesce(sum(${t.amount}), 0)` })
+      .from(t)
+      .where(and(live, eq(t.type, "transfer")))
+      .groupBy(t.toAccountId),
+  ]);
+  const out = new Map<string, number>();
+  for (const r of [...own, ...incoming]) {
+    if (!r.accountId) continue;
+    out.set(r.accountId, (out.get(r.accountId) ?? 0) + Number(r.total));
+  }
+  return out;
+}
+
+export interface AccountActivity {
+  /** Giao dịch còn hiệu lực chạm tài khoản (nguồn hoặc đích). */
+  liveCount: number;
+  /** Kể cả đã xóa mềm (để biết đã có lịch sử). */
+  allCount: number;
+  lastDate: LocalDate | null;
+}
+
+/** Thống kê hoạt động theo tài khoản bằng SQL (không nạp giao dịch). */
+export async function accountActivity(ex: Executor): Promise<Map<string, AccountActivity>> {
+  const t = s.transactions;
+  const agg = (col: typeof t.accountId | typeof t.toAccountId) =>
+    ex
+      .select({
+        accountId: col,
+        liveCount: sql<number>`sum(case when ${t.deletedAt} is null then 1 else 0 end)`,
+        allCount: sql<number>`count(*)`,
+        lastDate: sql<string | null>`max(case when ${t.deletedAt} is null then ${t.date} end)`,
+      })
+      .from(t)
+      .where(isNotNull(col))
+      .groupBy(col);
+  const [own, incoming] = await Promise.all([agg(t.accountId), agg(t.toAccountId)]);
+  const out = new Map<string, AccountActivity>();
+  for (const r of [...own, ...incoming]) {
+    if (!r.accountId) continue;
+    const cur = out.get(r.accountId) ?? { liveCount: 0, allCount: 0, lastDate: null };
+    const last = (r.lastDate ?? null) as LocalDate | null;
+    out.set(r.accountId, {
+      liveCount: cur.liveCount + Number(r.liveCount ?? 0),
+      allCount: cur.allCount + Number(r.allCount ?? 0),
+      lastDate:
+        last !== null && (cur.lastDate === null || last > cur.lastDate) ? last : cur.lastDate,
+    });
+  }
+  return out;
+}
+
+/** Id các danh mục đã có dòng tách (để biết danh mục có lịch sử). */
+export async function categoryIdsWithSplits(ex: Executor): Promise<Set<string>> {
+  const rows = await ex
+    .selectDistinct({ id: s.transactionSplits.categoryId })
+    .from(s.transactionSplits);
+  return new Set(rows.map((r) => r.id));
+}
+
+/** Có ít nhất một giao dịch còn hiệu lực không (trạng thái trống). */
+export async function hasLiveTransactions(ex: Executor): Promise<boolean> {
+  const row = await ex
+    .select({ id: s.transactions.id })
+    .from(s.transactions)
+    .where(isNull(s.transactions.deletedAt))
+    .limit(1)
+    .get();
+  return row !== undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Danh sách có phân trang ở SQL (BE-3)
+// ---------------------------------------------------------------------------
+
+export interface PagedFilter {
+  range: DateRange;
+  accountId?: string;
+  categoryId?: string;
+  type?: TransactionType;
+  /** Tìm trong cửa hàng/ghi chú (không phân biệt hoa thường, có dấu tiếng Việt). */
+  q?: string;
+}
+
+export interface PagedResult {
+  ids: string[];
+  totalItems: number;
+  income: number;
+  spending: number;
+  transferCount: number;
+}
+
+function pagedConditions(ex: Executor, f: PagedFilter): SQL {
+  const t = s.transactions;
+  const conds: SQL[] = [
+    isNull(t.deletedAt),
+    gte(t.date, f.range.start),
+    lt(t.date, f.range.endExclusive),
+  ];
+  if (f.accountId) conds.push(or(eq(t.accountId, f.accountId), eq(t.toAccountId, f.accountId))!);
+  if (f.type) conds.push(eq(t.type, f.type));
+  if (f.categoryId) {
+    conds.push(
+      inArray(
+        t.id,
+        ex
+          .select({ id: s.transactionSplits.transactionId })
+          .from(s.transactionSplits)
+          .where(eq(s.transactionSplits.categoryId, f.categoryId)),
+      ),
+    );
+  }
+  return and(...conds)!;
+}
+
+/**
+ * Lọc + tổng + phân trang ở SQL; mới nhất trước. Chi tiêu = Σ dòng tách expense − refund (D5),
+ * lọc danh mục thì chỉ tính dòng của danh mục đó. Có từ khóa `q` thì lọc chữ ở JS (để so khớp
+ * không phân biệt hoa thường cho tiếng Việt) trên các cột nhẹ của khoảng đã lọc.
+ */
+export async function pagedTransactionIds(
+  ex: Executor,
+  f: PagedFilter,
+  page: { limit: number; offset: number },
+): Promise<PagedResult> {
+  const t = s.transactions;
+  const where = pagedConditions(ex, f);
+  const order = [desc(t.date), desc(t.createdAt)] as const;
+  const spendingRows = (ids?: readonly string[]) =>
+    ex
+      .select({
+        total: sql<number>`coalesce(sum(case ${t.type} when 'expense' then ${s.transactionSplits.amount} when 'refund' then -${s.transactionSplits.amount} else 0 end), 0)`,
+      })
+      .from(t)
+      .innerJoin(s.transactionSplits, eq(s.transactionSplits.transactionId, t.id))
+      .where(
+        and(
+          ids ? inArray(t.id, [...ids]) : where,
+          f.categoryId ? eq(s.transactionSplits.categoryId, f.categoryId) : undefined,
+        ),
+      );
+
+  const q = f.q?.trim().toLocaleLowerCase("vi");
+  if (q) {
+    const light = await ex
+      .select({
+        id: t.id,
+        type: t.type,
+        amount: t.amount,
+        merchant: t.merchant,
+        note: t.note,
+      })
+      .from(t)
+      .where(where)
+      .orderBy(...order);
+    const hits = light.filter((r) =>
+      `${r.merchant ?? ""} ${r.note ?? ""}`.toLocaleLowerCase("vi").includes(q),
+    );
+    let spending = 0;
+    for (let i = 0; i < hits.length; i += 500) {
+      const [row] = await spendingRows(hits.slice(i, i + 500).map((h) => h.id));
+      spending += Number(row?.total ?? 0);
+    }
+    return {
+      ids: hits.slice(page.offset, page.offset + page.limit).map((h) => h.id),
+      totalItems: hits.length,
+      income: hits.filter((h) => h.type === "income").reduce((a, h) => a + h.amount, 0),
+      spending,
+      transferCount: hits.filter((h) => h.type === "transfer").length,
+    };
+  }
+
+  const [ids, totals, spend] = await Promise.all([
+    ex
+      .select({ id: t.id })
+      .from(t)
+      .where(where)
+      .orderBy(...order)
+      .limit(page.limit)
+      .offset(page.offset),
+    ex
+      .select({
+        totalItems: sql<number>`count(*)`,
+        income: sql<number>`coalesce(sum(case when ${t.type} = 'income' then ${t.amount} else 0 end), 0)`,
+        transferCount: sql<number>`coalesce(sum(case when ${t.type} = 'transfer' then 1 else 0 end), 0)`,
+      })
+      .from(t)
+      .where(where),
+    spendingRows(),
+  ]);
+  return {
+    ids: ids.map((r) => r.id),
+    totalItems: Number(totals[0]?.totalItems ?? 0),
+    income: Number(totals[0]?.income ?? 0),
+    spending: Number(spend[0]?.total ?? 0),
+    transferCount: Number(totals[0]?.transferCount ?? 0),
+  };
 }

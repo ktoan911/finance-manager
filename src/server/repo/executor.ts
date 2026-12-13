@@ -14,6 +14,7 @@
  */
 import type { ResultSet } from "@libsql/client";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
+import { AppError } from "@/contracts/result";
 import type { Db, DbSchema } from "@/db/create-client";
 
 export type Executor = BaseSQLiteDatabase<"async", ResultSet, DbSchema>;
@@ -66,6 +67,13 @@ export interface WriteTransactionOptions {
   retries?: number;
 }
 
+/**
+ * 14 lần thử, giãn cách 10 → 250 ms ⇒ tổng chờ ≈ 3 giây. Không dùng `PRAGMA busy_timeout`: với
+ * libSQL local các câu lệnh chạy đồng bộ trên luồng JS, nên chờ khóa của một client KHÁC trong
+ * cùng tiến trình sẽ chặn luôn client đang giữ khóa (tự kẹt tới hết timeout).
+ */
+const DEFAULT_RETRIES = 14;
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -81,7 +89,7 @@ export async function withWriteTransaction<T>(
   const previous = queues.get(key) ?? Promise.resolve();
   const run = previous
     .catch(() => undefined)
-    .then(() => runWithRetry(db, fn, options.retries ?? 8));
+    .then(() => runWithRetry(db, fn, options.retries ?? DEFAULT_RETRIES));
   queues.set(
     key,
     run.catch(() => undefined),
@@ -98,7 +106,11 @@ async function runWithRetry<T>(
     try {
       return await db.transaction(async (tx) => fn(tx as unknown as Executor));
     } catch (error) {
-      if (attempt >= retries || !isBusyError(error)) throw error;
+      if (!isBusyError(error)) throw error;
+      if (attempt >= retries) {
+        // BE-8: hết lượt chờ (≈ 3 giây) vẫn bận → mã có nghĩa thay vì INTERNAL.
+        throw new AppError("CONFLICT", "Dữ liệu đang bận, vui lòng thử lại sau giây lát.");
+      }
       // libSQL local: một `BEGIN IMMEDIATE` thất bại vì bận để lại kết nối trong pool ở trạng thái
       // không COMMIT được nữa ("SQL statements in progress"). Mở lại các kết nối trước khi thử lại.
       // An toàn vì hàng đợi ở trên bảo đảm không còn transaction ghi nào khác của client này đang mở.

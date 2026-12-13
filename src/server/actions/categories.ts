@@ -19,13 +19,14 @@ import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
 import { revalidateFinancialPages } from "@/server/action-support";
 import { categoriesRepo, withWriteTransaction, type Executor } from "@/server/repo";
-import { categorySettingsVM, loadDataSet } from "@/server/repo/views";
+import { getToday } from "@/server/clock";
+import { loadCategorySettingsVM } from "@/server/repo/views";
 
-async function categoryResult(id: string): Promise<CategoryResult> {
-  const ds = await loadDataSet(await getDb());
-  const row = ds.categoryById.get(id);
-  if (!row) throw new AppError("NOT_FOUND", "Không tìm thấy danh mục");
-  return { category: categorySettingsVM(ds, row) };
+/** Kết quả dựng TRONG transaction ghi (BE-7). */
+async function categoryResult(ex: Executor, id: string): Promise<CategoryResult> {
+  const category = await loadCategorySettingsVM(ex, getToday(), id);
+  if (!category) throw new AppError("NOT_FOUND", "Không tìm thấy danh mục");
+  return { category };
 }
 
 async function assertGoal(ex: Executor, goalId: string | null | undefined) {
@@ -45,10 +46,10 @@ export async function createCategory(input: CreateCategoryInput): Promise<Result
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const row = await withWriteTransaction(await getDb(), async (tx) => {
+    const out = await withWriteTransaction(await getDb(), async (tx) => {
       await assertGoal(tx, d.rolloverGoalId);
       const existing = await categoriesRepo.listCategories(tx, { includeArchived: true });
-      return categoriesRepo.createCategory(tx, {
+      const row = await categoriesRepo.createCategory(tx, {
         name: d.name,
         kind: d.kind,
         spendingGroup: d.spendingGroup ?? null,
@@ -58,9 +59,10 @@ export async function createCategory(input: CreateCategoryInput): Promise<Result
         sortOrder: existing.reduce((m, c) => Math.max(m, c.sortOrder + 1), 0),
         idempotencyKey: d.idempotencyKey,
       });
+      return { replayed: row.replayed, result: await categoryResult(tx, row.id) };
     });
-    if (!row.replayed) revalidateFinancialPages();
-    return ok(await categoryResult(row.id), { replayed: row.replayed });
+    if (!out.replayed) revalidateFinancialPages();
+    return ok(out.result, { replayed: out.replayed });
   } catch (error) {
     return toErr(error);
   }
@@ -74,12 +76,13 @@ export async function updateCategory(input: UpdateCategoryInput): Promise<Result
   if (!parsed.ok) return parsed;
   try {
     const { id, ...patch } = parsed.data;
-    await withWriteTransaction(await getDb(), async (tx) => {
+    const result = await withWriteTransaction(await getDb(), async (tx) => {
       await assertGoal(tx, patch.rolloverGoalId);
-      return categoriesRepo.updateCategory(tx, id, patch);
+      await categoriesRepo.updateCategory(tx, id, patch);
+      return categoryResult(tx, id);
     });
     revalidateFinancialPages();
-    return ok(await categoryResult(id));
+    return ok(result);
   } catch (error) {
     return toErr(error);
   }
@@ -94,11 +97,12 @@ export async function archiveCategory(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    await withWriteTransaction(await getDb(), (tx) =>
-      categoriesRepo.setCategoryArchived(tx, d.id, d.archived),
-    );
+    const result = await withWriteTransaction(await getDb(), async (tx) => {
+      await categoriesRepo.setCategoryArchived(tx, d.id, d.archived);
+      return categoryResult(tx, d.id);
+    });
     revalidateFinancialPages();
-    return ok(await categoryResult(d.id));
+    return ok(result);
   } catch (error) {
     return toErr(error);
   }

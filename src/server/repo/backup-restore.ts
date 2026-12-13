@@ -168,7 +168,7 @@ export async function previewRestoreFromContent(
 // ---------------------------------------------------------------------------
 
 async function totalLiquid(db: Db, today: LocalDate): Promise<number> {
-  const ds = await loadDataSet(db);
+  const ds = await loadDataSet(db, today);
   return computeCurrentBalance(ds.cashflowAccounts, ds.ledger, today).total;
 }
 

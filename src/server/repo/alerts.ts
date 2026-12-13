@@ -30,6 +30,10 @@ import {
   categoryRef,
   computeBudget,
   loadDataSet,
+  loadCore,
+  budgetSpan,
+  cashflowSpan,
+  coverRanges,
   resolvePeriod,
   type DataSet,
 } from "./views";
@@ -221,7 +225,12 @@ export async function computeAlerts(
   today: LocalDate,
   preloaded?: DataSet,
 ): Promise<AlertsSnapshot> {
-  const ds = preloaded ?? (await loadDataSet(ex));
+  // BE-3: kỳ ngân sách hiện tại + từ hôm nay tới hết tầm dự báo.
+  const ds =
+    preloaded ??
+    (await loadDataSet(ex, today, (c) =>
+      coverRanges([budgetSpan(c, today)], cashflowSpan(c, today)),
+    ));
   const cats = new Map(ds.categories.map((c) => [c.id, c]));
   const thresholds = await listThresholdRows(ex);
   const period = resolvePeriod(ds, today);
@@ -330,7 +339,7 @@ export async function restoreAlertWrite(
 ): Promise<{ alert: AlertVM; replayed: boolean }> {
   const before = await findAlert(ex, today, key);
   if (!before.dismissed) return { alert: before, replayed: true };
-  const period = resolvePeriod(await loadDataSet(ex), today).row;
+  const period = resolvePeriod(await loadCore(ex, today), today).row;
   if (period) {
     await ex
       .update(w3.alertEvents)
