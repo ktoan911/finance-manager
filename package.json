@@ -2,6 +2,7 @@
   "name": "so-tien",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "Sổ Tiền: quản lý tài chính cá nhân (JPY, Asia/Tokyo) cho một chủ tài khoản",
   "packageManager": "pnpm@12.29.0",
   "engines": {
