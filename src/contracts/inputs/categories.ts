@@ -3,6 +3,7 @@ import {
   categoryKindSchema,
   idSchema,
   nameSchema,
+  nonNegativeYenSchema,
   rolloverPolicySchema,
   spendingGroupSchema,
 } from "../primitives";
@@ -16,8 +17,17 @@ export const createCategoryInputSchema = z
     rolloverPolicy: rolloverPolicySchema.default("carry"),
     /** Bắt buộc khi `rolloverPolicy = 'to_goal'`. */
     rolloverGoalId: idSchema.nullish(),
+    /** D6a: hạn mức mặc định cho kỳ mới (chỉ danh mục chi); null = không tự đặt. */
+    defaultLimit: nonNegativeYenSchema.nullish(),
   })
   .superRefine((c, ctx) => {
+    if (c.kind === "income" && c.defaultLimit != null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["defaultLimit"],
+        message: "Danh mục thu không có hạn mức",
+      });
+    }
     if (c.kind === "expense" && !c.spendingGroup) {
       ctx.addIssue({ code: "custom", path: ["spendingGroup"], message: "Chọn nhóm chi tiêu" });
     }
@@ -47,6 +57,8 @@ export const updateCategoryInputSchema = z
     spendingGroup: spendingGroupSchema.optional(),
     rolloverPolicy: rolloverPolicySchema.optional(),
     rolloverGoalId: idSchema.nullish(),
+    /** D6a: `undefined` = giữ nguyên, `null` = bỏ hạn mức mặc định. Chỉ ảnh hưởng kỳ tạo sau. */
+    defaultLimit: nonNegativeYenSchema.nullish(),
     sortOrder: z.number().int().min(0).max(10_000).optional(),
   })
   .superRefine((c, ctx) => {

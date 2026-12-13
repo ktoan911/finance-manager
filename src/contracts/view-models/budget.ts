@@ -114,10 +114,30 @@ export interface PeriodClosingVM {
   overspent: { category: CategoryRef; remaining: Yen }[];
 }
 
+/**
+ * D6a: kỳ chưa có bản ghi → trang hiện "chưa có ngân sách" + xem trước hạn mức lấy từ
+ * `default_limit`; nút "Thiết lập ngân sách" gọi `setupBudgetPeriod`.
+ */
+export interface BudgetSetupVM {
+  /** Bản xem trước allocations sẽ được tạo (danh mục chi đang hoạt động có default_limit). */
+  previewAllocations: { category: CategoryRef; amount: Yen }[];
+  previewTotal: Yen;
+  /** Danh mục chi chưa có hạn mức mặc định (sẽ không có base). */
+  categoriesWithoutDefault: CategoryRef[];
+}
+
 /** Trang Ngân sách theo kỳ. */
 export interface BudgetPeriodVM {
   today: LocalDate;
+  /** `status = 'not_created'`: kỳ chỉ tính theo lịch, chưa có bản ghi (periodId = null). */
   period: PeriodRefVM & { status: PeriodStatus | "not_created" };
+  /**
+   * true khi kỳ chưa tạo: `lines` là bản dự kiến với `base` = hạn mức mặc định,
+   * nhãn UI "Dự kiến theo hạn mức mặc định".
+   */
+  isPreview: boolean;
+  /** Khác null khi kỳ chưa tạo (D6a). */
+  setup: BudgetSetupVM | null;
   previousPeriod: PeriodRefVM | null;
   nextPeriod: PeriodRefVM;
   lines: BudgetLineVM[];

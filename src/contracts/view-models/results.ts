@@ -54,12 +54,22 @@ export interface BudgetEffectVM {
   categoryName: string;
   remainingBefore: Yen;
   remainingAfter: Yen;
+  /** D6a: kỳ chưa tạo → "Còn lại trước" tính theo hạn mức mặc định ("Dự kiến theo hạn mức mặc định"). */
+  projectedFromDefaults: boolean;
 }
 
 export interface BudgetMovementResult {
   /** null khi `dryRun`. */
   movement: BudgetMovementVM | null;
   effects: BudgetEffectVM[];
+}
+
+export interface SetupBudgetPeriodResult {
+  periodId: string;
+  periodStart: LocalDate;
+  endExclusive: LocalDate;
+  /** Allocations đã sinh từ default_limit (rỗng nếu kỳ đã có từ trước). */
+  allocations: { categoryId: string; amount: Yen }[];
 }
 
 export interface SetBaseAllocationsResult {

@@ -10,6 +10,8 @@ export interface DefaultCategoryTemplate {
   kind: CategoryKind;
   spendingGroup: SpendingGroup | null;
   rolloverPolicy: RolloverPolicy;
+  /** D6a: gợi ý hạn mức mặc định (null với danh mục thu). Người dùng sửa khi thiết lập. */
+  defaultLimit: number | null;
 }
 
 export const DEFAULT_CATEGORIES: readonly DefaultCategoryTemplate[] = [
@@ -19,6 +21,7 @@ export const DEFAULT_CATEGORIES: readonly DefaultCategoryTemplate[] = [
     kind: "expense",
     spendingGroup: "fixed",
     rolloverPolicy: "return_unassigned",
+    defaultLimit: 85_000,
   },
   {
     key: "dining",
@@ -26,6 +29,7 @@ export const DEFAULT_CATEGORIES: readonly DefaultCategoryTemplate[] = [
     kind: "expense",
     spendingGroup: "flexible",
     rolloverPolicy: "carry",
+    defaultLimit: 30_000,
   },
   {
     key: "groceries",
@@ -33,6 +37,7 @@ export const DEFAULT_CATEGORIES: readonly DefaultCategoryTemplate[] = [
     kind: "expense",
     spendingGroup: "essential",
     rolloverPolicy: "carry",
+    defaultLimit: 40_000,
   },
   {
     key: "train",
@@ -40,6 +45,7 @@ export const DEFAULT_CATEGORIES: readonly DefaultCategoryTemplate[] = [
     kind: "expense",
     spendingGroup: "essential",
     rolloverPolicy: "return_unassigned",
+    defaultLimit: 8_000,
   },
   {
     key: "shopping",
@@ -47,6 +53,7 @@ export const DEFAULT_CATEGORIES: readonly DefaultCategoryTemplate[] = [
     kind: "expense",
     spendingGroup: "flexible",
     rolloverPolicy: "carry",
+    defaultLimit: 15_000,
   },
   {
     key: "utilities",
@@ -54,6 +61,7 @@ export const DEFAULT_CATEGORIES: readonly DefaultCategoryTemplate[] = [
     kind: "expense",
     spendingGroup: "fixed",
     rolloverPolicy: "return_unassigned",
+    defaultLimit: 12_000,
   },
   {
     key: "fees",
@@ -61,8 +69,16 @@ export const DEFAULT_CATEGORIES: readonly DefaultCategoryTemplate[] = [
     kind: "expense",
     spendingGroup: "one_off",
     rolloverPolicy: "return_unassigned",
+    defaultLimit: 1_000,
   },
-  { key: "income", name: "Thu nhập", kind: "income", spendingGroup: null, rolloverPolicy: "carry" },
+  {
+    key: "income",
+    name: "Thu nhập",
+    kind: "income",
+    spendingGroup: null,
+    rolloverPolicy: "carry",
+    defaultLimit: null,
+  },
 ] as const;
 
 /** D5: tài khoản thanh khoản mặc định được tính vào dòng tiền; thẻ tín dụng thì không. */

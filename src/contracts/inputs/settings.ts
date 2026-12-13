@@ -29,8 +29,11 @@ export const onboardingCategorySchema = z
     kind: categoryKindSchema,
     spendingGroup: spendingGroupSchema.nullish(),
     rolloverPolicy: z.enum(["carry", "return_unassigned"]).default("carry"),
-    /** Hạn mức cơ bản cho kỳ đầu tiên (chỉ danh mục chi). */
-    baseAmount: nonNegativeYenSchema.optional(),
+    /**
+     * D6a: hạn mức mặc định (chỉ danh mục chi). Kỳ đầu tiên được tạo khi hoàn tất thiết lập và
+     * nhận `budget_allocations` từ giá trị này.
+     */
+    defaultLimit: nonNegativeYenSchema.nullish(),
   })
   .superRefine((c, ctx) => {
     if (c.kind === "expense" && !c.spendingGroup) {
@@ -43,10 +46,10 @@ export const onboardingCategorySchema = z
         message: "Danh mục thu không có nhóm",
       });
     }
-    if (c.kind === "income" && c.baseAmount !== undefined) {
+    if (c.kind === "income" && c.defaultLimit != null) {
       ctx.addIssue({
         code: "custom",
-        path: ["baseAmount"],
+        path: ["defaultLimit"],
         message: "Danh mục thu không có hạn mức",
       });
     }
@@ -77,7 +80,7 @@ export type CompleteOnboardingInput = z.input<typeof completeOnboardingInputSche
 export type CompleteOnboardingData = z.output<typeof completeOnboardingInputSchema>;
 
 /**
- * Sửa cài đặt. Đổi `payDay`/`budgetMode` ghi `pay_schedule_history` và chỉ áp dụng cho các kỳ
+ * Sửa cài đặt. `forecastExtraDays` (D7a, 0–366): "Dự báo thêm sau ngày lương (ngày)". Đổi `payDay`/`budgetMode` ghi `pay_schedule_history` và chỉ áp dụng cho các kỳ
  * bắt đầu sau kỳ cuối đã tạo (D4); kết quả trả về `effectiveFrom`.
  */
 export const updateSettingsInputSchema = z

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as s from "@/db/schema";
+import type { LocalDate } from "@/domain/dates";
 import { createTestDb, type TestDb } from "../support/test-db";
 
 let t: TestDb;
@@ -102,7 +103,7 @@ describe("checks", () => {
     await rejects(
       t.db
         .insert(s.transactions)
-        .values({ type: "expense", date: "01/12/2026", amount: 5, accountId: "bank" }),
+        .values({ type: "expense", date: "01/12/2026" as LocalDate, amount: 5, accountId: "bank" }),
     );
     await rejects(
       t.db.$client.execute(
@@ -356,7 +357,7 @@ describe("budget movements (D6)", () => {
 describe("planned items and snapshots", () => {
   it("matched status requires a unique matched transaction", async () => {
     const item = {
-      date: "2026-12-10",
+      date: "2026-12-10" as const,
       direction: "out" as const,
       amount: 30_000,
       accountId: "bank",
@@ -410,6 +411,25 @@ describe("NULL-safe checks", () => {
         amount: 1,
         idempotencyKey: "k-null-transfer",
       }),
+    );
+  });
+});
+
+describe("categories.default_limit (D6a)", () => {
+  it("is optional, non-negative and only for expense categories", async () => {
+    await t.db
+      .insert(s.categories)
+      .values({ name: "Cà phê", kind: "expense", spendingGroup: "flexible", defaultLimit: 5_000 });
+    await t.db
+      .insert(s.categories)
+      .values({ name: "Quà", kind: "expense", spendingGroup: "one_off", defaultLimit: null });
+    await rejects(
+      t.db
+        .insert(s.categories)
+        .values({ name: "X", kind: "expense", spendingGroup: "flexible", defaultLimit: -1 }),
+    );
+    await rejects(
+      t.db.insert(s.categories).values({ name: "Lương phụ", kind: "income", defaultLimit: 1 }),
     );
   });
 });

@@ -16,7 +16,23 @@ import {
  */
 const budgetCategoryIdSchema = idSchema.nullable();
 
-/** Đặt hạn mức cơ bản (upsert theo (kỳ, danh mục)). Kỳ đã chốt → `PERIOD_CLOSED`. */
+/**
+ * D6a "Thiết lập ngân sách": tạo bản ghi kỳ (nếu chưa có) và sinh `budget_allocations` từ
+ * `default_limit` trong cùng transaction. Idempotent theo `periodStart` (kỳ đã có → `replayed: true`).
+ * Query đọc dữ liệu không bao giờ tự tạo kỳ.
+ */
+export const setupBudgetPeriodInputSchema = z.object({
+  idempotencyKey: idempotencyKeySchema,
+  periodStart: localDateSchema,
+});
+export type SetupBudgetPeriodInput = z.input<typeof setupBudgetPeriodInputSchema>;
+export type SetupBudgetPeriodData = z.output<typeof setupBudgetPeriodInputSchema>;
+
+/**
+ * "Sửa hạn mức cơ bản" (D6a): ghi đè `budget_allocations` (upsert theo (kỳ, danh mục)) của kỳ
+ * đang mở. Tách biệt với "Điều chỉnh hạn mức" (`adjustBudgetInputSchema`, movement có lý do).
+ * Kỳ đã chốt → `PERIOD_CLOSED` (chỉ cho điều chỉnh). Kỳ chưa tạo → `NOT_FOUND` (gọi setup trước).
+ */
 export const setBaseAllocationsInputSchema = z
   .object({
     periodStart: localDateSchema,
@@ -95,7 +111,10 @@ export const advanceBudgetInputSchema = z
 export type AdvanceBudgetInput = z.input<typeof advanceBudgetInputSchema>;
 export type AdvanceBudgetData = z.output<typeof advanceBudgetInputSchema>;
 
-/** Điều chỉnh / ngoại lệ một phía: `delta > 0` tăng hạn mức, `< 0` giảm. Cần lý do. */
+/**
+ * "Điều chỉnh hạn mức" (D6a): movement `adjustment` một phía, có lý do, hiện ở cột
+ * Điều chỉnh/ngoại lệ. `delta > 0` tăng, `< 0` giảm. Dùng được cả với kỳ đã chốt (tạo cờ xem lại).
+ */
 export const adjustBudgetInputSchema = z.object({
   idempotencyKey: idempotencyKeySchema,
   periodStart: localDateSchema,

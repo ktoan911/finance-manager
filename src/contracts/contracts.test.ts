@@ -129,7 +129,7 @@ describe("other inputs", () => {
         },
       ],
       categories: [
-        { name: "Ăn ngoài", kind: "expense", spendingGroup: "flexible", baseAmount: 30_000 },
+        { name: "Ăn ngoài", kind: "expense", spendingGroup: "flexible", defaultLimit: 30_000 },
       ],
     };
     const parsed = completeOnboardingInputSchema.parse(input);

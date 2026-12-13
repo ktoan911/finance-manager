@@ -6,6 +6,8 @@ import type { CategoryRef, GoalRef } from "./common";
 export interface CategorySettingsVM extends CategoryRef {
   rolloverPolicy: RolloverPolicy;
   rolloverGoal: GoalRef | null;
+  /** D6a: hạn mức mặc định cho kỳ mới; null = không có (danh mục thu luôn null). */
+  defaultLimit: Yen | null;
   sortOrder: number;
   archivedAt: number | null;
   /** Đã có giao dịch/hạn mức → chỉ lưu trữ được (D5). */
@@ -25,6 +27,7 @@ export interface SettingsVM {
     payDay: number;
     budgetMode: BudgetMode;
     reserveAmount: Yen;
+    /** D7a: "Dự báo thêm sau ngày lương (ngày)", 0–366, mặc định 14. */
     forecastExtraDays: number;
     onboardingCompleted: boolean;
   };
