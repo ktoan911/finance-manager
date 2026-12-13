@@ -33,6 +33,7 @@ import { KpiCard } from "@/components/common/kpi-card";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { PageHeader } from "@/components/shell/page-header";
+import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { buildBalanceRows } from "@/lib/ui/balance-series";
@@ -349,6 +350,7 @@ export function CashflowView({
         }
       />
       {filter}
+      <DataCoverageNotice nav={vm.historyNav} today={vm.today} />
 
       <div className="grid gap-3 sm:grid-cols-3 lg:gap-4">
         <KpiCard

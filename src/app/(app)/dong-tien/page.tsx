@@ -30,14 +30,27 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pag
       pageSize: 200,
     }),
   ]);
+  // FE-6: khoảng hiển thị lấy từ backend (đầu khoảng lịch sử, cuối = neo kỳ sau) khi có.
+  const viewRange =
+    vm.historyNav && filter.kind !== "custom"
+      ? { start: vm.historyRange.start, endExclusive: vm.historyNav.nextAnchor }
+      : range;
   return (
     <CashflowView
       vm={vm}
       options={options}
       candidates={recent.items}
-      range={range}
+      range={viewRange}
       actions={{ createPlannedItem, updatePlannedItem, cancelPlannedItem, matchPlannedItem }}
-      filter={<TimeFilterBar filter={filter} range={range} today={ctx.today} payDay={ctx.payDay} />}
+      filter={
+        <TimeFilterBar
+          filter={filter}
+          range={viewRange}
+          today={ctx.today}
+          payDay={ctx.payDay}
+          nav={vm.historyNav}
+        />
+      }
     />
   );
 }

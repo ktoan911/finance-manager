@@ -8,6 +8,7 @@ import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
+import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { Notice } from "@/components/states/notice";
 import { transactionsHref } from "@/lib/ui/drilldown";
 import { fmtRange } from "@/lib/ui/format";
@@ -146,7 +147,9 @@ export function BudgetView({
         ctx={ctx}
         onCreateAdjustment={(flagIds) => open({ kind: "adjust", flagIds })}
       />
-      {notCreated ? <BudgetSetupPanel ctx={ctx} /> : null}
+      <DataCoverageNotice nav={vm.nav} today={vm.today} />
+      {/* FE-4: không mời tạo kỳ ngân sách cho khoảng trước ngày bắt đầu ghi sổ. */}
+      {notCreated && vm.nav?.periodHasData !== "none" ? <BudgetSetupPanel ctx={ctx} /> : null}
       {extraWarnings.map((w) => (
         <Notice key={`${w.code}-${w.categoryId}`} tone="warning" title={w.message}>
           <span className="num">{formatYen(w.amount)}</span>

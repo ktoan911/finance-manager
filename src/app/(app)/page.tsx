@@ -13,6 +13,7 @@ import { ComparisonCard } from "@/components/overview/comparison-card";
 import { UpcomingList } from "@/components/overview/upcoming-list";
 import { AddTransactionButton } from "@/components/shell/add-transaction-button";
 import { PageHeader } from "@/components/shell/page-header";
+import { DataCoverageNotice, hasComparableData } from "@/components/states/data-coverage-notice";
 import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
@@ -43,6 +44,10 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
   };
   // FE-5: kỳ tương lai có khoảng "đã trôi qua" rỗng [start, start) → không in khoảng ngược.
   const notStarted = vm.spending.range.endExclusive <= vm.spending.range.start;
+  // FE-4: khoảng trước ngày bắt đầu ghi sổ → không hiện ¥0 như thể không chi.
+  const noData = vm.filter.nav?.periodHasData === "none";
+  const noSpend = notStarted || noData;
+  const comparable = hasComparableData(vm.filter.nav);
   const budgetTime = {
     kind: "custom" as const,
     start: vm.budget.period.start,
@@ -53,7 +58,14 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
   return (
     <div className="flex flex-col gap-5 lg:gap-6">
       <PageHeader title="Tổng quan" />
-      <TimeFilterBar filter={filter} range={vm.filter.range} today={today} payDay={ctx.payDay} />
+      <TimeFilterBar
+        filter={vm.filter.time}
+        range={vm.filter.range}
+        today={today}
+        payDay={ctx.payDay}
+        nav={vm.filter.nav}
+      />
+      <DataCoverageNotice nav={vm.filter.nav} today={today} />
 
       {vm.isEmpty ? (
         <EmptyState
@@ -121,7 +133,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           className="col-span-1 lg:col-span-3"
           label="Đã chi trong kỳ"
           value={
-            notStarted ? (
+            noSpend ? (
               "—"
             ) : (
               <Link
@@ -136,16 +148,21 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
             <span className="num text-muted-foreground">
               {notStarted
                 ? "Kỳ này chưa bắt đầu"
-                : vm.spending.thisPeriod.delta === 0
+                : noData
+                  ? "Chưa có dữ liệu cho kỳ này"
+                  : !comparable
+                    ? `Chưa có dữ liệu kỳ trước cho ${fmtRange(vm.spending.previousPeriod, today)}.`
+                    : vm.spending.thisPeriod.delta === 0
                   ? "Bằng kỳ trước"
                   : `${vm.spending.thisPeriod.delta > 0 ? "Tăng" : "Giảm"} ${formatYen(Math.abs(vm.spending.thisPeriod.delta))} so với cùng mốc kỳ trước`}
             </span>
           }
           caption={
-            notStarted ? (
+            noSpend ? (
               <span className="num">
-                Kỳ {fmtRange(vm.filter.range, today)} bắt đầu từ{" "}
-                {fmtDate(vm.filter.range.start, today)}. Chưa có chi tiêu để tính.
+                {notStarted
+                  ? `Kỳ ${fmtRange(vm.filter.range, today)} bắt đầu từ ${fmtDate(vm.filter.range.start, today)}. Chưa có chi tiêu để tính.`
+                  : `Kỳ ${fmtRange(vm.filter.range, today)} nằm trước ngày bắt đầu ghi sổ.`}
               </span>
             ) : (
               <span className="num">
@@ -158,7 +175,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
             )
           }
           action={
-            notStarted ? undefined : (
+            noSpend ? undefined : (
               <TextLink href={transactionsHref({ time: spendTime, back })}>Xem giao dịch</TextLink>
             )
           }
@@ -271,7 +288,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           </div>
           <UpcomingList items={vm.upcoming} today={today} />
         </section>
-        {notStarted ? (
+        {noSpend ? (
           <section
             aria-label="Chi theo danh mục · So với kỳ trước"
             className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 lg:col-span-7 lg:p-5"
@@ -280,7 +297,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
               Chi theo danh mục · So với kỳ trước
             </h2>
             <p className="text-sm text-muted-foreground">
-              Kỳ này chưa bắt đầu. So sánh sẽ có khi kỳ có chi tiêu.
+              {notStarted
+                ? "Kỳ này chưa bắt đầu. So sánh sẽ có khi kỳ có chi tiêu."
+                : "Chưa có dữ liệu cho kỳ này nên chưa so sánh được."}
             </p>
           </section>
         ) : (
@@ -291,6 +310,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
             prevRange={vm.spending.previousPeriod}
             back={back}
             today={today}
+            previousMissing={!comparable}
           />
         )}
       </div>

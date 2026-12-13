@@ -18,8 +18,10 @@ export function ComparisonCard({
   back,
   today,
   className,
+  previousMissing = false,
 }: {
   today: LocalDate;
+  previousMissing?: boolean;
   items: CategorySpendComparisonVM[];
   thisRange: DateRangeVM;
   prevRange: DateRangeVM;
@@ -31,7 +33,7 @@ export function ComparisonCard({
     start: r.start,
     endExclusive: r.endExclusive,
   });
-  const noPrevious = items.length > 0 && items.every((c) => c.previous === 0);
+  const noPrevious = previousMissing || (items.length > 0 && items.every((c) => c.previous === 0));
   return (
     <ChartFrame
       title="Chi theo danh mục · So với kỳ trước"
