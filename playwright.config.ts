@@ -11,8 +11,18 @@ import { E2E_DB_URL, E2E_FIXED_NOW } from "./e2e/helpers/db";
  *   chỉ bật khi đã có `.next/BUILD_ID` (chạy `pnpm build` trước).
  * - Ảnh chụp tài liệu: `SCREENSHOTS=1 pnpm test:e2e --grep @screenshots` → docs/screenshots/.
  */
-const DEV_PORT = 3200;
-const PROD_PORT = 3201;
+/**
+ * Cổng: `E2E_PORT` / `E2E_PROD_PORT`, mặc định suy từ đường dẫn worktree (4300–5298) để các
+ * worktree chạy song song không đụng nhau. Chỉ dùng lại server đang chạy khi `E2E_REUSE=1`.
+ */
+function defaultPort(offset: number): number {
+  let h = 0;
+  for (const ch of process.cwd()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return 4300 + (h % 500) * 2 + offset;
+}
+const DEV_PORT = Number(process.env.E2E_PORT) || defaultPort(0);
+const PROD_PORT = Number(process.env.E2E_PROD_PORT) || defaultPort(1);
+const REUSE = process.env.E2E_REUSE === "1";
 const FIXED_NOW = E2E_FIXED_NOW;
 const hasBuild = existsSync(".next/BUILD_ID");
 
@@ -87,7 +97,7 @@ export default defineConfig({
       command: `node -e "require('fs').rmSync('.data/e2e.db',{force:true})" && pnpm db:migrate && pnpm db:seed --reset && pnpm exec next dev -H 127.0.0.1 -p ${DEV_PORT}`,
       url: `http://127.0.0.1:${DEV_PORT}/login`,
       timeout: 180_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: REUSE,
       env: {
         ...commonEnv,
         NODE_ENV: "development",
@@ -102,12 +112,14 @@ export default defineConfig({
             command: `pnpm exec next start -H 127.0.0.1 -p ${PROD_PORT}`,
             url: `http://127.0.0.1:${PROD_PORT}/login`,
             timeout: 120_000,
-            reuseExistingServer: !process.env.CI,
+            reuseExistingServer: REUSE,
             env: {
               ...commonEnv,
               NODE_ENV: "production",
               BETTER_AUTH_URL: `http://127.0.0.1:${PROD_PORT}`,
               AUTH_DEV_LOGIN: "0",
+              // Chuỗi rỗng = chưa đặt với kiểm tra env lúc boot (emptyToUndefined), nhưng vẫn
+              // ghi đè giá trị trong .env.local nếu máy dev có.
               APP_FIXED_NOW: "",
             },
           },

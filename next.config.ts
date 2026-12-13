@@ -25,8 +25,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // libSQL client dùng native binding: không bundle, để Node.js runtime tự nạp (D1).
   serverExternalPackages: ["@libsql/client", "libsql"],
-  // Đợt 3: nhập CSV (≤ 5 MB, gửi base64) và khôi phục JSON đi qua server action.
-  experimental: { serverActions: { bodySizeLimit: "8mb" } },
+  // Khôi phục sao lưu gửi nội dung JSON qua server action (tối đa 10 MB ở server, `MAX_RESTORE_BYTES`).
+  experimental: { serverActions: { bodySizeLimit: "12mb" } },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

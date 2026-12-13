@@ -57,6 +57,13 @@
       "when": 1797167817744,
       "tag": "0007_wave23_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797168857076,
+      "tag": "0008_alert_cashflow_scope",
+      "breakpoints": true
     }
   ]
 }

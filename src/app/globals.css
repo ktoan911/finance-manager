@@ -241,7 +241,8 @@
     -webkit-text-size-adjust: 100%;
     /* Tránh header/thanh dưới che phần tử đang focus (WCAG 2.4.11) */
     scroll-padding-top: 5rem;
-    scroll-padding-bottom: 9rem;
+    /* thanh dưới 64 px + dải nút nổi 60 px + khoảng hở (UI-3) */
+    scroll-padding-bottom: 9.5rem;
   }
   body {
     @apply bg-background text-foreground antialiased;

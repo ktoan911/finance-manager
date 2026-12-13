@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { BOTTOM_NAV, isActive, MORE_NAV } from "@/lib/ui/nav";
 
 const itemClass =
-  "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[0.6875rem] leading-4 font-medium tracking-[-0.01em]";
+  "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-center text-caption leading-[0.9375rem] font-medium";
 
 /** Thanh điều hướng dưới (< 1024 px): bốn mục + "Thêm". */
 export function MobileNav() {
@@ -35,7 +35,7 @@ export function MobileNav() {
             const active = isActive(pathname, item.href);
             const Icon = item.icon;
             return (
-              <li key={item.href} className="flex flex-auto">
+              <li key={item.href} className="flex min-w-0 flex-1">
                 <Link
                   href={item.href}
                   aria-current={active ? "page" : undefined}
@@ -56,14 +56,14 @@ export function MobileNav() {
                       strokeWidth={active ? 2.25 : 1.75}
                     />
                   </span>
-                  <span className={cn("whitespace-nowrap", active && "font-semibold")}>
+                  <span className={cn("text-balance", active && "font-semibold")}>
                     {item.label}
                   </span>
                 </Link>
               </li>
             );
           })}
-          <li className="flex flex-auto">
+          <li className="flex min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMoreOpen(true)}
@@ -83,7 +83,7 @@ export function MobileNav() {
               >
                 <Ellipsis aria-hidden="true" className="size-5" />
               </span>
-              <span className={cn("whitespace-nowrap", inMore && "font-semibold")}>Thêm</span>
+              <span className={cn(inMore && "font-semibold")}>Thêm</span>
             </button>
           </li>
         </ul>
