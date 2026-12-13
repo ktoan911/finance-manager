@@ -296,6 +296,8 @@ export interface ForecastMilestone {
   label: string;
   amount: Yen | null;
   overdue: boolean;
+  /** Id khoản kế hoạch (nguồn `planned`), nếu có. */
+  plannedItemId: string | null;
 }
 
 export interface Forecast {
@@ -333,6 +335,7 @@ export function computeForecast(input: ForecastInput): Forecast {
     label: f.label,
     amount: f.amount,
     overdue: f.overdue,
+    plannedItemId: f.source === "planned" ? f.id : null,
   }));
   milestones.push({
     date: input.nextPayday,
@@ -340,6 +343,7 @@ export function computeForecast(input: ForecastInput): Forecast {
     label: "Ngày lương kế",
     amount: null,
     overdue: false,
+    plannedItemId: null,
   });
   milestones.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   return {

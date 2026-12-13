@@ -1,21 +1,24 @@
 /**
- * Lỗi nghiệp vụ có mã, ném từ domain/repo. Mã trùng với `ErrorCode` trong `src/contracts/result.ts`
- * để biên action đổi thẳng sang `Err` mà không lộ stack/SQL.
+ * Lỗi nghiệp vụ có mã, ném từ domain/repo. Kế thừa `AppError` của hợp đồng (`src/contracts/result.ts`,
+ * thuần TS) nên `toErr` ở biên action đổi thẳng sang `Err` mà không lộ stack/SQL.
  */
+import { AppError } from "@/contracts/result";
+
 export type DomainErrorCode =
   "VALIDATION" | "NOT_FOUND" | "CONFLICT" | "PERIOD_CLOSED" | "ARCHIVED";
 
 export type FieldErrors = Record<string, string[]>;
 
-export class DomainError extends Error {
-  readonly code: DomainErrorCode;
-  readonly fieldErrors?: FieldErrors;
+export class DomainError extends AppError {
+  declare readonly code: DomainErrorCode;
 
   constructor(code: DomainErrorCode, message: string, fieldErrors?: FieldErrors) {
-    super(message);
+    super(
+      code,
+      message,
+      fieldErrors && Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined,
+    );
     this.name = "DomainError";
-    this.code = code;
-    if (fieldErrors && Object.keys(fieldErrors).length > 0) this.fieldErrors = fieldErrors;
   }
 }
 
