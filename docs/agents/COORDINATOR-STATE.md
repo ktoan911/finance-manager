@@ -47,3 +47,7 @@ Nghiệm thu độc lập 56/56. Đợt 2/3: domain thuần (planning, import, r
 | w1-review-sec (vòng 4) | 75fffcc | msg_bd6705a4db0a | |
 
 Thứ tự đề nghị khi tiếp tục: đánh thức backend W1 trước (merge BE-1..8, mở khóa cho 2A/getCashflow và FE-4/6), frontend W1 (FE-1 bảo mật), 3B (D16.2 chống mất dữ liệu); sau đó các worker còn lại, giữ ≤ 6 worker Claude cùng lúc.
+
+## Cập nhật sau khi tạm dừng
+- 2A (ctx_9ecf0638644d) đã gửi worker_done → task đóng ở WIP d58eb7e (lint/typecheck/test 940 qua; chưa chạy acceptance/build). Còn lại phải **giao task mới**: mở rộng getCashflow (goalReserve vào cashflowCore, component goal_hold, occurrence định kỳ ảo, outstanding kế hoạch trả thẻ) sau khi merge BE-1..8; logic khớp nằm ở src/server/repo/matching.ts. Cần merge nhánh ktoan911/w1-foundation@d58eb7e trước.
+- frontend W1 (ctx_652804ee3a2a) và w2-frontend (ctx_0d7955404123) kết thúc lượt khi đang tạm dừng (dispatch vẫn mở): khi tiếp tục dùng `orchestration send --to dispatch:<id>` thay vì reply.
