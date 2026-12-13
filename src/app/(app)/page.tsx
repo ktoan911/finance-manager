@@ -6,6 +6,7 @@ import { rangeContains } from "@/domain/dates";
 import { BudgetBarList, BudgetBarTable } from "@/components/charts/budget-bars";
 import { ChartFrame, LegendSwatch } from "@/components/charts/chart-frame";
 import { BalanceChartCard } from "@/components/cashflow/balance-chart-card";
+import { AlertsBanner } from "@/components/alerts/alerts-banner";
 import { AdvanceSummaryLine } from "@/components/budget/budget-panels";
 import { KpiCard } from "@/components/common/kpi-card";
 import { TextLink } from "@/components/common/text-link";
@@ -13,11 +14,12 @@ import { ComparisonCard } from "@/components/overview/comparison-card";
 import { UpcomingList } from "@/components/overview/upcoming-list";
 import { AddTransactionButton } from "@/components/shell/add-transaction-button";
 import { PageHeader } from "@/components/shell/page-header";
+import { DataCoverageNotice, hasComparableData } from "@/components/states/data-coverage-notice";
 import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
 import { pageHref, transactionsHref } from "@/lib/ui/drilldown";
-import { fmtDate, fmtRange } from "@/lib/ui/format";
+import { fmtDate, fmtRange, shortfallText } from "@/lib/ui/format";
 import { getPageContext, resolvePageFilter, type PageSearchParams } from "@/lib/ui/page-context";
 import { sortByUrgency } from "@/lib/ui/budget-status";
 import { requireOwner } from "@/server/auth/require-owner";
@@ -41,6 +43,12 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
     start: vm.spending.range.start,
     endExclusive: vm.spending.range.endExclusive,
   };
+  // FE-5: kỳ tương lai có khoảng "đã trôi qua" rỗng [start, start) → không in khoảng ngược.
+  const notStarted = vm.spending.range.endExclusive <= vm.spending.range.start;
+  // FE-4: khoảng trước ngày bắt đầu ghi sổ → không hiện ¥0 như thể không chi.
+  const noData = vm.filter.nav?.periodHasData === "none";
+  const noSpend = notStarted || noData;
+  const comparable = hasComparableData(vm.filter.nav);
   const budgetTime = {
     kind: "custom" as const,
     start: vm.budget.period.start,
@@ -51,7 +59,15 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
   return (
     <div className="flex flex-col gap-5 lg:gap-6">
       <PageHeader title="Tổng quan" />
-      <TimeFilterBar filter={filter} range={vm.filter.range} today={today} payDay={ctx.payDay} />
+      <TimeFilterBar
+        filter={vm.filter.time}
+        range={vm.filter.range}
+        today={today}
+        payDay={ctx.payDay}
+        nav={vm.filter.nav}
+      />
+      <DataCoverageNotice nav={vm.filter.nav} today={today} />
+      <AlertsBanner context="overview" />
 
       {vm.isEmpty ? (
         <EmptyState
@@ -74,7 +90,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           status={
             vm.shortfall ? (
               <span className="num font-semibold text-negative">
-                Thiếu {formatYen(vm.shortfall.amount)} ngày {fmtDate(vm.shortfall.date, today)}
+                {shortfallText(vm.shortfall, today)}
                 {vm.shortfall.causes[0] ? (
                   <span className="block font-medium text-foreground">
                     {vm.shortfall.causes[0].label} đến hạn ngày{" "}
@@ -119,31 +135,51 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           className="col-span-1 lg:col-span-3"
           label="Đã chi trong kỳ"
           value={
-            <Link
-              href={transactionsHref({ time: spendTime, back })}
-              className="underline-offset-4 hover:underline focus-visible:underline"
-            >
-              {formatYen(vm.spending.thisPeriod.current)}
-            </Link>
+            noSpend ? (
+              "—"
+            ) : (
+              <Link
+                href={transactionsHref({ time: spendTime, back })}
+                className="underline-offset-4 hover:underline focus-visible:underline"
+              >
+                {formatYen(vm.spending.thisPeriod.current)}
+              </Link>
+            )
           }
           status={
             <span className="num text-muted-foreground">
-              {vm.spending.thisPeriod.delta === 0
-                ? "Bằng kỳ trước"
-                : `${vm.spending.thisPeriod.delta > 0 ? "Tăng" : "Giảm"} ${formatYen(Math.abs(vm.spending.thisPeriod.delta))} so với cùng mốc kỳ trước`}
+              {notStarted
+                ? "Kỳ này chưa bắt đầu"
+                : noData
+                  ? "Chưa có dữ liệu cho kỳ này"
+                  : !comparable
+                    ? `Chưa có dữ liệu kỳ trước cho ${fmtRange(vm.spending.previousPeriod, today)}.`
+                    : vm.spending.thisPeriod.delta === 0
+                      ? "Bằng kỳ trước"
+                      : `${vm.spending.thisPeriod.delta > 0 ? "Tăng" : "Giảm"} ${formatYen(Math.abs(vm.spending.thisPeriod.delta))} so với cùng mốc kỳ trước`}
             </span>
           }
           caption={
-            <span className="num">
-              Tổng chi trừ hoàn tiền trong {fmtRange(vm.spending.range, today)}.
-              <span className="hidden lg:inline">
-                {" "}
-                Khoản trả thẻ và chuyển nội bộ không tính vào chi tiêu.
+            noSpend ? (
+              <span className="num">
+                {notStarted
+                  ? `Kỳ ${fmtRange(vm.filter.range, today)} bắt đầu từ ${fmtDate(vm.filter.range.start, today)}. Chưa có chi tiêu để tính.`
+                  : `Kỳ ${fmtRange(vm.filter.range, today)} nằm trước ngày bắt đầu ghi sổ.`}
               </span>
-            </span>
+            ) : (
+              <span className="num">
+                Tổng chi trừ hoàn tiền trong {fmtRange(vm.spending.range, today)}.
+                <span className="hidden lg:inline">
+                  {" "}
+                  Khoản trả thẻ và chuyển nội bộ không tính vào chi tiêu.
+                </span>
+              </span>
+            )
           }
           action={
-            <TextLink href={transactionsHref({ time: spendTime, back })}>Xem giao dịch</TextLink>
+            noSpend ? undefined : (
+              <TextLink href={transactionsHref({ time: spendTime, back })}>Xem giao dịch</TextLink>
+            )
           }
         />
       </div>
@@ -225,7 +261,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
       {vm.shortfall ? (
         <Notice
           tone="negative"
-          title={`Thiếu ${formatYen(vm.shortfall.amount)} ngày ${fmtDate(vm.shortfall.date, today)}`}
+          title={shortfallText(vm.shortfall, today)}
           action={
             vm.shortfall.causes[0]?.plannedItemId ? (
               <TextLink href={`/dong-tien?khoan=${vm.shortfall.causes[0].plannedItemId}`}>
@@ -249,19 +285,36 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-5 lg:p-5"
         >
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-block font-[650] lg:text-block-lg">Sắp đến hạn</h2>
+            <h2 className="type-block font-[650] lg:type-block-lg">Sắp đến hạn</h2>
             <TextLink href="/dong-tien">Xem dòng tiền</TextLink>
           </div>
           <UpcomingList items={vm.upcoming} today={today} />
         </section>
-        <ComparisonCard
-          className="lg:col-span-7"
-          items={vm.spending.byCategory}
-          thisRange={vm.spending.range}
-          prevRange={vm.spending.previousPeriod}
-          back={back}
-          today={today}
-        />
+        {noSpend ? (
+          <section
+            aria-label="Chi theo danh mục · So với kỳ trước"
+            className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 lg:col-span-7 lg:p-5"
+          >
+            <h2 className="type-block font-[650] lg:type-block-lg">
+              Chi theo danh mục · So với kỳ trước
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {notStarted
+                ? "Kỳ này chưa bắt đầu. So sánh sẽ có khi kỳ có chi tiêu."
+                : "Chưa có dữ liệu cho kỳ này nên chưa so sánh được."}
+            </p>
+          </section>
+        ) : (
+          <ComparisonCard
+            className="lg:col-span-7"
+            items={vm.spending.byCategory}
+            thisRange={vm.spending.range}
+            prevRange={vm.spending.previousPeriod}
+            back={back}
+            today={today}
+            previousMissing={!comparable}
+          />
+        )}
       </div>
     </div>
   );

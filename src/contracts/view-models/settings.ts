@@ -1,5 +1,5 @@
 import type { LocalDate } from "@/domain/dates";
-import type { Yen } from "@/domain/money";
+import type { Currency, Yen } from "@/domain/money";
 import type { BudgetMode, RolloverPolicy } from "../enums";
 import type { CategoryRef, GoalRef } from "./common";
 
@@ -29,6 +29,8 @@ export interface SettingsVM {
     reserveAmount: Yen;
     /** D7a: "Dự báo thêm sau ngày lương (ngày)", 0–366, mặc định 14. */
     forecastExtraDays: number;
+    /** D18: đơn vị tiền của cả ứng dụng; mọi số hiển thị qua `formatMoney(amount, currency)`. */
+    currency: Currency;
     onboardingCompleted: boolean;
   };
   /** Lịch lương: đang áp dụng + lịch sử (mới nhất trước). Đổi lịch chỉ áp dụng từ `nextEffectiveFrom` (D4). */
@@ -45,5 +47,7 @@ export interface SettingsVM {
 /** Trạng thái app tối thiểu cho layout/điều hướng (đã thiết lập chưa). */
 export interface AppStatusVM {
   onboardingCompleted: boolean;
+  /** D18: cho `CurrencyProvider` ở layout. */
+  currency: Currency;
   today: LocalDate;
 }

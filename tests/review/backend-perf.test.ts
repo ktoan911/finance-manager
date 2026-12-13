@@ -14,6 +14,9 @@ import { getBudgetPeriod } from "@/server/queries/budget";
 import { getCashflow } from "@/server/queries/cashflow";
 import { getOverview } from "@/server/queries/overview";
 import { getTransaction, listTransactions } from "@/server/queries/transactions";
+import { getBudgetMethodConfig } from "@/server/queries/budget-methods";
+import { getGoalsList } from "@/server/queries/goals";
+import { getComparisonReport } from "@/server/queries/reports";
 import { expectOk, key, onboard, setToday, type Ids } from "../acceptance/support/app";
 import { createTestDb, type TestDb } from "../support/test-db";
 import { state } from "./support/backend-mocks";
@@ -134,6 +137,12 @@ describe.skipIf(!ENABLED)(`BE-perf: ${N} giao dịch`, () => {
       listTransactions({ time: { kind: "year", anchor: "2025-06-01" } }),
     );
     await measure("getTransaction(id)", () => getTransaction(sampleTxId));
+    await measure("getGoalsList()", () => getGoalsList());
+    await measure("getBudgetMethodConfig()", () => getBudgetMethodConfig());
+    await measure("getComparisonReport() (3 kỳ TB)", () => getComparisonReport());
+    await measure("getComparisonReport(12 kỳ TB, wallet)", () =>
+      getComparisonReport({ averageCount: 12, measure: "wallet" }),
+    );
     await measure("createTransaction (expense)", async () =>
       expectOk(
         await createTransaction({
@@ -180,6 +189,6 @@ describe.skipIf(!ENABLED)(`BE-perf: ${N} giao dịch`, () => {
     rows.push(
       `| (kích thước transactions + transaction_splits dạng JSON) | ${(bytes / 1024 / 1024).toFixed(1)} MB | | |`,
     );
-    expect(rows.length).toBe(11);
+    expect(rows.length).toBe(15);
   }, 600_000);
 });

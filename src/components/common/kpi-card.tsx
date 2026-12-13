@@ -44,13 +44,13 @@ export function KpiCard({
       <div
         className={cn(
           "num font-bold tracking-tight",
-          primary ? "text-kpi lg:text-kpi-lg" : "text-kpi-2 font-[650] lg:text-kpi-2-lg",
+          primary ? "type-kpi lg:type-kpi-lg" : "type-kpi-2 font-[650] lg:type-kpi-2-lg",
         )}
       >
         {value}
       </div>
       {status ? <div className="text-sm">{status}</div> : null}
-      {caption ? <p className="text-caption font-medium text-muted-foreground">{caption}</p> : null}
+      {caption ? <p className="type-caption font-medium text-muted-foreground">{caption}</p> : null}
       {action ? <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-1">{action}</div> : null}
     </section>
   );

@@ -62,7 +62,7 @@ export interface SettingsActions {
 }
 
 const section = "flex flex-col gap-4 rounded-xl border border-border bg-card p-4 lg:p-6";
-const h2 = "text-block font-[650] lg:text-block-lg";
+const h2 = "type-block font-[650] lg:type-block-lg";
 
 function ScheduleForm({ vm, actions }: { vm: SettingsVM; actions: SettingsActions }) {
   const router = useRouter();
@@ -326,7 +326,7 @@ function CategoryForm({
                 </label>
               ))}
             </div>
-            <p className="mt-1.5 text-caption font-medium text-muted-foreground">
+            <p className="mt-1.5 type-caption font-medium text-muted-foreground">
               Khi Quỹ mục tiêu mở ở Đợt 2, bạn có thể chuyển phần dư của danh mục vào quỹ.
             </p>
           </fieldset>
@@ -413,7 +413,7 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
     try {
       const r = await actions.archiveCategory({ id: c.id, archived: value });
       if (r.ok) {
-        toast.success(value ? `Đã lưu trữ ${c.name}.` : `Đã khôi phục ${c.name}.`);
+        toast.success(value ? `Đã lưu trữ ${c.name}.` : `Đã đưa ${c.name} vào sử dụng lại.`);
         setArchiving(null);
         router.refresh();
       } else toast.error(r.error.message);
@@ -461,7 +461,7 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
             </DropdownMenuItem>
             {c.archived ? (
               <DropdownMenuItem className="min-h-11" onSelect={() => archive(c, false)}>
-                Khôi phục
+                Đưa vào sử dụng lại
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem className="min-h-11" onSelect={() => setArchiving(c)}>
@@ -565,7 +565,7 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
           className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]"
         >
           <SheetHeader className="border-b border-border pr-14">
-            <SheetTitle className="text-block font-[650]">
+            <SheetTitle className="type-block font-[650]">
               {editing === "new" ? "Thêm danh mục" : "Sửa danh mục"}
             </SheetTitle>
             <SheetDescription className="sr-only">

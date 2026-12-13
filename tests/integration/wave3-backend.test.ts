@@ -505,6 +505,17 @@ describe("báo cáo so sánh", () => {
     expect(report.totals.average).not.toBeNull();
   });
 
+  it("dataStart: kỳ trước ngày có dữ liệu đầu tiên được nhận diện là thiếu dữ liệu (UI3-4)", async () => {
+    const report = await reportQueries.getComparisonReport({ time: PERIOD, measure: "my_cost" });
+    expect(report.dataStart).toBeTruthy();
+    expect(report.dataStart! <= report.totals.previousRange.start).toBe(true);
+    const empty = await reportQueries.getComparisonReport({
+      time: { kind: "month", anchor: "2025-01-01" },
+    });
+    expect(empty.dataStart).toBe(report.dataStart);
+    expect(empty.range.endExclusive <= empty.dataStart!).toBe(true);
+  });
+
   it("hàng theo cửa hàng và danh mục kèm id giao dịch gốc; đếm lần mua theo giao dịch", async () => {
     const { dinner } = await sharedDinner();
     const byMerchant = await reportQueries.getComparisonReport({
@@ -637,6 +648,35 @@ describe("GET /api/export/transactions.csv", () => {
     expect(res.status).toBe(401);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(state.getDbCalls).toBe(0);
+  });
+
+  it("R6-3: trả theo luồng nhiều khối, nội dung đầy đủ (hàng nghìn dòng)", async () => {
+    const rows = Array.from({ length: 4_500 }, (_, i) => ({
+      id: `stream_${String(i).padStart(5, "0")}`,
+      type: "adjustment" as const,
+      date: TODAY as `${number}-${number}-${number}`,
+      amount: 100 + i,
+      accountId: FX.accounts.bank,
+      note: "Điều chỉnh số dư ý",
+    }));
+    for (let i = 0; i < rows.length; i += 500) {
+      await t.db.insert(s.transactions).values(rows.slice(i, i + 500));
+    }
+    const res = await csvRoute(csvUrl(`?range=payPeriod&anchor=${TODAY}&type=adjustment`));
+    expect(res.status).toBe(200);
+    expect(res.body).toBeInstanceOf(ReadableStream);
+    const reader = res.body!.getReader();
+    const chunks: Uint8Array[] = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+    }
+    expect(chunks.length).toBeGreaterThan(2);
+    const text = new TextDecoder().decode(Buffer.concat(chunks));
+    const lines = text.split("\r\n").filter((l) => l !== "");
+    expect(lines.length).toBeGreaterThanOrEqual(4_501);
+    expect(text).toContain("Điều chỉnh số dư ý");
   });
 
   it("tải về dạng đính kèm, no-store, BOM, CRLF, tiền số nguyên; lọc theo kỳ/tài khoản/loại", async () => {

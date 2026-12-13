@@ -12,9 +12,13 @@ export async function getSettings(): Promise<SettingsVM> {
   return buildSettingsVM(await getDb(), getToday(), { email: owner.email, name: owner.name });
 }
 
-/** Trạng thái tối thiểu cho layout: đã thiết lập ban đầu chưa (chưa → chuyển tới màn thiết lập). */
+/** Trạng thái tối thiểu cho layout: đã thiết lập ban đầu chưa, đơn vị tiền (D18). */
 export async function getAppStatus(): Promise<AppStatusVM> {
   await requireOwner();
   const row = await settingsRepo.readSettings(await getDb());
-  return { onboardingCompleted: row?.onboardingCompleted ?? false, today: getToday() };
+  return {
+    onboardingCompleted: row?.onboardingCompleted ?? false,
+    currency: row?.currency ?? settingsRepo.DEFAULT_SETTINGS.currency,
+    today: getToday(),
+  };
 }

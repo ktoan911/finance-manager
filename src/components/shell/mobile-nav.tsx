@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { BOTTOM_NAV, isActive, MORE_NAV } from "@/lib/ui/nav";
 
 const itemClass =
-  "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-center text-caption leading-[0.9375rem] font-medium";
+  "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-center type-caption font-medium";
 
 /** Thanh điều hướng dưới (< 1024 px): bốn mục + "Thêm". */
 export function MobileNav() {
@@ -28,9 +28,9 @@ export function MobileNav() {
     <>
       <nav
         aria-label="Điều hướng chính"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="shrink-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        <ul className="mx-auto flex h-16 max-w-xl items-stretch gap-0.5 px-1">
+        <ul className="mx-auto flex min-h-16 max-w-xl items-stretch gap-0.5 px-1">
           {BOTTOM_NAV.map((item) => {
             const active = isActive(pathname, item.href);
             const Icon = item.icon;
@@ -95,7 +95,7 @@ export function MobileNav() {
           className="rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]"
         >
           <SheetHeader>
-            <SheetTitle className="text-block">Thêm mục</SheetTitle>
+            <SheetTitle className="type-block">Thêm mục</SheetTitle>
             <SheetDescription className="sr-only">Các mục điều hướng khác</SheetDescription>
           </SheetHeader>
           <ul className="flex flex-col gap-1 px-4">

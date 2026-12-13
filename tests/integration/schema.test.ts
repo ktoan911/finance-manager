@@ -59,6 +59,7 @@ describe("migration", () => {
       "budget_movements",
       "budget_periods",
       "categories",
+      "currency_changes",
       "goals",
       "ledger_reset_guard",
       "pay_schedule_history",

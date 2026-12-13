@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { ChevronLeft } from "lucide-react";
 import { transactionQueryFromSearchParams } from "@/contracts";
+import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { TextLink } from "@/components/common/text-link";
+import { ExportCsvButton } from "@/components/backup/export-csv-button";
 import { PageHeader } from "@/components/shell/page-header";
+import { Button } from "@/components/ui/button";
+import Link from "next/link";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { BACK_PARAM, pageNameOf, safeBackHref } from "@/lib/ui/drilldown";
@@ -16,6 +20,9 @@ import {
 } from "@/server/actions/transactions";
 import { requireOwner } from "@/server/auth/require-owner";
 import { listTransactions } from "@/server/queries/transactions";
+
+import { matchPlannedItem } from "@/server/actions/planned";
+import { findMatchCandidates } from "../dong-tien/actions";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Giao dịch" };
@@ -36,8 +43,29 @@ export default async function TransactionsPage({
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Giao dịch" />
-      <TimeFilterBar filter={time} range={vm.range} today={ctx.today} payDay={ctx.payDay}>
+      <PageHeader
+        title="Giao dịch"
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link href="/giao-dich/nhap">Nhập CSV</Link>
+            </Button>
+            <ExportCsvButton
+              query={vm.query}
+              count={vm.pagination.totalItems}
+              rangeLabel={vm.range.label}
+              scopeLabel={vm.options.accounts.find((a) => a.id === vm.query.accountId)?.name}
+            />
+          </>
+        }
+      />
+      <TimeFilterBar
+        filter={time}
+        range={vm.range}
+        today={ctx.today}
+        payDay={ctx.payDay}
+        nav={vm.nav}
+      >
         {back ? (
           <TextLink href={back} data-testid="back-link">
             <ChevronLeft aria-hidden="true" className="size-4" />
@@ -45,6 +73,7 @@ export default async function TransactionsPage({
           </TextLink>
         ) : null}
       </TimeFilterBar>
+      <DataCoverageNotice nav={vm.nav} today={ctx.today} />
       <TransactionList
         vm={vm}
         today={ctx.today}
@@ -56,6 +85,8 @@ export default async function TransactionsPage({
           updateTransaction,
           updateTransfer,
           deleteTransaction,
+          findMatchCandidates,
+          matchPlannedItem,
         }}
       />
     </div>

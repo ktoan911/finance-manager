@@ -19,7 +19,7 @@ interface Row {
 
 /**
  * Kỳ đã chốt (D6): "Số liệu khi chốt" bất biến. Khi có thay đổi sau chốt (cờ xem lại hoặc
- * `snapshotDiff`), hiện song song cột "Hiện tại" và chênh lệch còn lại để người dùng điều chỉnh.
+ * `snapshotDiff`), hiện song song cột "Số liệu sau thay đổi" (CP-18) và chênh lệch còn lại để người dùng điều chỉnh.
  */
 export function ClosedSnapshotPanel({
   snapshot,
@@ -57,32 +57,41 @@ export function ClosedSnapshotPanel({
   const anyChange = rows.some(changed) || lines.some((l) => l.snapshotDiff);
   const live = showLive || anyChange;
   const cell = (v: number | undefined) => (v === undefined ? "—" : formatYen(v));
+  const deltaText = (r: Row) => {
+    const d =
+      r.snap && r.live ? r.live.remaining - r.snap.remaining : r.live ? r.live.remaining : 0;
+    return d === 0 ? "¥0" : formatYen(d, { sign: "always" });
+  };
+  // Mục có thay đổi lên đầu (giữ thứ tự gốc trong mỗi nhóm).
+  const ordered = live ? [...rows.filter(changed), ...rows.filter((r) => !changed(r))] : rows;
 
   return (
     <section
+      id="so-lieu-khi-chot-panel"
       aria-labelledby="so-lieu-khi-chot"
       className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:p-5"
       data-testid="closed-snapshot"
     >
       <div className="flex flex-wrap items-center gap-2">
         <LockKeyhole aria-hidden="true" className="size-4 text-muted-foreground" />
-        <h2 id="so-lieu-khi-chot" className="text-block font-[650] lg:text-block-lg">
+        <h2 id="so-lieu-khi-chot" className="type-block font-[650] lg:type-block-lg">
           Số liệu khi chốt
         </h2>
         <span className="num text-sm text-muted-foreground">Chốt ngày {closedDay}</span>
       </div>
       {live ? (
         <p className="text-sm text-muted-foreground">
-          Số liệu khi chốt giữ nguyên. Cột Hiện tại gồm các thay đổi sau ngày chốt; dòng có thay đổi
-          được đánh dấu.
+          Số liệu khi chốt giữ nguyên. Cột Số liệu sau thay đổi dùng dữ liệu mới của kỳ này; dòng có
+          thay đổi được đánh dấu.
         </p>
       ) : (
         <p className="text-sm text-muted-foreground">Chưa có thay đổi sau khi chốt.</p>
       )}
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full min-w-[640px] text-sm">
+      {/* ≥ 1024 px: bảng hai mốc. */}
+      <div className="hidden overflow-x-auto rounded-lg border border-border lg:block">
+        <table className="w-full text-sm">
           <caption className="sr-only">
-            Số liệu khi chốt{live ? " và hiện tại" : ""} theo danh mục
+            Số liệu khi chốt{live ? " và số liệu hiện tại" : ""} theo danh mục
           </caption>
           <thead className="bg-muted">
             <tr>
@@ -104,10 +113,10 @@ export function ClosedSnapshotPanel({
                 <>
                   <th
                     scope="colgroup"
-                    colSpan={2}
+                    colSpan={3}
                     className="border-b border-l border-border px-3 pt-2 text-center font-semibold"
                   >
-                    Hiện tại
+                    Số liệu sau thay đổi
                   </th>
                   <th
                     scope="col"
@@ -135,6 +144,9 @@ export function ClosedSnapshotPanel({
                     scope="col"
                     className="border-l border-border px-3 pb-2 text-right font-medium"
                   >
+                    Hạn mức sau điều chỉnh
+                  </th>
+                  <th scope="col" className="px-3 pb-2 text-right font-medium">
                     Đã chi
                   </th>
                   <th scope="col" className="px-3 pb-2 text-right font-medium">
@@ -145,13 +157,7 @@ export function ClosedSnapshotPanel({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
-              const diff =
-                r.snap && r.live
-                  ? r.live.remaining - r.snap.remaining
-                  : r.live
-                    ? r.live.remaining
-                    : undefined;
+            {ordered.map((r) => {
               const isChanged = live && changed(r);
               return (
                 <tr
@@ -161,7 +167,7 @@ export function ClosedSnapshotPanel({
                   <th scope="row" className="px-3 py-2 text-left font-medium">
                     {r.name}
                     {isChanged ? (
-                      <span className="ml-2 text-caption font-semibold text-warning">
+                      <span className="ml-2 type-caption font-semibold whitespace-nowrap text-warning">
                         Có thay đổi
                       </span>
                     ) : null}
@@ -179,8 +185,9 @@ export function ClosedSnapshotPanel({
                   {live ? (
                     <>
                       <td className="num border-l border-border px-3 py-2 text-right">
-                        {cell(r.live?.spent)}
+                        {cell(r.live?.adjustedLimit)}
                       </td>
+                      <td className="num px-3 py-2 text-right">{cell(r.live?.spent)}</td>
                       <td
                         className={cn(
                           "num px-3 py-2 text-right font-semibold",
@@ -190,9 +197,7 @@ export function ClosedSnapshotPanel({
                         {cell(r.live?.remaining)}
                       </td>
                       <td className="num border-l border-border px-3 py-2 text-right">
-                        {diff === undefined || diff === 0
-                          ? "¥0"
-                          : formatYen(diff, { sign: "always" })}
+                        {deltaText(r)}
                       </td>
                     </>
                   ) : null}
@@ -202,6 +207,65 @@ export function ClosedSnapshotPanel({
           </tbody>
         </table>
       </div>
+
+      {/* < 1024 px (UI-11): thẻ theo danh mục, mục có thay đổi lên đầu, hai mốc trên cùng một thẻ. */}
+      <ul className="flex flex-col gap-2 lg:hidden" data-testid="closed-snapshot-cards">
+        {ordered.map((r) => {
+          const isChanged = live && changed(r);
+          return (
+            <li
+              key={r.key}
+              className={cn(
+                "rounded-lg border border-border p-3",
+                isChanged && "border-warning/50 bg-warning-surface/60",
+              )}
+            >
+              <p className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="font-semibold">{r.name}</span>
+                {isChanged ? (
+                  <span className="type-caption font-semibold text-warning">Có thay đổi</span>
+                ) : null}
+              </p>
+              <dl className="mt-2 grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-1 text-sm">
+                <dt className="sr-only">Mốc</dt>
+                <dd className="type-caption font-medium text-muted-foreground">&nbsp;</dd>
+                <dd className="type-caption text-right font-semibold text-muted-foreground">
+                  Khi chốt
+                </dd>
+                <dd className="type-caption text-right font-semibold text-muted-foreground">
+                  {live ? "Sau thay đổi" : ""}
+                </dd>
+                {(
+                  [
+                    ["Hạn mức sau điều chỉnh", "adjustedLimit"],
+                    ["Đã chi", "spent"],
+                    ["Còn lại", "remaining"],
+                  ] as const
+                ).map(([label, k]) => (
+                  <div key={k} className="contents">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className={cn("num text-right", k === "remaining" && "font-semibold")}>
+                      <span className="sr-only">Khi chốt: </span>
+                      {cell(r.snap?.[k])}
+                    </dd>
+                    <dd className={cn("num text-right", k === "remaining" && "font-semibold")}>
+                      {live ? (
+                        <>
+                          <span className="sr-only">Số liệu sau thay đổi: </span>
+                          {cell(r.live?.[k])}
+                        </>
+                      ) : null}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              {isChanged ? (
+                <p className="num mt-2 text-sm font-medium">Chênh lệch còn lại {deltaText(r)}</p>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

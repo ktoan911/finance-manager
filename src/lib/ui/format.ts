@@ -34,3 +34,14 @@ export function fmtRange(range: DateRange, today: LocalDate): string {
 export function yen(amount: number, options?: FormatYenOptions): string {
   return formatYen(amount, options);
 }
+
+/**
+ * CP-1: thiếu hụt có thể bắt đầu ở một ngày và sâu nhất ở ngày khác, nên không ghép số thiếu
+ * sâu nhất với ngày bắt đầu thiếu. "Bắt đầu thiếu ngày 20/12 · Thiếu nhiều nhất ¥6.000 trước kỳ lương".
+ */
+export function shortfallText(
+  shortfall: { amount: number; date: LocalDate },
+  today: LocalDate,
+): string {
+  return `Bắt đầu thiếu ngày ${fmtDate(shortfall.date, today)} · Thiếu nhiều nhất ${formatYen(shortfall.amount)} trước kỳ lương`;
+}

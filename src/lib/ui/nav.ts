@@ -25,9 +25,9 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   { href: "/giao-dich", label: "Giao dịch", icon: ListOrdered },
   { href: "/ngan-sach", label: "Ngân sách", icon: Layers },
   { href: "/dong-tien", label: "Dòng tiền", icon: ChartNoAxesCombined },
-  { href: "/quy-muc-tieu", label: "Quỹ mục tiêu", icon: Target, soon: true },
+  { href: "/quy-muc-tieu", label: "Quỹ mục tiêu", icon: Target },
   { href: "/tiet-kiem", label: "Tiết kiệm", icon: PiggyBank },
-  { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn, soon: true },
+  { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn },
 ];
 
 /** Nhóm quản lý dưới đường phân cách. */

@@ -2,7 +2,6 @@ import "server-only";
 import { cache } from "react";
 import {
   defaultTimeFilter,
-  normalizeTimeFilter,
   resolveTimeFilter,
   timeFilterFromSearchParams,
   type SearchParamsLike,
@@ -34,7 +33,8 @@ export function resolvePageFilter(
   let filter = timeFilterFromSearchParams(params, fallback);
   if (allowed && filter.kind !== "custom" && !allowed.includes(filter.kind)) filter = fallback;
   if (allowed && filter.kind === "custom") filter = fallback;
-  filter = normalizeTimeFilter(filter, { payDay: ctx.payDay });
+  // FE-6 (D4c): không chuẩn hóa anchor theo `settings.payDay`; backend tự đặt kỳ đã lưu chứa anchor.
+  // `range` chỉ là giá trị dự phòng cho hiển thị khi VM chưa trả khoảng.
   return { filter, range: resolveTimeFilter(filter, { payDay: ctx.payDay }) };
 }
 

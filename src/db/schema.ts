@@ -25,6 +25,7 @@ import {
   ACCOUNT_TYPES,
   BUDGET_MODES,
   CATEGORY_KINDS,
+  CURRENCY_CHANGE_MODES,
   MOVEMENT_KINDS,
   PERIOD_STATUSES,
   PLANNED_DIRECTIONS,
@@ -35,6 +36,7 @@ import {
   TRANSACTION_TYPES,
 } from "../contracts/enums";
 import type { LocalDate } from "../domain/dates/local-date";
+import { CURRENCIES } from "../domain/money";
 import { inList, isInteger, isoDateCheck, yenRangeCheck } from "./sql-checks";
 
 // ---------------------------------------------------------------------------
@@ -74,6 +76,8 @@ export const settings = sqliteTable(
     reserveAmount: integer("reserve_amount").notNull().default(0),
     /** Số ngày dự báo thêm sau ngày lương kế (D7 "tầm nhìn cấu hình"). */
     forecastExtraDays: integer("forecast_extra_days").notNull().default(14),
+    /** D18: một đơn vị tiền cho cả ứng dụng (JPY/VND, đều không có phần lẻ). */
+    currency: text("currency", { enum: CURRENCIES }).notNull().default("JPY"),
     onboardingCompleted: integer("onboarding_completed", { mode: "boolean" })
       .notNull()
       .default(false),
@@ -92,6 +96,42 @@ export const settings = sqliteTable(
     check(
       "settings_forecast_extra_days",
       sql`${isInteger(t.forecastExtraDays)} AND ${t.forecastExtraDays} BETWEEN 0 AND 366`,
+    ),
+    check("settings_currency", sql`${t.currency} IN (${inList(CURRENCIES)})`),
+  ],
+);
+
+/**
+ * D18: lịch sử đổi đơn vị tiền. `relabel` = chỉ đổi ký hiệu (số giữ nguyên); `convert` = quy đổi
+ * mọi số tiền theo tỷ giá phân số nguyên `rate_num/rate_den` (half-even). `idempotency_key`
+ * UNIQUE ⇒ gửi lại không quy đổi hai lần. `affected` = JSON `{ [bảng]: số bản ghi }`.
+ */
+export const currencyChanges = sqliteTable(
+  "currency_changes",
+  {
+    id: id(),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    mode: text("mode", { enum: CURRENCY_CHANGE_MODES }).notNull(),
+    fromCurrency: text("from_currency", { enum: CURRENCIES }).notNull(),
+    toCurrency: text("to_currency", { enum: CURRENCIES }).notNull(),
+    rateNum: integer("rate_num"),
+    rateDen: integer("rate_den"),
+    affected: text("affected").notNull().default("{}"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("currency_changes_mode", sql`${t.mode} IN (${inList(CURRENCY_CHANGE_MODES)})`),
+    check("currency_changes_from", sql`${t.fromCurrency} IN (${inList(CURRENCIES)})`),
+    check("currency_changes_to", sql`${t.toCurrency} IN (${inList(CURRENCIES)})`),
+    check(
+      "currency_changes_rate",
+      sql`(${t.mode} = 'relabel' AND ${t.rateNum} IS NULL AND ${t.rateDen} IS NULL)
+        OR (${t.mode} = 'convert' AND ${isInteger(t.rateNum)} AND ${isInteger(t.rateDen)}
+          AND ${t.rateNum} > 0 AND ${t.rateDen} > 0)`,
+    ),
+    check(
+      "currency_changes_affected",
+      sql`json_valid(${t.affected}) AND json_type(${t.affected}) = 'object'`,
     ),
   ],
 );
@@ -593,6 +633,7 @@ export const ledgerResetGuard = sqliteTable(
 // ---------------------------------------------------------------------------
 
 export type SettingsRow = typeof settings.$inferSelect;
+export type CurrencyChangeRow = typeof currencyChanges.$inferSelect;
 export type NewSettingsRow = typeof settings.$inferInsert;
 export type PayScheduleRow = typeof payScheduleHistory.$inferSelect;
 export type NewPayScheduleRow = typeof payScheduleHistory.$inferInsert;
