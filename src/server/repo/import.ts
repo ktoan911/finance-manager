@@ -18,7 +18,8 @@ import {
 } from "@/contracts/wave3/import";
 import * as s from "@/db/schema";
 import * as w3 from "@/db/import-schema";
-import type { LocalDate } from "@/domain/dates";
+import * as planning from "@/db/planning-schema";
+import { diffDays, type LocalDate } from "@/domain/dates";
 import { DomainError, FieldErrorCollector } from "@/domain/errors";
 import {
   classifyDuplicates,
@@ -44,6 +45,7 @@ import type { Executor } from "./executor";
 import { isUniqueViolation } from "./executor";
 import { toLedgerTransaction } from "./mappers";
 import { closedPeriodsContaining } from "./periods";
+import * as plannedRepo from "./planned";
 import { flagPeriods } from "./review-flags";
 import { listRuleRows, rulesForAccount, suggestFromRules } from "./rules";
 import {
@@ -356,14 +358,21 @@ export async function planPreview(
   const ruleRows = rulesForAccount(await listRuleRows(ex), input.accountId);
   const activeCats = [...cats.values()].filter((c) => c.archivedAt === null);
 
-  const suggest = (row: ImportedRow): { categoryId: string; ruleId: string | null } | null => {
+  const accountsById = new Map((await ex.select().from(s.accounts)).map((a) => [a.id, a]));
+  const suggest = (
+    row: ImportedRow,
+  ): { categoryId: string | null; ruleId: string | null } | null => {
     if (row.categoryName) {
       const n = norm(row.categoryName);
       const hit = activeCats.find((c) => norm(c.name) === n && compatible(row.direction, c));
       if (hit) return { categoryId: hit.id, ruleId: null };
     }
-    const found = suggestFromRules(row.description, ruleRows, cats, (c) =>
-      compatible(row.direction, c),
+    const found = suggestFromRules(
+      row.description,
+      ruleRows,
+      cats,
+      (c) => compatible(row.direction, c),
+      accountsById,
     );
     return found ? { categoryId: found.categoryId, ruleId: found.rule.id } : null;
   };
@@ -584,6 +593,7 @@ export async function commitImportWrite(
     counterId: string | null;
   };
   const accounts = new Map((await ex.select().from(s.accounts)).map((a) => [a.id, a]));
+  const ruleById = new Map((await ex.select().from(w3.categoryRules)).map((r) => [r.id, r]));
   const plan: Plan[] = [];
   const skipLines: number[] = [];
   let undecided = 0;
@@ -618,9 +628,15 @@ export async function commitImportWrite(
       continue;
     }
     const direction: "out" | "in" = (row.signedAmount as number) < 0 ? "out" : "in";
-    if (d?.transferAccountId) {
+    // Quy tắc loại `transfer` đã gợi ý cho dòng và người dùng không chọn gì khác → nhập thành chuyển nội bộ.
+    let transferId = d?.transferAccountId ?? null;
+    if (d?.transferAccountId === undefined && !d?.categoryId && row.suggestedByRuleId) {
+      const rr = ruleById.get(row.suggestedByRuleId);
+      if (rr?.kind === "transfer" && rr.transferAccountId) transferId = rr.transferAccountId;
+    }
+    if (transferId) {
       // Chuyển nội bộ (D5): không phải chi/thu, không có danh mục.
-      const counter = accounts.get(d.transferAccountId);
+      const counter = accounts.get(transferId);
       if (!counter || counter.id === account.id) {
         errors.add(key(row.line), `Dòng ${row.line}: cần hai tài khoản khác nhau.`);
       } else if (counter.archivedAt !== null) {
@@ -788,6 +804,45 @@ export async function commitImportWrite(
       if (periods.length === 0) continue;
       await flagPeriods(ex, periods, "transaction_created", { transactionId: txIds[i] as string });
       for (const c of periods) flagged.add(c.id);
+    }
+  }
+
+  // Trả thẻ ↔ kế hoạch trả thẻ (D13.1): khớp chuyển nội bộ tiền ra tới thẻ với khoản kế hoạch của kỳ sao kê.
+  const cardPlans = plan.some((p) => p.type === "transfer" && ends(p).from === account.id)
+    ? await ex
+        .select({ item: s.plannedItems, cardId: planning.cardStatements.cardAccountId })
+        .from(s.plannedItems)
+        .innerJoin(
+          planning.cardStatements,
+          eq(planning.cardStatements.plannedItemId, s.plannedItems.id),
+        )
+        .where(
+          and(
+            eq(s.plannedItems.accountId, account.id),
+            eq(s.plannedItems.status, "planned"),
+            eq(s.plannedItems.direction, "out"),
+          ),
+        )
+    : [];
+  const usedPlans = new Set<string>();
+  for (let i = 0; i < plan.length; i++) {
+    const p = plan[i] as Plan;
+    if (p.type !== "transfer" || ends(p).from !== account.id) continue;
+    const amount = Math.abs(p.row.signedAmount as number);
+    let best: (typeof cardPlans)[number] | null = null;
+    let bestGap = Infinity;
+    for (const c of cardPlans) {
+      if (usedPlans.has(c.item.id) || c.cardId !== p.counterId || c.item.amount !== amount)
+        continue;
+      const gap = Math.abs(diffDays(c.item.date as LocalDate, p.row.date as LocalDate));
+      if (gap <= 7 && gap < bestGap) {
+        best = c;
+        bestGap = gap;
+      }
+    }
+    if (best) {
+      usedPlans.add(best.item.id);
+      await plannedRepo.matchPlannedItem(ex, best.item.id, txIds[i] as string);
     }
   }
 

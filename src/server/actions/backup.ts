@@ -14,6 +14,7 @@ import { revalidateFinancialPages } from "@/server/action-support";
 import { parseInput, toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
+import { resolveRestoreContent } from "@/server/repo/backup-gzip";
 import { confirmRestoreFromContent, previewRestoreFromContent } from "@/server/repo/backup-restore";
 
 /** Bước 1: đọc và kiểm tệp sao lưu, trả bản xem trước. Không ghi gì. */
@@ -25,7 +26,8 @@ export async function previewRestore(
   const parsed = parseInput(previewRestoreInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    return ok(await previewRestoreFromContent(await getDb(), parsed.data.content));
+    const content = await resolveRestoreContent(parsed.data);
+    return ok(await previewRestoreFromContent(await getDb(), content));
   } catch (error) {
     return toErr(error);
   }
@@ -38,7 +40,12 @@ export async function confirmRestore(input: ConfirmRestoreInput): Promise<Result
   const parsed = parseInput(confirmRestoreInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    const outcome = await confirmRestoreFromContent(await getDb(), parsed.data, getToday());
+    const content = await resolveRestoreContent(parsed.data);
+    const outcome = await confirmRestoreFromContent(
+      await getDb(),
+      { ...parsed.data, content },
+      getToday(),
+    );
     if (!outcome.replayed) revalidateFinancialPages();
     return ok(outcome.result, { replayed: outcome.replayed });
   } catch (error) {
