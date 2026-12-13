@@ -605,7 +605,8 @@ async function restoreInto(db: Db, content: string, idempotencyKey = key()) {
     if (!preview.ok) return { preview, confirm: null };
     const confirm = await backupActions.confirmRestore({
       idempotencyKey,
-      fileSha256: preview.data.fileSha256,
+      previewHash: preview.data.previewHash,
+      content: original,
       previewToken: preview.data.previewToken,
       confirmReplaceAll: true,
     });
@@ -750,7 +751,8 @@ describe("khôi phục", () => {
     if (!preview.ok) throw new Error("preview");
     const input = {
       idempotencyKey: key(),
-      fileSha256: preview.data.fileSha256,
+      previewHash: preview.data.previewHash,
+      content: original,
       previewToken: preview.data.previewToken,
       confirmReplaceAll: true as const,
     };
@@ -783,7 +785,8 @@ describe("khôi phục", () => {
     const before = await count("transactions");
     const res = await backupActions.confirmRestore({
       idempotencyKey: key(),
-      fileSha256: preview.data.fileSha256,
+      previewHash: preview.data.previewHash,
+      content: original,
       previewToken: preview.data.previewToken,
       confirmReplaceAll: true,
     });
@@ -824,7 +827,8 @@ describe("khôi phục", () => {
     expect(res.data.errors.some((e) => e.table === "transaction_splits")).toBe(true);
     const confirm = await backupActions.confirmRestore({
       idempotencyKey: key(),
-      fileSha256: res.data.fileSha256,
+      previewHash: res.data.previewHash,
+      content,
       previewToken: res.data.previewToken,
       confirmReplaceAll: true,
     });
@@ -854,7 +858,8 @@ describe("khôi phục", () => {
     expect(res.data.errors[0]!.message).toMatch(/chưa được hỗ trợ/);
     const confirm = await backupActions.confirmRestore({
       idempotencyKey: key(),
-      fileSha256: res.data.fileSha256,
+      previewHash: res.data.previewHash,
+      content,
       previewToken: res.data.previewToken,
       confirmReplaceAll: true,
       content,

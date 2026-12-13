@@ -33,37 +33,6 @@ import {
 import { withWriteTransaction, type Executor } from "./executor";
 
 // ---------------------------------------------------------------------------
-// Bộ đệm ngắn hạn của tệp đã xem trước (dự phòng khi client không gửi lại `content`)
-// ---------------------------------------------------------------------------
-
-const PREVIEW_TTL_MS = 15 * 60 * 1000;
-const PREVIEW_MAX_ENTRIES = 3;
-const globalCache = globalThis as unknown as {
-  __soTienRestorePreviews?: Map<string, { content: string; at: number }>;
-};
-const previews = (globalCache.__soTienRestorePreviews ??= new Map());
-
-function rememberPreview(sha: string, content: string) {
-  const now = Date.now();
-  for (const [key, value] of previews) if (now - value.at > PREVIEW_TTL_MS) previews.delete(key);
-  previews.set(sha, { content, at: now });
-  while (previews.size > PREVIEW_MAX_ENTRIES) {
-    const oldest = previews.keys().next().value;
-    if (oldest === undefined) break;
-    previews.delete(oldest);
-  }
-}
-
-function recallPreview(sha: string): string | null {
-  const hit = previews.get(sha);
-  if (!hit || Date.now() - hit.at > PREVIEW_TTL_MS) {
-    previews.delete(sha);
-    return null;
-  }
-  return hit.content;
-}
-
-// ---------------------------------------------------------------------------
 // Xem trước
 // ---------------------------------------------------------------------------
 
@@ -135,6 +104,7 @@ export async function computeRestorePreview(
       parsed: null,
       vm: {
         fileSha256,
+        previewHash: fileSha256,
         fileSchemaVersion: fileVersion,
         appSchemaVersion: BACKUP_SCHEMA_VERSION,
         support: fileVersion > BACKUP_SCHEMA_VERSION ? "too_new" : "needs_migration",
@@ -165,6 +135,7 @@ export async function computeRestorePreview(
     parsed,
     vm: {
       fileSha256,
+      previewHash: fileSha256,
       fileSchemaVersion: parsed.fileVersion,
       appSchemaVersion: BACKUP_SCHEMA_VERSION,
       support: backupVersionSupport(parsed.fileVersion),
@@ -189,7 +160,6 @@ export async function previewRestoreFromContent(
   content: string,
 ): Promise<RestorePreviewVM> {
   const { vm } = await computeRestorePreview(db, content);
-  rememberPreview(vm.fileSha256, content);
   return vm;
 }
 
@@ -237,12 +207,9 @@ export async function confirmRestoreFromContent(
     .get();
   if (existing) return { result: await replayResult(db, existing, today), replayed: true };
 
-  const content = input.content ?? recallPreview(input.fileSha256);
-  if (content === null || content === undefined) {
-    throw new AppError("CONFLICT", "Phiên xem trước đã hết hạn. Hãy tải lại tệp và xem trước lại.");
-  }
+  const content = input.content;
   assertRestoreSize(content);
-  if (sha256Hex(content) !== input.fileSha256) {
+  if (sha256Hex(content) !== input.previewHash) {
     throw new AppError("CONFLICT", "Tệp không khớp bản đã xem trước. Hãy xem trước lại.");
   }
   const parsed = parseBackup(content, buildBackupSpec());
@@ -265,7 +232,7 @@ export async function confirmRestoreFromContent(
         .get();
       if (again) return { replay: again };
 
-      const token = previewTokenFor(input.fileSha256, await stateFingerprint(tx));
+      const token = previewTokenFor(input.previewHash, await stateFingerprint(tx));
       if (token !== input.previewToken) {
         throw new AppError(
           "CONFLICT",
@@ -277,7 +244,7 @@ export async function confirmRestoreFromContent(
         .insert(w3.restoreRuns)
         .values({
           idempotencyKey: input.idempotencyKey,
-          fileSha256: input.fileSha256,
+          fileSha256: input.previewHash,
           fileSchemaVersion: parsed.fileVersion,
           appSchemaVersion: BACKUP_SCHEMA_VERSION,
           counts: JSON.stringify(counts),

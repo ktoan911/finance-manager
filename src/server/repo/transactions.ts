@@ -4,6 +4,7 @@
  */
 import { and, desc, eq, gte, inArray, isNull, lt, lte, or, type SQL } from "drizzle-orm";
 import * as s from "@/db/schema";
+import * as w3 from "@/db/import-schema";
 import type { TransactionType } from "@/contracts/enums";
 import type { DateRange, LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
@@ -41,7 +42,8 @@ export interface TransactionInput {
   toAccountId?: string | null;
   merchant?: string | null;
   note?: string | null;
-  splits?: { categoryId: string; amount: number; note?: string | null }[];
+  /** Khi sửa: `id` của dòng hiện có = cập nhật tại chỗ (D16.2). */
+  splits?: { id?: string; categoryId: string; amount: number; note?: string | null }[];
   fee?: { amount: number; categoryId: string; accountId?: string | null } | null;
   idempotencyKey?: string | null;
 }
@@ -212,7 +214,132 @@ export async function createTransaction(
   };
 }
 
-export type TransactionPatch = Omit<TransactionInput, "idempotencyKey">;
+export type TransactionPatch = Omit<TransactionInput, "idempotencyKey"> & {
+  /** D16.2: cho phép gỡ chia tiền / liên kết hoàn tiền của dòng bị bỏ. */
+  confirmDetach?: boolean;
+};
+
+interface SplitSyncPlan {
+  keptIds: Set<string>;
+  /** Dòng hiện có sẽ bị xóa. */
+  dropIds: string[];
+  /** Dòng có chia tiền/hoàn liên kết cần gỡ (đã được xác nhận). */
+  detachSplitIds: string[];
+  /** Liên kết hoàn tiền gắn cả giao dịch (không theo dòng) cần gỡ khi giao dịch hết là khoản chi. */
+  detachWholeRefundTx: boolean;
+  /** Dòng giữ lại đổi số tiền: phần của chủ sở hữu hấp thụ chênh lệch. */
+  shareAdjustments: { shareId: string; total: number; myShare: number }[];
+}
+
+/**
+ * Lập kế hoạch đồng bộ dòng tách theo id (D16.2), kiểm hết trước khi ghi:
+ * dòng có `id` → cập nhật tại chỗ; không `id` → chèn; dòng hiện có vắng mặt → xóa. Dòng bị bỏ (hoặc mất khả năng
+ * chia/hoàn vì giao dịch không còn là khoản chi) đang có chia tiền / liên kết hoàn tiền ⇒ `CONFLICT` kèm danh
+ * sách, trừ khi `confirmDetach`.
+ */
+async function planSplitSync(
+  ex: Executor,
+  transactionId: string,
+  existing: readonly s.TransactionSplitRow[],
+  input: TransactionPatch,
+): Promise<SplitSyncPlan> {
+  const wanted = input.splits ?? [];
+  const byId = new Map(existing.map((sp) => [sp.id, sp]));
+  const keptIds = new Set<string>();
+  for (const sp of wanted) {
+    if (!sp.id) continue;
+    if (!byId.has(sp.id)) {
+      throw new DomainError("VALIDATION", "Dòng tách không thuộc giao dịch này", {
+        splits: [`Không tìm thấy dòng ${sp.id}`],
+      });
+    }
+    if (keptIds.has(sp.id)) throw new DomainError("VALIDATION", "Một dòng tách xuất hiện hai lần");
+    keptIds.add(sp.id);
+  }
+  const categorized =
+    input.type === "income" || input.type === "expense" || input.type === "refund";
+  const dropIds = existing.filter((sp) => !categorized || !keptIds.has(sp.id)).map((sp) => sp.id);
+  // Chia tiền và hoàn liên kết chỉ có nghĩa với giao dịch chi.
+  const stopsBeingExpense = input.type !== "expense";
+  const detachSplitIds = stopsBeingExpense ? existing.map((sp) => sp.id) : dropIds;
+
+  const shares = detachSplitIds.length
+    ? await ex.select().from(w3.costShares).where(inArray(w3.costShares.splitId, detachSplitIds))
+    : [];
+  const splitRefunds = detachSplitIds.length
+    ? await ex
+        .select()
+        .from(w3.refundLinks)
+        .where(inArray(w3.refundLinks.originalSplitId, detachSplitIds))
+    : [];
+  const wholeRefunds = stopsBeingExpense
+    ? await ex
+        .select()
+        .from(w3.refundLinks)
+        .where(
+          and(
+            eq(w3.refundLinks.originalTransactionId, transactionId),
+            isNull(w3.refundLinks.originalSplitId),
+          ),
+        )
+    : [];
+  if (shares.length + splitRefunds.length + wholeRefunds.length > 0 && !input.confirmDetach) {
+    throw new DomainError(
+      "CONFLICT",
+      "Dòng bị bỏ đang có chia tiền hoặc hoàn tiền liên kết. Xác nhận để gỡ liên kết.",
+      {
+        detach: [
+          ...shares.map((x) => `Chia tiền của dòng ${x.splitId}`),
+          ...[...splitRefunds, ...wholeRefunds].map(
+            (x) =>
+              `Hoàn tiền ${x.refundTransactionId} liên kết ${x.originalSplitId ?? "cả giao dịch"}`,
+          ),
+        ],
+      },
+    );
+  }
+
+  const shareAdjustments: SplitSyncPlan["shareAdjustments"] = [];
+  if (!stopsBeingExpense) {
+    for (const sp of wanted) {
+      const old = sp.id ? byId.get(sp.id) : undefined;
+      if (!sp.id || !old || old.amount === sp.amount) continue;
+      const share = await ex
+        .select()
+        .from(w3.costShares)
+        .where(eq(w3.costShares.splitId, sp.id))
+        .get();
+      if (share) {
+        const myShare = share.myShare + (sp.amount - old.amount);
+        if (myShare < (share.kind === "split" ? 1 : 0)) {
+          throw new DomainError(
+            "CONFLICT",
+            "Số tiền mới nhỏ hơn phần đã chia cho người khác. Sửa chia tiền của dòng này trước.",
+            { splits: [`Dòng ${sp.id} có chia tiền`] },
+          );
+        }
+        shareAdjustments.push({ shareId: share.id, total: sp.amount, myShare });
+      }
+      const refunded = (
+        await ex.select().from(w3.refundLinks).where(eq(w3.refundLinks.originalSplitId, sp.id))
+      ).reduce((a, l) => a + l.amount, 0);
+      if (refunded > sp.amount) {
+        throw new DomainError(
+          "CONFLICT",
+          "Số tiền mới nhỏ hơn số đã hoàn liên kết. Gỡ liên kết hoàn tiền trước.",
+          { splits: [`Dòng ${sp.id} có hoàn tiền liên kết`] },
+        );
+      }
+    }
+  }
+  return {
+    keptIds,
+    dropIds,
+    detachSplitIds,
+    detachWholeRefundTx: wholeRefunds.length > 0,
+    shareAdjustments,
+  };
+}
 
 /** Sửa giao dịch: thay toàn bộ nội dung + dòng tách + phí. Chạm kỳ đã chốt (ngày cũ hoặc mới) ⇒ cờ xem lại. */
 export async function updateTransaction(
@@ -236,8 +363,24 @@ export async function updateTransaction(
   ]);
   assertValidTransactionDraft(toDraft(input), await draftContext(ex, allow));
 
-  // Xóa dòng tách cũ trước khi đổi loại (trigger chặn transfer/adjustment có dòng tách).
-  await ex.delete(s.transactionSplits).where(eq(s.transactionSplits.transactionId, id));
+  const plan = await planSplitSync(ex, id, current.splits, input);
+  // Gỡ liên kết đã xác nhận rồi xóa dòng bị bỏ TRƯỚC khi đổi loại (trigger chặn transfer/adjustment có dòng tách).
+  if (plan.detachSplitIds.length > 0) {
+    await ex
+      .delete(w3.refundLinks)
+      .where(inArray(w3.refundLinks.originalSplitId, plan.detachSplitIds));
+    await ex.delete(w3.costShares).where(inArray(w3.costShares.splitId, plan.detachSplitIds));
+  }
+  if (plan.detachWholeRefundTx) {
+    await ex
+      .delete(w3.refundLinks)
+      .where(
+        and(eq(w3.refundLinks.originalTransactionId, id), isNull(w3.refundLinks.originalSplitId)),
+      );
+  }
+  if (plan.dropIds.length > 0) {
+    await ex.delete(s.transactionSplits).where(inArray(s.transactionSplits.id, plan.dropIds));
+  }
   await ex
     .update(s.transactions)
     .set({
@@ -250,11 +393,36 @@ export async function updateTransaction(
       note: input.note ?? null,
     })
     .where(eq(s.transactions.id, id));
-  await insertSplits(
-    ex,
-    id,
-    input.type === "transfer" || input.type === "adjustment" ? [] : input.splits,
-  );
+  for (const adj of plan.shareAdjustments) {
+    await ex
+      .update(w3.costShares)
+      .set({ totalAmount: adj.total, myShare: adj.myShare, updatedAt: Date.now() })
+      .where(eq(w3.costShares.id, adj.shareId));
+  }
+  if (input.type !== "transfer" && input.type !== "adjustment") {
+    const wanted = input.splits ?? [];
+    for (const [i, sp] of wanted.entries()) {
+      if (sp.id) {
+        await ex
+          .update(s.transactionSplits)
+          .set({
+            categoryId: sp.categoryId,
+            amount: sp.amount,
+            note: sp.note ?? null,
+            sortOrder: i,
+          })
+          .where(eq(s.transactionSplits.id, sp.id));
+      } else {
+        await ex.insert(s.transactionSplits).values({
+          transactionId: id,
+          categoryId: sp.categoryId,
+          amount: sp.amount,
+          note: sp.note ?? null,
+          sortOrder: i,
+        });
+      }
+    }
+  }
 
   const now = Date.now();
   const touchedDates = [toLocalDate(current.transaction.date), input.date];
