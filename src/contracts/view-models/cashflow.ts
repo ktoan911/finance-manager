@@ -1,6 +1,6 @@
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
-import type { AccountRef, DateRangeVM, PlannedItemRef } from "./common";
+import type { AccountRef, DateRangeVM, PlannedItemRef, TimeFilterNavVM } from "./common";
 
 /**
  * Một dòng cấu thành con số "Còn tiêu được đến kỳ lương" (D7). `amount` có dấu:
@@ -63,6 +63,8 @@ export interface CashflowVM {
   today: LocalDate;
   /** Phần thực tế của `series`: khoảng lọc cắt tại hết hôm nay. */
   historyRange: DateRangeVM;
+  /** Điều hướng + độ phủ dữ liệu của bộ lọc lịch sử (D4c, FE-4/FE-6). */
+  historyNav?: TimeFilterNavVM;
   nextPayday: LocalDate;
   daysUntilPayday: number;
   /** Mốc cuối (nửa mở) của đường dự báo = ngày lương kế + tầm nhìn cấu hình. */

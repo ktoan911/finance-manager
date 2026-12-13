@@ -6,11 +6,11 @@
  *   (gồm quy tắc kỳ chuyển tiếp D4). Không bao giờ chỉ dùng `settings.payDay`. Kỳ trước cũng vậy.
  * - Tháng/Tuần/Quý/Năm/Tùy chọn: lịch dương thuần.
  */
-import type { TimeFilter } from "@/contracts";
+import type { DataCoverage, TimeFilter, TimeFilterNavVM } from "@/contracts";
 import { resolveTimeFilter, shiftTimeFilter } from "@/contracts";
 import { scheduleFor } from "@/domain/budget";
 import { addDays, minDate, type DateRange, type LocalDate } from "@/domain/dates";
-import { resolvePeriod, resolvePreviousPeriod, type CoreData } from "./dataset";
+import { resolveNextPeriod, resolvePeriod, resolvePreviousPeriod, type CoreData } from "./dataset";
 
 export interface ResolvedFilter {
   time: TimeFilter;
@@ -21,6 +21,8 @@ export interface ResolvedFilter {
   anchor: LocalDate;
   /** Khoảng đầy đủ của kỳ trước cùng loại (so sánh). */
   previous: DateRange;
+  /** Khoảng đầy đủ của kỳ sau cùng loại. */
+  next: DateRange;
 }
 
 export function defaultFilterFor(core: CoreData, today: LocalDate): TimeFilter {
@@ -37,22 +39,48 @@ export function resolveFilter(core: CoreData, today: LocalDate, time?: TimeFilte
   const anchor = raw.kind === "custom" ? raw.start : raw.anchor;
   let range: DateRange;
   let previous: DateRange;
+  let next: DateRange;
   let normalized: TimeFilter;
+  const shapeRange = (p: { shape: DateRange }) => ({
+    start: p.shape.start,
+    endExclusive: p.shape.endExclusive,
+  });
   if (raw.kind === "payPeriod") {
     const period = resolvePeriod(core, raw.anchor);
-    range = { start: period.shape.start, endExclusive: period.shape.endExclusive };
-    const prev = resolvePreviousPeriod(core, period);
-    previous = { start: prev.shape.start, endExclusive: prev.shape.endExclusive };
+    range = shapeRange(period);
+    previous = shapeRange(resolvePreviousPeriod(core, period));
+    next = shapeRange(resolveNextPeriod(core, period));
     normalized = { kind: "payPeriod", anchor: range.start };
   } else {
     const ctx = ctxAt(core, anchor);
     range = resolveTimeFilter(raw, ctx);
     normalized = raw.kind === "custom" ? raw : { kind: raw.kind, anchor: range.start };
     previous = resolveTimeFilter(shiftTimeFilter(normalized, -1, ctx), ctx);
+    next = resolveTimeFilter(shiftTimeFilter(normalized, 1, ctx), ctx);
   }
   const end = minDate(range.endExclusive, addDays(today, 1));
   const elapsed = { start: range.start, endExclusive: end > range.start ? end : range.start };
-  return { time: normalized, range, elapsed, anchor, previous };
+  return { time: normalized, range, elapsed, anchor, previous, next };
+}
+
+/** FE-6: độ phủ dữ liệu của một khoảng so với ngày bắt đầu có dữ liệu. */
+export function coverage(range: DateRange, dataStartDate: LocalDate | null): DataCoverage {
+  if (dataStartDate === null || dataStartDate >= range.endExclusive) return "none";
+  return dataStartDate > range.start ? "partial" : "full";
+}
+
+/** FE-4/FE-6: kỳ trước/sau theo D4c và độ phủ dữ liệu của kỳ đang xem và kỳ so sánh. */
+export function filterNav(
+  core: Pick<CoreData, "dataStartDate">,
+  f: Pick<ResolvedFilter, "range" | "previous" | "next">,
+): TimeFilterNavVM {
+  return {
+    prevAnchor: f.previous.start,
+    nextAnchor: f.next.start,
+    dataStartDate: core.dataStartDate,
+    periodHasData: coverage(f.range, core.dataStartDate),
+    previousPeriodHasData: coverage(f.previous, core.dataStartDate),
+  };
 }
 
 /** Khoảng nửa mở của một bộ lọc bất kỳ (danh sách giao dịch). */

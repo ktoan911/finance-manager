@@ -13,7 +13,7 @@ import {
   shortfallVM,
   upcomingPlanned,
 } from "./cashflow";
-import { resolveFilter } from "./filter";
+import { coverage, filterNav, resolveFilter } from "./filter";
 import { computeBudget, coverRanges, loadDataSet, resolvePeriod } from "./dataset";
 import { budgetPeriodRefVM, categoryRef, compare, periodRefVM, rangeVM } from "./refs";
 
@@ -65,7 +65,16 @@ export async function buildOverviewVM(
     period: periodRefVM(ds, core.period, today),
     nextPayday: core.nextPayday,
     daysUntilPayday: diffDays(today, core.nextPayday),
-    filter: { time: filter.time, range: rangeVM(ds, filter.range, today), anchor: filter.anchor },
+    filter: {
+      time: filter.time,
+      range: rangeVM(ds, filter.range, today),
+      anchor: filter.anchor,
+      // Kỳ so sánh thực tế là cùng số ngày đầu kỳ trước: độ phủ tính trên khoảng đó.
+      nav: {
+        ...filterNav(ds, filter),
+        previousPeriodHasData: coverage(prevRange, ds.dataStartDate),
+      },
+    },
     headline: {
       availableUntilPayday: core.available.amount,
       currentBalance: core.currentBalance,

@@ -722,3 +722,64 @@ describe("BE-5/BE-6: gửi lại cùng khóa", () => {
     );
   });
 });
+
+describe("FE-4/FE-6: điều hướng kỳ và độ phủ dữ liệu", () => {
+  it("prevAnchor/nextAnchor theo kỳ đã lưu/lịch có hiệu lực; dataStartDate và periodHasData", async () => {
+    const ov = await overviewQueries.getOverview();
+    // Fixture: số dư đầu và giao dịch đầu tiên ở đầu kỳ trước (P).
+    expect(ov.filter.nav).toEqual({
+      prevAnchor: P,
+      nextAnchor: B,
+      dataStartDate: P,
+      periodHasData: "full",
+      previousPeriodHasData: "full",
+    });
+
+    // Kỳ trước P: kỳ so sánh trước nó chưa có dữ liệu.
+    const atP = await overviewQueries.getOverview({ time: { kind: "payPeriod", anchor: P } });
+    expect(atP.filter.nav).toMatchObject({
+      prevAnchor: "2026-09-25",
+      periodHasData: "full",
+      previousPeriodHasData: "none",
+    });
+
+    // Khoảng bắt đầu trước ngày có dữ liệu → partial; hoàn toàn trước → none.
+    const list = await transactionsQueries.listTransactions({
+      time: { kind: "custom", start: "2026-10-20", endExclusive: "2026-11-01" },
+    });
+    expect(list.nav?.periodHasData).toBe("partial");
+    const empty = await transactionsQueries.listTransactions({
+      time: { kind: "month", anchor: "2026-09-10" },
+    });
+    expect(empty.nav).toMatchObject({
+      periodHasData: "none",
+      prevAnchor: "2026-08-01",
+      nextAnchor: "2026-10-01",
+    });
+
+    const cf = await cashflowQueries.getCashflow();
+    expect(cf.historyNav).toMatchObject({ prevAnchor: P, nextAnchor: B, periodHasData: "full" });
+
+    const budget = await budgetQueries.getBudgetPeriod({ anchor: "2026-10-01" });
+    expect(budget.nav).toMatchObject({
+      prevAnchor: "2026-08-25",
+      nextAnchor: P,
+      periodHasData: "none",
+    });
+  });
+
+  it("sau khi đổi ngày lương: nút kỳ sau đi tới kỳ chuyển tiếp theo lịch mới", async () => {
+    expect((await settingsActions.updateSettings({ payDay: 10 })).ok).toBe(true);
+    const atB = await overviewQueries.getOverview({ time: { kind: "payPeriod", anchor: B } });
+    expect(atB.filter.range).toMatchObject({ start: B, endExclusive: "2027-01-25" });
+    expect(atB.filter.nav).toMatchObject({ prevAnchor: A, nextAnchor: "2027-01-25" });
+    const transition = await overviewQueries.getOverview({
+      time: { kind: "payPeriod", anchor: "2027-01-30" },
+    });
+    expect(transition.filter.range).toMatchObject({
+      start: "2027-01-25",
+      endExclusive: "2027-02-10",
+    });
+    expect(transition.filter.nav?.nextAnchor).toBe("2027-02-10");
+  });
+});

@@ -72,6 +72,29 @@ export interface TransitionInfoVM {
   label: string;
 }
 
+/** Độ phủ dữ liệu của một khoảng so với ngày bắt đầu có dữ liệu (`dataStartDate`). */
+export type DataCoverage = "none" | "partial" | "full";
+
+/**
+ * Điều hướng + độ phủ dữ liệu của bộ lọc thời gian đã resolve (D4c, FE-4/FE-6). Nút trước/sau
+ * dùng `prevAnchor`/`nextAnchor` (kỳ đã lưu hoặc lịch có hiệu lực), không tự tính theo payDay.
+ */
+export interface TimeFilterNavVM {
+  /** Ngày neo (= ngày bắt đầu) của kỳ trước cùng loại. */
+  prevAnchor: LocalDate;
+  /** Ngày neo (= ngày bắt đầu) của kỳ sau cùng loại. */
+  nextAnchor: LocalDate;
+  /** Ngày sớm nhất có dữ liệu: min(ngày số dư đầu các tài khoản, giao dịch đầu tiên); null nếu chưa có gì. */
+  dataStartDate: LocalDate | null;
+  /**
+   * Khoảng đang xem so với `dataStartDate`: `none` (kết thúc trước ngày có dữ liệu, hoặc chưa có dữ liệu),
+   * `partial` (bắt đầu trước ngày có dữ liệu), `full`. UI hiện "kỳ thiếu dữ liệu" thay vì ¥0.
+   */
+  periodHasData: DataCoverage;
+  /** Như trên, cho khoảng của kỳ trước dùng để so sánh. */
+  previousPeriodHasData: DataCoverage;
+}
+
 /** Kỳ ngân sách/báo cáo đang xem. */
 export interface PeriodRefVM extends DateRangeVM {
   /** Id bản ghi `budget_periods`; null nếu kỳ chưa được tạo (chỉ là kỳ tính theo lịch). */

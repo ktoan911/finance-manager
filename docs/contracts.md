@@ -134,6 +134,14 @@ advanceIn, advanceOut, rolloverIn, rolloverOut, adjustedLimit, spent, remaining`
   với `label` "Kỳ chuyển tiếp N ngày · hạn mức theo tỷ lệ"; `null` với kỳ thường.
 - **Bộ lọc "Kỳ lương"** (D4c): khoảng = kỳ đã lưu chứa ngày neo, hoặc kỳ dự kiến theo lịch có hiệu lực tại
   ngày neo; đơn vị mặc định theo chế độ của kỳ chứa hôm nay. Áp dụng cho mọi màn.
+- **Điều hướng và độ phủ dữ liệu** (FE-4/FE-6): `TimeFilterNavVM` (tùy chọn) ở `OverviewVM.filter.nav`,
+  `TransactionListVM.nav`, `CashflowVM.historyNav`, `BudgetPeriodVM.nav` = `{ prevAnchor, nextAnchor,
+dataStartDate, periodHasData, previousPeriodHasData }`. Nút kỳ trước/sau dùng `prevAnchor`/`nextAnchor`
+  (theo D4c, không tự tính theo `payDay`). `dataStartDate` = min(ngày số dư đầu các tài khoản, giao dịch
+  đầu tiên), `null` nếu chưa có gì. `periodHasData`/`previousPeriodHasData` ∈ `none | partial | full`:
+  `none` khi khoảng kết thúc trước `dataStartDate` (hoặc chưa có dữ liệu), `partial` khi bắt đầu trước,
+  `full` còn lại; UI hiện "kỳ thiếu dữ liệu" thay vì ¥0/"Bằng kỳ trước". Ở Tổng quan,
+  `previousPeriodHasData` tính trên đúng khoảng so sánh (cùng số ngày đầu kỳ trước).
 - **Bộ lọc ở Tổng quan** (D4a): `time` quyết định `spending`, so sánh kỳ trước và phần thực tế của
   `cashflowSeries`; khối `budget` + `advanceSummary` dùng kỳ đã lưu chứa ngày neo (`filter.anchor`);
   `headline`, `shortfall`, `upcoming`, dự báo luôn tính từ hôm nay. Ở Dòng tiền bộ lọc chỉ áp vào lịch sử.

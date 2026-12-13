@@ -1,0 +1,8 @@
+# HANDOFF (task_b5888c6fd7f9, kiểm định vòng 2 backend) — tạm dừng vì hạn mức
+
+- Đã xong, commit 18868c4: BE-1 (D4c, src/server/repo/views/filter.ts), BE-2 (D6b, domain/budget/periods.ts transitionProration/prorateLimit, PeriodRefVM.transition), BE-3 (views/dataset.ts nạp theo khoảng + SUM ở SQL, repo/transactions.ts pagedTransactionIds/sumEffectsBefore/accountActivity), BE-4 (repo/budget.ts loadBudgetContext + writeMovement tính trong bộ nhớ; vercel.json hnd1; docs/deploy.md), BE-5/6 (tra khóa trước + so cùng thao tác), BE-7 (kết quả action dựng trong transaction), BE-8 (executor: hết lượt → CONFLICT). Perf 20k giao dịch: đọc 2–36 ms, transferBudget 9 câu lệnh.
+- BE-9: đã giải quyết bởi closedSnapshot/snapshotDiff (874f721); domain diffSnapshot không dùng.
+- WIP chưa kiểm đủ (commit này): FE-4/FE-6 theo yêu cầu điều phối — TimeFilterNavVM (contracts/view-models/common.ts) ở OverviewVM.filter.nav, TransactionListVM.nav, CashflowVM.historyNav, BudgetPeriodVM.nav; filterNav/coverage trong views/filter.ts; CoreData.dataStartDate/firstTransactionDate trong views/dataset.ts; test ở tests/integration/server-actions.test.ts (describe "FE-4/FE-6", đã chạy riêng: đạt). docs/contracts.md: kiểm đã có mục "Điều hướng và độ phủ dữ liệu" chưa (lệnh cuối bị dừng giữa chừng).
+- Chưa chạy lại toàn bộ sau WIP: `pnpm lint && pnpm typecheck && pnpm test && pnpm test:acceptance && pnpm build`, và `REVIEW_PERF=1 pnpm vitest run tests/review/backend-perf.test.ts`.
+- Không cần migration chỉ mục (đo đã đạt mục tiêu), nên không đụng 0006/0007.
+- Bước tiếp: chạy lệnh kiểm ở trên, sửa nếu đỏ, commit, rồi worker_done (ghi các trường nav mới để điều phối báo frontend).

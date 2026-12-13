@@ -29,7 +29,7 @@ import {
   type DataSet,
   type ResolvedPeriod,
 } from "./dataset";
-import { resolveFilter } from "./filter";
+import { filterNav, resolveFilter } from "./filter";
 import type { Executor } from "../executor";
 import { accountRef, plannedRef, rangeVM } from "./refs";
 
@@ -253,6 +253,7 @@ export async function buildCashflowVM(
   return {
     today,
     historyRange: rangeVM(ds, filter.elapsed, today),
+    historyNav: filterNav(ds, filter),
     nextPayday: core.nextPayday,
     daysUntilPayday: diffDays(today, core.nextPayday),
     horizonEndExclusive: core.horizonEndExclusive,

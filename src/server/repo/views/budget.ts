@@ -36,6 +36,7 @@ import {
   type DataSet,
   type ResolvedPeriod,
 } from "./dataset";
+import { filterNav } from "./filter";
 import { budgetPeriodRefVM, categoryRef, goalRef, periodRefVM, rangeVM } from "./refs";
 
 export function amountsOf(line: BudgetLine): BudgetLineAmounts {
@@ -355,8 +356,18 @@ export async function buildBudgetPeriodVM(
         .map((l) => ({ category: l.category, remaining: l.remaining })),
     },
     closedSnapshot,
+    nav: filterNav(ds, {
+      range: rangeOfShape(period),
+      previous: rangeOfShape(previous),
+      next: rangeOfShape(next),
+    }),
   };
 }
+
+const rangeOfShape = (p: ResolvedPeriod): DateRange => ({
+  start: p.shape.start,
+  endExclusive: p.shape.endExclusive,
+});
 
 // ---------------------------------------------------------------------------
 // Kỳ đã chốt: "Số liệu khi chốt" và chênh với "Hiện tại" (D6)

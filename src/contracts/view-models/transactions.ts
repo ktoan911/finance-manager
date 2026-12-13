@@ -2,7 +2,7 @@ import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
 import type { TransactionType } from "../enums";
 import type { TransactionListQueryData } from "../transaction-filter";
-import type { AccountRef, CategoryRef, DateRangeVM } from "./common";
+import type { AccountRef, CategoryRef, DateRangeVM, TimeFilterNavVM } from "./common";
 
 export interface TransactionSplitVM {
   id: string;
@@ -56,6 +56,8 @@ export interface TransactionListVM {
   /** Bộ lọc đã chuẩn hóa (dùng lại để dựng URL). */
   query: TransactionListQueryData;
   range: DateRangeVM;
+  /** Điều hướng + độ phủ dữ liệu của bộ lọc (D4c, FE-4/FE-6). */
+  nav?: TimeFilterNavVM;
   items: TransactionRowVM[];
   pagination: PaginationVM;
   /** Tổng trên toàn bộ kết quả lọc (không chỉ trang hiện tại). */

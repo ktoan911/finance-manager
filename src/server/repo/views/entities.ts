@@ -27,7 +27,7 @@ import {
   sumEffectsBefore,
 } from "../transactions";
 import { loadCore, type CoreData } from "./dataset";
-import { resolveFilter } from "./filter";
+import { filterNav, resolveFilter } from "./filter";
 import {
   accountRef,
   categoryRef,
@@ -140,7 +140,8 @@ export async function buildTransactionListVM(
 ): Promise<TransactionListVM> {
   const core = await loadCore(ex, today);
   // BE-1/D4c: "Kỳ lương" theo kỳ đã lưu hoặc lịch có hiệu lực tại ngày neo.
-  const { range, time } = resolveFilter(core, today, query.time);
+  const resolved = resolveFilter(core, today, query.time);
+  const { range, time } = resolved;
   const filter = {
     range,
     accountId: query.accountId,
@@ -175,6 +176,7 @@ export async function buildTransactionListVM(
   return {
     query: { ...query, time, page },
     range: rangeVM(core, range, today),
+    nav: filterNav(core, resolved),
     items,
     pagination: { page, pageSize: query.pageSize, totalItems: res.totalItems, totalPages },
     totals: {

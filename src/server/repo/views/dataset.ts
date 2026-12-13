@@ -6,7 +6,7 @@
  *
  * Không import `server-only` để script (in OverviewVM) dùng được; query gọi qua `requireOwner()`.
  */
-import { asc } from "drizzle-orm";
+import { asc, isNull, sql } from "drizzle-orm";
 import * as s from "@/db/schema";
 import {
   computeBudgetPeriod,
@@ -36,7 +36,7 @@ import {
   toPlannedFlow,
 } from "../mappers";
 import { BASELINE_EFFECTIVE_FROM, DEFAULT_SETTINGS } from "../settings";
-import { hasLiveTransactions, loadLedger, sumEffectsBefore } from "../transactions";
+import { loadLedger, sumEffectsBefore } from "../transactions";
 
 /** Các bảng nhỏ, nạp đủ (không phụ thuộc số giao dịch). */
 export interface CoreData {
@@ -67,6 +67,10 @@ export interface CoreData {
   goalById: Map<string, s.GoalRow>;
   periodById: Map<string, s.BudgetPeriodRow>;
   plannedFlows: PlannedFlow[];
+  /** Ngày giao dịch (còn hiệu lực) sớm nhất; null nếu chưa có. */
+  firstTransactionDate: LocalDate | null;
+  /** FE-6: min(ngày số dư đầu các tài khoản, giao dịch đầu tiên); null nếu chưa có gì. */
+  dataStartDate: LocalDate | null;
 }
 
 export interface DataSet extends CoreData {
@@ -95,6 +99,7 @@ export async function loadCore(ex: Executor, today: LocalDate): Promise<CoreData
     plannedRows,
     reviewFlags,
     snapshots,
+    firstTx,
   ] = await Promise.all([
     ex.select().from(s.settings),
     ex.select().from(s.payScheduleHistory).orderBy(asc(s.payScheduleHistory.effectiveFrom)),
@@ -110,7 +115,16 @@ export async function loadCore(ex: Executor, today: LocalDate): Promise<CoreData
       .orderBy(asc(s.plannedItems.date), asc(s.plannedItems.createdAt)),
     ex.select().from(s.periodReviewFlags).orderBy(asc(s.periodReviewFlags.createdAt)),
     ex.select().from(s.periodSnapshots),
+    ex
+      .select({ date: sql<string | null>`min(${s.transactions.date})` })
+      .from(s.transactions)
+      .where(isNull(s.transactions.deletedAt)),
   ]);
+  const firstTransactionDate = (firstTx[0]?.date ?? null) as LocalDate | null;
+  const dataStartDate = [
+    ...accounts.map((a) => a.openingDate as LocalDate),
+    ...(firstTransactionDate ? [firstTransactionDate] : []),
+  ].reduce<LocalDate | null>((m, d) => (m === null || d < m ? d : m), null);
 
   const row = settingsRows[0];
   const settings: CoreData["settings"] = {
@@ -166,6 +180,8 @@ export async function loadCore(ex: Executor, today: LocalDate): Promise<CoreData
     goalById: new Map(goals.map((g) => [g.id, g])),
     periodById: new Map(periods.map((p) => [p.id, p])),
     plannedFlows: plannedRows.map(toPlannedFlow),
+    firstTransactionDate,
+    dataStartDate,
   };
 }
 
@@ -189,8 +205,8 @@ export function coverRanges(ranges: readonly DateRange[], floor: DateRange): Dat
 
 /**
  * Nạp core rồi giao dịch trong `span(core)` (mặc định: rỗng, chỉ có số dư đến hết hôm nay).
- * Tổng cộng: 11 câu đọc bảng nhỏ + 2 câu SUM số dư + 1 câu giao dịch (JOIN dòng tách) + 1 câu kiểm
- * có giao dịch, chạy song song.
+ * Tổng cộng: 12 câu đọc bảng nhỏ (gồm ngày giao dịch đầu tiên) + 2 câu SUM số dư + 1 câu giao dịch
+ * (JOIN dòng tách), chạy song song.
  */
 export async function loadDataSet(
   ex: Executor,
@@ -199,11 +215,11 @@ export async function loadDataSet(
 ): Promise<DataSet> {
   const core = await loadCore(ex, today);
   const range = coverRanges([span ? span(core) : emptySpan(today)], emptySpan(today));
-  const [before, ledger, hasTransactions] = await Promise.all([
+  const [before, ledger] = await Promise.all([
     sumEffectsBefore(ex, range.start),
     range.endExclusive > range.start ? loadLedger(ex, { range }) : Promise.resolve([]),
-    hasLiveTransactions(ex),
   ]);
+  const hasTransactions = core.firstTransactionDate !== null;
   const cashflowAccounts = core.accounts.map((a) => {
     const acc = toCashflowAccount(a);
     return { ...acc, openingBalance: yen(acc.openingBalance + (before.get(a.id) ?? 0)) };
