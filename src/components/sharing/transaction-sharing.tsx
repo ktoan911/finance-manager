@@ -135,7 +135,12 @@ export function TransactionSharing({
           <h2 id="participants-heading" className="text-block font-[650] lg:text-block-lg">
             {share.kind === "split" ? "Chia tiền" : "Chi hộ"} · {share.category.name}
           </h2>
-          <div className="overflow-x-auto rounded-xl border border-border bg-card">
+          <div
+            className="overflow-x-auto rounded-xl border border-border bg-card"
+            tabIndex={0}
+            role="region"
+            aria-label="Bảng phần của từng người"
+          >
             <table className="w-full text-sm" data-testid="participants-table">
               <caption className="sr-only">Phần của từng người</caption>
               <thead className="bg-muted">

@@ -712,7 +712,7 @@ function SeriesChart({
           const isCurrent = i === vm.series.length - 1;
           if (missing(s, i)) {
             return (
-              <li key={s.range.start} className="grid grid-cols-[7.5rem_1fr] items-center gap-2">
+              <li key={s.range.start} className="grid grid-cols-[9.5rem_1fr] items-center gap-2">
                 <span className="num text-caption font-medium text-muted-foreground">
                   {labelOf(s)}
                 </span>
@@ -727,7 +727,7 @@ function SeriesChart({
               : { width, left: "50%" }
             : { width, left: 0 };
           return (
-            <li key={s.range.start} className="grid grid-cols-[7.5rem_1fr_auto] items-center gap-2">
+            <li key={s.range.start} className="grid grid-cols-[9.5rem_1fr_auto] items-center gap-2">
               <span className="num text-caption font-medium text-muted-foreground">
                 {labelOf(s)}
                 {s.isPartial ? <span className="block">Đang dở</span> : null}
@@ -806,10 +806,12 @@ function GroupsCard({
                     Xem
                     <ChevronRight aria-hidden="true" className="size-4" />
                   </Link>
-                ) : (
+                ) : g.group === "card_payment" ? (
                   <span className="inline-flex min-h-11 items-center text-caption text-muted-foreground">
                     Xem kỳ sao kê
                   </span>
+                ) : (
+                  <span className="inline-flex min-h-11 items-center" aria-hidden="true" />
                 )}
               </span>
             </li>
