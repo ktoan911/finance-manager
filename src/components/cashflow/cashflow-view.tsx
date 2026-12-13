@@ -33,10 +33,12 @@ import { KpiCard } from "@/components/common/kpi-card";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { PageHeader } from "@/components/shell/page-header";
+import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { buildBalanceRows } from "@/lib/ui/balance-series";
-import { fmtDate, fmtRange } from "@/lib/ui/format";
+import { fmtDate, fmtRange, shortfallText } from "@/lib/ui/format";
+import { TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
 import { describeTransaction } from "@/components/transactions/transaction-list";
 import { cn } from "@/lib/utils";
 import { PlannedFormSheet, type PlannedActions } from "./planned-form";
@@ -322,7 +324,7 @@ export function CashflowView({
                 </span>
                 <span
                   className={cn(
-                    "text-caption font-medium",
+                    "type-caption font-medium",
                     st.tone === "warn" ? "text-warning" : "text-muted-foreground",
                   )}
                 >
@@ -349,6 +351,7 @@ export function CashflowView({
         }
       />
       {filter}
+      <DataCoverageNotice nav={vm.historyNav} today={vm.today} />
 
       <div className="grid gap-3 sm:grid-cols-3 lg:gap-4">
         <KpiCard
@@ -431,7 +434,7 @@ export function CashflowView({
           status={
             vm.shortfall ? (
               <span className="num font-semibold text-negative">
-                Thiếu {formatYen(vm.shortfall.amount)} ngày {fmtDate(vm.shortfall.date, today)}
+                {shortfallText(vm.shortfall, today)}
               </span>
             ) : null
           }
@@ -446,15 +449,12 @@ export function CashflowView({
               Xem cách tính
             </a>
           }
-          className="[&_.text-kpi]:text-kpi-2 lg:[&_.text-kpi]:text-kpi-2-lg"
+          className="[&_.type-kpi]:type-kpi-2 lg:[&_.type-kpi]:type-kpi-2-lg"
         />
       </div>
 
       {vm.shortfall ? (
-        <Notice
-          tone="negative"
-          title={`Thiếu ${formatYen(vm.shortfall.amount)} ngày ${fmtDate(vm.shortfall.date, today)}`}
-        >
+        <Notice tone="negative" title={shortfallText(vm.shortfall, today)}>
           {vm.shortfall.causes.map((c) => (
             <span key={`${c.label}-${c.date}`} className="num block">
               {c.label} đến hạn ngày {fmtDate(c.date, today)}, cần trả{" "}
@@ -507,8 +507,8 @@ export function CashflowView({
           aria-label="Dòng cấu thành"
           className="flex scroll-mt-24 flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-4 lg:p-5"
         >
-          <h2 className="text-block font-[650] lg:text-block-lg">Dòng cấu thành</h2>
-          <p className="text-caption font-medium text-muted-foreground">
+          <h2 className="type-block font-[650] lg:type-block-lg">Dòng cấu thành</h2>
+          <p className="type-caption font-medium text-muted-foreground">
             Còn tiêu được = Số dư hiện tại + khoản thu đã xác nhận − khoản phải trả − dự phòng.
           </p>
           <table className="w-full text-sm" data-testid="components-table">
@@ -594,7 +594,7 @@ export function CashflowView({
 
       <section aria-label="Kế hoạch nhập tay" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-block font-[650] lg:text-block-lg">Kế hoạch nhập tay</h2>
+          <h2 className="type-block font-[650] lg:type-block-lg">Kế hoạch nhập tay</h2>
           {vm.overdueCount > 0 ? (
             <Badge variant="outline" className="gap-1 border-warning/50 text-warning">
               <TriangleAlert aria-hidden="true" className="size-3" />
@@ -623,7 +623,7 @@ export function CashflowView({
             plannedList(rangeItems, "Khoản kế hoạch trong khoảng đã chọn", "planned-table")
           )}
           {laterCount > 0 ? (
-            <p className="text-caption font-medium text-muted-foreground">
+            <p className="type-caption font-medium text-muted-foreground">
               {laterCount} khoản sau {fmtDate(addDays(range.endExclusive, -1), today)} nằm trong
               bảng số liệu của biểu đồ dự báo.
             </p>
@@ -679,7 +679,9 @@ export function CashflowView({
               <option value="">Chọn giao dịch</option>
               {matchCandidates.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {fmtDate(t.date, today)} · {describeTransaction(t)} · {formatYen(t.amount)}
+                  {fmtDate(t.date, today)} · {describeTransaction(t)} ·{" "}
+                  {t.toAccount ? `${t.account.name} → ${t.toAccount.name}` : t.account.name} ·{" "}
+                  {TRANSACTION_TYPE_UI[t.type].label} · {formatYen(t.amount)}
                 </option>
               ))}
             </NativeSelect>
@@ -687,7 +689,8 @@ export function CashflowView({
         </Field>
         {matchCandidates.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Chưa có giao dịch phù hợp trong 45 ngày gần đây.
+            Chưa tìm thấy giao dịch phù hợp trong danh sách gần đây. Kiểm tra hoặc thêm giao dịch
+            trong Giao dịch rồi thử lại.
           </p>
         ) : null}
         <FormError message={matchError} />

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ChevronLeft } from "lucide-react";
 import { transactionQueryFromSearchParams } from "@/contracts";
+import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { TextLink } from "@/components/common/text-link";
 import { PageHeader } from "@/components/shell/page-header";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
@@ -37,7 +38,13 @@ export default async function TransactionsPage({
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Giao dịch" />
-      <TimeFilterBar filter={time} range={vm.range} today={ctx.today} payDay={ctx.payDay}>
+      <TimeFilterBar
+        filter={time}
+        range={vm.range}
+        today={ctx.today}
+        payDay={ctx.payDay}
+        nav={vm.nav}
+      >
         {back ? (
           <TextLink href={back} data-testid="back-link">
             <ChevronLeft aria-hidden="true" className="size-4" />
@@ -45,6 +52,7 @@ export default async function TransactionsPage({
           </TextLink>
         ) : null}
       </TimeFilterBar>
+      <DataCoverageNotice nav={vm.nav} today={ctx.today} />
       <TransactionList
         vm={vm}
         today={ctx.today}

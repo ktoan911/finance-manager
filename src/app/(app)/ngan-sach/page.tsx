@@ -46,6 +46,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
         <TimeFilterBar
           filter={filter}
           range={{ start: vm.period.start, endExclusive: vm.period.endExclusive }}
+          nav={vm.nav}
           today={ctx.today}
           payDay={ctx.payDay}
           kinds={[ctx.defaultKind]}

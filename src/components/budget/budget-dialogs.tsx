@@ -86,13 +86,13 @@ function BeforeAfter({
 }) {
   return (
     <div className="flex flex-col gap-0.5 rounded-lg bg-muted px-3 py-2">
-      <span className="text-caption font-medium text-muted-foreground">{label}</span>
+      <span className="type-caption font-medium text-muted-foreground">{label}</span>
       <span className="num flex items-center gap-2 text-sm font-semibold">
         {formatYen(before)}
         <ArrowRight aria-label="thành" className="size-4" />
         <span className={cn(after < 0 && "text-negative")}>{formatYen(after)}</span>
       </span>
-      {note ? <span className="text-caption font-medium text-muted-foreground">{note}</span> : null}
+      {note ? <span className="type-caption font-medium text-muted-foreground">{note}</span> : null}
     </div>
   );
 }
@@ -337,6 +337,7 @@ export function AdvanceBudgetDialog({
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [preview, setPreview] = useState<BudgetEffectVM | null>(null);
+  const [changed, setChanged] = useState(false);
   const [step, setStep] = useState<"form" | "confirm" | "shortage">("form");
   const [checking, setChecking] = useState(false);
   const all = { ...form.fieldErrors, ...errors };
@@ -404,6 +405,25 @@ export function AdvanceBudgetDialog({
   };
 
   const submit = async (fromShortage: boolean) => {
+    // UI-12: kiểm lại bằng dryRun ngay trước khi ghi; số kỳ nguồn khác bản đã xem → giữ hộp thoại,
+    // cập nhật cảnh báo và yêu cầu xác nhận lại theo số mới.
+    const before = preview;
+    const fresh = await runPreview();
+    if (!fresh) return;
+    if (
+      !before ||
+      fresh.remainingBefore !== before.remainingBefore ||
+      fresh.remainingAfter !== before.remainingAfter
+    ) {
+      setChanged(true);
+      setStep(fresh.remainingAfter < 0 ? "shortage" : "confirm");
+      return;
+    }
+    if (fresh.remainingAfter < 0 && !fromShortage) {
+      setChanged(true);
+      setStep("shortage");
+      return;
+    }
     const result = await form.run((key) => actions.advanceBudget(input(key, false)));
     if (!result) return;
     if (!result.ok) {
@@ -541,6 +561,15 @@ export function AdvanceBudgetDialog({
         </form>
       ) : step === "confirm" ? (
         <div className="flex flex-col gap-3 text-sm">
+          {changed ? (
+            <p
+              role="alert"
+              data-testid="advance-changed"
+              className="rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 font-medium text-warning"
+            >
+              Số liệu vừa thay đổi. Xem lại số mới trước khi tiếp tục.
+            </p>
+          ) : null}
           {preview ? (
             <BeforeAfter
               label={`Còn lại kỳ nguồn trước / sau · ${srcName}`}
@@ -555,7 +584,10 @@ export function AdvanceBudgetDialog({
           </p>
           <FormError message={form.formError} />
           <DialogButtons
-            onCancel={() => setStep("form")}
+            onCancel={() => {
+              setChanged(false);
+              setStep("form");
+            }}
             submitLabel="Xác nhận ứng"
             pending={form.pending}
             type="button"
@@ -564,8 +596,20 @@ export function AdvanceBudgetDialog({
           />
         </div>
       ) : (
-        <div className="flex flex-col gap-3 text-sm" role="alert">
-          <p className="flex gap-2 rounded-lg border border-negative/40 bg-negative-surface px-3 py-2 text-negative">
+        <div className="flex flex-col gap-3 text-sm">
+          {changed ? (
+            <p
+              role="alert"
+              data-testid="advance-changed"
+              className="rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 font-medium text-warning"
+            >
+              Số liệu vừa thay đổi. Xem lại số mới trước khi tiếp tục.
+            </p>
+          ) : null}
+          <p
+            role="alert"
+            className="flex gap-2 rounded-lg border border-negative/40 bg-negative-surface px-3 py-2 text-negative"
+          >
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span className="num">
               {srcName} kỳ {sourceLabel} sẽ thiếu <strong>{formatYen(-remainingAfter)}</strong> sau
@@ -583,7 +627,10 @@ export function AdvanceBudgetDialog({
           <FormError message={form.formError} />
           <DialogButtons
             cancelLabel="Quay lại"
-            onCancel={() => setStep("form")}
+            onCancel={() => {
+              setChanged(false);
+              setStep("form");
+            }}
             submitLabel={`Vẫn ứng ${formatYen(value)}`}
             pending={form.pending}
             type="button"
@@ -730,10 +777,10 @@ export function AdjustBudgetDialog({
         onSubmit={async (e) => {
           e.preventDefault();
           const v: FieldErrors = {};
-          if (!cat) v.categoryId = ["Chọn danh mục và nhập lý do."];
-          if (moneyError(amount))
-            v.delta = ["Chọn tăng hoặc giảm hạn mức và nhập số tiền lớn hơn 0."];
-          if (!reason.trim()) v.reason = ["Chọn danh mục và nhập lý do."];
+          if (!cat) v.categoryId = ["Chọn danh mục."];
+          const amountErr = moneyError(amount);
+          if (amountErr) v.delta = [amountErr];
+          if (!reason.trim()) v.reason = ["Nhập lý do điều chỉnh."];
           setErrors(v);
           if (Object.keys(v).length) return focusFirstInvalid(formRef.current);
           const r = await form.run((key) =>

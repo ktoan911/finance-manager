@@ -171,10 +171,6 @@ test.describe("Drill-down và quay lại", () => {
   test("tham số back có ký tự tab không được thành liên kết ra ngoài (open redirect)", async ({
     page,
   }) => {
-    test.fail(
-      true,
-      "FE-1: safeBackHref nhận '/\\t/example.com', trình duyệt bỏ tab thành //example.com",
-    );
     await page.goto("/giao-dich?back=%2F%09%2Fexample.com");
     const link = page.getByTestId("back-link");
     // Mong đợi: không hiện liên kết, hoặc liên kết vẫn trỏ về cùng origin.
@@ -234,7 +230,6 @@ test.describe("Truy cập: axe khi hộp thoại mở, focus trap, trả focus",
 
   test("Ngân sách: đóng hộp thoại (Escape) trả focus về nút đã mở nó", async ({ page }, info) => {
     test.skip(info.project.name === "mobile", "Một lần trên desktop");
-    test.fail(true, "FE-2: focus rơi về <body> vì hộp thoại được gỡ khỏi cây khi đóng");
     await page.goto("/ngan-sach");
     for (const id of ["open-transfer-budget", "open-advance"]) {
       const trigger = page.getByTestId(id);
@@ -269,7 +264,6 @@ test.describe("Truy cập: axe khi hộp thoại mở, focus trap, trả focus",
   });
 
   test("Tài khoản: axe toàn trang (tab Đang dùng/Đã lưu trữ)", async ({ page }) => {
-    test.fail(true, "FE-3: aria-controls trỏ tới tabpanel không tồn tại; chữ tab không chọn 3,8:1");
     await page.goto("/tai-khoan");
     await expectNoSeriousA11yViolations(page);
   });
@@ -290,10 +284,6 @@ test.describe("Trạng thái", () => {
   });
 
   test("kỳ tương lai: không hiện khoảng ngược (25/02/2027–24/02/2027)", async ({ page }) => {
-    test.fail(
-      true,
-      "FE-5: khoảng 'đã trôi qua' rỗng của kỳ tương lai được in thành ngày cuối < ngày đầu",
-    );
     await page.goto("/?range=payPeriod&anchor=2027-03-01");
     await expect(page.getByTestId("time-filter-range")).toContainText("25/02/2027");
     const text = ((await page.locator("main").textContent()) ?? "").replace(/\s+/g, " ");
@@ -303,7 +293,6 @@ test.describe("Trạng thái", () => {
   test("kỳ trước khi bắt đầu ghi sổ: báo thiếu dữ liệu thay vì '¥0 · Bằng kỳ trước'", async ({
     page,
   }) => {
-    test.fail(true, "FE-4: không có trạng thái 'kỳ thiếu dữ liệu' (spec mục 5)");
     await page.goto("/?range=payPeriod&anchor=2025-06-01");
     await expect(page.getByTestId("time-filter-range")).toContainText("25/05/2025");
     await expect(

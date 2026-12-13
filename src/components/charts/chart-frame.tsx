@@ -42,14 +42,14 @@ export function ChartFrame({
       aria-label={title}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <Heading className="text-block font-[650] lg:text-block-lg">{title}</Heading>
+        <Heading className="type-block font-[650] lg:type-block-lg">{title}</Heading>
         {actions}
       </div>
       {summary ? <div className="text-sm text-muted-foreground">{summary}</div> : null}
       {children}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {legend ? (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption font-medium">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 type-caption font-medium">
             {legend}
           </div>
         ) : (

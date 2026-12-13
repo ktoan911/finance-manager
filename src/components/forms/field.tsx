@@ -40,7 +40,7 @@ export function Field({
       </label>
       {children({ id, "aria-describedby": describedBy, "aria-invalid": error ? true : undefined })}
       {hint ? (
-        <p id={hintId} className="text-caption font-medium text-muted-foreground">
+        <p id={hintId} className="type-caption font-medium text-muted-foreground">
           {hint}
         </p>
       ) : null}

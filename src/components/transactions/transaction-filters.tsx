@@ -11,7 +11,7 @@ import {
   type TransactionListQueryData,
   type TransactionType,
 } from "@/contracts";
-import { addDays, type LocalDate, type PeriodKind } from "@/domain/dates";
+import { addDays, isLocalDate, type LocalDate, type PeriodKind } from "@/domain/dates";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -24,7 +24,7 @@ import { DateInput } from "@/components/forms/date-input";
 import { Field, NativeSelect } from "@/components/forms/field";
 import { BACK_PARAM } from "@/lib/ui/drilldown";
 import { ACCOUNT_TYPE_UI, TRANSACTION_TYPE_ORDER, TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
-import { fmtDate } from "@/lib/ui/format";
+import { fmtRange } from "@/lib/ui/format";
 
 interface Draft {
   from: string;
@@ -56,11 +56,11 @@ function FilterFields({
   setDraft: (d: Draft) => void;
   accounts: AccountRef[];
   categories: CategoryRef[];
-  error?: string;
+  error?: { from?: string; to?: string };
 }) {
   return (
     <>
-      <Field label="Từ ngày">
+      <Field label="Từ ngày" error={error?.from}>
         {(p) => (
           <DateInput
             {...p}
@@ -70,7 +70,7 @@ function FilterFields({
           />
         )}
       </Field>
-      <Field label="Đến ngày" error={error}>
+      <Field label="Đến ngày" error={error?.to}>
         {(p) => (
           <DateInput
             {...p}
@@ -157,7 +157,7 @@ export function TransactionFilters({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(query, payDay));
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ from?: string; to?: string }>();
   const [sheetOpen, setSheetOpen] = useState(false);
   const formId = useId();
 
@@ -172,17 +172,20 @@ export function TransactionFilters({
 
   const apply = (e?: React.FormEvent) => {
     e?.preventDefault();
-    const iso = /^\d{4}-\d{2}-\d{2}$/;
-    if ((draft.from && !iso.test(draft.from)) || (draft.to && !iso.test(draft.to))) {
-      setError("Nhập ngày hợp lệ, ví dụ 13/12/2026.");
-      return;
+    // CP-2: lỗi gắn đúng ô; kiểm ngày có thật (không chỉ dạng YYYY-MM-DD) trước khi tính.
+    const errs: { from?: string; to?: string } = {};
+    if (draft.from && !isLocalDate(draft.from))
+      errs.from = "Nhập ngày bắt đầu hợp lệ, ví dụ 13/12/2026.";
+    if (draft.to && !isLocalDate(draft.to))
+      errs.to = "Nhập ngày kết thúc hợp lệ, ví dụ 13/12/2026.";
+    if (!errs.from && !errs.to) {
+      if (draft.to && !draft.from) errs.from = "Nhập ngày bắt đầu.";
+      if (draft.from && !draft.to) errs.to = "Nhập ngày kết thúc.";
+      if (draft.from && draft.to && draft.to < draft.from)
+        errs.to = "Chọn ngày kết thúc từ ngày bắt đầu trở đi.";
     }
-    if ((draft.from && !draft.to) || (!draft.from && draft.to)) {
-      setError("Chọn cả ngày bắt đầu và ngày kết thúc.");
-      return;
-    }
-    if (draft.from && draft.to && draft.to < draft.from) {
-      setError("Chọn ngày kết thúc từ ngày bắt đầu trở đi.");
+    if (errs.from || errs.to) {
+      setError(errs);
       return;
     }
     setError(undefined);
@@ -218,7 +221,7 @@ export function TransactionFilters({
   const category = categories.find((c) => c.id === query.categoryId);
   if (query.time?.kind === "custom") {
     chips.push({
-      label: `${fmtDate(query.time.start, today)}–${fmtDate(addDays(query.time.endExclusive, -1), today)}`,
+      label: fmtRange(query.time, today),
       remove: () => push({ time: { kind: defaultKind, anchor: today } }),
     });
   }
@@ -289,7 +292,7 @@ export function TransactionFilters({
           className="max-h-[90dvh] overflow-y-auto rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]"
         >
           <SheetHeader>
-            <SheetTitle className="text-block font-[650]">Bộ lọc</SheetTitle>
+            <SheetTitle className="type-block font-[650]">Bộ lọc</SheetTitle>
             <SheetDescription className="sr-only">
               Lọc giao dịch theo ngày, tài khoản, danh mục và loại.
             </SheetDescription>

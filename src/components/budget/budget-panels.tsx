@@ -32,8 +32,8 @@ const KIND_LABEL: Record<MovementKind, string> = {
   advance: "Ứng",
   rollover: "Chuyển dư",
   reversal: "Khoản đảo",
-  goal_hold: "Giữ cho quỹ",
-  goal_release: "Nhả từ quỹ",
+  goal_hold: "Giữ tiền cho quỹ",
+  goal_release: "Rút từ quỹ",
 };
 
 function sideText(side: BudgetMovementSideVM | null, vm: BudgetPeriodVM): string {
@@ -87,7 +87,7 @@ export function AdvanceSummaryLine({
           {it.category ? <span className="text-muted-foreground">· {it.category.name}</span> : null}
         </p>
       ))}
-      <p className="num text-caption font-medium text-muted-foreground">
+      <p className="num type-caption font-medium text-muted-foreground">
         Kỳ sau {fmtRange(summary.nextPeriod, today)}
         {onOpenHistory ? (
           <>
@@ -398,7 +398,7 @@ export function ReviewFlagBanner({
     try {
       const r = await actions.resolveReviewFlag({ flagId: id });
       if (r.ok) {
-        toast.success("Đã xử lý.");
+        toast.success("Đã đánh dấu đã xử lý.");
         router.refresh();
       } else toast.error(r.error.message);
     } catch {
@@ -460,7 +460,7 @@ export function ReviewFlagBanner({
                   disabled={pendingId === f.id}
                   onClick={() => resolve(f.id)}
                 >
-                  {pendingId === f.id ? "Đang lưu…" : "Đã xử lý"}
+                  {pendingId === f.id ? "Đang lưu…" : "Đánh dấu đã xử lý"}
                 </Button>
               )}
             </li>

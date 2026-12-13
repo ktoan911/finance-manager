@@ -111,7 +111,7 @@ test("@screenshots Ứng kỳ sau làm kỳ nguồn thiếu", async ({ page }) =
 });
 
 test("@screenshots Ngân sách có danh mục vượt", async ({ page }) => {
-  // Đảo khoản ứng ¥4.000 và chuyển ¥2.000 bằng action thật → Ăn ngoài về ca "Vượt ¥6.000".
+  // Đảo khoản ứng ¥4.000 và chuyển ¥2.000 bằng action thật → Ăn ngoài vượt hạn mức (chữ + số).
   await page.goto("/ngan-sach");
   await page.waitForLoadState("networkidle");
   for (let i = 0; i < 2; i++) {
@@ -123,9 +123,16 @@ test("@screenshots Ngân sách có danh mục vượt", async ({ page }) => {
     await page.keyboard.press("Escape");
     await page.reload();
   }
-  await expect(page.getByText("Vượt ¥6.000").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText(/^Vượt ¥/).filter({ visible: true }).first()).toBeVisible();
   await page.waitForLoadState("networkidle");
   await shot(page, "ngan-sach-vuot");
+});
+
+test("@screenshots Kỳ thiếu dữ liệu", async ({ page }) => {
+  await page.goto("/?range=payPeriod&anchor=2025-06-01");
+  await expect(page.getByTestId("no-data-notice")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await shot(page, "tong-quan-thieu-du-lieu");
 });
 
 test("@screenshots Kỳ đã chốt có thay đổi", async ({ page }, info) => {

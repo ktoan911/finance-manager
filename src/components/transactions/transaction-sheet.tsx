@@ -104,7 +104,7 @@ export function TransactionSheet({
           data-testid="transaction-sheet"
         >
           <SheetHeader className="border-b border-border pr-14">
-            <SheetTitle className="text-block font-[650] lg:text-block-lg">{title}</SheetTitle>
+            <SheetTitle className="type-block font-[650] lg:type-block-lg">{title}</SheetTitle>
             <SheetDescription className="sr-only">
               Nhập số tiền, ngày, tài khoản và danh mục.
             </SheetDescription>

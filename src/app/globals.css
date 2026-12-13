@@ -58,25 +58,6 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  /* Cỡ chữ theo typography-layout.md (rem để phóng to được) */
-  --text-kpi: 2.25rem;
-  --text-kpi--line-height: 2.75rem;
-  --text-kpi-lg: 3rem;
-  --text-kpi-lg--line-height: 3.5rem;
-  --text-kpi-2: 1.5rem;
-  --text-kpi-2--line-height: 2rem;
-  --text-kpi-2-lg: 1.75rem;
-  --text-kpi-2-lg--line-height: 2.25rem;
-  --text-page: 1.625rem;
-  --text-page--line-height: 2.125rem;
-  --text-page-lg: 2rem;
-  --text-page-lg--line-height: 2.5rem;
-  --text-block: 1.125rem;
-  --text-block--line-height: 1.625rem;
-  --text-block-lg: 1.25rem;
-  --text-block-lg--line-height: 1.75rem;
-  --text-caption: 0.75rem;
-  --text-caption--line-height: 1.125rem;
   --breakpoint-desk: 75rem;
 }
 
@@ -241,8 +222,7 @@
     -webkit-text-size-adjust: 100%;
     /* Tránh header/thanh dưới che phần tử đang focus (WCAG 2.4.11) */
     scroll-padding-top: 5rem;
-    /* thanh dưới 64 px + dải nút nổi 60 px + khoảng hở (UI-3) */
-    scroll-padding-bottom: 9.5rem;
+    scroll-padding-bottom: 1rem;
   }
   body {
     @apply bg-background text-foreground antialiased;
@@ -290,6 +270,45 @@
   :focus-visible {
     outline-color: Highlight;
   }
+}
+
+/* Thang chữ typography-layout.md. Tên `type-*` (không phải `text-*`) để hàm `cn` không coi là màu
+   và loại bỏ khi ghép với `text-{màu}` (UI-6). */
+@utility type-caption {
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+@utility type-kpi {
+  font-size: 2.25rem;
+  line-height: 2.75rem;
+}
+@utility type-kpi-lg {
+  font-size: 3rem;
+  line-height: 3.5rem;
+}
+@utility type-kpi-2 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+@utility type-kpi-2-lg {
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+}
+@utility type-page {
+  font-size: 1.625rem;
+  line-height: 2.125rem;
+}
+@utility type-page-lg {
+  font-size: 2rem;
+  line-height: 2.5rem;
+}
+@utility type-block {
+  font-size: 1.125rem;
+  line-height: 1.625rem;
+}
+@utility type-block-lg {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
 }
 
 /* Số tiền dạng ¥36.000 không có khoảng trắng nên không bị ngắt; câu dài vẫn xuống dòng. */

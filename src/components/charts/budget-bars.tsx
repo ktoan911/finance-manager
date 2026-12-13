@@ -65,7 +65,7 @@ export function BudgetBarList({
             {/* UI-5: cả dòng "Đã chi … / …" là vùng bấm ≥ 44 px. */}
             <Link
               href={spentHref(line.category.id)}
-              className="-mx-1 flex min-h-11 items-center rounded-md px-1 text-caption font-medium text-muted-foreground hover:bg-muted/60 [&:hover_.amt]:underline [&:focus-visible_.amt]:underline"
+              className="-mx-1 flex min-h-11 items-center rounded-md px-1 type-caption font-medium text-muted-foreground hover:bg-muted/60 [&:hover_.amt]:underline [&:focus-visible_.amt]:underline"
             >
               <span>
                 Đã chi{" "}

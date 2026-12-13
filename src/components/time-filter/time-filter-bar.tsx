@@ -9,6 +9,7 @@ import {
   TIME_FILTER_LABELS,
   timeFilterToSearchParams,
   type TimeFilter,
+  type TimeFilterNavVM,
 } from "@/contracts";
 import { rangeContains, type DateRange, type LocalDate, type PeriodKind } from "@/domain/dates";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,7 @@ export function TimeFilterBar({
   range,
   today,
   payDay,
+  nav,
   kinds = ["payPeriod", "month", "quarter", "year"],
   className,
   children,
@@ -35,6 +37,8 @@ export function TimeFilterBar({
   range: DateRange;
   today: LocalDate;
   payDay: number;
+  /** Điều hướng do backend tính (D4c). */
+  nav?: TimeFilterNavVM;
   kinds?: readonly PeriodKind[];
   className?: string;
   /** Phần thêm cuối hàng (ví dụ "Về Tổng quan"). */
@@ -54,8 +58,16 @@ export function TimeFilterBar({
     return `${pathname}?${params.toString()}`;
   };
 
-  const prevHref = hrefFor(shiftTimeFilter(filter, -1, ctx));
-  const nextHref = hrefFor(shiftTimeFilter(filter, 1, ctx));
+  // FE-6 (D4c): trước/sau lấy từ backend (kỳ đã lưu / lịch lương theo lịch sử), không tự tính
+  // theo ngày lương hiện tại. Chỉ khoảng tùy chọn (hoặc VM chưa có `nav`) mới dịch ở client.
+  const prevHref =
+    nav && filter.kind !== "custom"
+      ? hrefFor({ kind: filter.kind, anchor: nav.prevAnchor })
+      : hrefFor(shiftTimeFilter(filter, -1, ctx));
+  const nextHref =
+    nav && filter.kind !== "custom"
+      ? hrefFor({ kind: filter.kind, anchor: nav.nextAnchor })
+      : hrefFor(shiftTimeFilter(filter, 1, ctx));
   const isCurrent = rangeContains(range, today);
   const currentKind: PeriodKind =
     filter.kind === "custom" ? (kinds[0] ?? "payPeriod") : filter.kind;
