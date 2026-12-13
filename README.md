@@ -97,7 +97,7 @@ Không biến nào có tiền tố `NEXT_PUBLIC_`; secret chỉ nằm phía serv
 
 ### Đăng nhập dev (không cần Google)
 
-Chỉ khi `NODE_ENV !== 'production'` **và** `AUTH_DEV_LOGIN=1` (đặt trong `.env.local`). Nút "Đăng nhập dev" hiện ở `/login`, và có endpoint cho e2e/script:
+Chỉ khi `NODE_ENV !== 'production'` **và** `AUTH_DEV_LOGIN=1` (đặt trong `.env.local`). `pnpm dev` chạy `next dev -H 127.0.0.1` (chỉ loopback, không mở ra LAN); đừng bỏ `-H` khi bật dev-login. Endpoint còn tự kiểm: Host phải là localhost/127.0.0.1/[::1] (hoặc host của `BETTER_AUTH_URL`), `Origin` (nếu có) phải cùng host và `Sec-Fetch-Site` phải là same-origin; request từ IP LAN, DNS rebinding hoặc trang khác origin nhận 403. Chạy e2e qua `localhost:3000` / `127.0.0.1`. Nút "Đăng nhập dev" hiện ở `/login`, và có endpoint cho e2e/script:
 
 ```bash
 # Lấy cookie session của OWNER_EMAIL

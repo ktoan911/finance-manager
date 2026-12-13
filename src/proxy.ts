@@ -41,7 +41,12 @@ export function proxy(request: NextRequest) {
   return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
 }
 
+/**
+ * Chạy trên mọi trang/route (kể cả /login để có nonce và đường dẫn có dấu chấm như /api/export.csv).
+ * Chỉ loại asset tĩnh thật: /_next/static, /_next/image và file ảnh/font/văn bản có đuôi cụ thể (SEC-8).
+ */
 export const config = {
-  // Chạy trên mọi trang/route (kể cả /login để có nonce); loại asset tĩnh của Next và file có đuôi.
-  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|.*\\..*).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon\\.ico|.*\\.(?:png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|txt|webmanifest)$).*)",
+  ],
 };

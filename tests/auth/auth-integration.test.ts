@@ -107,3 +107,16 @@ describe("Better Auth owner gate", () => {
     await expect(freshAuth()).rejects.toThrow(/AUTH_DEV_LOGIN/);
   });
 });
+
+describe("cổng thật với Better Auth thật (SEC-11)", () => {
+  it("cookie session giả → getSession null → checkOwner UNAUTHORIZED", async () => {
+    setEnv({ AUTH_DEV_LOGIN: "0", NODE_ENV: "development" });
+    const auth = await freshAuth();
+    const { checkOwner } = await import("@/server/auth/owner-session");
+    const session = await auth.api.getSession({
+      headers: new Headers({ cookie: "better-auth.session_token=forged.forged" }),
+    });
+    expect(session).toBeNull();
+    expect(checkOwner(session, OWNER)).toMatchObject({ ok: false, code: "UNAUTHORIZED" });
+  });
+});
