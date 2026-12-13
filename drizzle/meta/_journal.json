@@ -85,6 +85,13 @@
       "when": 1797172522072,
       "tag": "0011_ledger_guard_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797174299177,
+      "tag": "0012_savings",
+      "breakpoints": true
     }
   ]
 }

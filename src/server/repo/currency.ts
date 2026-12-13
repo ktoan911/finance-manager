@@ -81,7 +81,12 @@ async function updateRow(ex: Executor, table: string, id: Cell, values: Row): Pr
 // Quy đổi
 // ---------------------------------------------------------------------------
 
-/** Cột tiền đổi độc lập; `positive` = CHECK > 0 (không được về 0 sau quy đổi). */
+/**
+ * Cột tiền đổi độc lập; `positive` = CHECK > 0 (không được về 0 sau quy đổi).
+ * Loại trừ có chủ đích (D18): `savings_scenarios` (target_amount, best_final_total, input/result JSON)
+ * là ảnh chụp kèm cột `currency` lúc lưu nên KHÔNG quy đổi; UI hiển thị theo đơn vị đã lưu và cho
+ * tính lại thành kịch bản mới. `savings_rate_tables/rows` và `savings_reminders` không có cột tiền.
+ */
 const SIMPLE: readonly { table: string; cols: readonly string[]; positive?: readonly string[] }[] =
   [
     { table: "settings", cols: ["reserve_amount"] },

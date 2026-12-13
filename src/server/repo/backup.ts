@@ -16,7 +16,13 @@ import { getTableName, is, sql } from "drizzle-orm";
 import * as main from "@/db/schema";
 import * as planning from "@/db/planning-schema";
 import * as imported from "@/db/import-schema";
-import { BACKUP_SCHEMA_VERSION, BACKUP_TABLES, type BackupTable } from "@/contracts/wave3/backup";
+import * as savings from "@/db/savings-schema";
+import {
+  BACKUP_SCHEMA_VERSION,
+  BACKUP_TABLES,
+  OPTIONAL_BACKUP_TABLES,
+  type BackupTable,
+} from "@/contracts/wave3/backup";
 import {
   createBackupEnvelope,
   createMigratorRegistry,
@@ -49,7 +55,7 @@ export interface TableInfo {
 
 function buildTableInfos(): Map<string, TableInfo> {
   const tables = new Map<string, SQLiteTable>();
-  for (const mod of [main, planning, imported]) {
+  for (const mod of [main, planning, imported, savings]) {
     for (const value of Object.values(mod)) {
       if (is(value, SQLiteTable)) tables.set(getTableName(value), value);
     }
@@ -113,7 +119,7 @@ export function buildBackupSpec(): BackupSpec {
     currentVersion: BACKUP_SCHEMA_VERSION,
     // Phiên bản 1 là phiên bản đầu tiên: chưa có migrator. Thêm migrator ở đây khi nâng phiên bản.
     registry: createMigratorRegistry([]),
-    requiredTables: BACKUP_TABLES,
+    requiredTables: BACKUP_TABLES.filter((t) => !OPTIONAL_BACKUP_TABLES.includes(t)),
     references,
   };
 }

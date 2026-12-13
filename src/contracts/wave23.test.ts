@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as authSchema from "@/db/auth-schema";
 import * as importSchema from "@/db/import-schema";
 import * as planningSchema from "@/db/planning-schema";
+import * as savingsSchema from "@/db/savings-schema";
 import * as schema from "@/db/schema";
 import {
   createRecurringRuleInputSchema,
@@ -250,7 +251,12 @@ describe("wave 3 inputs", () => {
 
 describe("backup (D13.6)", () => {
   it("covers every business table of every schema file, minus documented exclusions", () => {
-    const all = [...tableNames(schema), ...tableNames(planningSchema), ...tableNames(importSchema)];
+    const all = [
+      ...tableNames(schema),
+      ...tableNames(planningSchema),
+      ...tableNames(importSchema),
+      ...tableNames(savingsSchema),
+    ];
     const excluded = [
       "import_rows",
       "alert_events",
