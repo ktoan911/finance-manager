@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { RotateCw } from "lucide-react";
 import type { TransactionRowVM } from "@/contracts";
 import type { MatchCandidatesVM } from "@/contracts/wave2";
-import type { LocalDate } from "@/domain/dates";
+import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,6 +16,8 @@ import { fmtDate } from "@/lib/ui/format";
 import { TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
 import { cn } from "@/lib/utils";
 import type { MatchActions } from "./match-panel";
+import { RemainderChoice, compareAmounts, type RemainderMode } from "./remainder-choice";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 
 type Loaded = { ok: true; vm: MatchCandidatesVM } | { ok: false; message: string };
 
@@ -70,18 +72,41 @@ export function TransactionMatchPanel({
 
   const candidates = state?.ok ? state.vm.candidates.filter((c) => c.plannedItem) : [];
   const chosen = candidates.find((c) => c.plannedItem!.id === selected);
+  const cmp = chosen?.plannedItem
+    ? compareAmounts(chosen.plannedItem.amount, transaction.amount)
+    : null;
+  const [remainder, setRemainder] = useState<RemainderMode | null>(null);
+  const [remainderDate, setRemainderDate] = useState("");
+  const [remainderError, setRemainderError] = useState<string | null>(null);
+  const [largeGapAsk, setLargeGapAsk] = useState(false);
 
-  const confirm = async () => {
+  const confirm = async (acknowledged = false) => {
     if (!chosen?.plannedItem) {
       setError("Chọn một khoản kế hoạch để tiếp tục.");
       return;
     }
+    if (cmp?.shortfall && !remainder) {
+      setRemainderError("Chọn giữ phần còn lại hoặc đóng kế hoạch.");
+      return;
+    }
+    if (cmp?.large && !acknowledged) {
+      setLargeGapAsk(true);
+      return;
+    }
+    setLargeGapAsk(false);
     setPending(true);
     setError(null);
     try {
       const r = await actions.matchPlannedItem({
         plannedItemId: chosen.plannedItem.id,
         transactionId: transaction.id,
+        ...(cmp?.shortfall
+          ? {
+              remainder: remainder ?? undefined,
+              remainderDate:
+                remainder === "keep" && isLocalDate(remainderDate) ? remainderDate : undefined,
+            }
+          : {}),
       });
       if (r.ok) {
         toast.success("Đã khớp kế hoạch với giao dịch.", {
@@ -92,7 +117,14 @@ export function TransactionMatchPanel({
       } else if (r.error.code === "CONFLICT") {
         setError("Giao dịch này đã được khớp ở nơi khác.");
         setNonce((n) => n + 1);
-      } else setError(r.error.message);
+      } else if (r.error.fieldErrors?.remainder)
+        setRemainderError(r.error.fieldErrors.remainder[0]!);
+      else
+        setError(
+          r.error.fieldErrors
+            ? (Object.values(r.error.fieldErrors).flat()[0] ?? r.error.message)
+            : r.error.message,
+        );
     } catch {
       setError("Chưa xác nhận được liên kết. Thử lại để kiểm tra trạng thái thao tác.");
     } finally {
@@ -117,7 +149,12 @@ export function TransactionMatchPanel({
           >
             Hủy
           </Button>
-          <Button type="button" onClick={confirm} disabled={pending} data-testid="tx-match-confirm">
+          <Button
+            type="button"
+            onClick={() => void confirm()}
+            disabled={pending || !chosen}
+            data-testid="tx-match-confirm"
+          >
             {pending ? "Đang xác nhận…" : "Xác nhận khớp"}
           </Button>
         </>
@@ -187,7 +224,11 @@ export function TransactionMatchPanel({
                         type="radio"
                         name={name}
                         checked={selected === p.id}
-                        onChange={() => setSelected(p.id)}
+                        onChange={() => {
+                          setSelected(p.id);
+                          setRemainder(null);
+                          setRemainderError(null);
+                        }}
                         disabled={c.alreadyMatchedElsewhere}
                         className="mt-1 size-4 accent-[var(--primary)]"
                       />
@@ -225,12 +266,55 @@ export function TransactionMatchPanel({
           </fieldset>
         )}
       </section>
-      {chosen?.plannedItem ? (
-        <p className="num text-sm">
-          Khoản kế hoạch {formatYen(chosen.plannedItem.amount)} ngày{" "}
-          {fmtDate(chosen.plannedItem.date, today)} sẽ rời dự báo.
-        </p>
+      {chosen?.plannedItem && cmp ? (
+        <>
+          <RemainderChoice
+            planned={chosen.plannedItem.amount}
+            actual={transaction.amount}
+            plannedDate={chosen.plannedItem.date}
+            value={remainder}
+            onChange={(v) => {
+              setRemainder(v);
+              setRemainderError(null);
+            }}
+            date={remainderDate}
+            onDateChange={setRemainderDate}
+            error={remainderError}
+            today={today}
+          />
+          {cmp.large ? (
+            <p
+              role="status"
+              className="num rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-sm font-medium text-warning"
+            >
+              Hai khoản lệch {cmp.pct}% ({formatYen(Math.abs(cmp.gap))}). Kiểm tra đúng khoản trước
+              khi khớp.
+            </p>
+          ) : null}
+          <p className="num text-sm">
+            {cmp.shortfall && remainder === "keep"
+              ? `Khoản kế hoạch rời dự báo, phần còn lại ${formatYen(cmp.gap)} vẫn dự kiến.`
+              : `Khoản kế hoạch ${formatYen(chosen.plannedItem.amount)} ngày ${fmtDate(chosen.plannedItem.date, today)} sẽ rời dự báo.`}
+          </p>
+        </>
       ) : null}
+      <ConfirmDialog
+        open={largeGapAsk}
+        onOpenChange={setLargeGapAsk}
+        title="Hai khoản lệch nhiều. Vẫn khớp?"
+        cancelLabel="Quay lại"
+        confirmLabel="Vẫn khớp"
+        pending={pending}
+        pendingLabel="Đang xác nhận…"
+        onConfirm={() => void confirm(true)}
+      >
+        {cmp && chosen?.plannedItem ? (
+          <p className="num">
+            Kế hoạch {formatYen(chosen.plannedItem.amount)}, giao dịch{" "}
+            {formatYen(transaction.amount)}: lệch {cmp.pct}%.
+          </p>
+        ) : null}
+      </ConfirmDialog>
       <FormError message={error} />
     </SidePanel>
   );

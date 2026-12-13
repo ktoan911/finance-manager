@@ -28,6 +28,8 @@ test("Dự báo: biểu đồ có bảng thay thế, chọn ngày bằng bàn ph
   await expect(page).toHaveURL(/ngay=\d{4}-\d{2}-\d{2}/);
   await page.getByRole("button", { name: "Xem bảng số liệu" }).click();
   await expect(page.getByTestId("forecast-table")).toContainText("Cuối ngày");
+  // Mốc trả thẻ theo kỳ sao kê nằm trong tầm dự báo mặc định (seed: trích ngày 5).
+  await expect(page.getByTestId("forecast-table")).toContainText("Trả thẻ");
   await expectNoSeriousA11yViolations(page);
   expect(errors.filter((e) => !/Download the React DevTools/.test(e))).toEqual([]);
 });
@@ -49,10 +51,8 @@ test("Kế hoạch: lọc theo nguồn, mở khớp với giao dịch", async ({
   await panel.getByRole("button", { name: "Tìm giao dịch", exact: true }).click();
   await expect(panel.getByLabel("Khoảng ngày quanh ngày kế hoạch")).toBeVisible();
   await expectNoSeriousA11yViolations(page, "[data-testid=match-panel]");
-  await panel.getByTestId("match-confirm").click();
-  await expect(
-    panel.getByRole("alert").or(page.getByText("Đã khớp kế hoạch với giao dịch.")),
-  ).toBeVisible();
+  // UI2-2: chưa chọn ứng viên thì chưa xác nhận được.
+  await expect(panel.getByTestId("match-confirm")).toBeDisabled();
 });
 
 test("Định kỳ: danh sách, thêm lịch có xem trước ba lần đầu, bỏ qua một lần", async ({ page }) => {
@@ -70,11 +70,14 @@ test("Định kỳ: danh sách, thêm lịch có xem trước ba lần đầu, b
   await expect(page.getByText("Đã lưu lịch.")).toBeVisible();
   await expect(page.getByTestId("recurring-tab")).toContainText("Tiền điện");
 
-  await page
-    .getByRole("button", { name: /Phòng tập ngày .*, mở chi tiết/ })
-    .first()
-    .click();
+  // Seed đã bỏ qua lần đầu sau hôm nay: chọn lần đầu còn nút "Bỏ qua lần này".
+  const occButtons = page.getByRole("button", { name: /Phòng tập ngày .*, mở chi tiết/ });
   const occ = page.getByTestId("occurrence-panel");
+  for (let i = 0; i < (await occButtons.count()); i++) {
+    await occButtons.nth(i).click();
+    if (await occ.getByTestId("occ-skip").isVisible()) break;
+    await page.keyboard.press("Escape");
+  }
   await occ.getByTestId("occ-skip").click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("Khoản này sẽ rời dự báo.");
@@ -99,7 +102,7 @@ test("Nếu mua món này?: xem trước không ghi, đóng giữ nguyên dữ l
   await form.getByLabel("Tài khoản thanh toán").selectOption({ index: 1 });
   const result = page.getByTestId("simulation-result");
   await expect(result.getByTestId("sim-available")).toBeVisible();
-  await expect(result).toContainText("Đáy mới");
+  await expect(result).toContainText("Số dư thấp nhất sau khi mua");
   await expectNoSeriousA11yViolations(page, "[data-testid=simulation-form]");
   await form.getByTestId("sim-continue").click();
   await expect(page.getByTestId("simulation-confirm")).toContainText("Chưa mua?");
@@ -112,11 +115,11 @@ test("Nếu mua món này?: xem trước không ghi, đóng giữ nguyên dữ l
 test("Kế hoạch: lần định kỳ ảo (D19) hiện trong danh sách, khớp sẽ ghi lần đó rồi mở ngăn khớp", async ({
   page,
 }) => {
+  // Thao tác bỏ qua ở test trước đồng bộ cả luật; nạp lại seed để có lần ảo (D19).
+  reseed();
   await page.goto("/dong-tien?tab=ke-hoach");
   await expect(page.getByTestId("plan-tab")).toBeVisible();
   const virtual = page.getByTestId("virtual-list");
-  // Seed ghi sẵn mọi lần trong tầm sinh; chỉ có lần ảo khi tầm dự báo vượt tầm đã ghi.
-  test.skip((await virtual.count()) === 0, "Seed hiện không có lần định kỳ ảo trong tầm dự báo");
   await expect(virtual).toContainText("Từ lịch định kỳ");
   await virtual.getByRole("button", { name: "Khớp với giao dịch" }).first().click();
   await expect(page.getByTestId("match-panel").getByTestId("match-source")).toBeVisible();
@@ -129,4 +132,36 @@ test("Giao dịch → Khớp với kế hoạch", async ({ page }) => {
   await expect(panel.getByRole("heading", { name: "Khớp với kế hoạch" })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Xác nhận khớp" })).toBeVisible();
   await expectNoSeriousA11yViolations(page, "[data-testid=transaction-match-panel]");
+});
+
+test("D20: khớp với giao dịch khác số tiền bắt buộc chọn phần còn lại", async ({ page }) => {
+  reseed();
+  await page.goto("/dong-tien?tab=ke-hoach");
+  // Kế hoạch chi trên ngân hàng: có giao dịch chi khác số tiền trong ±31 ngày.
+  await page.getByRole("button", { name: "Thao tác với Tiền điện" }).first().click();
+  await page.getByRole("menuitem", { name: "Khớp với giao dịch" }).click();
+  const panel = page.getByTestId("match-panel");
+  await panel.getByRole("button", { name: "Tìm giao dịch", exact: true }).click();
+  await panel.getByLabel("Khoảng ngày quanh ngày kế hoạch").selectOption("31");
+  const radios = panel.getByRole("radio");
+  await expect(radios.first()).toBeVisible();
+  // Chọn ứng viên đầu tiên có số tiền khác kế hoạch.
+  const n = await radios.count();
+  for (let i = 0; i < n; i++) {
+    await radios.nth(i).check();
+    if (await panel.getByTestId("remainder-choice").or(panel.getByTestId("match-over")).isVisible())
+      break;
+  }
+  const choice = panel.getByTestId("remainder-choice");
+  if (await choice.isVisible()) {
+    await panel.getByTestId("match-confirm").click();
+    await expect(choice.getByRole("alert")).toContainText(
+      "Chọn giữ phần còn lại hoặc đóng kế hoạch",
+    );
+    await choice.getByRole("radio", { name: /vẫn dự kiến/ }).check();
+    await expect(panel.getByTestId("match-impact")).toContainText("phần còn lại");
+  } else {
+    await expect(panel.getByTestId("match-over")).toContainText("khớp đủ");
+  }
+  await expectNoSeriousA11yViolations(page, "[data-testid=match-panel]");
 });

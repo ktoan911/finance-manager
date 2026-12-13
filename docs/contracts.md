@@ -79,6 +79,13 @@ kiểu backend nhận sau parse). Trường tiền nhận cả số lẫn chuỗ
 | Ngân sách | `budget.setupBudgetPeriod` (D6a), `setBaseAllocations` (sửa hạn mức cơ bản), `transferBudget`, `advanceBudget`, `adjustBudget` (điều chỉnh có lý do), `reverseMovement`, `closePeriod`, `resolveReviewFlag` | kỳ định danh bằng `periodStart`; `categoryId: null` = Chưa phân bổ | có (trừ set base/close/resolve) |
 
 - Sửa có `expectedUpdatedAt?` (optimistic concurrency → `CONFLICT`).
+- `matchPlannedItem` (D20): `{ plannedItemId, transactionId, remainder?: "keep" | "close", remainderDate? }`.
+  Giao dịch phải cùng hướng và tài khoản với kế hoạch (trả thẻ: chuyển từ tài khoản trả sang đúng thẻ),
+  sai → `VALIDATION` ở `transactionId`. Số thực tế ≥ dự kiến: khớp đủ. Số thực tế < dự kiến mà thiếu
+  `remainder` → `VALIDATION` ở `remainder`. `keep` tạo khoản kế hoạch còn lại (số chênh, ngày
+  `remainderDate` hoặc ngày gốc) trong cùng transaction, idempotent theo khóa `remainder:<id gốc>`
+  (cũng là liên kết ngược tới kế hoạch gốc). `close` đóng kế hoạch. `unmatchPlannedItem` hủy khoản còn
+  lại chưa khớp. Gợi ý khớp xếp theo độ lệch số tiền rồi độ lệch ngày.
 - `transferBudget`, `advanceBudget`, `closePeriod` có `dryRun`: không ghi, trả cùng dạng dữ liệu + cảnh báo,
   để UI xác nhận trước (D6 "UI phải xác nhận lại").
 - `changeCurrency({ dryRun: true, … })` trả thêm `ChangeCurrencyResult.examples` (D18).

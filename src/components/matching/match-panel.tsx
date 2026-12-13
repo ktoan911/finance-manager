@@ -13,7 +13,7 @@ import type {
   UnmatchPlannedItemInput,
 } from "@/contracts";
 import type { MatchCandidatesQuery, MatchCandidatesVM, MatchCandidateVM } from "@/contracts/wave2";
-import type { LocalDate } from "@/domain/dates";
+import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,7 @@ import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeTransaction } from "@/components/transactions/transaction-list";
 import { ChipGroup, SidePanel, StatusPill } from "@/components/cashflow/w2-ui";
+import { RemainderChoice, compareAmounts, type RemainderMode } from "./remainder-choice";
 import { fmtDate } from "@/lib/ui/format";
 import { TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
 import { cn } from "@/lib/utils";
@@ -69,6 +70,10 @@ export function MatchPanel({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
+  const [remainder, setRemainder] = useState<RemainderMode | null>(null);
+  const [remainderDate, setRemainderDate] = useState("");
+  const [remainderError, setRemainderError] = useState<string | null>(null);
+  const [largeGapAsk, setLargeGapAsk] = useState(false);
   const listName = useId();
   const { findMatchCandidates } = actions;
   const load = useCallback(() => setNonce((n) => n + 1), []);
@@ -101,12 +106,26 @@ export function MatchPanel({
   const shown =
     mode === "suggest" ? all.filter((c) => c.amountMatches && !c.alreadyMatchedElsewhere) : all;
   const chosen = all.find((c) => candidateId(c) === selected) ?? null;
+  const actual = chosen?.transaction
+    ? Math.abs(chosen.transaction.signedAmount) || chosen.transaction.amount
+    : null;
+  const cmp = actual === null ? null : compareAmounts(planned.amount, actual);
 
-  const confirm = async () => {
+  const confirm = async (acknowledged = false) => {
     if (!chosen?.transaction) {
       setError("Chọn một giao dịch để tiếp tục.");
       return;
     }
+    if (cmp?.shortfall && !remainder) {
+      setRemainderError("Chọn giữ phần còn lại hoặc đóng kế hoạch.");
+      return;
+    }
+    // D20: lệch số tiền > 20% thì hỏi lại trước khi khớp.
+    if (cmp?.large && !acknowledged) {
+      setLargeGapAsk(true);
+      return;
+    }
+    setLargeGapAsk(false);
     if (pending) return;
     setPending(true);
     setError(null);
@@ -115,6 +134,13 @@ export function MatchPanel({
       const r = await actions.matchPlannedItem({
         plannedItemId: planned.id,
         transactionId: chosen.transaction.id,
+        ...(cmp?.shortfall
+          ? {
+              remainder: remainder ?? undefined,
+              remainderDate:
+                remainder === "keep" && isLocalDate(remainderDate) ? remainderDate : undefined,
+            }
+          : {}),
       });
       if (r.ok) {
         toast.success("Đã khớp kế hoạch với giao dịch.", {
@@ -131,7 +157,14 @@ export function MatchPanel({
           message: "Giao dịch này đã được khớp ở nơi khác.",
         });
         load();
-      } else setError(r.error.message);
+      } else if (r.error.fieldErrors?.remainder)
+        setRemainderError(r.error.fieldErrors.remainder[0]!);
+      else
+        setError(
+          r.error.fieldErrors
+            ? (Object.values(r.error.fieldErrors).flat()[0] ?? r.error.message)
+            : r.error.message,
+        );
     } catch {
       setError("Chưa xác nhận được liên kết. Thử lại để kiểm tra trạng thái thao tác.");
     } finally {
@@ -156,7 +189,12 @@ export function MatchPanel({
           >
             Hủy
           </Button>
-          <Button type="button" onClick={confirm} disabled={pending} data-testid="match-confirm">
+          <Button
+            type="button"
+            onClick={() => void confirm()}
+            disabled={pending || !chosen?.transaction}
+            data-testid="match-confirm"
+          >
             {pending ? "Đang xác nhận…" : "Xác nhận khớp"}
           </Button>
         </>
@@ -197,7 +235,13 @@ export function MatchPanel({
         >
           <Field label="Từ khóa (cửa hàng, ghi chú)">
             {(p) => (
-              <Input {...p} value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} />
+              <Input
+                {...p}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                maxLength={100}
+                autoFocus
+              />
             )}
           </Field>
           <Button type="submit" variant="outline" aria-label="Tìm giao dịch">
@@ -262,7 +306,7 @@ export function MatchPanel({
             data-testid="match-empty"
           >
             {mode === "suggest"
-              ? "Chưa có gợi ý. Mở bộ lọc để tìm giao dịch."
+              ? "Chưa có gợi ý. Chọn Tìm giao dịch để đổi khoảng ngày."
               : "Không có giao dịch khớp bộ lọc. Kiểm tra hoặc thêm giao dịch trong Giao dịch rồi thử lại."}
           </p>
         ) : (
@@ -295,6 +339,8 @@ export function MatchPanel({
                         disabled={disabled}
                         onChange={() => {
                           setSelected(id);
+                          setRemainder(null);
+                          setRemainderError(null);
                           setError(null);
                         }}
                         className="mt-1 size-4 accent-[var(--primary)]"
@@ -347,24 +393,75 @@ export function MatchPanel({
         )}
       </section>
 
-      <section aria-label="Tác động" className="rounded-lg border border-border p-3 text-sm">
-        <h3 className="font-semibold">Tác động lên dự báo</h3>
-        <p className="num mt-1">
-          Khoản kế hoạch {formatYen(planned.amount)} ngày {fmtDate(planned.date, today)} sẽ rời dự
-          báo.
-        </p>
-        {chosen?.transaction && !chosen.amountMatches ? (
-          <p className="mt-1 font-medium text-warning">
-            Hai khoản khác số tiền. Kiểm tra hoặc sửa khoản cần khớp.
+      {chosen?.transaction && cmp ? (
+        <>
+          <RemainderChoice
+            planned={planned.amount}
+            actual={actual!}
+            plannedDate={planned.date}
+            value={remainder}
+            onChange={(v) => {
+              setRemainder(v);
+              setRemainderError(null);
+            }}
+            date={remainderDate}
+            onDateChange={setRemainderDate}
+            error={remainderError}
+            today={today}
+          />
+          {cmp.large ? (
+            <p
+              role="status"
+              className="num rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-sm font-medium text-warning"
+            >
+              Hai khoản lệch {cmp.pct}% ({formatYen(Math.abs(cmp.gap))}). Kiểm tra đúng giao dịch
+              trước khi khớp.
+            </p>
+          ) : null}
+          <section
+            aria-label="Tác động"
+            className="rounded-lg border border-border p-3 text-sm"
+            data-testid="match-impact"
+          >
+            <h3 className="font-semibold">Tác động lên dự báo</h3>
+            <p className="num mt-1">
+              {planned.label} · {fmtDate(planned.date, today)} · {planned.account.name} ·{" "}
+              {formatYen(planned.amount)}
+              {" ↔ "}
+              {fmtDate(chosen.transaction.date, today)} · {chosen.transaction.account.name} ·{" "}
+              {formatYen(actual!)}
+            </p>
+            <p className="num mt-1">
+              {cmp.shortfall && remainder === "keep"
+                ? `Khoản kế hoạch rời dự báo, phần còn lại ${formatYen(cmp.gap)} vẫn dự kiến.`
+                : `Khoản kế hoạch ${formatYen(planned.amount)} ngày ${fmtDate(planned.date, today)} sẽ rời dự báo.`}
+            </p>
+            <Link
+              href="/dong-tien?tab=du-bao"
+              className="mt-1 inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Xem dự báo hiện tại
+            </Link>
+          </section>
+        </>
+      ) : null}
+      <ConfirmDialog
+        open={largeGapAsk}
+        onOpenChange={setLargeGapAsk}
+        title="Hai khoản lệch nhiều. Vẫn khớp?"
+        cancelLabel="Quay lại"
+        confirmLabel="Vẫn khớp"
+        pending={pending}
+        pendingLabel="Đang xác nhận…"
+        onConfirm={() => void confirm(true)}
+      >
+        {cmp ? (
+          <p className="num">
+            Kế hoạch {formatYen(planned.amount)}, giao dịch {formatYen(actual ?? 0)}: lệch {cmp.pct}
+            %.
           </p>
         ) : null}
-        <Link
-          href="/dong-tien?tab=du-bao"
-          className="mt-1 inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
-        >
-          Xem dự báo trước và sau
-        </Link>
-      </section>
+      </ConfirmDialog>
       <FormError message={error} />
     </SidePanel>
   );

@@ -667,7 +667,7 @@ describe("seed wave 2", () => {
     const current = vm.statements.find((x) => x.closeDate === "2026-12-24")!;
     expect(current.plannedItem!.id).toBe("plan_card_B");
     const cardPlans = (await t.db.select().from(s.plannedItems)).filter(
-      (x) => x.status === "planned" && x.label.startsWith("Thanh toán") && x.date === "2027-01-10",
+      (x) => x.status === "planned" && x.label.startsWith("Thanh toán") && x.date === "2027-01-05",
     );
     expect(cardPlans).toHaveLength(1);
 

@@ -76,8 +76,20 @@ const INCOME_LABEL: Record<IncomeBase["source"], string> = {
   none: "Chưa có lương thực nhận trong kỳ này",
 };
 
-export function incomeBasisVM(b: IncomeBase): IncomeBasisVM {
-  return { amount: b.amount, source: b.source, label: INCOME_LABEL[b.source] };
+export function incomeBasisVM(b: IncomeBase & { items?: readonly IncomeItem[] }): IncomeBasisVM {
+  const vm: IncomeBasisVM = { amount: b.amount, source: b.source, label: INCOME_LABEL[b.source] };
+  if (b.items) {
+    // UI2-6: tách "Đã nhận" (đã khớp/ghi thật) và "Dự kiến từ lương chưa nhận".
+    let received = 0;
+    let expected = 0;
+    for (const i of b.items) {
+      if (i.actualAmount !== null) received += i.actualAmount;
+      else expected += i.plannedAmount;
+    }
+    vm.received = yen(received);
+    vm.expected = yen(expected);
+  }
+  return vm;
 }
 
 /**

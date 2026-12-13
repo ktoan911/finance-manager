@@ -83,6 +83,12 @@ export interface CashflowVM {
   /** Tài khoản thanh khoản được tính (D7: include_in_cashflow và chưa lưu trữ). */
   liquidAccounts: (AccountRef & { balance: Yen })[];
   currentBalance: Yen;
+  /**
+   * UI2-3: tài khoản thanh khoản đang xem (`getCashflow({ accountIds })`). Khác null thì số dư hiện
+   * tại, chuỗi số dư, thấp nhất và mốc chỉ tính các tài khoản này; "Còn tiêu được", dòng cấu thành và
+   * thiếu hụt vẫn theo toàn bộ thanh khoản.
+   */
+  accountScope?: string[] | null;
   availableUntilPayday: Yen;
   components: AvailableComponentVM[];
   shortfall: ShortfallVM | null;

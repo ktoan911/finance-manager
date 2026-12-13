@@ -210,6 +210,8 @@ export async function buildCashflowVM(
   ex: Executor,
   today: LocalDate,
   time?: TimeFilter,
+  /** UI2-3: chỉ các tài khoản thanh khoản này cho số dư, biểu đồ, thấp nhất (bỏ trống = tất cả). */
+  accountIds?: readonly string[],
 ): Promise<CashflowVM> {
   const ds = await loadDataSet(ex, today, (c) =>
     coverRanges([resolveFilter(c, today, time).elapsed], cashflowSpan(c, today)),
@@ -217,21 +219,34 @@ export async function buildCashflowVM(
   const filter = resolveFilter(ds, today, time);
   const core = cashflowCore(ds, today);
   const balances = accountBalances(ds.cashflowAccounts, ds.ledger, today);
-  const series = [...actualSeries(ds, filter.elapsed), ...forecastSeries(core)];
+  // UI2-3: phạm vi tài khoản đang xem. "Còn tiêu được" và thiếu hụt vẫn tính trên toàn thanh khoản.
+  const scopeIds = new Set(
+    (accountIds ?? []).filter((id) => ds.cashflowAccounts.some((a) => a.id === id)),
+  );
+  const scopedDs: DataSet =
+    scopeIds.size > 0 && scopeIds.size < ds.cashflowAccounts.length
+      ? {
+          ...ds,
+          cashflowAccounts: ds.cashflowAccounts.filter((a) => scopeIds.has(a.id)),
+          plannedFlows: ds.plannedFlows.filter((f) => scopeIds.has(f.accountId)),
+        }
+      : ds;
+  const view = scopedDs === ds ? core : cashflowCore(scopedDs, today);
+  const series = [...actualSeries(scopedDs, filter.elapsed), ...forecastSeries(view)];
   const shortfall = shortfallVM(core);
-  const lowest = core.forecast.lowest;
-  const beforePayday = core.forecast.points.filter((p) => p.date < core.nextPayday).at(-1);
+  const lowest = view.forecast.lowest;
+  const beforePayday = view.forecast.points.filter((p) => p.date < view.nextPayday).at(-1);
 
   const milestones: CashflowMilestoneVM[] = [
     {
       date: today,
       kind: "today",
       label: "Hôm nay",
-      amount: core.currentBalance,
+      amount: view.currentBalance,
       plannedItemId: null,
     },
   ];
-  for (const m of core.forecast.milestones) {
+  for (const m of view.forecast.milestones) {
     if (m.kind === "payday") {
       milestones.push({
         date: m.date,
@@ -279,13 +294,14 @@ export async function buildCashflowVM(
     liquidAccounts: ds.accounts
       .filter((a) => a.includeInCashflow && a.archivedAt === null)
       .map((a) => ({ ...accountRef(a), balance: balances.get(a.id) ?? yen(0) })),
-    currentBalance: core.currentBalance,
+    currentBalance: view.currentBalance,
+    accountScope: scopedDs === ds ? null : [...scopeIds],
     availableUntilPayday: core.available.amount,
     components: components(core),
     shortfall,
     series,
     lowestPoint: lowest,
-    projectedBalanceBeforePayday: beforePayday?.balance ?? core.currentBalance,
+    projectedBalanceBeforePayday: beforePayday?.balance ?? view.currentBalance,
     milestones,
     plannedItems,
     overdueCount: plannedItems.filter((p) => p.overdue).length,

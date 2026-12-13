@@ -122,10 +122,13 @@ export function buildFixture(today: LocalDate): Fixture {
   /** Ngày trong kỳ hiện tại, không vượt quá hôm nay. */
   const pastInCurrent = (offset: number) => minDate(at(current, offset), today);
   const isPast = (date: LocalDate) => date <= today;
-  /** Ngày 10 của tháng sau tháng bắt đầu kỳ (ngày trích nợ thẻ mẫu). */
+  /**
+   * Ngày 5 của tháng sau tháng bắt đầu kỳ (ngày trích nợ thẻ mẫu). Chọn ngày 5 để khoản trả kỳ kế
+   * nằm trong tầm dự báo mặc định (ngày lương kế + 14 ngày), biểu đồ có mốc "Trả thẻ".
+   */
   const cardDueAfter = (period: DateRange) => {
     const { year, month } = parseLocalDate(period.start);
-    return month === 12 ? makeLocalDate(year + 1, 1, 10) : makeLocalDate(year, month + 1, 10);
+    return month === 12 ? makeLocalDate(year + 1, 1, 5) : makeLocalDate(year, month + 1, 5);
   };
 
   // ------------------------------------------------------------------ settings

@@ -95,6 +95,14 @@ export function RecurringTab({
     [rules, range],
   );
 
+  // D19: `upcoming` chỉ có các lần sắp tới; khi khoảng đang xem đã qua, vẫn cho thao tác lần kế.
+  const laterOccurrences = rules
+    .flatMap((r) =>
+      r.upcoming.filter((o) => o.date >= range.endExclusive).map((o) => ({ rule: r, o })),
+    )
+    .sort((x, y) => (x.o.date < y.o.date ? -1 : x.o.date > y.o.date ? 1 : 0))
+    .slice(0, 8);
+
   const [detail, setDetail] = useState<RecurringRuleVM | null>(null);
   const [occ, setOcc] = useState<{ rule: RecurringRuleVM; o: RecurringOccurrenceVM } | null>(() => {
     if (!initialOccurrenceKey) return null;
@@ -186,6 +194,59 @@ export function RecurringTab({
         Tài khoản {r.account.name} đã lưu trữ. Chọn tài khoản đang dùng để tiếp tục.
       </span>
     ) : null;
+
+  const renderOccList = (
+    items: { rule: RecurringRuleVM; o: RecurringOccurrenceVM }[],
+    testId: string,
+  ) => (
+    <ul
+      className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card"
+      data-testid={testId}
+    >
+      {items.map(({ rule, o }) => (
+        <li key={o.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1">
+          <button
+            type="button"
+            onClick={() => open(setOcc, { rule, o })}
+            className="flex min-h-12 min-w-0 flex-1 flex-col items-start text-left"
+            aria-label={`${rule.name} ngày ${fmtDate(o.date, today)}, mở chi tiết`}
+          >
+            <span className="flex w-full flex-wrap items-baseline justify-between gap-2">
+              <span className="font-medium">
+                <span className="num">{fmtDate(o.date, today)}</span> · {rule.name}
+              </span>
+              <span
+                className={cn(
+                  "num font-semibold",
+                  (o.status === "skipped" || o.status === "paused") &&
+                    "text-muted-foreground line-through",
+                )}
+              >
+                {signed(rule, o.amount)}
+              </span>
+            </span>
+            <span className="flex flex-wrap gap-1">
+              {occurrenceStatus(o, rule, today).map((s) => (
+                <StatusPill key={s.text} tone={s.tone}>
+                  {s.text}
+                </StatusPill>
+              ))}
+            </span>
+          </button>
+          {o.status !== "matched" && o.status !== "cancelled" ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => open(setOcc, { rule, o })}
+            >
+              Sửa lần này
+            </Button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <div className="flex flex-col gap-4" data-testid="recurring-tab">
@@ -366,54 +427,14 @@ export function RecurringTab({
         {occurrences.length === 0 ? (
           <EmptyState title="Không có lần đến hạn trong khoảng này." />
         ) : (
-          <ul
-            className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card"
-            data-testid="occurrence-list"
-          >
-            {occurrences.map(({ rule, o }) => (
-              <li key={o.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1">
-                <button
-                  type="button"
-                  onClick={() => open(setOcc, { rule, o })}
-                  className="flex min-h-12 min-w-0 flex-1 flex-col items-start text-left"
-                  aria-label={`${rule.name} ngày ${fmtDate(o.date, today)}, mở chi tiết`}
-                >
-                  <span className="flex w-full flex-wrap items-baseline justify-between gap-2">
-                    <span className="font-medium">
-                      <span className="num">{fmtDate(o.date, today)}</span> · {rule.name}
-                    </span>
-                    <span
-                      className={cn(
-                        "num font-semibold",
-                        (o.status === "skipped" || o.status === "paused") &&
-                          "text-muted-foreground line-through",
-                      )}
-                    >
-                      {signed(rule, o.amount)}
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap gap-1">
-                    {occurrenceStatus(o, rule, today).map((s) => (
-                      <StatusPill key={s.text} tone={s.tone}>
-                        {s.text}
-                      </StatusPill>
-                    ))}
-                  </span>
-                </button>
-                {o.status !== "matched" && o.status !== "cancelled" ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => open(setOcc, { rule, o })}
-                  >
-                    Sửa lần này
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+          renderOccList(occurrences, "occurrence-list")
         )}
+        {laterOccurrences.length > 0 ? (
+          <>
+            <h3 className="mt-2 font-semibold">Sắp tới</h3>
+            {renderOccList(laterOccurrences, "occurrence-later")}
+          </>
+        ) : null}
       </section>
 
       {createOpen ? (

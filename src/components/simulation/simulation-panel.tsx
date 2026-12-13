@@ -73,8 +73,10 @@ export function SimulationScreen(props: Common) {
   const back = () => router.push("/dong-tien?tab=du-bao");
   const requestBack = () => (dirty.current ? setDiscard(true) : back());
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-      <header className="flex items-center gap-2">
+    // UI2-4: toàn màn hình trên mobile (che thanh dưới và nút Thêm giao dịch), nội dung cuộn riêng,
+    // thanh Hủy / Tiếp tục có đệm vùng an toàn.
+    <div className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-background px-4 pt-4 lg:static lg:z-auto lg:mx-auto lg:w-full lg:max-w-2xl lg:overflow-visible lg:p-0">
+      <header className="mb-4 flex items-center gap-2">
         <Button
           type="button"
           variant="ghost"

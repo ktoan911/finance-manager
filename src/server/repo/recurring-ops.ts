@@ -100,6 +100,11 @@ export async function createRule(
   ex: Executor,
   d: CreateRecurringRuleData,
   today: LocalDate,
+  /**
+   * `materialize: false` (D19): không ghi trước lần nào; mọi lần là ảo khi đọc cho tới khi người
+   * dùng thao tác. Seed dùng chế độ này; action tạo lịch giữ mặc định.
+   */
+  opts: { materialize?: boolean } = {},
 ): Promise<{ ruleId: string; generated: number; replayed: boolean }> {
   const existing = await ex
     .select()
@@ -135,6 +140,7 @@ export async function createRule(
       .get();
     return { ruleId: original!.id, generated: 0, replayed: true };
   }
+  if (opts.materialize === false) return { ruleId: row.id, generated: 0, replayed: false };
   const { sync } = await syncLoaded(ex, row.id, today);
   return { ruleId: row.id, generated: sync.generated, replayed: false };
 }

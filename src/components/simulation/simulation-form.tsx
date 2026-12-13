@@ -542,55 +542,16 @@ export function SimulationForm({
           </p>
         ) : current ? (
           <>
+            {/* UI2-4: thứ tự đọc — còn lại, cảnh báo vượt, số dư thấp nhất, rồi các số phụ. */}
             <dl className="rounded-lg border border-border px-3 py-2">
               {current.budget ? (
-                <>
-                  <BeforeAfter
-                    label={`Còn lại trước / sau khi mua · ${current.budget.category.name}`}
-                    before={current.budget.remainingBefore}
-                    after={current.budget.remainingAfter}
-                    testId="sim-remaining"
-                  />
-                  <div className="flex justify-between py-1 text-sm">
-                    <dt className="text-muted-foreground">Đã chi trong kỳ</dt>
-                    <dd className="num">
-                      {formatYen(current.budget.spentBefore)} →{" "}
-                      {formatYen(current.budget.spentAfter)} /{" "}
-                      {formatYen(current.budget.adjustedLimit)}
-                    </dd>
-                  </div>
-                  {current.budget.isPreview ? (
-                    <p className="type-caption font-medium text-muted-foreground">
-                      Dự kiến theo hạn mức mặc định
-                    </p>
-                  ) : null}
-                </>
+                <BeforeAfter
+                  label={`Còn lại trước / sau khi mua · ${current.budget.category.name}`}
+                  before={current.budget.remainingBefore}
+                  after={current.budget.remainingAfter}
+                  testId="sim-remaining"
+                />
               ) : null}
-              <BeforeAfter
-                label="Còn tiêu được đến kỳ lương"
-                before={current.availableBefore}
-                after={current.availableAfter}
-                testId="sim-available"
-              />
-              <div className="flex flex-wrap justify-between gap-2 py-1 text-sm">
-                <dt className="text-muted-foreground">Đáy gốc</dt>
-                <dd className="num font-semibold">
-                  {current.lowestBefore
-                    ? `${formatYen(current.lowestBefore.balance)} ngày ${fmtDate(current.lowestBefore.date, today)}`
-                    : "—"}
-                </dd>
-              </div>
-              <div
-                className="flex flex-wrap justify-between gap-2 py-1 text-sm"
-                data-testid="sim-lowest-after"
-              >
-                <dt className="text-muted-foreground">Đáy mới</dt>
-                <dd className="num font-semibold">
-                  {current.lowestAfter
-                    ? `${formatYen(current.lowestAfter.balance)} ngày ${fmtDate(current.lowestAfter.date, today)}`
-                    : "—"}
-                </dd>
-              </div>
             </dl>
             {current.budget?.overBudgetAfter ? (
               <Notice
@@ -603,6 +564,47 @@ export function SimulationForm({
                 tone="negative"
                 title={`Dự kiến thiếu ${formatYen(current.shortfallAfter.amount)} vào ${fmtDate(current.shortfallAfter.date, today)}.`}
               />
+            ) : null}
+            <dl className="rounded-lg border border-border px-3 py-2">
+              <div className="flex flex-wrap justify-between gap-2 py-1 text-sm">
+                <dt className="text-muted-foreground">Số dư thấp nhất trước khi mua</dt>
+                <dd className="num font-semibold">
+                  {current.lowestBefore
+                    ? `${formatYen(current.lowestBefore.balance)} ngày ${fmtDate(current.lowestBefore.date, today)}`
+                    : "—"}
+                </dd>
+              </div>
+              <div
+                className="flex flex-wrap justify-between gap-2 py-1 text-sm"
+                data-testid="sim-lowest-after"
+              >
+                <dt className="text-muted-foreground">Số dư thấp nhất sau khi mua</dt>
+                <dd className="num font-semibold">
+                  {current.lowestAfter
+                    ? `${formatYen(current.lowestAfter.balance)} ngày ${fmtDate(current.lowestAfter.date, today)}`
+                    : "—"}
+                </dd>
+              </div>
+              <BeforeAfter
+                label="Còn tiêu được đến kỳ lương"
+                before={current.availableBefore}
+                after={current.availableAfter}
+                testId="sim-available"
+              />
+              {current.budget ? (
+                <div className="flex flex-wrap justify-between gap-2 py-1 text-sm">
+                  <dt className="text-muted-foreground">Đã chi trong kỳ</dt>
+                  <dd className="num">
+                    {formatYen(current.budget.spentBefore)} → {formatYen(current.budget.spentAfter)}{" "}
+                    / {formatYen(current.budget.adjustedLimit)}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+            {current.budget?.isPreview ? (
+              <p className="-mt-2 type-caption font-medium text-muted-foreground">
+                Dự kiến theo hạn mức mặc định
+              </p>
             ) : null}
             {outflowNote ? <p className="num text-sm">{outflowNote}</p> : null}
             {current.outsideHorizon && current.outflowDate ? (
@@ -629,7 +631,8 @@ export function SimulationForm({
                 Khoản chi tính vào hạn mức của kỳ ngân sách chứa ngày mua. Tiền mặt rời tài khoản
                 vào ngày mua; thẻ rời tài khoản trả thẻ vào ngày trích của kỳ sao kê, cộng vào nghĩa
                 vụ hiện có một lần. Còn tiêu được = số dư hiện tại + thu đã xác nhận − khoản phải
-                trả trước ngày lương − dự phòng.
+                trả trước ngày lương − dự phòng − tiền giữ cho quỹ (chỉ phần chưa tính vào dòng tiền
+                ra).
               </p>
             </details>
             {rows.length > 0 ? (
@@ -662,7 +665,7 @@ export function SimulationForm({
       </section>
 
       <FormError message={simError && simState !== "error" ? simError : null} />
-      <div className="sticky bottom-0 flex gap-2 border-t border-border bg-popover pt-3 pb-[env(safe-area-inset-bottom)]">
+      <div className="sticky bottom-0 flex gap-2 border-t border-border bg-popover pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <Button type="button" variant="outline" onClick={onClose}>
           Hủy
         </Button>

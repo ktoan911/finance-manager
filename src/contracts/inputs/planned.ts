@@ -70,10 +70,19 @@ export const cancelPlannedItemInputSchema = z.object({ id: idSchema });
 export type CancelPlannedItemInput = z.input<typeof cancelPlannedItemInputSchema>;
 export type CancelPlannedItemData = z.output<typeof cancelPlannedItemInputSchema>;
 
-/** Khớp kế hoạch với giao dịch thật (status → matched), loại phần dự kiến khỏi dự báo (D7). */
+/**
+ * Khớp kế hoạch với giao dịch thật (status → matched), loại phần dự kiến khỏi dự báo (D7).
+ * D20: số thực tế < số dự kiến thì bắt buộc `remainder`:
+ * - `keep`: "Còn lại {chênh} vẫn dự kiến" — tạo khoản kế hoạch còn lại (liên kết với kế hoạch gốc
+ *   qua khóa `remainder:<id gốc>`) ở `remainderDate` hoặc ngày gốc, cùng transaction, idempotent.
+ * - `close`: "Đã xong, bỏ phần còn lại" — kế hoạch đóng.
+ * Thiếu `remainder` khi lệch → VALIDATION. Số thực tế ≥ dự kiến: khớp đủ, bỏ qua `remainder`.
+ */
 export const matchPlannedItemInputSchema = z.object({
   plannedItemId: idSchema,
   transactionId: idSchema,
+  remainder: z.enum(["keep", "close"]).optional(),
+  remainderDate: localDateSchema.optional(),
 });
 export type MatchPlannedItemInput = z.input<typeof matchPlannedItemInputSchema>;
 export type MatchPlannedItemData = z.output<typeof matchPlannedItemInputSchema>;

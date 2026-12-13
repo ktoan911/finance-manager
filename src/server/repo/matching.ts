@@ -67,7 +67,9 @@ function reasonsOf(r: Ranked): string[] {
   return out;
 }
 
-const rankKey = (r: Ranked) => [r.elsewhere ? 1 : 0, r.amountMatches ? 0 : 1, Math.abs(r.dayDiff)];
+/** D20: xếp theo độ lệch số tiền rồi độ lệch ngày (ứng viên đã khớp nơi khác xuống cuối). */
+const amountGap = (r: Ranked) => Math.abs(Math.abs(effectOn(r.tx, r.plan.accountId)) - r.plan.amount);
+const rankKey = (r: Ranked) => [r.elsewhere ? 1 : 0, amountGap(r), Math.abs(r.dayDiff)];
 
 function compareRanked(a: Ranked, b: Ranked): number {
   const ka = rankKey(a);
@@ -219,4 +221,98 @@ export async function statementOfPlan(ex: Executor, plannedItemId: string) {
     .from(p.cardStatements)
     .where(eq(p.cardStatements.plannedItemId, plannedItemId))
     .get();
+}
+
+// ---------------------------------------------------------------------------
+// D20: khớp có kiểm tra và phần còn lại
+// ---------------------------------------------------------------------------
+
+/** Khóa idempotency của khoản còn lại sinh từ kế hoạch gốc (liên kết ngược tới gốc). */
+export const remainderKeyOf = (plannedItemId: string) => `remainder:${plannedItemId}`;
+
+export interface MatchOptions {
+  remainder?: "keep" | "close" | undefined;
+  remainderDate?: LocalDate | undefined;
+}
+
+/**
+ * Kiểm cùng hướng/tài khoản (trả thẻ: đúng thẻ nhận), số tiền thực tế so với dự kiến (D20) rồi khớp.
+ * Thiếu tiền: bắt buộc `remainder`; `keep` tạo khoản còn lại trong cùng transaction, idempotent theo
+ * `remainder:<id gốc>`. Gửi lại khi đã khớp cùng giao dịch → trả nguyên trạng.
+ */
+export async function matchWithRemainder(
+  ex: Executor,
+  plannedItemId: string,
+  transactionId: string,
+  opts: MatchOptions,
+  match: (ex: Executor, id: string, txId: string) => Promise<s.PlannedItemRow>,
+): Promise<{ remainderId: string | null }> {
+  const plan = await ex.select().from(s.plannedItems).where(eq(s.plannedItems.id, plannedItemId)).get();
+  if (!plan) throw new DomainError("NOT_FOUND", "Không tìm thấy khoản kế hoạch");
+  const existingRemainder = async () =>
+    (
+      await ex
+        .select({ id: s.plannedItems.id })
+        .from(s.plannedItems)
+        .where(eq(s.plannedItems.idempotencyKey, remainderKeyOf(plan.id)))
+        .get()
+    )?.id ?? null;
+  if (plan.status === "matched" && plan.matchedTransactionId === transactionId)
+    return { remainderId: await existingRemainder() };
+  const tx = await ex
+    .select()
+    .from(s.transactions)
+    .where(and(eq(s.transactions.id, transactionId), isNull(s.transactions.deletedAt)))
+    .get();
+  if (!tx) throw new DomainError("NOT_FOUND", "Không tìm thấy giao dịch");
+  const statement = await statementOfPlan(ex, plan.id);
+  if (!compatible(plan, tx, statement?.cardAccountId ?? null)) {
+    throw new DomainError("VALIDATION", "Dữ liệu chưa hợp lệ", {
+      transactionId: [
+        statement
+          ? "Chọn giao dịch chuyển từ tài khoản trả sang đúng thẻ của kỳ sao kê."
+          : "Giao dịch không cùng hướng hoặc tài khoản với khoản kế hoạch.",
+      ],
+    });
+  }
+  const actual = Math.abs(effectOn(tx, plan.accountId));
+  const shortfall = plan.amount - actual;
+  if (shortfall > 0 && !opts.remainder) {
+    throw new DomainError("VALIDATION", "Dữ liệu chưa hợp lệ", {
+      remainder: [
+        `Giao dịch ít hơn kế hoạch ${formatYen(shortfall)}. Chọn giữ phần còn lại hoặc đóng kế hoạch.`,
+      ],
+    });
+  }
+  await match(ex, plan.id, tx.id);
+  if (shortfall <= 0 || opts.remainder !== "keep") return { remainderId: null };
+  const [created] = await ex
+    .insert(s.plannedItems)
+    .values({
+      date: opts.remainderDate ?? plan.date,
+      direction: plan.direction,
+      amount: shortfall,
+      accountId: plan.accountId,
+      categoryId: plan.categoryId,
+      label: `${plan.label} · còn lại`,
+      note: `Phần còn lại của kế hoạch ${plan.label}`,
+      confirmed: plan.confirmed,
+      idempotencyKey: remainderKeyOf(plan.id),
+    })
+    .onConflictDoNothing({ target: s.plannedItems.idempotencyKey })
+    .returning();
+  return { remainderId: created?.id ?? (await existingRemainder()) };
+}
+
+/** Bỏ khớp kế hoạch gốc: hủy khoản còn lại chưa khớp (tránh tính hai lần khi gốc trở lại dự báo). */
+export async function cancelRemainderOf(ex: Executor, plannedItemId: string): Promise<void> {
+  await ex
+    .update(s.plannedItems)
+    .set({ status: "cancelled" })
+    .where(
+      and(
+        eq(s.plannedItems.idempotencyKey, remainderKeyOf(plannedItemId)),
+        eq(s.plannedItems.status, "planned"),
+      ),
+    );
 }

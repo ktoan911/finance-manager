@@ -49,7 +49,7 @@ function PaydayLabel({ viewBox, text }: { viewBox?: { x?: number; y?: number }; 
  * Nhãn điểm thấp nhất có nền `--card`, đặt về phía còn trống: bên trái chấm khi ngày thấp nhất
  * nằm trước ngày lương (đường dọc ở bên phải), ngược lại bên phải (UI-8).
  */
-function LowestLabel({
+export function LowestLabel({
   viewBox,
   text,
   side,

@@ -21,6 +21,7 @@ import { getDb } from "@/db/client";
 import type { LocalDate } from "@/domain/dates";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
+import { cancelRemainderOf, matchWithRemainder } from "@/server/repo/matching";
 import { revalidateFinancialPages } from "@/server/action-support";
 import { getToday } from "@/server/clock";
 import { eq } from "drizzle-orm";
@@ -164,7 +165,14 @@ export async function matchPlannedItem(
   try {
     const d = parsed.data;
     const out = await withWriteTransaction(await getDb(), async (tx) => {
-      await plannedRepo.matchPlannedItem(tx, d.plannedItemId, d.transactionId);
+      // D20: kiểm hướng/tài khoản, số tiền; thiếu tiền bắt buộc chọn giữ hoặc đóng phần còn lại.
+      await matchWithRemainder(
+        tx,
+        d.plannedItemId,
+        d.transactionId,
+        { remainder: d.remainder, remainderDate: d.remainderDate },
+        plannedRepo.matchPlannedItem,
+      );
       return result(tx, d.plannedItemId);
     });
     revalidateFinancialPages();
@@ -188,6 +196,7 @@ export async function unmatchPlannedItem(
         throw new AppError("CONFLICT", "Khoản kế hoạch chưa được khớp");
       }
       await plannedRepo.setPlannedStatus(tx, current.id, "planned");
+      await cancelRemainderOf(tx, current.id);
       return result(tx, current.id);
     });
     revalidateFinancialPages();
