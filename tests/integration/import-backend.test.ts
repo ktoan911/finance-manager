@@ -259,7 +259,7 @@ describe("previewImport", () => {
     const big = await importActions.previewImport({
       accountId: ACC,
       fileName: "a.csv",
-      fileBase64: Buffer.alloc(5 * 1024 * 1024 + 1, 97).toString("base64"),
+      fileBase64: Buffer.alloc(3 * 1024 * 1024 + 1, 97).toString("base64"),
     });
     expect(big).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
     expect(

@@ -17,8 +17,12 @@ import {
   type ImportRowStatus,
 } from "./enums";
 
-/** Giới hạn tệp nhập (server action kiểm lại). */
-export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
+/**
+ * Giới hạn tệp nhập (server action kiểm lại). Tệp gửi dạng base64 (×4/3) trong body của server action, mà body
+ * của Vercel Functions tối đa 4,5 MB: 3 MB tệp → 4 MB base64 + phần JSON, còn dư an toàn (IMP-2). Muốn nhận tệp
+ * lớn hơn phải đổi sang route handler stream. `next.config.ts` đặt `serverActions.bodySizeLimit` ≥ 5 MB.
+ */
+export const MAX_IMPORT_FILE_BYTES = 3 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 20_000;
 
 const column = z.number().int().min(0).max(200);
@@ -78,8 +82,14 @@ export const commitImportInputSchema = z.object({
       z.object({
         line: z.number().int().min(1),
         decision: z.enum(IMPORT_ROW_DECISIONS),
-        /** Danh mục chọn cho dòng (ghi đè gợi ý). */
+        /** Danh mục chọn cho dòng (ghi đè gợi ý). Bỏ qua khi `transferAccountId` có giá trị. */
         categoryId: idSchema.nullish(),
+        /**
+         * Nhập dòng này thành CHUYỂN NỘI BỘ (D5) với tài khoản đối ứng này, không phải chi/thu: dòng tiền ra →
+         * chuyển từ tài khoản của lô sang đối ứng; dòng tiền vào → chuyển từ đối ứng sang tài khoản của lô.
+         * Dùng cho trả thẻ, nạp PASMO, rút tiền. Chỉ hợp lệ với `decision: "import" | "keep_both"`.
+         */
+        transferAccountId: idSchema.nullish(),
       }),
     )
     .max(MAX_IMPORT_ROWS),
@@ -139,6 +149,14 @@ export interface ImportRowVM {
   issues: ImportRowIssueVM[];
   duplicates: ImportDuplicateMatchVM[];
   suggestedCategory: CategoryRef | null;
+  /**
+   * Gợi ý đây là chuyển nội bộ (trả thẻ / nạp PASMO / tên tài khoản xuất hiện trong nội dung). Chỉ là gợi ý:
+   * người dùng xác nhận bằng cách gửi `transferAccountId` ở `commitImport`.
+   */
+  suggestedTransfer?: {
+    account: AccountRef;
+    reason: "name_match" | "card_payment" | "wallet_topup";
+  } | null;
   /** "Gợi ý theo quy tắc {tên}". */
   suggestedByRule: { id: string; name: string } | null;
   /** Quyết định hiện tại (mặc định: new → import, already_exists → skip, còn lại → null). */
