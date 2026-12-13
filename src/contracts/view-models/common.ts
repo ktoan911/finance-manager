@@ -81,6 +81,13 @@ export interface PlannedItemRef {
   daysFromToday: number;
 }
 
+/** Lựa chọn cho form (thêm giao dịch nhanh, bộ lọc, chọn quỹ). Gồm cả mục đã lưu trữ (`archived`). */
+export interface FormOptionsVM {
+  accounts: AccountRef[];
+  categories: CategoryRef[];
+  goals: GoalRef[];
+}
+
 export type {
   AccountType,
   BudgetMode,

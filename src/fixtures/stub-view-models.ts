@@ -22,6 +22,7 @@ import type {
   CategorySettingsVM,
   CategorySpendComparisonVM,
   ForecastEventVM,
+  FormOptionsVM,
   GoalRef,
   MoneyComparison,
   OverviewVM,
@@ -32,7 +33,7 @@ import type {
   TransactionListVM,
   TransactionRowVM,
 } from "@/contracts";
-import { defaultTimeFilter, resolveTimeFilter, toDateRangeVM, yearOf } from "@/contracts";
+import { AppError, defaultTimeFilter, resolveTimeFilter, toDateRangeVM, yearOf } from "@/contracts";
 import {
   addDays,
   diffDays,
@@ -709,14 +710,33 @@ export function fixtureTransactionRowVM(fx: Fixture, id: string): TransactionRow
   return t ? transactionRow(fx, t) : null;
 }
 
-export function fixtureFormOptions(fx: Fixture): {
-  accounts: AccountRef[];
-  categories: CategoryRef[];
-} {
+export function fixtureFormOptions(fx: Fixture): FormOptionsVM {
   return {
     accounts: [...fx.accounts].sort((a, b) => a.sortOrder - b.sortOrder).map(accountRef),
     categories: [...fx.categories].sort((a, b) => a.sortOrder - b.sortOrder).map(categoryRef),
+    goals: fx.goals.filter((g) => g.archivedAt === null).map((g) => ({ id: g.id, name: g.name })),
   };
+}
+
+/** Tham chiếu theo id; id lạ → AppError NOT_FOUND (để stub action trả lỗi giống thật). */
+export function fixtureAccountRef(fx: Fixture, id: string): AccountRef {
+  const a = fx.accounts.find((x) => x.id === id);
+  if (!a) throw new AppError("NOT_FOUND", "Không tìm thấy tài khoản");
+  return accountRef(a);
+}
+
+export function fixtureCategoryRef(fx: Fixture, id: string): CategoryRef {
+  const c = fx.categories.find((x) => x.id === id);
+  if (!c) throw new AppError("NOT_FOUND", "Không tìm thấy danh mục");
+  return categoryRef(c);
+}
+
+export function fixturePlannedRef(fx: Fixture, p: PlannedItemRow): PlannedItemRef {
+  return plannedRef(fx, p);
+}
+
+export function fixtureMovementVM(fx: Fixture, m: BudgetMovementRow): BudgetMovementVM {
+  return movementVM(fx, m);
 }
 
 export function fixtureTransactionListVM(
