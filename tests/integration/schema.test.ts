@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IMPORT_TABLE_NAMES } from "@/db/import-schema";
 import { PLANNING_TABLE_NAMES } from "@/db/planning-schema";
+import { SAVINGS_TABLE_NAMES } from "@/db/savings-schema";
 import * as s from "@/db/schema";
 import type { LocalDate } from "@/domain/dates";
 import { createTestDb, type TestDb } from "../support/test-db";
@@ -45,7 +46,11 @@ describe("migration", () => {
     const res = await t.db.$client.execute(
       "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%' AND name NOT IN ('user','session','account','verification') ORDER BY name",
     );
-    const wave23 = new Set<string>([...PLANNING_TABLE_NAMES, ...IMPORT_TABLE_NAMES]);
+    const wave23 = new Set<string>([
+      ...PLANNING_TABLE_NAMES,
+      ...IMPORT_TABLE_NAMES,
+      ...SAVINGS_TABLE_NAMES,
+    ]);
     const names = res.rows.map((r) => String(r.name));
     for (const table of wave23) expect(names).toContain(table);
     expect(names.filter((n) => !wave23.has(n))).toEqual([

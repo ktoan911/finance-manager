@@ -3,6 +3,7 @@ import {
   ChartNoAxesCombined,
   Layers,
   LayoutDashboard,
+  PiggyBank,
   ListOrdered,
   Settings,
   Target,
@@ -25,6 +26,7 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   { href: "/ngan-sach", label: "Ngân sách", icon: Layers },
   { href: "/dong-tien", label: "Dòng tiền", icon: ChartNoAxesCombined },
   { href: "/quy-muc-tieu", label: "Quỹ mục tiêu", icon: Target, soon: true },
+  { href: "/tiet-kiem", label: "Tiết kiệm", icon: PiggyBank },
   { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn, soon: true },
 ];
 
