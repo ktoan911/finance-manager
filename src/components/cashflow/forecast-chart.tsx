@@ -19,6 +19,8 @@ import type { LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { LegendSwatch } from "@/components/charts/chart-frame";
+import { LowestLabel, axisYen } from "@/components/charts/balance-chart";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { fmtDate } from "@/lib/ui/format";
 import type { BalanceRow } from "@/lib/ui/balance-series";
 import { cn } from "@/lib/utils";
@@ -40,13 +42,6 @@ export type ForecastRow = BalanceRow & {
   after?: number | null;
   cardPayments?: CardPaymentMarker[];
 };
-
-function compactYen(v: number): string {
-  const abs = Math.abs(v);
-  const sign = v < 0 ? "−" : "";
-  if (abs >= 10_000) return `${sign}¥${Math.round(abs / 1000).toLocaleString("vi-VN")}k`;
-  return formatYen(v);
-}
 
 export function rowMarks(r: ForecastRow): string[] {
   return [
@@ -167,6 +162,7 @@ export function ForecastChart({
   className?: string;
 }) {
   const paydayInData = rows.some((r) => r.date === nextPayday);
+  const isMobile = useMediaQuery("(max-width: 767px)");
   return (
     <div
       className={cn("h-60 w-full lg:h-80", className)}
@@ -190,11 +186,11 @@ export function ForecastChart({
             interval="preserveStartEnd"
           />
           <YAxis
-            tickFormatter={compactYen}
+            tickFormatter={(v: number) => axisYen(v, isMobile)}
             tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
             tickLine={false}
             axisLine={false}
-            width={60}
+            width={isMobile ? 64 : 92}
             tickCount={5}
           />
           <ReferenceLine y={0} stroke="var(--input)" strokeWidth={1.5} />
@@ -205,10 +201,11 @@ export function ForecastChart({
               strokeWidth={1.5}
               label={{
                 value: `Ngày lương · ${fmtDate(nextPayday, today)}`,
-                position: "insideTopRight",
+                // UI2-9: nhãn nằm trên vùng vẽ, không đè đường chọn ngày/nhãn thấp nhất.
+                position: "top",
                 fontSize: 12,
                 fill: "var(--foreground)",
-                offset: 4,
+                offset: 8,
               }}
             />
           ) : null}
@@ -280,14 +277,19 @@ export function ForecastChart({
               fill={lowest.balance < 0 ? "var(--negative)" : COLOR_FORECAST}
               stroke="var(--card)"
               strokeWidth={2}
-              label={{
-                value: `Thấp nhất · ${fmtDate(lowest.date, today)} · ${formatYen(lowest.balance)}`,
-                position: "bottom",
-                fontSize: 12,
-                fontWeight: 600,
-                fill: "var(--foreground)",
-                offset: 10,
-              }}
+              label={(props: {
+                viewBox?: { x?: number; y?: number; width?: number; height?: number };
+              }) => (
+                <LowestLabel
+                  viewBox={props.viewBox}
+                  side={lowest.date < nextPayday ? "left" : "right"}
+                  text={
+                    isMobile
+                      ? `Thấp nhất · ${fmtDate(lowest.date, today)}`
+                      : `Thấp nhất · ${fmtDate(lowest.date, today)} · ${formatYen(lowest.balance)}`
+                  }
+                />
+              )}
             />
           ) : null}
           {compare && lowestAfter ? (
