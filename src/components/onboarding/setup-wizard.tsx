@@ -216,7 +216,7 @@ export function SetupWizard({
         ) : null}
         <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6 lg:flex-row lg:items-center lg:justify-between lg:p-8">
           <div className="flex flex-col gap-2">
-            <h1 className="text-page font-bold lg:text-page-lg">Chào mừng đến Sổ Tiền</h1>
+            <h1 className="type-page font-bold lg:type-page-lg">Chào mừng đến Sổ Tiền</h1>
             <p className="text-muted-foreground">
               Đặt ngày lương, thêm tài khoản và chọn danh mục để bắt đầu.
             </p>
@@ -261,7 +261,7 @@ export function SetupWizard({
         <h1
           ref={headingRef}
           tabIndex={-1}
-          className="text-page font-bold outline-none lg:text-page-lg"
+          className="type-page font-bold outline-none lg:type-page-lg"
         >
           {STEPS[step]}
         </h1>
@@ -539,7 +539,7 @@ export function SetupWizard({
               Thêm danh mục
             </Button>
           </div>
-          <p className="text-caption font-medium text-muted-foreground">
+          <p className="type-caption font-medium text-muted-foreground">
             Chuyển vào quỹ mục tiêu · Sắp có: khi Quỹ mục tiêu mở ở Đợt 2, bạn có thể chuyển phần dư
             của danh mục vào quỹ.
           </p>

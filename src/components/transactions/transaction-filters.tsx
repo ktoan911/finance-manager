@@ -289,7 +289,7 @@ export function TransactionFilters({
           className="max-h-[90dvh] overflow-y-auto rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]"
         >
           <SheetHeader>
-            <SheetTitle className="text-block font-[650]">Bộ lọc</SheetTitle>
+            <SheetTitle className="type-block font-[650]">Bộ lọc</SheetTitle>
             <SheetDescription className="sr-only">
               Lọc giao dịch theo ngày, tài khoản, danh mục và loại.
             </SheetDescription>

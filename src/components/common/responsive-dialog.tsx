@@ -55,7 +55,7 @@ export function ResponsiveDialog({
         )}
       >
         <DialogHeader className="pr-10">
-          <DialogTitle className="text-block font-[650] lg:text-block-lg">{title}</DialogTitle>
+          <DialogTitle className="type-block font-[650] lg:type-block-lg">{title}</DialogTitle>
           {description ? (
             <DialogDescription className="text-sm text-muted-foreground">
               {description}

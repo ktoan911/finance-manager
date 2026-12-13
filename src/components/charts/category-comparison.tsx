@@ -66,7 +66,7 @@ export function CategoryComparisonBars({
             </span>
           </div>
           {/* UI-5: mỗi hàng kỳ là một đích bấm riêng, cao ≥ 44 px. */}
-          <div className="flex flex-col text-caption font-medium">
+          <div className="flex flex-col type-caption font-medium">
             <Link href={hrefThis(c.category.id)} className={rowLink}>
               <span className="text-muted-foreground">Kỳ này</span>
               {bar(c.current, "this")}
@@ -120,7 +120,7 @@ export function CategoryComparisonTable({ items }: { items: CategorySpendCompari
               <td className="num px-3 py-2 text-right">
                 {formatYen(c.delta, { sign: "always" })}
                 {c.deltaPct === null ? (
-                  <span className="block text-caption text-muted-foreground">
+                  <span className="block type-caption text-muted-foreground">
                     — · Không có mẫu số để tính tỷ lệ.
                   </span>
                 ) : null}

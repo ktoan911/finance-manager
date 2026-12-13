@@ -126,6 +126,14 @@ export function BudgetView({
         ) : (
           <Badge variant="outline">Đang mở</Badge>
         )}
+        {closed && vm.closedSnapshot ? (
+          <a
+            href="#so-lieu-khi-chot-panel"
+            className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+          >
+            So sánh với số liệu khi chốt
+          </a>
+        ) : null}
         {vm.period.isTransition ? (
           <Badge variant="outline" className="gap-1">
             <CalendarClock aria-hidden="true" className="size-3" />
@@ -145,16 +153,6 @@ export function BudgetView({
         </Notice>
       ))}
 
-      <BudgetTable
-        lines={vm.lines}
-        unassigned={vm.unassigned}
-        totals={vm.totals}
-        closed={closed}
-        preview={notCreated}
-        spentHref={spentHref}
-        onAction={onRowAction}
-      />
-
       {closed && vm.closedSnapshot ? (
         <ClosedSnapshotPanel
           snapshot={vm.closedSnapshot}
@@ -164,6 +162,18 @@ export function BudgetView({
           showLive={vm.reviewFlags.some((f) => f.resolvedAt === null)}
         />
       ) : null}
+      {closed && vm.closedSnapshot ? (
+        <h2 className="type-block font-[650] lg:type-block-lg">Số liệu hiện tại</h2>
+      ) : null}
+      <BudgetTable
+        lines={vm.lines}
+        unassigned={vm.unassigned}
+        totals={vm.totals}
+        closed={closed}
+        preview={notCreated}
+        spentHref={spentHref}
+        onAction={onRowAction}
+      />
 
       {vm.advanceSummary ? (
         <AdvanceSummaryLine
@@ -214,7 +224,7 @@ export function BudgetView({
         </div>
       ) : null}
 
-      <p className="text-caption font-medium text-muted-foreground">
+      <p className="type-caption font-medium text-muted-foreground">
         Hạn mức sau điều chỉnh = Hạn mức cơ bản + điều chỉnh + chuyển vào − chuyển ra + ứng − phải
         bù + chuyển dư vào − chuyển dư ra. Còn lại = Hạn mức sau điều chỉnh − đã chi.
       </p>

@@ -29,7 +29,10 @@ export function useReturnFocus(open: boolean) {
       const el = opener.current;
       if (!el) return;
       setTimeout(() => {
-        if (el.isConnected && (document.activeElement === document.body || document.activeElement === null)) {
+        if (
+          el.isConnected &&
+          (document.activeElement === document.body || document.activeElement === null)
+        ) {
           el.focus();
         }
       }, 0);

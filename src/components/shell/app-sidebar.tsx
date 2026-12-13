@@ -58,7 +58,7 @@ export function AppSidebar() {
           </ul>
           <div className="mt-auto">
             <hr className="my-4 border-sidebar-border" />
-            <p className="px-3 pb-1 text-caption font-medium text-muted-foreground">Quản lý</p>
+            <p className="px-3 pb-1 type-caption font-medium text-muted-foreground">Quản lý</p>
             <ul className="flex flex-col gap-1">
               {MANAGE_NAV.map((item) => (
                 <SidebarLink key={item.href} item={item} pathname={pathname} />

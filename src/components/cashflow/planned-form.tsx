@@ -112,7 +112,7 @@ export function PlannedFormSheet({
         data-testid="planned-sheet"
       >
         <SheetHeader className="border-b border-border pr-14">
-          <SheetTitle className="text-block font-[650] lg:text-block-lg">
+          <SheetTitle className="type-block font-[650] lg:type-block-lg">
             {initial ? "Sửa kế hoạch" : "Thêm kế hoạch"}
           </SheetTitle>
           <SheetDescription className="sr-only">Khoản tiền vào hoặc ra dự kiến</SheetDescription>

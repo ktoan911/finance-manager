@@ -284,7 +284,7 @@ export function TransactionList({
           <div className="flex flex-col gap-4 md:hidden" data-testid="transactions-list">
             {groups.map((g) => (
               <section key={g.date} aria-label={fmtDateFull(g.date)}>
-                <h2 className="num mb-1 text-caption font-semibold text-muted-foreground">
+                <h2 className="num mb-1 type-caption font-semibold text-muted-foreground">
                   {fmtDate(g.date, today)}
                 </h2>
                 <ul className="divide-y divide-border rounded-xl border border-border bg-card">
@@ -299,7 +299,7 @@ export function TransactionList({
                           <span className="truncate font-medium">{describeTransaction(t)}</span>
                           <AmountCell t={t} filteredByAccount={filteredByAccount} />
                         </span>
-                        <span className="truncate text-caption font-medium text-muted-foreground">
+                        <span className="truncate type-caption font-medium text-muted-foreground">
                           {accountText(t)} · {categoryText(t)}
                         </span>
                       </button>

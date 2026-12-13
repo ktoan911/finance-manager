@@ -87,7 +87,7 @@ export function AdvanceSummaryLine({
           {it.category ? <span className="text-muted-foreground">· {it.category.name}</span> : null}
         </p>
       ))}
-      <p className="num text-caption font-medium text-muted-foreground">
+      <p className="num type-caption font-medium text-muted-foreground">
         Kỳ sau {fmtRange(summary.nextPeriod, today)}
         {onOpenHistory ? (
           <>

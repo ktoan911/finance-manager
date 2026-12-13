@@ -322,7 +322,7 @@ export function CashflowView({
                 </span>
                 <span
                   className={cn(
-                    "text-caption font-medium",
+                    "type-caption font-medium",
                     st.tone === "warn" ? "text-warning" : "text-muted-foreground",
                   )}
                 >
@@ -446,7 +446,7 @@ export function CashflowView({
               Xem cách tính
             </a>
           }
-          className="[&_.text-kpi]:text-kpi-2 lg:[&_.text-kpi]:text-kpi-2-lg"
+          className="[&_.type-kpi]:type-kpi-2 lg:[&_.type-kpi]:type-kpi-2-lg"
         />
       </div>
 
@@ -507,8 +507,8 @@ export function CashflowView({
           aria-label="Dòng cấu thành"
           className="flex scroll-mt-24 flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-4 lg:p-5"
         >
-          <h2 className="text-block font-[650] lg:text-block-lg">Dòng cấu thành</h2>
-          <p className="text-caption font-medium text-muted-foreground">
+          <h2 className="type-block font-[650] lg:type-block-lg">Dòng cấu thành</h2>
+          <p className="type-caption font-medium text-muted-foreground">
             Còn tiêu được = Số dư hiện tại + khoản thu đã xác nhận − khoản phải trả − dự phòng.
           </p>
           <table className="w-full text-sm" data-testid="components-table">
@@ -594,7 +594,7 @@ export function CashflowView({
 
       <section aria-label="Kế hoạch nhập tay" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-block font-[650] lg:text-block-lg">Kế hoạch nhập tay</h2>
+          <h2 className="type-block font-[650] lg:type-block-lg">Kế hoạch nhập tay</h2>
           {vm.overdueCount > 0 ? (
             <Badge variant="outline" className="gap-1 border-warning/50 text-warning">
               <TriangleAlert aria-hidden="true" className="size-3" />
@@ -623,7 +623,7 @@ export function CashflowView({
             plannedList(rangeItems, "Khoản kế hoạch trong khoảng đã chọn", "planned-table")
           )}
           {laterCount > 0 ? (
-            <p className="text-caption font-medium text-muted-foreground">
+            <p className="type-caption font-medium text-muted-foreground">
               {laterCount} khoản sau {fmtDate(addDays(range.endExclusive, -1), today)} nằm trong
               bảng số liệu của biểu đồ dự báo.
             </p>
