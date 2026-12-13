@@ -150,12 +150,13 @@ export interface ImportRowVM {
   duplicates: ImportDuplicateMatchVM[];
   suggestedCategory: CategoryRef | null;
   /**
-   * Gợi ý đây là chuyển nội bộ (trả thẻ / nạp PASMO / tên tài khoản xuất hiện trong nội dung). Chỉ là gợi ý:
+   * Gợi ý đây là chuyển nội bộ: ưu tiên quy tắc loại `transfer` (`reason: "rule"`, khi đó `suggestedByRule` cũng có
+   * giá trị), rồi tên tài khoản trong nội dung / trả thẻ / nạp ví. Chỉ là gợi ý:
    * người dùng xác nhận bằng cách gửi `transferAccountId` ở `commitImport`.
    */
   suggestedTransfer?: {
     account: AccountRef;
-    reason: "name_match" | "card_payment" | "wallet_topup";
+    reason: "rule" | "name_match" | "card_payment" | "wallet_topup";
   } | null;
   /** "Gợi ý theo quy tắc {tên}". */
   suggestedByRule: { id: string; name: string } | null;
@@ -200,6 +201,11 @@ export interface ImportResultVM {
   skippedCount: number;
   keptBothCount: number;
   transactionIds: string[];
+  /**
+   * Chuyển nội bộ trả thẻ vừa nhập đã được tự khớp với khoản kế hoạch trả thẻ (D13.1): cùng tài khoản nguồn, cùng
+   * thẻ, cùng số tiền, ngày lệch ≤ 7 ngày. Bỏ trống/rỗng nếu không có.
+   */
+  matchedPlannedItems?: { transactionId: string; plannedItemId: string }[];
   dateRange: { min: LocalDate; max: LocalDate } | null;
   committedAt: number;
 }

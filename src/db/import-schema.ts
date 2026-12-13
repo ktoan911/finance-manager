@@ -18,6 +18,7 @@ import {
   ALERT_LEVELS,
   ALERT_SCOPES,
   ALERT_THRESHOLD_TYPES,
+  CATEGORY_RULE_KINDS,
   CATEGORY_RULE_MATCH_TYPES,
   COST_SHARE_KINDS,
   CSV_DELIMITERS,
@@ -252,9 +253,14 @@ export const categoryRules = sqliteTable(
     name: text("name").notNull(),
     matchType: text("match_type", { enum: CATEGORY_RULE_MATCH_TYPES }).notNull(),
     pattern: text("pattern").notNull(),
-    categoryId: text("category_id")
-      .notNull()
-      .references(() => categories.id, { onDelete: "restrict" }),
+    /** Quy tắc loại `category`: danh mục gợi ý; loại `transfer`: NULL. */
+    categoryId: text("category_id").references(() => categories.id, { onDelete: "restrict" }),
+    /** `category` (mặc định) hoặc `transfer` (gợi ý chuyển nội bộ tới `transfer_account_id`). */
+    kind: text("kind", { enum: CATEGORY_RULE_KINDS }).notNull().default("category"),
+    /** Tài khoản đối ứng của quy tắc `transfer` (trả thẻ → thẻ, nạp PASMO → ví). */
+    transferAccountId: text("transfer_account_id").references(() => accounts.id, {
+      onDelete: "cascade",
+    }),
     /** NULL = áp dụng mọi tài khoản. */
     accountId: text("account_id").references(() => accounts.id, { onDelete: "cascade" }),
     priority: integer("priority").notNull(),
@@ -269,6 +275,12 @@ export const categoryRules = sqliteTable(
     check(
       "category_rules_regex_length",
       sql`${t.matchType} <> 'regex' OR length(${t.pattern}) <= 80`,
+    ),
+    check("category_rules_kind", enumCheck(t.kind, CATEGORY_RULE_KINDS)),
+    check(
+      "category_rules_kind_shape",
+      sql`(${t.kind} = 'category' AND ${t.categoryId} IS NOT NULL AND ${t.transferAccountId} IS NULL)
+        OR (${t.kind} = 'transfer' AND ${t.categoryId} IS NULL AND ${t.transferAccountId} IS NOT NULL)`,
     ),
     check("category_rules_priority", intRangeCheck(t.priority, 0, 100_000)),
     check("category_rules_enabled", boolCheck(t.enabled)),

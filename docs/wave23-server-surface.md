@@ -59,3 +59,23 @@ Mục đích: frontend và backend làm song song. Hợp đồng gồm Zod input
 - **Dọn lô (IMP-5):** mỗi lần xem trước xóa dòng của lô `abandoned` và lô `draft` quá 7 ngày; phân tích CSV dừng sớm khi vượt `MAX_IMPORT_ROWS + 2` bản ghi.
 - **Ngày (IMP-6):** ngày nhập phải trong 2000–2100 (D4b); niên hiệu phải đúng khoảng của niên hiệu đó.
 - **Gợi ý khi nhập tay (IMP-7):** `getCategorySuggestion` kiểm đầu vào bằng Zod, sai → `VALIDATION`.
+
+## Ghi chú Đợt 3: D17 (backup gzip, quy tắc chuyển nội bộ)
+
+### backup.ts: dành cho frontend Đợt 3 (client)
+
+- **Tải về:** `GET /api/backup?format=gz` trả tệp `so-tien-sao-luu_<ngày>.json.gz` (`Content-Type: application/gzip`, `Content-Disposition: attachment`, **không** có `Content-Encoding` nên trình duyệt không tự giải nén). Không có `format` (hoặc `format=json`) vẫn trả `.json`. Giá trị khác → 400. Cả hai trả dạng stream nên không bị giới hạn phản hồi 4,5 MB của Vercel. UI nên dùng `?format=gz` làm nút chính ("Tải bản sao lưu (.json.gz)").
+- **Khôi phục:** `previewRestore` và `confirmRestore` nhận **đúng một** trong hai trường:
+  - `content`: JSON thường, chỉ khi nhỏ (độ dài chuỗi ≤ 4 MB, vượt thì lỗi VALIDATION gợi ý nén gzip);
+  - `contentGzipBase64`: nội dung nén gzip rồi mã hóa base64. Độ dài chuỗi base64 ≤ 4 MB (≈ 3 MB gzip), vượt thì VALIDATION: "Tệp sao lưu nén vẫn quá lớn để gửi (tối đa 4 MB trên đường truyền, khoảng 3 MB gzip)…".
+  - Cách nén ở client: nếu tệp chọn là `.json.gz` (2 byte đầu `1f 8b`) thì chỉ cần base64 hóa; nếu là `.json` lớn thì `new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))`, đọc ra `Uint8Array` rồi base64.
+  - **`previewHash` tính trên nội dung đã giải nén**, nên cùng một bản sao lưu gửi dạng `.json` hay `.json.gz` đều cho cùng hash. `confirmRestore` có thể gửi lại nội dung ở dạng khác với lúc xem trước (miễn nội dung giải nén như nhau). Hash lệch → `CONFLICT`.
+  - Giải nén có giới hạn 50 MB (chống bom nén): vượt → VALIDATION "Tệp giải nén vượt giới hạn 50 MB". Tệp không phải gzip, hỏng hoặc base64 sai → VALIDATION kèm câu tiếng Việt.
+- `MAX_RESTORE_WIRE_BYTES` (4 MB) và `MAX_RESTORE_DECOMPRESSED_BYTES` (50 MB) export từ `@/contracts/wave3/backup`.
+
+### rules.ts: quy tắc loại chuyển nội bộ (migration 0009)
+
+- `category_rules.kind` (`category` | `transfer`, mặc định `category`) và `transfer_account_id`; `category_id` nay có thể NULL (CHECK: `category` ⇒ có danh mục, không có tài khoản đối ứng; `transfer` ⇒ ngược lại). Migration `0009_rule_kind_transfer` nối tiếp `0008_alert_cashflow_scope` (rebuild bảng `category_rules`; dòng cũ thành `kind = 'category'`).
+- Contract: `createCategoryRule`/`updateCategoryRule` nhận `kind?` và `transferAccountId?` (loại `transfer` không có `categoryId`). `CategoryRuleVM` thêm `kind`, `transferAccount`, và **`category` có thể `null`** (với quy tắc `transfer`); `invalidReason` thêm `account_archived`.
+- Nhập CSV: dòng khớp quy tắc `transfer` có `suggestedTransfer.reason = "rule"` (kèm `suggestedByRule`). Ở `commitImport`, nếu người dùng không gửi `categoryId`/`transferAccountId` cho dòng đó thì dòng được nhập thành chuyển nội bộ theo quy tắc; gửi `categoryId` hoặc `transferAccountId: null` thì không tự chuyển. Gợi ý khi nhập tay (`getCategorySuggestion`) không bao giờ trả quy tắc `transfer`. `testCategoryRules` có trả (để thử).
+- Khớp kế hoạch trả thẻ (D13.1): khi xác nhận, chuyển nội bộ **tiền ra từ tài khoản nhập tới một thẻ** được tự khớp (`matchPlannedItem`) với khoản kế hoạch của kỳ sao kê thẻ đó (`card_statements.planned_item_id`) nếu cùng tài khoản nguồn, cùng thẻ, cùng số tiền, ngày lệch ≤ 7 ngày, mỗi kế hoạch khớp một lần. `ImportResultVM.matchedPlannedItems` liệt kê các cặp.
