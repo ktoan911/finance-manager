@@ -44,9 +44,7 @@ const SOURCE_LABEL = {
 } as const;
 
 /** Chi tiết riêng của 50/30/20 trong `methodDetails` (domain `FiftyThirtyTwentyDetails`). */
-function isFtt(
-  d: unknown,
-): d is {
+function isFtt(d: unknown): d is {
   provisional: boolean;
   groups: {
     group: string;
@@ -108,6 +106,11 @@ export function BudgetMethodsView({
   const [saving, setSaving] = useState<BudgetMethod | null>(null);
   const apply = useActionForm();
   const closed = period.status === "closed";
+  // UI2-11: chỉ cấu hình phương pháp đã chọn; bỏ phương pháp đang sửa → mở phương pháp còn lại.
+  const activeMethod: BudgetMethod | null = selected.includes(active)
+    ? active
+    : (selected[0] ?? null);
+  const savedEnabled = new Set(configs.filter((c) => c.enabled).map((c) => c.method));
 
   const toggle = (m: BudgetMethod) => {
     setPreview(null);
@@ -209,6 +212,32 @@ export function BudgetMethodsView({
     }
   };
 
+  const resolutionControls = (r: TemplatePreviewRowVM) => (
+    <fieldset>
+      <legend className="mb-1 type-caption font-medium">
+        Chọn giá trị cho {rowName(r)}. Hai phương pháp đang đề xuất các mức khác nhau.
+      </legend>
+      {r.contributors.map((c) => (
+        <label key={c.method} className="flex min-h-11 items-center gap-2">
+          <input
+            type="radio"
+            name={`res-${r.key}`}
+            checked={
+              "method" in (resolutions[r.key] ?? {}) &&
+              (resolutions[r.key] as { method: BudgetMethod }).method === c.method
+            }
+            onChange={() => resolve(r.key, { method: c.method })}
+            className="size-4 accent-[var(--primary)]"
+          />
+          <span className="num">
+            {METHOD_LABEL[c.method]} · {formatYen(c.amount)} ({SOURCE_LABEL[c.source]})
+          </span>
+        </label>
+      ))}
+      <CustomAmount onPick={(amount) => resolve(r.key, { amount })} label={rowName(r)} />
+    </fieldset>
+  );
+
   const stepClass = (s: typeof step) => cn(step !== s && "max-lg:hidden");
   const rowName = (r: TemplatePreviewRowVM) =>
     r.category ? r.category.name : r.goal ? `Quỹ ${r.goal.name}` : r.key;
@@ -229,12 +258,10 @@ export function BudgetMethodsView({
       {filter}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
         <p className="num text-sm" data-testid="unassigned-kpi">
-          Tiền chưa phân bổ{" "}
+          Còn lại ở danh mục Chưa phân bổ{" "}
           <span className="ml-2 type-kpi-2 font-[650]">{formatYen(unassigned)}</span>
         </p>
-        <p className="num text-sm text-muted-foreground">
-          Nguồn thu thực nhận {formatYen(income.amount)} · {income.label}
-        </p>
+        <IncomeBreakdown income={income} />
       </div>
       {closed ? (
         <Notice
@@ -319,7 +346,7 @@ export function BudgetMethodsView({
               </button>
             ))}
           </div>
-          <h3 className="font-semibold">Phương pháp đang dùng</h3>
+          <h3 className="font-semibold">Đã chọn để xem trước</h3>
           {selected.length === 0 ? (
             <p className="text-sm text-muted-foreground">Chưa chọn phương pháp.</p>
           ) : (
@@ -329,7 +356,7 @@ export function BudgetMethodsView({
                   key={m}
                   className={cn(
                     "flex items-center gap-2 rounded-lg border px-2",
-                    active === m ? "border-primary" : "border-border",
+                    activeMethod === m ? "border-primary" : "border-border",
                   )}
                 >
                   <button
@@ -341,6 +368,13 @@ export function BudgetMethodsView({
                     }}
                   >
                     {i + 1}. {METHOD_LABEL[m]}
+                    {savedEnabled.has(m) ? (
+                      <span className="ml-2 type-caption font-medium text-positive">Đang dùng</span>
+                    ) : (
+                      <span className="ml-2 type-caption font-medium text-muted-foreground">
+                        Chưa lưu
+                      </span>
+                    )}
                     <span className="block type-caption font-normal text-muted-foreground">
                       {METHOD_HINT[m]}
                     </span>
@@ -386,32 +420,43 @@ export function BudgetMethodsView({
             stepClass("config"),
           )}
         >
-          <SectionHeader
-            id="config-title"
-            title={`Cấu hình · ${METHOD_LABEL[active]}`}
-            actions={
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => saveConfig(active)}
-                disabled={saving !== null}
-              >
-                {saving === active ? "Đang lưu…" : "Lưu cấu hình"}
-              </Button>
-            }
-          />
-          <MethodConfigEditor
-            config={drafts[active]!}
-            onChange={(c) => {
-              setDrafts((d) => ({ ...d, [active]: c }));
-              setPreview(null);
-            }}
-            categories={categories}
-            goals={goals}
-            baseLimits={baseLimits}
-            kakeiboHref={kakeiboHref}
-          />
+          {activeMethod ? (
+            <>
+              <SectionHeader
+                id="config-title"
+                title={`Cấu hình · ${METHOD_LABEL[activeMethod]}`}
+                actions={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => saveConfig(activeMethod)}
+                    disabled={saving !== null}
+                  >
+                    {saving === activeMethod ? "Đang lưu…" : "Lưu cấu hình"}
+                  </Button>
+                }
+              />
+              <MethodConfigEditor
+                config={drafts[activeMethod]!}
+                onChange={(c) => {
+                  setDrafts((d) => ({ ...d, [activeMethod]: c }));
+                  setPreview(null);
+                }}
+                categories={categories}
+                goals={goals}
+                baseLimits={baseLimits}
+                kakeiboHref={kakeiboHref}
+              />
+            </>
+          ) : (
+            <>
+              <SectionHeader id="config-title" title="Cấu hình" />
+              <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+                Chọn một phương pháp để cấu hình.
+              </p>
+            </>
+          )}
           <FormError message={previewError} />
           <Button
             type="button"
@@ -442,17 +487,21 @@ export function BudgetMethodsView({
           <>
             <dl className="rounded-xl border border-border bg-card px-4 py-2">
               <BeforeAfter
-                label="Tiền chưa phân bổ trước / sau"
+                label="Tiền chưa phân bổ theo phương pháp trước / sau"
                 before={preview.unassignedBefore}
                 after={preview.unassignedAfter}
                 testId="unassigned-before-after"
               />
-              <div className="flex justify-between py-1 text-sm">
-                <dt className="text-muted-foreground">Nguồn thu</dt>
-                <dd className="num">
-                  {formatYen(preview.income.amount)} · {preview.income.label}
-                </dd>
+              <p className="type-caption text-muted-foreground">
+                = Nguồn thu dùng để xem trước − hạn mức cơ bản các danh mục − tiền giữ cho quỹ trong
+                kỳ. Khác với số còn lại ở danh mục Chưa phân bổ của Ngân sách.
+              </p>
+              <div className="flex flex-col gap-1 py-1 text-sm">
+                <IncomeBreakdown income={preview.income} />
               </div>
+              {preview.changedCount === 0 ? (
+                <p className="py-1 text-sm font-medium">Không có thay đổi để áp dụng.</p>
+              ) : null}
             </dl>
             {preview.requiresPeriodCreation ? (
               <p className="text-sm text-muted-foreground">
@@ -540,104 +589,129 @@ export function BudgetMethodsView({
                 Không có thay đổi để áp dụng.
               </p>
             ) : (
-              <div
-                className="overflow-x-auto rounded-xl border border-border bg-card"
-                tabIndex={0}
-                role="region"
-                aria-label="Bảng xem trước"
-              >
-                <table className="w-full text-sm" data-testid="template-rows">
-                  <caption className="sr-only">Thay đổi theo danh mục hoặc quỹ</caption>
-                  <thead className="bg-muted">
-                    <tr>
-                      <th scope="col" className="px-3 py-2 text-left font-semibold">
-                        Danh mục hoặc quỹ
-                      </th>
-                      <th scope="col" className="px-3 py-2 text-left font-semibold">
-                        Phương pháp đề xuất
-                      </th>
-                      <th scope="col" className="px-3 py-2 text-right font-semibold">
-                        Trước
-                      </th>
-                      <th scope="col" className="px-3 py-2 text-right font-semibold">
-                        Sau
-                      </th>
-                      <th scope="col" className="px-3 py-2 text-right font-semibold">
-                        Chênh
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {preview.rows.map((r) => (
-                      <tr
-                        key={r.key}
-                        className={cn(
-                          "border-t border-border align-top",
-                          r.status === "conflict" && "bg-warning-surface",
-                        )}
-                      >
-                        <th scope="row" className="px-3 py-2 text-left font-medium">
-                          {rowName(r)}
-                          <span className="block type-caption font-normal text-muted-foreground">
-                            {r.kind === "base_limit" ? "Hạn mức cơ bản" : "Giữ cho quỹ"}
-                          </span>
-                          {r.status === "conflict" ? (
-                            <StatusPill tone="warn">Xung đột</StatusPill>
-                          ) : r.status === "resolved" ? (
-                            <StatusPill tone="info">Đã chọn</StatusPill>
-                          ) : null}
+              <>
+                <div
+                  className="hidden overflow-x-auto rounded-xl border border-border bg-card lg:block"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Bảng xem trước"
+                >
+                  <table className="w-full text-sm" data-testid="template-rows">
+                    <caption className="sr-only">Thay đổi theo danh mục hoặc quỹ</caption>
+                    <thead className="bg-muted">
+                      <tr>
+                        <th scope="col" className="px-3 py-2 text-left font-semibold">
+                          Danh mục hoặc quỹ
                         </th>
-                        <td className="px-3 py-2">
-                          {r.status === "agreed" ? (
-                            <span>
-                              {r.contributors
-                                .map((c) => `${METHOD_LABEL[c.method]} (${SOURCE_LABEL[c.source]})`)
-                                .join(", ")}
-                            </span>
-                          ) : (
-                            <fieldset>
-                              <legend className="mb-1 type-caption font-medium">
-                                Chọn giá trị cho {rowName(r)}. Hai phương pháp đang đề xuất các mức
-                                khác nhau.
-                              </legend>
-                              {r.contributors.map((c) => (
-                                <label key={c.method} className="flex min-h-11 items-center gap-2">
-                                  <input
-                                    type="radio"
-                                    name={`res-${r.key}`}
-                                    checked={
-                                      "method" in (resolutions[r.key] ?? {}) &&
-                                      (resolutions[r.key] as { method: BudgetMethod }).method ===
-                                        c.method
-                                    }
-                                    onChange={() => resolve(r.key, { method: c.method })}
-                                    className="size-4 accent-[var(--primary)]"
-                                  />
-                                  <span className="num">
-                                    {METHOD_LABEL[c.method]} · {formatYen(c.amount)} (
-                                    {SOURCE_LABEL[c.source]})
-                                  </span>
-                                </label>
-                              ))}
-                              <CustomAmount
-                                onPick={(amount) => resolve(r.key, { amount })}
-                                label={rowName(r)}
-                              />
-                            </fieldset>
-                          )}
-                        </td>
-                        <td className="num px-3 py-2 text-right">{formatYen(r.before)}</td>
-                        <td className="num px-3 py-2 text-right font-semibold">
-                          {formatYen(r.after)}
-                        </td>
-                        <td className="num px-3 py-2 text-right">
-                          {formatYen(r.delta, { sign: "always" })}
-                        </td>
+                        <th scope="col" className="px-3 py-2 text-left font-semibold">
+                          Phương pháp đề xuất
+                        </th>
+                        <th scope="col" className="px-3 py-2 text-right font-semibold">
+                          Trước
+                        </th>
+                        <th scope="col" className="px-3 py-2 text-right font-semibold">
+                          Sau
+                        </th>
+                        <th scope="col" className="px-3 py-2 text-right font-semibold">
+                          Chênh
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {preview.rows.map((r) => (
+                        <tr
+                          key={r.key}
+                          className={cn(
+                            "border-t border-border align-top",
+                            r.status === "conflict" && "bg-warning-surface",
+                          )}
+                        >
+                          <th scope="row" className="px-3 py-2 text-left font-medium">
+                            {rowName(r)}
+                            <span className="block type-caption font-normal text-muted-foreground">
+                              {r.kind === "base_limit" ? "Hạn mức cơ bản" : "Giữ cho quỹ"}
+                            </span>
+                            {r.status === "conflict" ? (
+                              <StatusPill tone="warn">Xung đột</StatusPill>
+                            ) : r.status === "resolved" ? (
+                              <StatusPill tone="info">Đã chọn</StatusPill>
+                            ) : null}
+                          </th>
+                          <td className="px-3 py-2">
+                            {r.status === "agreed" ? (
+                              <span>
+                                {r.contributors
+                                  .map(
+                                    (c) => `${METHOD_LABEL[c.method]} (${SOURCE_LABEL[c.source]})`,
+                                  )
+                                  .join(", ")}
+                              </span>
+                            ) : (
+                              resolutionControls(r)
+                            )}
+                          </td>
+                          <td className="num px-3 py-2 text-right">{formatYen(r.before)}</td>
+                          <td className="num px-3 py-2 text-right font-semibold">
+                            {formatYen(r.after)}
+                          </td>
+                          <td className="num px-3 py-2 text-right">
+                            {formatYen(r.delta, { sign: "always" })}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <ul className="flex flex-col gap-2 lg:hidden" data-testid="template-cards">
+                  {preview.rows.map((r) => (
+                    <li
+                      key={r.key}
+                      className={cn(
+                        "flex flex-col gap-2 rounded-xl border border-border bg-card p-3 text-sm",
+                        r.status === "conflict" && "border-warning/60 bg-warning-surface",
+                      )}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold">{rowName(r)}</p>
+                          <p className="type-caption text-muted-foreground">
+                            {r.kind === "base_limit" ? "Hạn mức cơ bản" : "Giữ cho quỹ"} ·{" "}
+                            {r.contributors.map((c) => METHOD_LABEL[c.method]).join(", ")}
+                          </p>
+                          <p className="type-caption text-muted-foreground">
+                            Nguồn:{" "}
+                            {[...new Set(r.contributors.map((c) => SOURCE_LABEL[c.source]))].join(
+                              ", ",
+                            )}
+                          </p>
+                        </div>
+                        {r.status === "conflict" ? (
+                          <StatusPill tone="warn">Xung đột</StatusPill>
+                        ) : r.status === "resolved" ? (
+                          <StatusPill tone="info">Đã chọn</StatusPill>
+                        ) : null}
+                      </div>
+                      {r.status !== "agreed" ? resolutionControls(r) : null}
+                      <dl className="grid grid-cols-3 gap-2">
+                        <div>
+                          <dt className="type-caption text-muted-foreground">Trước</dt>
+                          <dd className="num text-right">{formatYen(r.before)}</dd>
+                        </div>
+                        <div>
+                          <dt className="type-caption text-muted-foreground">Sau</dt>
+                          <dd className="num text-right font-semibold">{formatYen(r.after)}</dd>
+                        </div>
+                        <div>
+                          <dt className="type-caption text-muted-foreground">Chênh lệch</dt>
+                          <dd className="num text-right">
+                            {formatYen(r.delta, { sign: "always" })}
+                          </dd>
+                        </div>
+                      </dl>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
             <FormError message={apply.formError} />
             {applied ? (
@@ -718,6 +792,26 @@ function CustomAmount({ onPick, label }: { onPick: (amount: number) => void; lab
       >
         Dùng số này
       </Button>
+    </div>
+  );
+}
+
+/** UI2-6: nguồn thu dùng để xem trước, tách phần đã nhận và phần dự kiến. */
+function IncomeBreakdown({ income }: { income: IncomeBasisVM }) {
+  return (
+    <div className="num flex flex-col gap-0.5 text-sm" data-testid="income-breakdown">
+      <p>
+        Nguồn thu dùng để xem trước{" "}
+        <span className="font-semibold">{formatYen(income.amount)}</span>
+      </p>
+      {income.received !== undefined && income.expected !== undefined ? (
+        <p className="text-muted-foreground">
+          Đã nhận {formatYen(income.received)} · Dự kiến từ lương chưa nhận{" "}
+          {formatYen(income.expected)}
+        </p>
+      ) : (
+        <p className="text-muted-foreground">{income.label}</p>
+      )}
     </div>
   );
 }

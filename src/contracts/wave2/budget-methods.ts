@@ -155,6 +155,9 @@ export interface IncomeBasisVM {
   source: IncomeBasisSource;
   /** "Theo lương đã nhận", "Dự kiến từ lương chưa nhận"… */
   label: string;
+  /** UI2-6: phần đã nhận (số thực tế) và phần dự kiến từ lương chưa nhận; tổng = `amount`. */
+  received?: Yen;
+  expected?: Yen;
 }
 
 /** = `CombinedRowStatus`. */
