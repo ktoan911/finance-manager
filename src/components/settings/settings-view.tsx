@@ -221,7 +221,7 @@ function CategoryForm({
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
     const defaultLimit = kind === "expense" && limit.trim() ? readYen(limit) : null;
-    const r = await form.run(() =>
+    const r = await form.run((idempotencyKey) =>
       initial
         ? actions.updateCategory({
             id: initial.id,
@@ -235,6 +235,7 @@ function CategoryForm({
             defaultLimit,
           })
         : actions.createCategory({
+            idempotencyKey,
             name: name.trim(),
             kind,
             spendingGroup: kind === "expense" ? (group as SpendingGroup) : null,

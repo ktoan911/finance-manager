@@ -1,21 +1,23 @@
 import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+import { E2E_DB_URL, E2E_FIXED_NOW } from "./e2e/helpers/db";
 
 /**
  * E2E Sổ Tiền (D10). Chạy `pnpm test:e2e`.
  * - Dự án desktop (1440×900) và mobile (390×844) chạy trên `next dev` với đăng nhập dev (D8),
- *   DB riêng `.data/e2e.db` và "bây giờ" cố định (`APP_FIXED_NOW`) để fixture xác định.
+ *   DB riêng `.data/e2e.db` (migrate + seed fixture khi khởi động, mỗi spec nạp lại bằng `reseed()`)
+ *   và "bây giờ" cố định (`APP_FIXED_NOW`) để dữ liệu xác định.
  * - Dự án `prod-csp` chạy trên bản build (`next start`, NODE_ENV=production) để kiểm CSP nonce;
  *   chỉ bật khi đã có `.next/BUILD_ID` (chạy `pnpm build` trước).
  * - Ảnh chụp tài liệu: `SCREENSHOTS=1 pnpm test:e2e --grep @screenshots` → docs/screenshots/.
  */
 const DEV_PORT = 3200;
 const PROD_PORT = 3201;
-const FIXED_NOW = "2026-12-13T03:00:00Z";
+const FIXED_NOW = E2E_FIXED_NOW;
 const hasBuild = existsSync(".next/BUILD_ID");
 
 const commonEnv = {
-  TURSO_DATABASE_URL: "file:./.data/e2e.db",
+  TURSO_DATABASE_URL: E2E_DB_URL,
   TURSO_AUTH_TOKEN: "",
   BETTER_AUTH_SECRET: "e2e-only-secret-not-for-production-0123456789",
   GOOGLE_CLIENT_ID: "e2e-placeholder.apps.googleusercontent.com",
@@ -82,7 +84,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `pnpm db:migrate && pnpm exec next dev -H 127.0.0.1 -p ${DEV_PORT}`,
+      command: `node -e "require('fs').rmSync('.data/e2e.db',{force:true})" && pnpm db:migrate && pnpm db:seed --reset && pnpm exec next dev -H 127.0.0.1 -p ${DEV_PORT}`,
       url: `http://127.0.0.1:${DEV_PORT}/login`,
       timeout: 180_000,
       reuseExistingServer: !process.env.CI,

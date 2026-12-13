@@ -185,7 +185,11 @@ export function SetupWizard({
       router.push("/");
       router.refresh();
     } else if (r && !r.ok) {
-      setStepError("Chưa lưu được thiết lập. Dữ liệu bạn đang nhập vẫn còn.");
+      setStepError(
+        r.error.code === "CONFLICT"
+          ? "Đã thiết lập ban đầu trước đó. Sửa ngày lương, tài khoản và danh mục trong Cài đặt."
+          : "Chưa lưu được thiết lập. Dữ liệu bạn đang nhập vẫn còn.",
+      );
     }
   };
 

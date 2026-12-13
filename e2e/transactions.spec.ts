@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./helpers/a11y";
 import { loginAsOwner } from "./helpers/auth";
+import { reseed } from "./helpers/db";
+
+test.beforeAll(() => reseed());
 
 test.beforeEach(async ({ page }) => {
   await loginAsOwner(page);

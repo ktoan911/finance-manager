@@ -72,7 +72,7 @@ function AmountCell({ t, filteredByAccount }: { t: TransactionRowVM; filteredByA
   const value = t.type === "transfer" && !filteredByAccount ? t.amount : t.signedAmount;
   const positive = value > 0 && t.type !== "transfer";
   return (
-    <span className={cn("num font-semibold", positive && "text-positive")}>
+    <span className={cn("num font-semibold whitespace-nowrap", positive && "text-positive")}>
       {formatYen(value, { sign: positive ? "always" : "auto" })}
     </span>
   );

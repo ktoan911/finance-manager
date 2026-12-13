@@ -580,7 +580,7 @@ export function CashflowView({
                         <span className="truncate font-medium">
                           {p.label} · <span className="num">{fmtDate(p.date, today)}</span>
                         </span>
-                        <span className="num font-semibold">
+                        <span className="num font-semibold whitespace-nowrap">
                           {formatYen(p.direction === "out" ? -p.amount : p.amount, {
                             sign: p.direction === "in" ? "always" : "auto",
                           })}

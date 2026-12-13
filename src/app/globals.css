@@ -296,6 +296,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Ô số trong bảng/danh sách định nghĩa: không ngắt giữa dấu và ¥ ("+¥50.000"). */
+:where(td, dd).num {
+  white-space: nowrap;
+}
+
 /* Kẻ sọc cho phần vượt ngân sách (không chỉ dựa vào màu) */
 @utility stripes-over {
   background-image: repeating-linear-gradient(

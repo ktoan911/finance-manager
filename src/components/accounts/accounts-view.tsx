@@ -100,7 +100,7 @@ function AccountForm({
     const raw = readYen(opening) ?? 0;
     // Thẻ: nhập dư nợ không âm, lưu thành số dư âm (design-spec mục 2).
     const openingBalance = isCard ? -raw : raw;
-    const r = await form.run((_key) =>
+    const r = await form.run((idempotencyKey) =>
       initial
         ? actions.updateAccount({
             id: initial.id,
@@ -110,6 +110,7 @@ function AccountForm({
             includeInCashflow: include,
           })
         : actions.createAccount({
+            idempotencyKey,
             name: name.trim(),
             type: type as AccountType,
             openingBalance,

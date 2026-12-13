@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loginAsOwner } from "./helpers/auth";
+import { reseed } from "./helpers/db";
+
+test.beforeAll(() => reseed());
 
 /**
  * Ảnh chụp tài liệu (dữ liệu fixture hư cấu, "hôm nay" cố định 13/12/2026).
