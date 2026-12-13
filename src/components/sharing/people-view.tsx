@@ -68,7 +68,10 @@ export function PeopleView({ vm, actions }: { vm: PeopleBalancesVM; actions: Peo
   const row = (p: PeopleBalancesVM["people"][number]) => {
     const status = personStatus(p.owed, p.received, p.outstanding);
     return (
-      <li key={p.id} className="flex flex-col gap-1 px-4 py-3 md:grid md:grid-cols-[1.5fr_1fr_1fr_1fr_auto] md:items-center md:gap-3">
+      <li
+        key={p.id}
+        className="flex flex-col gap-1 px-4 py-3 md:grid md:grid-cols-[1.5fr_1fr_1fr_1fr_auto] md:items-center md:gap-3"
+      >
         <span className="flex items-center gap-2 font-medium">
           {p.name}
           {p.archived ? <Badge variant="outline">Đã lưu trữ</Badge> : null}
@@ -128,7 +131,11 @@ export function PeopleView({ vm, actions }: { vm: PeopleBalancesVM; actions: Peo
         aria-label="Thêm người"
         className="flex flex-col gap-2 sm:flex-row sm:items-end"
       >
-        <Field label="Người" error={localError ?? firstError(form.fieldErrors, "name")} className="sm:w-72">
+        <Field
+          label="Người"
+          error={localError ?? firstError(form.fieldErrors, "name")}
+          className="sm:w-72"
+        >
           {(p) => (
             <Input
               {...p}
@@ -160,8 +167,14 @@ export function PeopleView({ vm, actions }: { vm: PeopleBalancesVM; actions: Peo
           <h2 id="people-heading" className="text-block font-[650] lg:text-block-lg">
             Người tham gia
           </h2>
-          <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card" data-testid="people-list">
-            <li className="hidden grid-cols-[1.5fr_1fr_1fr_1fr_auto] gap-3 bg-muted px-4 py-2 text-sm font-semibold md:grid" aria-hidden="true">
+          <ul
+            className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card"
+            data-testid="people-list"
+          >
+            <li
+              className="hidden grid-cols-[1.5fr_1fr_1fr_1fr_auto] gap-3 bg-muted px-4 py-2 text-sm font-semibold md:grid"
+              aria-hidden="true"
+            >
               <span>Người</span>
               <span className="text-right">Phải trả</span>
               <span className="text-right">Đã nhận</span>

@@ -263,6 +263,9 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
             Xem giao dịch
           </Link>
         </DropdownMenuItem>
+        <DropdownMenuItem asChild className="min-h-11">
+          <Link href={`/tai-khoan/${encodeURIComponent(a.id)}/doi-soat`}>Đối soát</Link>
+        </DropdownMenuItem>
         <DropdownMenuItem className="min-h-11" onSelect={() => open(a)}>
           Sửa
         </DropdownMenuItem>
@@ -452,6 +455,11 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
                     })}
                   >
                     Xem giao dịch
+                  </Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href={`/tai-khoan/${encodeURIComponent(detail.id)}/doi-soat`}>
+                    Đối soát tài khoản
                   </Link>
                 </Button>
                 <Button

@@ -103,9 +103,7 @@ export function ReconciliationView({
   const { openQuickAdd } = useQuickAdd();
   const isCard = account.type === "credit_card";
   const [values, setValues] = useState(initial);
-  const [errors, setErrors] = useState<FieldErrors>(
-    rangeError ? { to: [rangeError] } : {},
-  );
+  const [errors, setErrors] = useState<FieldErrors>(rangeError ? { to: [rangeError] } : {});
   const [lineFilter, setLineFilter] = useState<ReconcileLineVM["kind"] | "all">("all");
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState("");
@@ -185,7 +183,11 @@ export function ReconciliationView({
             <NativeSelect
               {...p}
               value={account.id}
-              onChange={(e) => router.push(hrefFor(e.target.value, { ...values, statement: "", opening: "" }, false))}
+              onChange={(e) =>
+                router.push(
+                  hrefFor(e.target.value, { ...values, statement: "", opening: "" }, false),
+                )
+              }
             >
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -256,7 +258,10 @@ export function ReconciliationView({
             {vm.reconciled ? <StatusBadge status="reconciled" /> : null}
           </div>
 
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4" data-testid="reconcile-kpis">
+          <div
+            className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4"
+            data-testid="reconcile-kpis"
+          >
             <KpiCard
               label="Số dư sổ"
               value={<Money value={vm.bookBalance} tone="signed" />}
@@ -264,7 +269,13 @@ export function ReconciliationView({
             />
             <KpiCard
               label="Số dư sao kê"
-              value={vm.statementBalance === null ? "—" : <Money value={vm.statementBalance} tone="signed" />}
+              value={
+                vm.statementBalance === null ? (
+                  "—"
+                ) : (
+                  <Money value={vm.statementBalance} tone="signed" />
+                )
+              }
               caption={
                 vm.statementSource === "import"
                   ? "Nguồn số dư: cột số dư của lần nhập"
@@ -298,12 +309,19 @@ export function ReconciliationView({
             </p>
           ) : null}
           {vm.openingDifference !== null && vm.openingDifference !== 0 ? (
-            <Notice tone="warning" title={`Chênh số dư đầu ${formatYen(vm.openingDifference, { sign: "always" })}`}>
-              Số dư sổ đầu khoảng khác số dư đầu sao kê. Kiểm tra giao dịch trước {fmtDate(vm.range.start, today)}.
+            <Notice
+              tone="warning"
+              title={`Chênh số dư đầu ${formatYen(vm.openingDifference, { sign: "always" })}`}
+            >
+              Số dư sổ đầu khoảng khác số dư đầu sao kê. Kiểm tra giao dịch trước{" "}
+              {fmtDate(vm.range.start, today)}.
             </Notice>
           ) : null}
           {onlyEndStatement ? (
-            <Notice>Chưa có số dư sao kê theo ngày. Chỉ đối chiếu được số dư cuối kỳ; vẫn xem được dòng theo từng ngày.</Notice>
+            <Notice>
+              Chưa có số dư sao kê theo ngày. Chỉ đối chiếu được số dư cuối kỳ; vẫn xem được dòng
+              theo từng ngày.
+            </Notice>
           ) : null}
           {last?.changedSince ? (
             <Notice
@@ -326,34 +344,47 @@ export function ReconciliationView({
               Cần xem
             </h2>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Loại chênh lệch">
-              {(["all", "missing_in_book", "only_in_book", "amount_differs", "date_differs"] as const).map(
-                (k) => {
-                  const n = k === "all" ? lines.length : lines.filter((l) => l.kind === k).length;
-                  return (
-                    <Button
-                      key={k}
-                      type="button"
-                      size="sm"
-                      className="min-h-11"
-                      variant={lineFilter === k ? "default" : "outline"}
-                      aria-pressed={lineFilter === k}
-                      onClick={() => setLineFilter(k)}
-                    >
-                      {k === "all" ? "Tất cả" : LINE_LABELS[k]} <span className="num">({n})</span>
-                    </Button>
-                  );
-                },
-              )}
+              {(
+                [
+                  "all",
+                  "missing_in_book",
+                  "only_in_book",
+                  "amount_differs",
+                  "date_differs",
+                ] as const
+              ).map((k) => {
+                const n = k === "all" ? lines.length : lines.filter((l) => l.kind === k).length;
+                return (
+                  <Button
+                    key={k}
+                    type="button"
+                    size="sm"
+                    className="min-h-11"
+                    variant={lineFilter === k ? "default" : "outline"}
+                    aria-pressed={lineFilter === k}
+                    onClick={() => setLineFilter(k)}
+                  >
+                    {k === "all" ? "Tất cả" : LINE_LABELS[k]} <span className="num">({n})</span>
+                  </Button>
+                );
+              })}
             </div>
             {shownLines.length === 0 ? (
               <EmptyState title="Không có dòng cần xem thêm." />
             ) : (
-              <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card" data-testid="reconcile-lines">
+              <ul
+                className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card"
+                data-testid="reconcile-lines"
+              >
                 {shownLines.map((l, i) => (
-                  <li key={`${l.date}-${i}`} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <li
+                    key={`${l.date}-${i}`}
+                    className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
                     <div className="text-sm">
                       <p className="font-semibold">
-                        {LINE_LABELS[l.kind]} · <span className="num">{fmtDate(l.date, today)}</span>
+                        {LINE_LABELS[l.kind]} ·{" "}
+                        <span className="num">{fmtDate(l.date, today)}</span>
                       </p>
                       <p className="num text-muted-foreground">
                         Sổ {l.bookAmount === null ? "—" : formatYen(l.bookAmount)} · Sao kê{" "}
@@ -414,7 +445,10 @@ export function ReconciliationView({
               </h2>
               <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">
                 {vm.history.map((h) => (
-                  <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
+                  <li
+                    key={h.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm"
+                  >
                     <span className="num">
                       {h.range.label} · sao kê {formatYen(h.statementBalance)} · chênh{" "}
                       {formatYen(h.difference, { sign: "always" })}
@@ -430,7 +464,9 @@ export function ReconciliationView({
           <ConfirmDialog
             open={confirming}
             onOpenChange={setConfirming}
-            title={diff === 0 ? `Ghi nhận đối soát ${account.name}?` : "Lưu trạng thái cần xem lại?"}
+            title={
+              diff === 0 ? `Ghi nhận đối soát ${account.name}?` : "Lưu trạng thái cần xem lại?"
+            }
             confirmLabel={diff === 0 ? "Ghi nhận đã đối soát" : "Lưu cần xem lại"}
             pending={save.pending}
             onConfirm={confirmSave}
@@ -486,13 +522,26 @@ function DaysTable({ vm, today }: { vm: ReconciliationVM; today: LocalDate }) {
               <caption className="sr-only">Số dư theo ngày của {vm.account.name}</caption>
               <thead className="bg-muted">
                 <tr>
-                  {["Ngày", "Số dư đầu ngày", "Tiền vào", "Tiền ra", "Số dư cuối ngày", "Số dư sao kê", "Chênh lệch"].map(
-                    (h, i) => (
-                      <th key={h} scope="col" className={cn("px-3 py-3 font-semibold", i === 0 ? "text-left" : "text-right")}>
-                        {h}
-                      </th>
-                    ),
-                  )}
+                  {[
+                    "Ngày",
+                    "Số dư đầu ngày",
+                    "Tiền vào",
+                    "Tiền ra",
+                    "Số dư cuối ngày",
+                    "Số dư sao kê",
+                    "Chênh lệch",
+                  ].map((h, i) => (
+                    <th
+                      key={h}
+                      scope="col"
+                      className={cn(
+                        "px-3 py-3 font-semibold",
+                        i === 0 ? "text-left" : "text-right",
+                      )}
+                    >
+                      {h}
+                    </th>
+                  ))}
                   <th scope="col" className="px-3 py-3 text-left font-semibold">
                     Trạng thái
                   </th>
@@ -507,11 +556,18 @@ function DaysTable({ vm, today }: { vm: ReconciliationVM; today: LocalDate }) {
                     <td className="num px-3 py-2 text-right">{formatYen(d.opening)}</td>
                     <td className="num px-3 py-2 text-right">{formatYen(d.inflow)}</td>
                     <td className="num px-3 py-2 text-right">{formatYen(d.outflow)}</td>
-                    <td className="num px-3 py-2 text-right font-semibold">{formatYen(d.closing)}</td>
+                    <td className="num px-3 py-2 text-right font-semibold">
+                      {formatYen(d.closing)}
+                    </td>
                     <td className="num px-3 py-2 text-right">
                       {d.statementClosing === null ? "—" : formatYen(d.statementClosing)}
                     </td>
-                    <td className={cn("num px-3 py-2 text-right", d.difference ? "font-semibold text-negative" : "")}>
+                    <td
+                      className={cn(
+                        "num px-3 py-2 text-right",
+                        d.difference ? "font-semibold text-negative" : "",
+                      )}
+                    >
                       {d.difference === null ? "—" : formatYen(d.difference, { sign: "always" })}
                     </td>
                     <td className="px-3 py-2">{statusText(d)}</td>
@@ -523,7 +579,10 @@ function DaysTable({ vm, today }: { vm: ReconciliationVM; today: LocalDate }) {
           <ul className="flex flex-col gap-2 md:hidden" data-testid="reconcile-days-list">
             {vm.days.map((d) => (
               <li key={d.date}>
-                <details className="rounded-xl border border-border bg-card" open={d.status === "difference"}>
+                <details
+                  className="rounded-xl border border-border bg-card"
+                  open={d.status === "difference"}
+                >
                   <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 px-4 text-sm font-medium">
                     <span className="num">
                       {fmtDate(d.date, today)} · {statusText(d)}

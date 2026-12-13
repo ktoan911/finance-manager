@@ -24,7 +24,9 @@ test("Nhập CSV: chọn tệp, ánh xạ, kiểm tra lỗi và nghi trùng, xá
   // Gán trùng → lỗi sát bước
   await page.getByLabel("Số dư", { exact: true }).selectOption("date");
   await page.getByTestId("import-next").click();
-  await expect(page.getByText("Một trường đang được gán từ nhiều cột. Kiểm tra ánh xạ.")).toBeVisible();
+  await expect(
+    page.getByText("Một trường đang được gán từ nhiều cột. Kiểm tra ánh xạ."),
+  ).toBeVisible();
   await page.getByLabel("Số dư", { exact: true }).selectOption("balance");
   await a11y(page);
   await page.getByTestId("import-next").click();

@@ -1,4 +1,9 @@
-import type { CsvDelimiter, ImportEncoding, ImportMappingData, ImportRowStatus } from "@/contracts/wave3";
+import type {
+  CsvDelimiter,
+  ImportEncoding,
+  ImportMappingData,
+  ImportRowStatus,
+} from "@/contracts/wave3";
 
 export const ENCODING_LABELS: Record<ImportEncoding, string> = {
   "utf-8": "UTF-8",
@@ -67,14 +72,17 @@ export function rolesFromMapping(m: ImportMappingData, columnCount: number): Col
 }
 
 export type MappingCheck =
-  | { ok: true; mapping: ImportMappingData }
-  | { ok: false; message: string };
+  { ok: true; mapping: ImportMappingData } | { ok: false; message: string };
 
 /** Dựng ánh xạ từ vai trò cột; báo lỗi gán thiếu/gán trùng theo copy-vi-wave3. */
 export function mappingFromRoles(
   roles: ColumnRole[],
   base: ImportMappingData,
-  opts: { dateOrder: ImportMappingData["dateOrder"]; negativeIs: "outflow" | "inflow"; hasHeader: boolean },
+  opts: {
+    dateOrder: ImportMappingData["dateOrder"];
+    negativeIs: "outflow" | "inflow";
+    hasHeader: boolean;
+  },
 ): MappingCheck {
   const idx = (r: ColumnRole) => roles.flatMap((x, i) => (x === r ? [i] : []));
   for (const r of Object.keys(ROLE_LABELS) as ColumnRole[]) {

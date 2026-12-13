@@ -187,7 +187,10 @@ export function ImportWizard({
     else void loadFile(f);
   };
 
-  const rereadWith = async (opts: { encoding?: ImportEncoding | ""; delimiter?: CsvDelimiter | "" }) => {
+  const rereadWith = async (opts: {
+    encoding?: ImportEncoding | "";
+    delimiter?: CsvDelimiter | "";
+  }) => {
     if (!file) return;
     const p = await runPreview(file, opts);
     if (p) setRoles(rolesFromMapping(p.mapping, columnCountOf(p)));
@@ -210,7 +213,7 @@ export function ImportWizard({
     setStep(3);
   };
 
-  const rows = preview?.rows ?? [];
+  const rows = useMemo(() => preview?.rows ?? [], [preview]);
   const decisionOf = (r: ImportRowVM): ImportRowDecision | null =>
     r.line in decisions ? (decisions[r.line] ?? null) : r.decision;
   const setDecision = (line: number, d: ImportRowDecision | null) =>
@@ -268,7 +271,9 @@ export function ImportWizard({
         setCommitError("Dữ liệu đã đổi từ lúc xem trước. Kiểm tra các dòng được đánh dấu.");
         setStep(3);
       } else {
-        setCommitError(`Chưa nhập được các dòng đã chọn. Bản nhập nháp vẫn còn. ${r.error.message}`);
+        setCommitError(
+          `Chưa nhập được các dòng đã chọn. Bản nhập nháp vẫn còn. ${r.error.message}`,
+        );
       }
     } catch {
       setCommitError("Chưa xác nhận được kết quả. Thử lại để kiểm tra lần nhập hiện tại.");
@@ -311,9 +316,7 @@ export function ImportWizard({
         className="text-block font-[650] outline-none lg:text-block-lg"
         data-testid="import-step-heading"
       >
-        <span className="md:hidden">
-          Bước {stepIndex}/4 ·{" "}
-        </span>
+        <span className="md:hidden">Bước {stepIndex}/4 · </span>
         {stepTitle}
       </h2>
       <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
@@ -428,7 +431,8 @@ export function ImportWizard({
               Tệp CSV
             </label>
             <p className="text-caption font-medium text-muted-foreground">
-              UTF-8, UTF-8 có BOM hoặc Shift-JIS / CP932 · tối đa {formatBytes(MAX_IMPORT_FILE_BYTES)}
+              UTF-8, UTF-8 có BOM hoặc Shift-JIS / CP932 · tối đa{" "}
+              {formatBytes(MAX_IMPORT_FILE_BYTES)}
             </p>
           </div>
 
@@ -439,8 +443,8 @@ export function ImportWizard({
               <p className="text-sm">
                 <span className="font-medium">{file.name}</span> · {formatBytes(file.size)} · Đã
                 nhận dạng {ENCODING_LABELS[preview.decode.encoding]} ·{" "}
-                {DELIMITER_LABELS[preview.delimiter]} · <span className="num">{preview.counts.total}</span>{" "}
-                dòng
+                {DELIMITER_LABELS[preview.delimiter]} ·{" "}
+                <span className="num">{preview.counts.total}</span> dòng
               </p>
               {preview.decode.replacementCount > 0 || preview.decode.confidence === "low" ? (
                 <Notice tone="warning" role="status">
@@ -652,7 +656,9 @@ export function ImportWizard({
                   : "—"}
               </dd>
               <dt className="text-muted-foreground">Tổng tiền vào</dt>
-              <dd className="num text-right text-positive">{formatYen(stats.inflow, { sign: "always" })}</dd>
+              <dd className="num text-right text-positive">
+                {formatYen(stats.inflow, { sign: "always" })}
+              </dd>
               <dt className="text-muted-foreground">Tổng tiền ra</dt>
               <dd className="num text-right">{formatYen(-stats.outflow)}</dd>
             </dl>
@@ -825,7 +831,11 @@ function SampleTable({ preview }: { preview: ImportPreviewVM }) {
                 Dòng
               </th>
               {preview.header.map((h, i) => (
-                <th key={i} scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                <th
+                  key={i}
+                  scope="col"
+                  className="px-3 py-2 text-left font-semibold whitespace-nowrap"
+                >
                   {h}
                 </th>
               ))}
@@ -862,7 +872,10 @@ function MappingTable({
 }) {
   const sampleRow = preview.rows.find((r) => r.status !== "error") ?? preview.rows[0];
   return (
-    <ul className="flex flex-col divide-y divide-border rounded-lg border border-border" data-testid="mapping-table">
+    <ul
+      className="flex flex-col divide-y divide-border rounded-lg border border-border"
+      data-testid="mapping-table"
+    >
       <li className="hidden grid-cols-3 gap-3 bg-muted px-3 py-2 text-sm font-semibold md:grid">
         <span>Cột trong tệp</span>
         <span>Cột trong Sổ Tiền</span>
@@ -926,7 +939,11 @@ function RowList({
 }) {
   const usable = categories.filter((c) => !c.archived);
   if (rows.length === 0) {
-    return <p className="rounded-xl border border-dashed border-border p-4 text-sm">Không có dòng nào trong nhóm này.</p>;
+    return (
+      <p className="rounded-xl border border-dashed border-border p-4 text-sm">
+        Không có dòng nào trong nhóm này.
+      </p>
+    );
   }
   return (
     <ul className="flex flex-col gap-2" data-testid="import-rows">
@@ -975,7 +992,9 @@ function RowList({
                 {r.issues.map((i, k) => (
                   <li key={k}>
                     {i.message}
-                    {i.value ? <span className="text-muted-foreground"> · Giá trị trong tệp: {i.value}</span> : null}
+                    {i.value ? (
+                      <span className="text-muted-foreground"> · Giá trị trong tệp: {i.value}</span>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -998,11 +1017,15 @@ function RowList({
               </p>
             ) : null}
             {comparing === r.line && dup ? (
-              <div className="grid gap-2 rounded-lg bg-muted p-3 text-sm sm:grid-cols-2" data-testid="duplicate-compare">
+              <div
+                className="grid gap-2 rounded-lg bg-muted p-3 text-sm sm:grid-cols-2"
+                data-testid="duplicate-compare"
+              >
                 <div>
                   <p className="font-semibold">Dòng {r.line} (tệp này)</p>
                   <p className="num">
-                    {r.date ? fmtDateFull(r.date) : "—"} · {r.signedAmount === null ? "—" : formatYen(r.signedAmount)}
+                    {r.date ? fmtDateFull(r.date) : "—"} ·{" "}
+                    {r.signedAmount === null ? "—" : formatYen(r.signedAmount)}
                   </p>
                   <p>{r.description}</p>
                 </div>
@@ -1011,7 +1034,8 @@ function RowList({
                     {dup.source === "file" ? `Dòng ${dup.line}` : "Giao dịch đã có"}
                   </p>
                   <p className="num">
-                    {dup.date ? fmtDateFull(dup.date) : "—"} · {dup.signedAmount === null ? "—" : formatYen(dup.signedAmount)}
+                    {dup.date ? fmtDateFull(dup.date) : "—"} ·{" "}
+                    {dup.signedAmount === null ? "—" : formatYen(dup.signedAmount)}
                   </p>
                   <p>{dup.description}</p>
                 </div>
@@ -1019,7 +1043,10 @@ function RowList({
             ) : null}
             {r.status !== "error" && !skipped ? (
               <div className="flex flex-col gap-1 sm:max-w-xs">
-                <label htmlFor={`row-cat-${r.line}`} className="text-caption font-medium text-muted-foreground">
+                <label
+                  htmlFor={`row-cat-${r.line}`}
+                  className="text-caption font-medium text-muted-foreground"
+                >
                   Danh mục dòng {r.line}
                 </label>
                 <NativeSelect
@@ -1079,12 +1106,7 @@ function RowList({
                     size="sm"
                     variant="outline"
                     className="min-h-11"
-                    onClick={() =>
-                      setDecision(
-                        r.line,
-                        r.status === "new" ? "import" : null,
-                      )
-                    }
+                    onClick={() => setDecision(r.line, r.status === "new" ? "import" : null)}
                   >
                     Khôi phục dòng
                   </Button>

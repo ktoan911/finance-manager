@@ -302,7 +302,10 @@ export function ReportView({
             ) : (
               <Link
                 href={txHref({
-                  range: { start: t.previousRange.start, endExclusive: t.previousRange.endExclusive },
+                  range: {
+                    start: t.previousRange.start,
+                    endExclusive: t.previousRange.endExclusive,
+                  },
                   accountId: state.accountId,
                   back,
                 })}
@@ -333,9 +336,7 @@ export function ReportView({
           }
           status={
             comparison === null || noCurrentData ? null : (
-              <span className="num text-muted-foreground">
-                {deltaText(t.current, comparison)}
-              </span>
+              <span className="num text-muted-foreground">{deltaText(t.current, comparison)}</span>
             )
           }
           caption={
@@ -376,8 +377,8 @@ export function ReportView({
             </dd>
           </div>
           <p className="col-span-3 text-caption font-medium text-muted-foreground">
-            Mua bằng thẻ phản ánh vào ví khi trả thẻ. Chuyển giữa hai tài khoản đang xem có tác
-            động ròng ¥0.
+            Mua bằng thẻ phản ánh vào ví khi trả thẻ. Chuyển giữa hai tài khoản đang xem có tác động
+            ròng ¥0.
           </p>
         </dl>
       ) : (
@@ -428,7 +429,9 @@ function ReportFilters({
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium">
           <Filter aria-hidden="true" className="size-4" />
           Bộ lọc
-          {chips.length ? <span className="num text-muted-foreground">({chips.length})</span> : null}
+          {chips.length ? (
+            <span className="num text-muted-foreground">({chips.length})</span>
+          ) : null}
           <ChevronRight
             aria-hidden="true"
             className="ml-auto size-4 transition-transform group-open:rotate-90"
@@ -841,9 +844,7 @@ function BreakdownTable({
         {vm.purchaseCount} lần mua · Tổng {formatYen(sum)}
       </p>
       {vm.measure === "wallet" ? (
-        <Notice>
-          Khoản trả thẻ chưa quy theo từng cửa hàng. Mở Trả thẻ để xem kỳ sao kê.
-        </Notice>
+        <Notice>Khoản trả thẻ chưa quy theo từng cửa hàng. Mở Trả thẻ để xem kỳ sao kê.</Notice>
       ) : null}
       {vm.rows.length === 0 ? (
         <EmptyState title="Chưa có dữ liệu kỳ này." />

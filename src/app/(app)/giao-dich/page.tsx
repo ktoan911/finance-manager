@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { ChevronLeft } from "lucide-react";
 import { transactionQueryFromSearchParams } from "@/contracts";
 import { TextLink } from "@/components/common/text-link";
+import { ExportCsvButton } from "@/components/backup/export-csv-button";
 import { PageHeader } from "@/components/shell/page-header";
+import { Button } from "@/components/ui/button";
+import Link from "next/link";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { BACK_PARAM, pageNameOf, safeBackHref } from "@/lib/ui/drilldown";
@@ -36,7 +39,22 @@ export default async function TransactionsPage({
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Giao dịch" />
+      <PageHeader
+        title="Giao dịch"
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link href="/giao-dich/nhap">Nhập CSV</Link>
+            </Button>
+            <ExportCsvButton
+              query={vm.query}
+              count={vm.pagination.totalItems}
+              rangeLabel={vm.range.label}
+              scopeLabel={vm.options.accounts.find((a) => a.id === vm.query.accountId)?.name}
+            />
+          </>
+        }
+      />
       <TimeFilterBar filter={time} range={vm.range} today={ctx.today} payDay={ctx.payDay}>
         {back ? (
           <TextLink href={back} data-testid="back-link">

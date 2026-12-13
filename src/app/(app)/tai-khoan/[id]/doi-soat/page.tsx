@@ -3,7 +3,13 @@ import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { getParam } from "@/contracts";
 import type { ReconciliationVM } from "@/contracts/wave3";
-import { addDays, isBusinessDate, minDate, payPeriodContaining, type LocalDate } from "@/domain/dates";
+import {
+  addDays,
+  isBusinessDate,
+  minDate,
+  payPeriodContaining,
+  type LocalDate,
+} from "@/domain/dates";
 import { TextLink } from "@/components/common/text-link";
 import { ReconciliationView } from "@/components/reconciliation/reconciliation-view";
 import { PageHeader } from "@/components/shell/page-header";
@@ -55,7 +61,9 @@ export default async function ReconciliationPage({
       accountId: account.id,
       start: from,
       endExclusive: addDays(to, 1),
-      ...(statement !== undefined ? { statementBalance: debt ? Math.abs(statement) : statement } : {}),
+      ...(statement !== undefined
+        ? { statementBalance: debt ? Math.abs(statement) : statement }
+        : {}),
       statementBalanceIsDebt: debt,
       ...(opening !== undefined ? { statementOpening: opening } : {}),
       ...(batch ? { batchId: batch } : {}),
@@ -87,8 +95,7 @@ export default async function ReconciliationPage({
         initial={{
           from,
           to,
-          statement:
-            statement === undefined ? "" : String(debt ? Math.abs(statement) : statement),
+          statement: statement === undefined ? "" : String(debt ? Math.abs(statement) : statement),
           opening: opening === undefined ? "" : String(opening),
           batch,
         }}
