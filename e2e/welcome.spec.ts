@@ -31,5 +31,7 @@ test("Chào mừng: ba bước thiết lập", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Danh mục mẫu" })).toBeVisible();
   await page.getByTestId("setup-finish").click();
   // Fixture đã thiết lập ban đầu nên backend trả CONFLICT; UI báo và giữ dữ liệu đang nhập.
-  await expect(page.getByRole("alert").filter({ hasText: "Đã thiết lập ban đầu trước đó" })).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Đã thiết lập ban đầu trước đó" }),
+  ).toBeVisible();
 });

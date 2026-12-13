@@ -85,3 +85,61 @@ Nhận xét dưới đây phân biệt quan sát từ ảnh với xác nhận qu
 - **Kiểu số và vùng chạm chính** — Mã KPI và ô tiền trong các bảng dùng `num` với `font-variant-numeric: tabular-nums`. Nhóm nút trước/sau kỳ và các nút menu hàng dùng cỡ 44 px. Nút nổi mobile cao 48 px, đặt đúng về bên phải. Dấu tiếng Việt đọc rõ ở các nhãn nội dung đã chụp. Ngoại lệ ngắt cụm số và vùng bấm được ghi ở UI-5, UI-7.
 - **Tương phản** — Tính theo độ chói sRGB của vùng màu đặc trong ảnh. Số KPI chính `#202D28` trên `#EDF3ED` đạt **12,71:1**. Chữ nút thêm `#FFFFFF` trên `#095A4E` đạt **8,13:1**. Nhãn thanh dưới không được chọn `#4E5C54` trên vùng trắng đạt **7,04:1**. Nét thực tế `#136459` và dự báo `#654397` trên nền trắng đạt **7,01:1** và **7,49:1**. Chữ tím trên thẻ bù đạt **6,37:1**, viền focus `#166C76` trên trắng đạt **6,10:1**. Các cặp chữ và nét được kiểm đều đạt ngưỡng 4,5:1 và 3:1 tương ứng đã quy định trong [bảng màu](tokens.css).
 - **Vượt ngân sách và kỳ nguồn thiếu** — Ảnh hiện hành là ca đã bù về ¥0 và kỳ nguồn vẫn còn ¥22.000 sau khi xem trước ứng thêm. Mã có **Vượt {số tiền}** kèm thanh kẻ sọc. Nên chụp thêm ca trước khi bù với **Vượt ¥6.000** và một ca **Kỳ nguồn sẽ thiếu ngân sách** để xác nhận cách trình bày chữ, số và hành động trong hai kích thước. Bộ ảnh hiện tại chưa thể xác nhận hai trạng thái đó bằng mắt.
+
+## Vòng 2
+
+Đã xem đủ 20 ảnh giao diện sáng dùng dữ liệu hư cấu ngày 13/12/2026 ở commit ảnh `f6c3672`. Viewport desktop là 1440 × 900 px, sáu ảnh desktop chụp toàn trang nên cao hơn 900 px. Mười ảnh mobile đều là 390 × 844 px. Kết quả dựa trên ảnh, đối chiếu mã khi vùng chạm, định dạng hoặc hành vi nằm ngoài khung chụp. Vòng này chưa chạy ứng dụng để kiểm thao tác thực tế, bàn phím ảo, trình đọc màn hình, chủ đề tối hoặc trình duyệt khác.
+
+### Kiểm lại UI-1 đến UI-10
+
+| Mã | Kết quả | Bằng chứng và việc còn lại |
+| --- | --- | --- |
+| UI-1 | **Đạt** | **Từ ngày** và **Đến ngày** hiện `dd/mm/yyyy` khi trống. **Ngày giao dịch** và **Ngày số dư** hiện **13/12/2026** ở cả hai kích thước. Thành phần `DateInput` tự định dạng phần nhập hiển thị. Ảnh Giao dịch mobile đang đóng bộ lọc. [Giao dịch desktop](../screenshots/giao-dich-desktop.png), [Thêm giao dịch mobile](../screenshots/them-giao-dich-mobile.png), [Chào mừng mobile](../screenshots/chao-mung-mobile.png). |
+| UI-2 | **Đạt** | Nhóm **Trong khoảng 25/11–24/12** chỉ liệt kê bốn khoản ngày 19, 20, 22 và 23/12. Hai khoản sau 24/12 được dẫn tới bảng dự báo. Fixture trong ảnh không có khoản quá hạn. Mã `CashflowView` tách nhóm **Quá hạn** khi có dữ liệu và áp dụng khoảng chọn cho danh sách còn lại. [Dòng tiền desktop](../screenshots/dong-tien-desktop.png). |
+| UI-3 | **Chưa đạt** | Nút đã có dải riêng về mặt thị giác, nhưng dải vẫn `fixed` với nền bán trong suốt trên luồng cuộn của trang. Ảnh Giao dịch cho thấy hàng **Chợ sáng** ngày 09/12 bị cắt ngay sát dải, còn ảnh Tổng quan cắt mép dưới dòng tóm tắt biểu đồ tại cùng ranh giới. Khoảng đệm cuối trang và `scroll-padding-bottom` giúp chừa chỗ khi cuộn tới đích. Cần cho vùng cuộn kết thúc phía trên dải nút và kiểm lại các hàng cùng mốc ngày lương khi cuộn qua đáy. [Giao dịch mobile](../screenshots/giao-dich-mobile.png), [Tổng quan mobile](../screenshots/tong-quan-mobile.png), [Ngân sách mobile](../screenshots/ngan-sach-mobile.png). |
+| UI-4 | **Đạt** | Tổng quan hiện bốn danh mục theo mức cần chú ý, với hai danh mục **Còn ¥0** ở đầu. Có **Xem toàn bộ ngân sách (7 danh mục)**. **Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000** nằm ngay sau thẻ, cách 24 px trên desktop. Mã dùng chung thứ tự và khe 16 px trên mobile, nơi ảnh dừng trước thẻ ngân sách. [Tổng quan desktop](../screenshots/tong-quan-desktop.png), [Tổng quan mobile](../screenshots/tong-quan-mobile.png). |
+| UI-5 | **Chưa đạt** | Các liên kết Tổng quan đã phủ cả hàng, cao tối thiểu 44 px. **Đã chi** trong bảng Ngân sách desktop có cả chiều cao và chiều rộng tối thiểu 44 px. Trong thẻ Ngân sách mobile, liên kết vẫn chỉ ôm số và chỉ có `min-h-11`. Khoản **¥0** của **Tiện ích** và **Phí giao dịch** là ca thiếu chiều rộng 44 px. Mở rộng liên kết ra cả cụm **Đã chi {số tiền}** hoặc đặt chiều rộng tối thiểu 44 px, rồi kiểm vùng bấm với số ngắn. [Ngân sách desktop](../screenshots/ngan-sach-desktop.png), [Ngân sách mobile](../screenshots/ngan-sach-mobile.png). |
+| UI-6 | **Chưa đạt** | Nhãn hiện đủ dấu ở 390 px nhưng bốn mục dài xuống hai dòng và chữ sát mép đáy. Đã tái lập bằng hàm `cn` của dự án: khi ghép với `text-primary` hoặc `text-muted-foreground`, hàm loại `text-caption`, nên nhãn kế thừa cỡ chữ thân 16 px. Áp dụng cỡ chữ trên phần tử nhãn riêng hoặc cấu hình hàm ghép nhận diện `text-caption`. Kiểm cỡ 12 px và khoảng dòng 18 px ở 390 px, 320 px và khi phóng chữ. [Tổng quan mobile](../screenshots/tong-quan-mobile.png), [Dòng tiền mobile](../screenshots/dong-tien-mobile.png). |
+| UI-7 | **Đạt** | Cột **Ngày** và **Khoản** có khe rõ ở hàng **20/12 · Tiền điện**. **+¥50.000** giữ trên một dòng, còn nhãn **Thu chưa xác nhận** xuống dòng dưới tên khoản. [Tổng quan desktop](../screenshots/tong-quan-desktop.png). |
+| UI-8 | **Đạt** | Trục desktop ghi **¥1.000.000**. Nhãn **Thấp nhất · 22/12 · ¥654.516** có nền riêng và cách đường dọc ngày lương. Hai ảnh mobile dừng trước phần trục. Mã `axisYen` dùng nhánh rút gọn **¥1 triệu** dưới 768 px. Đường chỉ ngày đang chọn trong Dòng tiền còn chạm nhãn ngày lương, ghi ở UI-13. [Tổng quan desktop](../screenshots/tong-quan-desktop.png), [Dòng tiền desktop](../screenshots/dong-tien-desktop.png). |
+| UI-9 | **Đạt** | Ảnh mobile ở trạng thái focus **Ghi chú (không bắt buộc)** cho thấy đủ nhãn, ô nhập và vòng focus. **Lưu giao dịch** có khoảng hở dưới nút. Mã cho thân form cuộn riêng và giữ thanh lưu ở đáy với đệm vùng an toàn. Cần kiểm riêng với bàn phím số mở. [Thêm giao dịch desktop](../screenshots/them-giao-dich-desktop.png), [mobile](../screenshots/them-giao-dich-mobile.png). |
+| UI-10 | **Đạt** | Dòng **Bù kỳ sau** trên Tổng quan và Ngân sách desktop ghi **25/12/2026–24/01/2027**. Hộp thoại ứng còn đủ nguồn và hộp cảnh báo thiếu nguồn đều giữ đủ hai năm trên desktop và mobile. [Tổng quan desktop](../screenshots/tong-quan-desktop.png), [Ngân sách desktop](../screenshots/ngan-sach-desktop.png), [Ứng kỳ sau mobile](../screenshots/ung-ky-sau-mobile.png), [Kỳ nguồn thiếu mobile](../screenshots/ung-ky-sau-thieu-mobile.png). |
+
+### Ba trạng thái bổ sung
+
+| Trạng thái | Kết quả | Quan sát |
+| --- | --- | --- |
+| Vượt ngân sách | **Đạt** | Dòng **Ăn ngoài** hiện đã chi **¥36.000**, hạn mức **¥30.000**, còn **−¥6.000** và nhãn **Vượt ¥6.000** trên cả hai ảnh. Phần kẻ sọc có vạch phân cách. Chữ và số đủ để đọc trạng thái khi bỏ màu. [Desktop](../screenshots/ngan-sach-vuot-desktop.png), [mobile](../screenshots/ngan-sach-vuot-mobile.png). |
+| Kỳ nguồn sẽ thiếu ngân sách | **Đạt về trình bày trong ảnh** | Hộp thoại nêu tên **Ăn ngoài**, kỳ nguồn **25/12/2026–24/01/2027**, số thiếu **¥4.000** sau khi ứng **¥30.000** và số còn lại **¥26.000 → −¥4.000**. Cảnh báo nằm trước hai lựa chọn **Quay lại** và **Vẫn ứng ¥30.000**, cùng nhìn thấy ở cả hai kích thước. Luồng khi số liệu đổi sau xem trước còn vướng UI-12. [Desktop](../screenshots/ung-ky-sau-thieu-desktop.png), [mobile](../screenshots/ung-ky-sau-thieu-mobile.png). |
+| Kỳ đã chốt có thay đổi | **Desktop dễ đọc trong panel, mobile chưa đạt** | Hai ảnh đều hiện **Đã chốt**, cảnh báo 1 thay đổi và nút **Xem thay đổi**, **Tạo điều chỉnh**. Panel desktop giải thích ý nghĩa hai nhóm cột và đánh dấu **Ăn ngoài · Có thay đổi**. Chi tăng từ **¥31.500** lên **¥32.000**, còn lại từ **−¥1.500** thành **−¥2.000**, chênh **−¥500**. Ảnh mobile dừng ở thẻ Ăn ngoài nên chỉ xác nhận được cảnh báo và số hiện tại. Cách tìm và đối chiếu số liệu khi chốt còn vướng UI-11. [Desktop](../screenshots/ngan-sach-da-chot-desktop.png), [mobile](../screenshots/ngan-sach-da-chot-mobile.png). |
+
+### Phát hiện mới
+
+#### UI-11 · medium · Số liệu khi chốt khó tìm và khó đối chiếu trên mobile
+
+- **Bằng chứng** — Phần đầu trang ghi **Đã chốt** nhưng bảng hoặc thẻ ngay dưới đang hiện số hiện tại mà thiếu nhãn **Hiện tại**. Ví dụ **Ăn ngoài −¥2.000** chỉ nhận ra là số hiện tại khi đọc panel thấp hơn. Panel nằm sau toàn bộ danh sách và mã dùng bảng rộng tối thiểu 640 px ở mọi kích thước, phải cuộn ngang ở 390 px để tới nhóm **Hiện tại** và cột chênh lệch. Nút **Xem thay đổi** hiện mở danh sách cờ xem lại, còn panel so sánh nằm riêng bên dưới. [Kỳ đã chốt desktop](../screenshots/ngan-sach-da-chot-desktop.png), [mobile](../screenshots/ngan-sach-da-chot-mobile.png), [panel](../../src/components/budget/closed-snapshot.tsx), [cờ xem lại](../../src/components/budget/budget-panels.tsx).
+- **Đề xuất** — Ghi **Số liệu hiện tại** cho bảng hoặc danh sách đang hiện. Bổ sung đường dẫn **So sánh với số liệu khi chốt** ngay cạnh cảnh báo hoặc nhãn **Đã chốt**. Dưới 1024 px chuyển panel sang thẻ theo danh mục, ưu tiên mục có thay đổi và hiện hai mốc cùng chênh lệch trên một thẻ. Cho đối chiếu cả **Hạn mức sau điều chỉnh** ở hai mốc vì ảnh mẫu chỉ đổi tiền đã chi nhưng luồng cũng cho phép điều chỉnh hạn mức. Chụp lại ở 390 px với thẻ so sánh đang hiển thị và thêm ca thay đổi hạn mức.
+
+#### UI-12 · high · Số liệu thay đổi sau xem trước có thể làm kỳ nguồn thiếu trước khi người dùng thấy cảnh báo
+
+- **Bằng chứng từ mã** — Lần xác nhận gửi số ứng và khóa gửi lặp mà thiếu số dư đã xem trước hoặc phiên bản tương ứng. Máy chủ tính lại và ghi khoản ứng trong cùng giao dịch. Nếu nguồn chuyển từ đủ sang thiếu, hộp thoại chỉ báo kết quả đã ứng bằng thông báo sau khi ghi. Nếu người dùng đã thấy cảnh báo thiếu, bước ghi cũng có thể dùng số thiếu mới. Hai ảnh xác nhận chỉ minh họa dữ liệu đứng yên. [Hộp thoại ứng](../../src/components/budget/budget-dialogs.tsx), [thao tác máy chủ](../../src/server/actions/budget.ts), [đặc tả ứng kỳ sau](design-spec.md#thao-tác-phân-bổ-lịch-sử-và-chốt-kỳ).
+- **Đề xuất** — Gắn lần xác nhận với số liệu xem trước hoặc phiên bản tương ứng. Kiểm trong cùng giao dịch ghi và trả số trước/sau mới khi có thay đổi. Giữ hộp thoại mở, cập nhật cảnh báo và yêu cầu xác nhận lại trước khi ghi. Kiểm bằng hai tab với ca đủ thành thiếu và ca số thiếu tăng.
+
+#### UI-13 · low · Đường chỉ ngày đang chọn đi qua chữ Ngày lương
+
+- **Bằng chứng và đề xuất** — Trên Dòng tiền desktop, đường đứt tím chọn ngày **22/12** cắt ngang nhãn **Ngày lương · 25/12**. Giữ nhãn ngày lương ở trên vùng vẽ đường chọn hoặc đặt nền cùng màu thẻ phía sau chữ. Kiểm với ngày được chọn nằm sát ngày lương. [Dòng tiền desktop](../screenshots/dong-tien-desktop.png).
+
+#### UI-14 · low · Nhãn vượt bị tách trên bảng kỳ đã chốt
+
+- **Bằng chứng và đề xuất** — Trong bảng chính của kỳ đã chốt trên desktop, **Vượt** và **¥2.000** hoặc **¥2.100** nằm ở hai dòng riêng. Chừa chiều rộng tối thiểu theo cụm **Vượt {số tiền}** hoặc dành một dòng trạng thái riêng đủ rộng. Giữ cụm đó liền nhau khi có số dài và nhiều cột điều chỉnh. [Kỳ đã chốt desktop](../screenshots/ngan-sach-da-chot-desktop.png).
+
+### Kết luận vòng 2
+
+**Chưa đạt nghiệm thu giao diện Đợt 1.** Bảy trong mười mục vòng trước đạt. Các mục chặn nghiệm thu gồm:
+
+- **UI-3** — Dải nút nổi vẫn phủ mép dưới nội dung cuộn trên mobile.
+- **UI-5** — Liên kết **Đã chi** trên thẻ Ngân sách mobile thiếu chiều rộng vùng chạm tối thiểu với số ngắn.
+- **UI-11** — Khó tìm và đối chiếu **Số liệu khi chốt** với **Hiện tại** trên mobile.
+- **UI-12** — Luồng ứng có thể ghi với số liệu khác bản xem trước, kể cả khi phát sinh thiếu hụt chưa được xác nhận.
+
+UI-6, UI-13 và UI-14 là các mục mức thấp và không chặn nghiệm thu.

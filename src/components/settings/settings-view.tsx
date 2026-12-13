@@ -333,7 +333,7 @@ function CategoryForm({
         </>
       ) : null}
       <FormError message={form.formError} />
-      <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-border bg-popover pt-3">
+      <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-border bg-popover pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <Button
           type="button"
           variant="outline"

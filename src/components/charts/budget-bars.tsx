@@ -62,17 +62,20 @@ export function BudgetBarList({
               </span>
             </div>
             <BudgetBar line={line} />
-            <p className="text-caption font-medium text-muted-foreground">
-              Đã chi{" "}
-              <Link
-                href={spentHref(line.category.id)}
-                className="num inline-flex min-h-6 items-center font-semibold text-foreground underline-offset-4 hover:underline focus-visible:underline"
-                aria-label={`Đã chi ${line.category.name} ${formatYen(line.spent)}, xem giao dịch`}
-              >
-                {formatYen(line.spent)}
-              </Link>{" "}
-              / <span className="num">{formatYen(line.adjustedLimit)}</span>
-            </p>
+            {/* UI-5: cả dòng "Đã chi … / …" là vùng bấm ≥ 44 px. */}
+            <Link
+              href={spentHref(line.category.id)}
+              className="-mx-1 flex min-h-11 items-center rounded-md px-1 text-caption font-medium text-muted-foreground hover:bg-muted/60 [&:hover_.amt]:underline [&:focus-visible_.amt]:underline"
+            >
+              <span>
+                Đã chi{" "}
+                <span className="amt num font-semibold text-foreground underline-offset-4">
+                  {formatYen(line.spent)}
+                </span>{" "}
+                / <span className="num">{formatYen(line.adjustedLimit)}</span>
+                <span className="sr-only"> · {line.category.name}, xem giao dịch</span>
+              </span>
+            </Link>
           </li>
         );
       })}
