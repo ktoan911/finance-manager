@@ -1,0 +1,46 @@
+import type { LocalDate } from "@/domain/dates";
+import type { Yen } from "@/domain/money";
+import type { BudgetMode, RolloverPolicy } from "../enums";
+import type { CategoryRef, GoalRef } from "./common";
+
+export interface CategorySettingsVM extends CategoryRef {
+  rolloverPolicy: RolloverPolicy;
+  rolloverGoal: GoalRef | null;
+  sortOrder: number;
+  archivedAt: number | null;
+  /** Đã có giao dịch/hạn mức → chỉ lưu trữ được (D5). */
+  hasHistory: boolean;
+}
+
+export interface PayScheduleEntryVM {
+  payDay: number;
+  budgetMode: BudgetMode;
+  effectiveFrom: LocalDate;
+  createdAt: number;
+}
+
+export interface SettingsVM {
+  owner: { email: string; name: string | null };
+  settings: {
+    payDay: number;
+    budgetMode: BudgetMode;
+    reserveAmount: Yen;
+    forecastExtraDays: number;
+    onboardingCompleted: boolean;
+  };
+  /** Lịch lương: đang áp dụng + lịch sử (mới nhất trước). Đổi lịch chỉ áp dụng từ `nextEffectiveFrom` (D4). */
+  schedule: {
+    current: PayScheduleEntryVM | null;
+    history: PayScheduleEntryVM[];
+    /** Mốc sớm nhất mà một thay đổi lịch mới có thể áp dụng (= hết kỳ cuối đã tạo). */
+    nextEffectiveFrom: LocalDate;
+  };
+  categories: CategorySettingsVM[];
+  goals: GoalRef[];
+}
+
+/** Trạng thái app tối thiểu cho layout/điều hướng (đã thiết lập chưa). */
+export interface AppStatusVM {
+  onboardingCompleted: boolean;
+  today: LocalDate;
+}
