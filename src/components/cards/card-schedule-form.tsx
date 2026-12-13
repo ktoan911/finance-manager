@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AccountRef, Result } from "@/contracts";
 import type { CardOverviewVM, CardScheduleVM, SetCardScheduleInput } from "@/contracts/wave2";
@@ -53,18 +53,15 @@ export function CardScheduleForm({
   const all = { ...form.fieldErrors, ...errors };
 
   const schedule = { closingDay: Number(closingDay), paymentDay: Number(paymentDay), paymentMonth };
-  const issues = useMemo(
-    () => validateCardSchedule(schedule),
-    [closingDay, paymentDay, paymentMonth],
-  ); // eslint-disable-line react-hooks/exhaustive-deps
-  const preview = useMemo(() => {
-    if (issues.length || !isLocalDate(effectiveFrom)) return [];
+  const issues = validateCardSchedule(schedule);
+  let preview: ReturnType<typeof nextStatementPeriods> = [];
+  if (!issues.length && isLocalDate(effectiveFrom)) {
     try {
-      return nextStatementPeriods([{ ...schedule, effectiveFrom }], effectiveFrom, 2);
+      preview = nextStatementPeriods([{ ...schedule, effectiveFrom }], effectiveFrom, 2);
     } catch {
-      return [];
+      preview = [];
     }
-  }, [issues, effectiveFrom, closingDay, paymentDay, paymentMonth]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

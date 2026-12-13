@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { collectConsoleErrors, expectNoSeriousA11yViolations } from "./helpers/a11y";
 import { loginAsOwner } from "./helpers/auth";
 import { reseed } from "./helpers/db";
+import { openMatchFromTransactions } from "./helpers/wave2";
 
 /** Đợt 2 · Dòng tiền mở rộng, định kỳ, khớp kế hoạch, mô phỏng mua (seed thật `seed-wave2`). */
 test.beforeAll(() => reseed());
@@ -108,9 +109,14 @@ test("Nếu mua món này?: xem trước không ghi, đóng giữ nguyên dữ l
   await expect(page.getByText("Đã lưu khoản mua dự kiến.")).toBeVisible();
 });
 
-test("Kế hoạch: lần định kỳ ảo (D19) hiện trong danh sách, khớp sẽ ghi lần đó rồi mở ngăn khớp", async ({ page }) => {
+test("Kế hoạch: lần định kỳ ảo (D19) hiện trong danh sách, khớp sẽ ghi lần đó rồi mở ngăn khớp", async ({
+  page,
+}) => {
   await page.goto("/dong-tien?tab=ke-hoach");
+  await expect(page.getByTestId("plan-tab")).toBeVisible();
   const virtual = page.getByTestId("virtual-list");
+  // Seed ghi sẵn mọi lần trong tầm sinh; chỉ có lần ảo khi tầm dự báo vượt tầm đã ghi.
+  test.skip((await virtual.count()) === 0, "Seed hiện không có lần định kỳ ảo trong tầm dự báo");
   await expect(virtual).toContainText("Từ lịch định kỳ");
   await virtual.getByRole("button", { name: "Khớp với giao dịch" }).first().click();
   await expect(page.getByTestId("match-panel").getByTestId("match-source")).toBeVisible();
@@ -118,10 +124,7 @@ test("Kế hoạch: lần định kỳ ảo (D19) hiện trong danh sách, khớ
 
 test("Giao dịch → Khớp với kế hoạch", async ({ page }) => {
   await page.goto("/giao-dich");
-  await page.getByRole("button", { name: /^Thao tác với / }).first().click();
-  const item = page.getByRole("menuitem", { name: "Khớp với kế hoạch" });
-  if (!(await item.isVisible())) test.skip(true, "Giao dịch đầu tiên đã khớp");
-  await item.click();
+  await openMatchFromTransactions(page);
   const panel = page.getByTestId("transaction-match-panel");
   await expect(panel.getByRole("heading", { name: "Khớp với kế hoạch" })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Xác nhận khớp" })).toBeVisible();

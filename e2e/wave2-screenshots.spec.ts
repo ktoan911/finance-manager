@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loginAsOwner } from "./helpers/auth";
 import { reseed } from "./helpers/db";
+import { openMatchFromTransactions } from "./helpers/wave2";
 
 /**
  * Ảnh chụp Đợt 2 (seed thật, "hôm nay" cố định 13/12/2026).
@@ -103,8 +104,7 @@ test("@screenshots xem trước mẫu ngân sách", async ({ page }, info) => {
 
 test("@screenshots khớp từ giao dịch", async ({ page }) => {
   await page.goto("/giao-dich");
-  await page.getByRole("button", { name: /^Thao tác với / }).first().click();
-  await page.getByRole("menuitem", { name: "Khớp với kế hoạch" }).click();
+  await openMatchFromTransactions(page);
   await expect(page.getByTestId("transaction-match-panel")).toBeVisible();
   await page.waitForLoadState("networkidle");
   await shot(page, "khop-tu-giao-dich", { fullPage: false });
