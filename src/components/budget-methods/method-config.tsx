@@ -1,14 +1,14 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import type { CategoryRef, GoalRef } from "@/contracts";
 import type { BudgetMethod, BudgetMethodConfigInput } from "@/contracts/wave2";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { linkClass } from "@/components/cashflow/w2-ui";
 
 export const METHOD_LABEL: Record<BudgetMethod, string> = {
@@ -52,6 +52,7 @@ export function MethodConfigEditor({
   baseLimits: Record<string, number>;
   kakeiboHref: string;
 }) {
+  const money = useMoney();
   const expense = categories.filter((c) => !c.archived && c.kind === "expense");
   switch (config.method) {
     case "envelope": {
@@ -82,7 +83,7 @@ export function MethodConfigEditor({
                   <span>
                     {cat.name}
                     <span className="num block type-caption text-muted-foreground">
-                      Hiện tại {formatYen(baseLimits[cat.id] ?? 0)}
+                      Hiện tại {money.format(baseLimits[cat.id] ?? 0)}
                     </span>
                   </span>
                 </label>
@@ -95,7 +96,7 @@ export function MethodConfigEditor({
                       set(
                         rows.map((r) =>
                           r.categoryId === cat.id
-                            ? { ...r, limit: v === "" ? null : (readYen(v) ?? 0) }
+                            ? { ...r, limit: v === "" ? null : (money.read(v) ?? 0) }
                             : r,
                         ),
                       )
@@ -213,7 +214,7 @@ export function MethodConfigEditor({
                   aria-label={`Số trích ${goals.find((g) => g.id === f.goalId)?.name ?? ""}`}
                   value={String(num(f.amount))}
                   onValueChange={(v) =>
-                    set(funds.map((x, j) => (j === i ? { ...x, amount: readYen(v) ?? 0 } : x)))
+                    set(funds.map((x, j) => (j === i ? { ...x, amount: money.read(v) ?? 0 } : x)))
                   }
                 />
                 <span className="flex">

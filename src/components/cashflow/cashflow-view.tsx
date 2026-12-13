@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -15,7 +16,6 @@ import type {
 } from "@/contracts";
 import type { RecurringListVM } from "@/contracts/wave2";
 import { diffDays, type DateRange, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageHeader } from "@/components/shell/page-header";
@@ -77,6 +77,7 @@ export function CashflowView({
   actions: CashflowActions;
   filter: React.ReactNode;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -313,7 +314,8 @@ export function CashflowView({
       >
         {cancelling ? (
           <p className="num">
-            {formatYen(cancelling.amount)} vào ngày {fmtDate(cancelling.date, today)} sẽ rời dự báo.
+            {money.format(cancelling.amount)} vào ngày {fmtDate(cancelling.date, today)} sẽ rời dự
+            báo.
           </p>
         ) : null}
       </ConfirmDialog>

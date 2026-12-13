@@ -56,7 +56,7 @@ async function changeCurrency(page: Page, mode: "relabel" | "convert", rate?: st
 test.describe("Luồng đầy đủ trên desktop", () => {
   test.skip(({ isMobile }) => isMobile, "Các xác nhận bảng desktop chạy một lần");
 
-  test("chỉ đổi ký hiệu: ¥36.000 hiển thị thành 36.000 ₫", async ({ page }) => {
+  test("chỉ đổi ký hiệu: Ngân sách và Quỹ mục tiêu dùng VND", async ({ page }) => {
     await changeCurrency(page, "relabel");
     await page.goto("/ngan-sach");
     const row = page.getByTestId("budget-table").getByRole("row", { name: /Ăn ngoài/ });
@@ -66,6 +66,44 @@ test.describe("Luồng đầy đủ trên desktop", () => {
     // Ô tiền theo VND.
     await page.getByRole("button", { name: "Thêm giao dịch" }).first().click();
     await expect(page.getByTestId("transaction-sheet").getByLabel("Số tiền (VND)")).toBeVisible();
+
+    await page.goto("/quy-muc-tieu");
+    await expect(page.getByTestId("goals-total")).toContainText("₫");
+    await page.getByTestId("create-goal").click();
+    const goalForm = page.getByTestId("goal-form");
+    const amount = goalForm.getByLabel("Số tiền mục tiêu (VND)");
+    const saveGoal = goalForm.getByRole("button", { name: "Lưu quỹ" });
+    const goalName = "Quỹ du lịch VND";
+    await goalForm.getByLabel("Tên quỹ").fill(goalName);
+    await amount.fill("¥1.200.000");
+    await saveGoal.click();
+    await expect(
+      goalForm.getByText("Sổ đang dùng VND. Nhập số tiền theo đơn vị này."),
+    ).toBeVisible();
+    await amount.fill("1.200.000đ");
+    await saveGoal.click();
+    await expect(goalForm).toBeHidden();
+
+    const goalCard = page
+      .getByTestId("goal-list")
+      .getByRole("listitem")
+      .filter({ hasText: goalName });
+    await expect(goalCard).toContainText(`1.200.000${NBSP}₫`);
+    const listShortcut = goalCard.getByRole("link", { name: "Tính cách gửi tiết kiệm" });
+    const savingsHref = (await listShortcut.getAttribute("href"))!;
+    expect(savingsHref).toMatch(/^\/tiet-kiem\/tinh-nguoc\?quy=.+$/);
+    const goalId = new URL(savingsHref, "http://localhost").searchParams.get("quy")!;
+    await listShortcut.click();
+    await expect(page.getByLabel("Dùng mục tiêu của quỹ")).toHaveValue(goalId);
+    await expect(page.getByLabel("Mục tiêu (VND)")).toHaveValue("1.200.000");
+
+    await page.goto("/quy-muc-tieu");
+    await goalCard.getByRole("link", { name: new RegExp(goalName) }).click();
+    await expect(page.getByTestId("goal-progress")).toContainText(`1.200.000${NBSP}₫`);
+    const detailShortcut = page.getByRole("link", { name: "Tính cách gửi tiết kiệm" });
+    await expect(detailShortcut).toHaveAttribute("href", savingsHref);
+    await detailShortcut.click();
+    await expect(page.getByLabel("Dùng mục tiêu của quỹ")).toHaveValue(goalId);
   });
 
   test("quy đổi theo tỷ giá 1 JPY = 180 VND: ca bắt buộc nhân tỷ giá", async ({ page }) => {

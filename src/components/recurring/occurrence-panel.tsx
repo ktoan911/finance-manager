@@ -1,19 +1,19 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AccountRef } from "@/contracts";
 import type { RecurringOccurrenceVM, RecurringRuleVM } from "@/contracts/wave2";
 import { isLocalDate, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
 import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { SidePanel, StatusPill } from "@/components/cashflow/w2-ui";
 import {
@@ -47,6 +47,7 @@ export function OccurrencePanel({
   actions: Pick<RecurringActions, "modifyOccurrence" | "skipOccurrence" | "restoreOccurrence">;
   onEditSeries: () => void;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const formRef = useRef<HTMLFormElement>(null);
@@ -70,8 +71,8 @@ export function OccurrencePanel({
     e.preventDefault();
     const v: FieldErrors = {};
     if (!isLocalDate(date)) v.date = ["Chọn ngày đến hạn."];
-    const m = moneyError(amount);
-    if (m) v.amount = ["Nhập số tiền nguyên yên lớn hơn 0."];
+    const m = money.error(amount);
+    if (m) v.amount = [m];
     if (!accountId) v.accountId = ["Chọn tài khoản đang dùng."];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(formRef.current);
@@ -79,7 +80,7 @@ export function OccurrencePanel({
       actions.modifyOccurrence({
         ...ref,
         date: date as LocalDate,
-        amount: readYen(amount) ?? undefined,
+        amount: money.read(amount) ?? undefined,
         accountId,
         note: note.trim() || undefined,
         confirmed: rule.direction === "in" ? confirmed : undefined,
@@ -138,7 +139,7 @@ export function OccurrencePanel({
           </dd>
           <dt className="text-muted-foreground">Số tiền</dt>
           <dd className="num font-semibold">
-            {formatYen(rule.direction === "out" ? -occurrence.amount : occurrence.amount, {
+            {money.format(rule.direction === "out" ? -occurrence.amount : occurrence.amount, {
               sign: rule.direction === "in" ? "always" : "auto",
             })}
           </dd>
@@ -220,7 +221,7 @@ export function OccurrencePanel({
               <Field label="Ngày" error={firstError(all, "date")}>
                 {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
               </Field>
-              <Field label="Số tiền (JPY)" error={firstError(all, "amount")}>
+              <Field label={money.label("Số tiền")} error={firstError(all, "amount")}>
                 {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
               </Field>
             </div>
@@ -296,7 +297,7 @@ export function OccurrencePanel({
         ) : (
           <p className="num">
             Xem ngày và số tiền sau khi áp dụng: {fmtDate(occurrence.originalDate, today)} ·{" "}
-            {formatYen(rule.amount)}.
+            {money.format(rule.amount)}.
           </p>
         )}
       </ConfirmDialog>
@@ -321,6 +322,7 @@ export function RuleLifecycleDialog({
     "pauseRecurringRule" | "resumeRecurringRule" | "endRecurringRule"
   >;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const [date, setDate] = useState<string>(rule.startDate > today ? rule.startDate : today);
@@ -411,7 +413,7 @@ export function RuleLifecycleDialog({
           <ul className="num mt-2 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
             {preview.before.slice(0, 8).map((o) => (
               <li key={o.key}>
-                {fmtDate(o.date, today)} · {formatYen(o.amount)}
+                {fmtDate(o.date, today)} · {money.format(o.amount)}
               </li>
             ))}
           </ul>

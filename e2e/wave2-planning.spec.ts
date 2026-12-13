@@ -18,7 +18,14 @@ test("Dự báo: biểu đồ có bảng thay thế, chọn ngày bằng bàn ph
   await page.goto("/dong-tien");
   await expect(page.getByTestId("tab-du-bao")).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("cf-available")).toContainText("Còn tiêu được đến kỳ lương");
-  await expect(page.getByTestId("forecast-chart")).toBeVisible();
+  const chart = page.getByTestId("forecast-chart");
+  await expect(chart).toBeVisible();
+  const paydayLabel = chart.getByText(/^Ngày lương · /);
+  await expect(paydayLabel).toBeVisible();
+  await expect(paydayLabel.locator("xpath=../*[local-name()='rect']")).toHaveAttribute(
+    "fill",
+    "var(--card)",
+  );
   const stepper = page.getByRole("group", { name: /Biểu đồ dự báo/ });
   const day = page.getByTestId("selected-day");
   const before = await day.textContent();

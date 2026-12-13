@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -12,12 +13,11 @@ import {
   type KakeiboReflectionVM,
   type SaveReflectionInput,
 } from "@/contracts/wave2";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { KpiCard } from "@/components/common/kpi-card";
 import { Field, FormError } from "@/components/forms/field";
-import { MoneyInput, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { StatusPill, linkClass } from "@/components/cashflow/w2-ui";
 import { firstError, useActionForm } from "@/hooks/use-action-form";
@@ -40,6 +40,7 @@ export function KakeiboView({
   transactionsHref: string;
   saveReflection: (i: SaveReflectionInput) => Promise<Result<KakeiboReflectionVM>>;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const [answers, setAnswers] = useState<Record<string, string>>(() =>
@@ -50,13 +51,18 @@ export function KakeiboView({
   const [updatedAt, setUpdatedAt] = useState(vm.updatedAt);
 
   const save = async (status: "draft" | "final") => {
+    const targetError = money.error(target, { required: false, allowZero: true });
+    if (targetError) {
+      form.setFieldErrors({ savingsTarget: [targetError] });
+      return;
+    }
     const r = await form.run(() =>
       saveReflection({
         periodStart: vm.period.start,
         answers,
         closingNote: note,
         status,
-        savingsTarget: target ? readYen(target) : null,
+        savingsTarget: money.read(target),
         expectedUpdatedAt: updatedAt ?? undefined,
       }),
     );
@@ -97,7 +103,7 @@ export function KakeiboView({
       <div className="grid gap-3 sm:grid-cols-3">
         <KpiCard
           label="Thu trong kỳ"
-          value={formatYen(vm.figures.income)}
+          value={money.format(vm.figures.income)}
           testId="kakeibo-income"
           action={
             <Link href={transactionsHref} className={linkClass}>
@@ -107,7 +113,7 @@ export function KakeiboView({
         />
         <KpiCard
           label="Chi trong kỳ"
-          value={formatYen(vm.figures.spent)}
+          value={money.format(vm.figures.spent)}
           testId="kakeibo-spent"
           action={
             <>
@@ -125,7 +131,7 @@ export function KakeiboView({
         />
         <KpiCard
           label="Đã giữ"
-          value={formatYen(vm.figures.saved)}
+          value={money.format(vm.figures.saved)}
           testId="kakeibo-saved"
           action={
             <Link href="/quy-muc-tieu" className={linkClass}>
@@ -159,7 +165,7 @@ export function KakeiboView({
           </Field>
         ))}
         <Field
-          label="Số muốn để dành (JPY, không bắt buộc)"
+          label={`Số muốn để dành (${money.code}, không bắt buộc)`}
           error={firstError(form.fieldErrors, "savingsTarget")}
         >
           {(p) => (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -14,14 +15,13 @@ import type {
   UpdateGoalInput,
 } from "@/contracts/wave2";
 import { isLocalDate, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { BeforeAfter, SidePanel } from "@/components/cashflow/w2-ui";
 import {
@@ -63,6 +63,7 @@ export function GoalFormPanel({
   onSaved?: (g: GoalSummaryVM) => void;
   focusDate?: boolean;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const ref = useRef<HTMLFormElement>(null);
@@ -77,14 +78,15 @@ export function GoalFormPanel({
     e.preventDefault();
     const v: FieldErrors = {};
     if (!name.trim()) v.name = ["Nhập tên quỹ."];
-    if (moneyError(target)) v.targetAmount = ["Nhập số tiền mục tiêu là số nguyên yên lớn hơn 0."];
+    const amountError = money.error(target);
+    if (amountError) v.targetAmount = [amountError];
     if (date && (!isLocalDate(date) || date < today))
       v.targetDate = ["Hạn mục tiêu phải từ hôm nay trở đi."];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
     const common = {
       name: name.trim(),
-      targetAmount: readYen(target) ?? 0,
+      targetAmount: money.read(target) ?? 0,
       targetDate: date ? (date as LocalDate) : null,
       note: note.trim() || null,
     };
@@ -119,7 +121,7 @@ export function GoalFormPanel({
             />
           )}
         </Field>
-        <Field label="Số tiền mục tiêu (JPY)" error={firstError(all, "targetAmount")}>
+        <Field label={money.label("Số tiền mục tiêu")} error={firstError(all, "targetAmount")}>
           {(p) => <MoneyInput {...p} value={target} onValueChange={setTarget} />}
         </Field>
         <Field
@@ -187,6 +189,7 @@ export function GoalMovementPanel({
   categories: CategoryRef[];
   actions: Pick<GoalActions, "holdToGoal" | "releaseFromGoal">;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const ref = useRef<HTMLFormElement>(null);
@@ -206,7 +209,7 @@ export function GoalMovementPanel({
       idempotencyKey: key,
       goalId: goal.id,
       periodStart: periodStart as LocalDate,
-      amount: readYen(amount) ?? 0,
+      amount: money.read(amount) ?? 0,
       reason: reason.trim(),
       dryRun,
     };
@@ -219,9 +222,10 @@ export function GoalMovementPanel({
     e.preventDefault();
     const v: FieldErrors = {};
     if (!periodStart || !reason.trim()) v.reason = ["Chọn kỳ ngân sách và nhập lý do."];
-    if (moneyError(amount)) v.amount = ["Nhập số tiền nguyên yên lớn hơn 0."];
-    else if (!isHold && (readYen(amount) ?? 0) > goal.held)
-      v.amount = [`Quỹ đang giữ ${formatYen(goal.held)}. Nhập số rút tối đa bằng số này.`];
+    const amountError = money.error(amount);
+    if (amountError) v.amount = [amountError];
+    else if (!isHold && (money.read(amount) ?? 0) > goal.held)
+      v.amount = [`Quỹ đang giữ ${money.format(goal.held)}. Nhập số rút tối đa bằng số này.`];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
     const r = await form.run((key) => call(true, key));
@@ -236,7 +240,7 @@ export function GoalMovementPanel({
     const r = await form.run((key) => call(false, key));
     if (r?.ok) {
       setConfirm(false);
-      toast.success(`${isHold ? "Đã nạp" : "Đã rút"} ${formatYen(readYen(amount) ?? 0)}.`);
+      toast.success(`${isHold ? "Đã nạp" : "Đã rút"} ${money.format(money.read(amount) ?? 0)}.`);
       onOpenChange(false);
       router.refresh();
     } else {
@@ -316,7 +320,7 @@ export function GoalMovementPanel({
               </Field>
             )}
           </div>
-          <Field label="Số tiền (JPY)" error={firstError(all, "amount")}>
+          <Field label={money.label("Số tiền")} error={firstError(all, "amount")}>
             {(p) => (
               <MoneyInput
                 {...p}
@@ -358,7 +362,7 @@ export function GoalMovementPanel({
           {preview && preview.availableAfter < 0 ? (
             <Notice
               tone="negative"
-              title={`Sau khi nạp, số còn tiêu được là ${formatYen(preview.availableAfter)}.`}
+              title={`Sau khi nạp, số còn tiêu được là ${money.format(preview.availableAfter)}.`}
               action={
                 <a
                   href="/dong-tien#cau-thanh"
@@ -387,7 +391,7 @@ export function GoalMovementPanel({
                 data-testid="goal-movement-next"
               >
                 {preview.availableAfter < 0
-                  ? `Vẫn nạp ${formatYen(readYen(amount) ?? 0)}`
+                  ? `Vẫn nạp ${money.format(money.read(amount) ?? 0)}`
                   : `Xác nhận ${verb.toLowerCase()}`}
               </Button>
             ) : (
@@ -408,8 +412,8 @@ export function GoalMovementPanel({
         onOpenChange={setConfirm}
         title={
           isHold
-            ? `Nạp ${formatYen(readYen(amount) ?? 0)} vào ${goal.name}?`
-            : `Rút ${formatYen(readYen(amount) ?? 0)} khỏi ${goal.name}?`
+            ? `Nạp ${money.format(money.read(amount) ?? 0)} vào ${goal.name}?`
+            : `Rút ${money.format(money.read(amount) ?? 0)} khỏi ${goal.name}?`
         }
         cancelLabel="Quay lại"
         confirmLabel={`${verb} quỹ`}
@@ -420,7 +424,7 @@ export function GoalMovementPanel({
       >
         {isHold ? (
           <p className="num">
-            Nguồn: {sourceName}. Quỹ sẽ giữ {formatYen(preview?.heldAfter ?? 0)}.
+            Nguồn: {sourceName}. Quỹ sẽ giữ {money.format(preview?.heldAfter ?? 0)}.
           </p>
         ) : (
           <p className="num">Khoản này sẽ về Chưa phân bổ của kỳ {periodLabel}.</p>
@@ -444,6 +448,7 @@ export function ArchiveGoalDialog({
   onOpenChange: (o: boolean) => void;
   archiveGoal: GoalActions["archiveGoal"];
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const blocked = goal.held > 0 || rolloverSources.length > 0;
@@ -472,7 +477,7 @@ export function ArchiveGoalDialog({
       <p>Lịch sử quỹ vẫn xem được.</p>
       {goal.held > 0 ? (
         <p className="num font-medium text-warning">
-          Quỹ còn giữ {formatYen(goal.held)}. Rút hoặc xử lý số tiền đó trước.
+          Quỹ còn giữ {money.format(goal.held)}. Rút hoặc xử lý số tiền đó trước.
         </p>
       ) : null}
       {rolloverSources.length > 0 ? (

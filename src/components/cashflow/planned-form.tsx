@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -24,7 +25,7 @@ import {
 } from "@/components/ui/sheet";
 import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import {
   firstError,
   focusFirstInvalid,
@@ -57,6 +58,7 @@ export function PlannedFormSheet({
   categories: CategoryRef[];
   actions: PlannedActions;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const formRef = useRef<HTMLFormElement>(null);
@@ -79,7 +81,7 @@ export function PlannedFormSheet({
     if (!label.trim()) v.label = ["Nhập tên khoản."];
     if (!isLocalDate(date)) v.date = ["Nhập ngày đến hạn hợp lệ, ví dụ 13/12/2026."];
     if (!accountId) v.accountId = ["Chọn tài khoản đang dùng."];
-    const m = moneyError(amount);
+    const m = money.error(amount);
     if (m) v.amount = [m];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(formRef.current);
@@ -87,7 +89,7 @@ export function PlannedFormSheet({
       label: label.trim(),
       direction,
       date: date as LocalDate,
-      amount: readYen(amount) ?? 0,
+      amount: money.read(amount) ?? 0,
       accountId,
       categoryId: categoryId || null,
       confirmed: direction === "in" ? confirmed : false,
@@ -160,7 +162,7 @@ export function PlannedFormSheet({
             <Field label="Ngày đến hạn" error={firstError(all, "date")}>
               {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
             </Field>
-            <Field label="Số tiền (JPY)" error={firstError(all, "amount")}>
+            <Field label={money.label("Số tiền")} error={firstError(all, "amount")}>
               {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
             </Field>
           </div>

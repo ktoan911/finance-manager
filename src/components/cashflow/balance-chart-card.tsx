@@ -1,9 +1,9 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import { useMemo } from "react";
 import type { BalancePointVM, CashflowMilestoneVM } from "@/contracts";
 import type { LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { BalanceChart, BalanceLegend, BalanceTable } from "@/components/charts/balance-chart";
 import { ChartFrame } from "@/components/charts/chart-frame";
 import { buildBalanceRows } from "@/lib/ui/balance-series";
@@ -29,6 +29,7 @@ export function BalanceChartCard({
   rangeNote?: React.ReactNode;
   className?: string;
 }) {
+  const money = useMoney();
   const rows = useMemo(
     () => buildBalanceRows(series, { today, nextPayday, lowestDate: lowest.date, milestones }),
     [series, today, nextPayday, lowest.date, milestones],
@@ -48,7 +49,7 @@ export function BalanceChartCard({
         <>
           {rangeNote ? <span className="block">{rangeNote}</span> : null}
           <span className="num">
-            Thấp nhất {fmtDate(lowest.date, today)} · {formatYen(lowest.balance)}. Ngày lương{" "}
+            Thấp nhất {fmtDate(lowest.date, today)} · {money.format(lowest.balance)}. Ngày lương{" "}
             {fmtDate(nextPayday, today)}.
           </span>
         </>

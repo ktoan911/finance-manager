@@ -1,12 +1,12 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, Plus } from "lucide-react";
 import type { CategoryRef } from "@/contracts";
 import type { GoalDetailVM, GoalLedgerKind, GoalsListVM, GoalSummaryVM } from "@/contracts/wave2";
 import type { LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/states/empty-state";
@@ -34,6 +34,7 @@ const LEDGER_LABEL: Record<GoalLedgerKind, string> = {
 
 /** Thanh tiến độ 0 → mục tiêu (`--chart-1`), luôn kèm số và tỉ lệ bằng chữ (charts.md). */
 function Progress({ goal }: { goal: GoalSummaryVM }) {
+  const money = useMoney();
   const pct = Math.min(100, goal.progressPct ?? 0);
   return (
     <div className="flex flex-col gap-1">
@@ -45,8 +46,10 @@ function Progress({ goal }: { goal: GoalSummaryVM }) {
         <div className="h-full rounded-full bg-chart-1" style={{ width: `${pct}%` }} />
       </div>
       <p className="num type-caption font-medium text-muted-foreground">
-        {formatYen(goal.held)}
-        {goal.targetAmount ? ` / ${formatYen(goal.targetAmount)} · ${goal.progressPct ?? 0}%` : ""}
+        {money.format(goal.held)}
+        {goal.targetAmount
+          ? ` / ${money.format(goal.targetAmount)} · ${goal.progressPct ?? 0}%`
+          : ""}
       </p>
     </div>
   );
@@ -61,6 +64,16 @@ function goalPills(g: GoalSummaryVM, today: LocalDate) {
       ) : null}
       {g.archived ? <StatusPill>Đã lưu trữ</StatusPill> : null}
     </span>
+  );
+}
+
+function SavingsGoalLink({ goalId }: { goalId: string }) {
+  return (
+    <Button asChild variant="outline" size="sm">
+      <Link href={`/tiet-kiem/tinh-nguoc?quy=${encodeURIComponent(goalId)}`}>
+        Tính cách gửi tiết kiệm
+      </Link>
+    </Button>
   );
 }
 
@@ -79,14 +92,17 @@ function GoalList({
   return (
     <ul className={cn("grid gap-3", !compact && "lg:grid-cols-2")} data-testid="goal-list">
       {vm.goals.map((g) => (
-        <li key={g.id}>
+        <li
+          key={g.id}
+          className={cn(
+            "flex flex-col rounded-xl border bg-card hover:border-primary/50",
+            selectedId === g.id ? "border-primary bg-accent/40" : "border-border",
+          )}
+        >
           <Link
             href={`/quy-muc-tieu/${encodeURIComponent(g.id)}${q}`}
             aria-current={selectedId === g.id ? "page" : undefined}
-            className={cn(
-              "flex min-h-11 flex-col gap-2 rounded-xl border bg-card p-4 hover:border-primary/50",
-              selectedId === g.id ? "border-primary bg-accent/40" : "border-border",
-            )}
+            className="flex min-h-11 flex-1 flex-col gap-2 rounded-xl p-4"
           >
             <span className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="font-semibold">{g.name}</span>
@@ -97,6 +113,11 @@ function GoalList({
             <Progress goal={g} />
             {goalPills(g, today)}
           </Link>
+          {!compact && !g.archived ? (
+            <div className="px-4 pb-4">
+              <SavingsGoalLink goalId={g.id} />
+            </div>
+          ) : null}
         </li>
       ))}
     </ul>
@@ -129,6 +150,7 @@ export function GoalsListView({
   today: LocalDate;
   actions: Pick<GoalActions, "createGoal" | "updateGoal">;
 }) {
+  const money = useMoney();
   const [creating, setCreating] = useState(false);
   return (
     <div className="flex flex-col gap-5" data-testid="goals-view">
@@ -144,7 +166,7 @@ export function GoalsListView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FilterTabs filter={vm.filter} />
         <p className="num text-sm" data-testid="goals-total">
-          Tổng đang giữ <span className="type-kpi-2 font-[650]">{formatYen(vm.totalHeld)}</span>
+          Tổng đang giữ <span className="type-kpi-2 font-[650]">{money.format(vm.totalHeld)}</span>
         </p>
       </div>
       {vm.goals.length === 0 ? (
@@ -193,6 +215,7 @@ export function GoalDetailView({
   categories: CategoryRef[];
   actions: GoalActions;
 }) {
+  const money = useMoney();
   const g = detail.goal;
   const [panel, setPanel] = useState<"edit" | "date" | "hold" | "release" | "archive" | null>(null);
   const backHref = list.filter === "archived" ? "/quy-muc-tieu?loc=da-luu-tru" : "/quy-muc-tieu";
@@ -202,7 +225,7 @@ export function GoalDetailView({
       <aside className="hidden flex-col gap-3 lg:col-span-4 lg:flex" aria-label="Danh sách quỹ">
         <h2 className="type-block font-[650]">Quỹ mục tiêu</h2>
         <FilterTabs filter={list.filter} />
-        <p className="num text-sm">Tổng đang giữ {formatYen(list.totalHeld)}</p>
+        <p className="num text-sm">Tổng đang giữ {money.format(list.totalHeld)}</p>
         <GoalList vm={list} selectedId={g.id} today={today} compact />
       </aside>
       <div className="flex flex-col gap-5 lg:col-span-8">
@@ -248,6 +271,7 @@ export function GoalDetailView({
                 <Button type="button" variant="ghost" onClick={() => setPanel("archive")}>
                   Lưu trữ
                 </Button>
+                <SavingsGoalLink goalId={g.id} />
               </>
             ) : null}
           </div>
@@ -261,18 +285,18 @@ export function GoalDetailView({
         >
           <div>
             <p className="text-sm text-muted-foreground">Đang giữ</p>
-            <p className="num type-kpi-2 font-[650] lg:type-kpi-2-lg">{formatYen(g.held)}</p>
+            <p className="num type-kpi-2 font-[650] lg:type-kpi-2-lg">{money.format(g.held)}</p>
           </div>
           <div>
             <p className="text-sm text-muted-foreground">Số tiền mục tiêu</p>
             <p className="num type-kpi-2 font-[650] lg:type-kpi-2-lg">
-              {g.targetAmount ? formatYen(g.targetAmount) : "—"}
+              {g.targetAmount ? money.format(g.targetAmount) : "—"}
             </p>
           </div>
           <div>
             <p className="text-sm text-muted-foreground">Còn cần</p>
             <p className="num type-kpi-2 font-[650] lg:type-kpi-2-lg">
-              {formatYen(g.remainingToTarget)}
+              {money.format(g.remainingToTarget)}
             </p>
           </div>
           <div className="sm:col-span-3">
@@ -283,7 +307,7 @@ export function GoalDetailView({
         {g.overdueShortfall ? (
           <Notice
             tone="negative"
-            title={`Hết hạn ngày ${fmtDate(g.targetDate!, today)}. Còn cần ${formatYen(g.overdueShortfall)}.`}
+            title={`Hết hạn ngày ${fmtDate(g.targetDate!, today)}. Còn cần ${money.format(g.overdueShortfall)}.`}
             action={
               <Button type="button" variant="outline" onClick={() => setPanel("date")}>
                 Đổi hạn mục tiêu
@@ -307,7 +331,7 @@ export function GoalDetailView({
             <SectionHeader id="plan-title" title="Lịch góp" />
             <p className="num text-sm">
               {g.contributionPlan.length} kỳ còn lại · Gợi ý góp mỗi kỳ{" "}
-              {next ? formatYen(next.amount) : "—"}
+              {next ? money.format(next.amount) : "—"}
             </p>
             <details className="rounded-xl border border-border bg-card p-3 text-sm">
               <summary className="min-h-11 cursor-pointer content-center font-medium text-primary">
@@ -331,7 +355,7 @@ export function GoalDetailView({
                       <th scope="row" className="num py-1 text-left font-medium">
                         {c.period.label}
                       </th>
-                      <td className="num py-1 text-right">{formatYen(c.amount)}</td>
+                      <td className="num py-1 text-right">{money.format(c.amount)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -406,9 +430,9 @@ export function GoalDetailView({
                           )}
                         </td>
                         <td className="num px-3 py-1 text-right font-semibold">
-                          {formatYen(e.amount, { sign: "always" })}
+                          {money.format(e.amount, { sign: "always" })}
                         </td>
-                        <td className="num px-3 py-1 text-right">{formatYen(e.heldAfter)}</td>
+                        <td className="num px-3 py-1 text-right">{money.format(e.heldAfter)}</td>
                       </tr>
                     );
                   })}

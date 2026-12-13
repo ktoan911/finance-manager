@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -18,14 +19,13 @@ import type {
   SimulatePurchaseInput,
 } from "@/contracts/wave2";
 import { isLocalDate, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChartFrame } from "@/components/charts/chart-frame";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { BeforeAfter, ChipGroup, linkClass } from "@/components/cashflow/w2-ui";
 import {
@@ -110,6 +110,7 @@ export function SimulationForm({
   onClose: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [label, setLabel] = useState("");
@@ -136,7 +137,7 @@ export function SimulationForm({
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
   const draft: Draft | null = useMemo(() => {
-    const amt = readYen(amount);
+    const amt = money.read(amount);
     if (!label.trim() || !amt || amt <= 0 || !isLocalDate(date) || date < today || !categoryId)
       return null;
     if (method === "cash")
@@ -161,7 +162,7 @@ export function SimulationForm({
         paymentDate: isLocalDate(paymentDate) ? paymentDate : null,
       },
     };
-  }, [label, amount, date, today, categoryId, method, accountId, cardId, paymentDate]);
+  }, [money, label, amount, date, today, categoryId, method, accountId, cardId, paymentDate]);
 
   const draftKey = draft ? JSON.stringify(draft) : "";
   useEffect(() => {
@@ -203,7 +204,8 @@ export function SimulationForm({
   const validate = (): boolean => {
     const v: FieldErrors = {};
     if (!label.trim()) v.label = ["Nhập tên món."];
-    if (moneyError(amount)) v.amount = ["Nhập số tiền nguyên yên lớn hơn 0."];
+    const amountError = money.error(amount);
+    if (amountError) v.amount = [amountError];
     if (!isLocalDate(date) || date < today) v.date = ["Chọn ngày mua từ hôm nay trở đi."];
     if (!categoryId) v.categoryId = ["Chọn danh mục chi."];
     if (method === "cash" && !accountId) v.accountId = ["Chọn tài khoản hoặc thẻ đang dùng."];
@@ -292,7 +294,7 @@ export function SimulationForm({
       <div className="flex flex-col gap-4" data-testid="simulation-confirm">
         <p className="text-sm">
           <span className="font-semibold">{d.label}</span> ·{" "}
-          <span className="num">{formatYen(d.amount)}</span> ·{" "}
+          <span className="num">{money.format(d.amount)}</span> ·{" "}
           <span className="num">{fmtDate(d.date, today)}</span> · {catName}
         </p>
         {step === "choose" ? (
@@ -349,7 +351,7 @@ export function SimulationForm({
               <dt className="text-muted-foreground">Cửa hàng</dt>
               <dd>{d.label}</dd>
               <dt className="text-muted-foreground">Số tiền</dt>
-              <dd className="num font-semibold">{formatYen(d.amount)}</dd>
+              <dd className="num font-semibold">{money.format(d.amount)}</dd>
             </dl>
           </section>
         ) : (
@@ -362,15 +364,15 @@ export function SimulationForm({
             <p className="num">Ngày mua {fmtDate(d.date, today)}.</p>
             {v.budget ? (
               <p className="num">
-                {v.budget.category.name}: còn lại {formatYen(v.budget.remainingBefore)} →{" "}
-                {formatYen(v.budget.remainingAfter)} trong kỳ {v.budget.period.label}.
+                {v.budget.category.name}: còn lại {money.format(v.budget.remainingBefore)} →{" "}
+                {money.format(v.budget.remainingAfter)} trong kỳ {v.budget.period.label}.
               </p>
             ) : null}
             {v.outflowDate ? (
               <p className="num">
                 {d.method.kind === "card"
                   ? `Góp vào tiền trả thẻ ngày ${fmtDate(v.outflowDate, today)}, không thêm dòng ra thứ hai.`
-                  : `Dòng ra ${formatYen(-d.amount)} ngày ${fmtDate(v.outflowDate, today)}.`}
+                  : `Dòng ra ${money.format(-d.amount)} ngày ${fmtDate(v.outflowDate, today)}.`}
               </p>
             ) : null}
           </section>
@@ -429,7 +431,7 @@ export function SimulationForm({
             />
           )}
         </Field>
-        <Field label="Số tiền (JPY)" error={firstError(errors, "amount")}>
+        <Field label={money.label("Số tiền")} error={firstError(errors, "amount")}>
           {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
         </Field>
         <Field label="Ngày mua" error={firstError(errors, "date")}>
@@ -556,13 +558,13 @@ export function SimulationForm({
             {current.budget?.overBudgetAfter ? (
               <Notice
                 tone="negative"
-                title={`Sau khi mua, ${current.budget.category.name} vượt ${formatYen(-current.budget.remainingAfter)}.`}
+                title={`Sau khi mua, ${current.budget.category.name} vượt ${money.format(-current.budget.remainingAfter)}.`}
               />
             ) : null}
             {current.shortfallAfter ? (
               <Notice
                 tone="negative"
-                title={`Dự kiến thiếu ${formatYen(current.shortfallAfter.amount)} vào ${fmtDate(current.shortfallAfter.date, today)}.`}
+                title={`Dự kiến thiếu ${money.format(current.shortfallAfter.amount)} vào ${fmtDate(current.shortfallAfter.date, today)}.`}
               />
             ) : null}
             <dl className="rounded-lg border border-border px-3 py-2">
@@ -570,7 +572,7 @@ export function SimulationForm({
                 <dt className="text-muted-foreground">Số dư thấp nhất trước khi mua</dt>
                 <dd className="num font-semibold">
                   {current.lowestBefore
-                    ? `${formatYen(current.lowestBefore.balance)} ngày ${fmtDate(current.lowestBefore.date, today)}`
+                    ? `${money.format(current.lowestBefore.balance)} ngày ${fmtDate(current.lowestBefore.date, today)}`
                     : "—"}
                 </dd>
               </div>
@@ -581,7 +583,7 @@ export function SimulationForm({
                 <dt className="text-muted-foreground">Số dư thấp nhất sau khi mua</dt>
                 <dd className="num font-semibold">
                   {current.lowestAfter
-                    ? `${formatYen(current.lowestAfter.balance)} ngày ${fmtDate(current.lowestAfter.date, today)}`
+                    ? `${money.format(current.lowestAfter.balance)} ngày ${fmtDate(current.lowestAfter.date, today)}`
                     : "—"}
                 </dd>
               </div>
@@ -595,8 +597,9 @@ export function SimulationForm({
                 <div className="flex flex-wrap justify-between gap-2 py-1 text-sm">
                   <dt className="text-muted-foreground">Đã chi trong kỳ</dt>
                   <dd className="num">
-                    {formatYen(current.budget.spentBefore)} → {formatYen(current.budget.spentAfter)}{" "}
-                    / {formatYen(current.budget.adjustedLimit)}
+                    {money.format(current.budget.spentBefore)} →{" "}
+                    {money.format(current.budget.spentAfter)} /{" "}
+                    {money.format(current.budget.adjustedLimit)}
                   </dd>
                 </div>
               ) : null}
