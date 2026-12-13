@@ -42,12 +42,19 @@ export const PLANNED_STATUSES = ["planned", "matched", "cancelled"] as const;
 export type PlannedStatus = (typeof PLANNED_STATUSES)[number];
 
 /** D6: sổ cái ngân sách, chỉ thêm. */
+/**
+ * `goal_hold` (giữ tiền cho quỹ: từ kỳ/danh mục hoặc Chưa phân bổ → `to_goal_id`) và
+ * `goal_release` (nhả tiền quỹ: `from_goal_id` → Chưa phân bổ của kỳ) hiện ở cột
+ * Chuyển vào/ra của dòng danh mục, có nhãn tên quỹ (D14.1).
+ */
 export const MOVEMENT_KINDS = [
   "adjustment",
   "transfer",
   "advance",
   "rollover",
   "reversal",
+  "goal_hold",
+  "goal_release",
 ] as const;
 export type MovementKind = (typeof MOVEMENT_KINDS)[number];
 
