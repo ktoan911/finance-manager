@@ -1,0 +1,189 @@
+# Quy tắc tính toán của Sổ Tiền
+
+Tài liệu này mô tả chính xác cách backend tính mọi con số hiển thị. Nguồn quyết định: `docs/decisions.md` (D3–D7, D6a). Mã nguồn tương ứng:
+
+| Phần                                     | File                             |
+| ---------------------------------------- | -------------------------------- |
+| Tiền, làm tròn                           | `src/domain/money.ts`            |
+| Ngày, kỳ lịch                            | `src/domain/dates/`              |
+| Giao dịch, số dư, kiểm tra dòng tách     | `src/domain/transactions/`       |
+| Chi tiêu theo danh mục, so sánh kỳ trước | `src/domain/spending/`           |
+| Kỳ ngân sách đã lưu, đổi lịch            | `src/domain/budget/periods.ts`   |
+| Ngân sách (nguồn tính duy nhất)          | `src/domain/budget/compute.ts`   |
+| Movement, cảnh báo, đảo                  | `src/domain/budget/movements.ts` |
+| Chốt kỳ, snapshot, chuyển dư             | `src/domain/budget/close.ts`     |
+| Dòng tiền, "Còn tiêu được", dự báo       | `src/domain/cashflow/`           |
+| Đọc/ghi DB, transaction, idempotency     | `src/server/repo/`               |
+
+## 1. Tiền và ngày
+
+- Mọi số tiền là **số nguyên yên** (JPY), |x| ≤ 1.000.000.000.000. Không dùng số thực. Chia theo tỷ lệ thì làm tròn xuống, phần dư dồn vào phần tử cuối.
+- Ngày nghiệp vụ là ngày địa phương Tokyo dạng `YYYY-MM-DD`. "Hôm nay" lấy từ đồng hồ tiêm được rồi đổi sang ngày Tokyo bằng `Intl` (không tự cộng +9 giờ).
+- Mọi khoảng ngày là **nửa mở** `[start, endExclusive)`. Kỳ hiển thị "25/11–24/12" là `[2026-11-25, 2026-12-25)`.
+- Ngày lương 29–31 dời về ngày cuối tháng nếu tháng ngắn hơn (có xét năm nhuận): ngày lương 31 → 28/02/2027, 29/02/2028.
+
+## 2. Giao dịch và số dư tài khoản
+
+### 2.1 Tác động lên số dư
+
+| Loại                            | Tài khoản nguồn (`accountId`) | Tài khoản đích (`toAccountId`) |
+| ------------------------------- | ----------------------------- | ------------------------------ |
+| `income` (thu)                  | + amount                      | —                              |
+| `expense` (chi)                 | − amount                      | —                              |
+| `refund` (hoàn tiền)            | + amount                      | —                              |
+| `transfer` (chuyển nội bộ)      | − amount                      | + amount                       |
+| `adjustment` (điều chỉnh số dư) | ± amount (có dấu)             | —                              |
+
+**Số dư tài khoản cuối ngày D** = `số dư đầu` + Σ tác động của các giao dịch còn hiệu lực (chưa xóa mềm) có ngày ≤ D. Không cho ghi giao dịch có ngày trước `ngày số dư đầu` của tài khoản.
+
+### 2.2 Quy tắc ghi
+
+- `income`/`expense`/`refund`: `amount > 0`, có ≥ 1 dòng tách (danh mục, số tiền > 0), **Σ dòng tách = amount**. Thu dùng danh mục thu; chi và hoàn dùng danh mục chi. Lệch tổng ⇒ từ chối (`VALIDATION`, lỗi ở trường `splits`), không ghi gì.
+- `transfer`: nguồn ≠ đích, `amount > 0`, không dòng tách. Ghi nguyên tử trong một transaction DB.
+- **Phí chuyển** là một giao dịch `expense` riêng (mặc định trên tài khoản nguồn, có danh mục chi), trỏ `feeOfTransactionId` về giao dịch chuyển và được tạo **trong cùng transaction DB**. Lỗi ở bất kỳ bước nào ⇒ rollback cả chuyển lẫn phí.
+- `adjustment`: `amount ≠ 0` có dấu, không dòng tách, **không tính vào chi tiêu**.
+- Sửa giao dịch thay toàn bộ nội dung và dòng tách; phí cũ bị xóa mềm và phí mới được tạo. Xóa là **xóa mềm** (`deleted_at`), kèm xóa mềm phí và bỏ khớp khoản kế hoạch đang trỏ tới.
+- Gửi lại cùng `idempotencyKey` ⇒ trả giao dịch gốc (`replayed: true`), không tạo bản ghi mới. Cơ chế: `INSERT … ON CONFLICT(idempotency_key) DO NOTHING` rồi đọc lại bản gốc.
+
+### 2.3 Thẻ tín dụng và PASMO
+
+- **Quẹt thẻ** = `expense` trên tài khoản thẻ: chi tiêu tính vào **ngày mua**, số dư thẻ âm thêm (dư nợ tăng).
+- **Trả thẻ** = `transfer` ngân hàng → thẻ: tiền rời ngân hàng, dư nợ giảm, **không** cộng thêm chi tiêu.
+- Thẻ mặc định không thuộc thanh khoản (`include_in_cashflow = false`), nên khoản quẹt không làm giảm "Số dư hiện tại". Dòng tiền chỉ thấy khoản trả thẻ theo **ngày thanh toán** (khoản kế hoạch hoặc giao dịch chuyển), nên không tính trùng khoản mua và khoản trích.
+- **Nạp PASMO** = `transfer` ngân hàng → ví (tổng thanh khoản không đổi, không phải chi tiêu). **Đi tàu bằng PASMO** = `expense` trên ví PASMO (danh mục Tàu điện).
+
+## 3. Chi tiêu theo danh mục
+
+**Chi tiêu ròng của danh mục C trong khoảng R** = Σ dòng tách C của giao dịch `expense` có ngày ∈ R − Σ dòng tách C của giao dịch `refund` có ngày ∈ R. Giao dịch đã xóa mềm bị loại. `transfer` và `adjustment` không bao giờ được tính. Kết quả có thể âm nếu hoàn tiền trong kỳ lớn hơn chi.
+
+**So với kỳ trước** (`compareSpending`):
+
+- `elapsedDays` = số ngày từ đầu kỳ hiện tại đến hết hôm nay (tối đa cả kỳ). Kỳ 25/11–24/12, hôm nay 13/12 ⇒ 19 ngày.
+- `previousSameElapsed` = chi tiêu kỳ trước trong `[đầu kỳ trước, đầu kỳ trước + elapsedDays)` (cắt ở cuối kỳ trước).
+- `previousFull` = chi tiêu cả kỳ trước. `deltaSameElapsed = current − previousSameElapsed`.
+
+## 4. Kỳ ngân sách đã lưu
+
+- Mỗi kỳ là một bản ghi `budget_periods [start, endExclusive)` (UNIQUE `start`). Kỳ tự nhiên: kỳ lương `[ngày lương tháng M, ngày lương tháng M+1)` hoặc tháng dương lịch.
+- Lịch kỳ (ngày lương + chế độ) có lịch sử `pay_schedule_history.effective_from`. Kỳ bắt đầu tại S dùng lịch có `effective_from` lớn nhất ≤ S.
+- **Đổi lịch**: `effective_from` = `endExclusive` của kỳ cuối đã tạo (chưa có kỳ nào thì là đầu kỳ tự nhiên chứa hôm nay theo lịch mới). Kỳ đã tạo giữ nguyên mốc; mở lại kỳ cũ luôn thấy đúng mốc đã lưu.
+- Kỳ kế luôn bắt đầu đúng tại `endExclusive` của kỳ trước. Nếu mốc đó không trùng ranh giới của lịch mới, kỳ đó là **kỳ chuyển tiếp** (`is_transition`), kéo dài đến mốc đầu tiên của lịch mới. Ví dụ: kỳ `[25/11, 25/12)` theo ngày 25, đổi sang ngày 10 ⇒ kỳ chuyển tiếp `[25/12, 10/01)`, rồi `[10/01, 10/02)`.
+- Tạo kỳ chỉ xảy ra trong thao tác ghi (thiết lập ngân sách, ứng từ kỳ tương lai, chốt kỳ cần kỳ kế). **Query đọc không tạo kỳ**: nếu kỳ chưa có, trả trạng thái "chưa có ngân sách" kèm bản xem trước theo hạn mức mặc định.
+- **D6a**: khi một kỳ được tạo, cùng transaction sinh `budget_allocations` từ `default_limit` của các danh mục chi đang hoạt động (bỏ danh mục có `default_limit` null). Idempotent nhờ UNIQUE(period, category) + `ON CONFLICT DO NOTHING`, nên không ghi đè hạn mức đã sửa.
+
+## 5. Ngân sách: một nguồn tính duy nhất
+
+`computeBudgetPeriod(period, data)` là hàm duy nhất tính ngân sách, dùng cho Tổng quan, trang Ngân sách, cảnh báo ứng, chốt kỳ và snapshot. Đầu vào: hạn mức cơ bản của kỳ, mọi movement có `from_period` hoặc `to_period` là kỳ này, chi tiêu ròng theo danh mục trong kỳ (mục 3).
+
+### 5.1 Các cột của một dòng danh mục
+
+| Cột                                 | Cách tính                                                                                           |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `base` (hạn mức cơ bản)             | `budget_allocations.amount` của (kỳ, danh mục), 0 nếu không có                                      |
+| `adjustments` (điều chỉnh/ngoại lệ) | Σ adjustment phía `to` − Σ adjustment phía `from`                                                   |
+| `transferIn` / `transferOut`        | Σ movement `transfer` đến / đi khỏi danh mục trong kỳ                                               |
+| `advanceIn`                         | Σ `advance` mà kỳ này là kỳ hưởng (nhận từ kỳ tương lai)                                            |
+| `advanceOut` (phải bù)              | Σ `advance` mà kỳ này là kỳ chịu (bị kỳ trước ứng)                                                  |
+| `rolloverIn` / `rolloverOut`        | Σ `rollover` nhận từ kỳ trước / chuyển sang kỳ kế hoặc quỹ                                          |
+| `adjustedLimit`                     | `base + adjustments + transferIn − transferOut + advanceIn − advanceOut + rolloverIn − rolloverOut` |
+| `spent` (đã chi)                    | chi tiêu ròng của danh mục trong kỳ (mục 3)                                                         |
+| `remaining` (còn lại)               | `adjustedLimit − spent`                                                                             |
+
+- Danh mục `null` là quỹ **"Chưa phân bổ"** của kỳ (dòng `unassigned`).
+- Movement `reversal` chép nguyên các phía và số tiền của bản gốc; engine **trừ đi** tác động của bản gốc ở đúng cột (đảo một advance làm giảm `advanceIn`/`advanceOut`, không phải cột riêng).
+- Chuyển ngân sách chỉ đổi phân bổ, không bao giờ chạm giao dịch hay số dư tài khoản.
+- Dòng tổng (`totals`) cộng các dòng danh mục, không gồm "Chưa phân bổ".
+
+### 5.2 Các movement (sổ cái chỉ thêm, không sửa)
+
+| Loại         | Phía                                             | Ràng buộc                                                                                    |
+| ------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `transfer`   | from (kỳ P, danh mục X) → to (kỳ P, danh mục Y)  | cùng kỳ, X ≠ Y; kỳ đã chốt ⇒ `PERIOD_CLOSED`                                                 |
+| `advance`    | from (kỳ tương lai F, X) → to (kỳ hưởng P, Y)    | F bắt đầu sau P; F được tạo (kèm hạn mức mặc định) nếu chưa có; kỳ đã chốt ⇒ `PERIOD_CLOSED` |
+| `adjustment` | chỉ một phía: to = tăng, from = giảm             | được dùng cả ở kỳ đã chốt, khi đó sinh cờ xem lại                                            |
+| `rollover`   | from (kỳ P, X) → to (kỳ kế, …) hoặc quỹ mục tiêu | UNIQUE(from_period, from_category)                                                           |
+| `reversal`   | chép phía của bản gốc                            | UNIQUE(`reverses_movement_id`): mỗi movement chỉ đảo một lần; không đảo một reversal         |
+
+Mọi movement có `idempotency_key` UNIQUE: gửi lại trả bản gốc (`replayed: true`). Hai lần gửi song song cùng khóa vẫn chỉ ghi một lần: lần thứ hai gặp `ON CONFLICT DO NOTHING` và đọc lại bản gốc.
+
+**Cảnh báo** (không chặn): sau khi ghi `advance`, nếu dòng nguồn của kỳ chịu có `remaining < 0` ⇒ `SOURCE_PERIOD_NEGATIVE`. Với `transfer` làm danh mục nguồn âm ⇒ `SOURCE_CATEGORY_NEGATIVE`. Bản xem trước (`previewAdvance`) cho kỳ chưa tạo dùng hạn mức mặc định và đánh dấu `projected`.
+
+### 5.3 Chốt kỳ và chuyển dư
+
+1. Bảo đảm có kỳ kế (tạo nếu chưa có, kèm hạn mức mặc định).
+2. Tính `computeBudgetPeriod` của kỳ.
+3. Với mỗi dòng có `remaining > 0`, sinh một movement `rollover` theo chính sách danh mục:
+   - `carry` → cùng danh mục ở kỳ kế;
+   - `return_unassigned` → "Chưa phân bổ" của kỳ kế;
+   - `to_goal` → quỹ mục tiêu (`to_goal_id`);
+   - dòng "Chưa phân bổ" dư → "Chưa phân bổ" của kỳ kế.
+     Khóa idempotency cố định `rollover:<kỳ>:<danh mục|unassigned>` cùng UNIQUE(from_period, from_category) ⇒ chạy lại không sinh trùng.
+4. Dòng `remaining < 0` **không** tự chuyển; được liệt kê (`overspent`) để người dùng bù bằng transfer/advance.
+5. Lưu **snapshot** các dòng (đã gồm `rolloverOut`), rồi đánh dấu kỳ `closed`.
+
+Phần đã chuyển đi để bù danh mục khác nằm trong `transferOut`, nên đã bị trừ khỏi `remaining` và không bị chuyển dư lần nữa. Chốt lại một kỳ đã chốt chỉ chạy lại chuyển dư từ snapshot (`rerunRollover`), không ghi gì mới nếu đã đủ.
+
+### 5.4 Thay đổi sau khi chốt
+
+- Tạo/sửa/xóa giao dịch có ngày (cũ hoặc mới) thuộc kỳ đã chốt ⇒ thêm `period_review_flags` (lý do, tham chiếu giao dịch). Snapshot và rollover **giữ nguyên**, không tự sửa trong im lặng.
+- Sửa hạn mức cơ bản của kỳ đã chốt ⇒ `PERIOD_CLOSED`. Transfer/advance chạm kỳ đã chốt ⇒ `PERIOD_CLOSED`.
+- `adjustment` trên kỳ đã chốt được phép và sinh cờ `movement_created`; đảo movement chạm kỳ đã chốt sinh cờ `movement_reversed`.
+- Người dùng xử lý cờ bằng movement `adjustment` rồi đánh dấu đã xem (`resolved_at`).
+
+### 5.5 Ví dụ số: ca bắt buộc
+
+Kỳ A = `[25/11/2026, 25/12/2026)`, kỳ B = `[25/12/2026, 25/01/2027)`. Danh mục Ăn ngoài có hạn mức mặc định 30.000.
+
+| Bước                        | Ghi vào sổ                                                          |
+| --------------------------- | ------------------------------------------------------------------- |
+| Chi ăn ngoài trong A        | 20.000 (thẻ, 28/11) + 16.000 (ngân hàng, 10/12) = 36.000            |
+| Chuyển 2.000 từ Mua sắm (A) | `transfer` A/Mua sắm → A/Ăn ngoài 2.000                             |
+| Ứng 4.000 của B             | `advance` B/Ăn ngoài → A/Ăn ngoài 4.000; B được tạo với base 30.000 |
+
+| Kỳ / Ăn ngoài | base   | transferIn | advanceIn | advanceOut | adjustedLimit | spent      | remaining  |
+| ------------- | ------ | ---------- | --------- | ---------- | ------------- | ---------- | ---------- |
+| A             | 30.000 | 2.000      | 4.000     | 0          | **36.000**    | **36.000** | **0**      |
+| B             | 30.000 | 0          | 0         | 4.000      | 26.000        | 0          | **26.000** |
+
+Gửi lại thao tác ứng cùng khóa, tuần tự hay song song, vẫn chỉ có một movement 4.000, và B vẫn còn 26.000. Tổng quan hiển thị: **"Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000"**.
+
+Nếu Mua sắm A có base 10.000 và chi 5.000 thì khi chốt A: `remaining = 10.000 − 2.000 (đã chuyển bù) − 5.000 = 3.000`, nên chỉ 3.000 được chuyển dư sang B. Ăn ngoài A có `remaining 0` nên không chuyển gì.
+
+## 6. Dòng tiền và "Còn tiêu được đến kỳ lương"
+
+### 6.1 Phạm vi và ba chỉ số
+
+- **Tài khoản thanh khoản**: `include_in_cashflow = true` và chưa lưu trữ (mặc định: tiền mặt, ngân hàng, ví/PASMO; không gồm thẻ tín dụng).
+- **Số dư hiện tại** (`currentBalance`) = Σ số dư cuối ngày hôm nay của các tài khoản thanh khoản.
+- **Ngày lương kế** = `endExclusive` của kỳ ngân sách đã lưu chứa hôm nay (nếu chưa có thì của kỳ dự kiến theo lịch).
+- **Số dư dự kiến theo ngày** và **Còn tiêu được** là hai chỉ số riêng (mục 6.3, 6.2).
+
+### 6.2 Còn tiêu được đến kỳ lương
+
+Cửa sổ: `[hôm nay, ngày lương kế)` — ngày lương kế thuộc kỳ mới nên bị loại.
+
+```
+availableUntilPayday = currentBalance
+                     + Σ khoản thu kế hoạch ĐÃ XÁC NHẬN trong cửa sổ
+                     − Σ khoản chi kế hoạch trong cửa sổ
+                     ± Σ giao dịch thật đã ghi trước cho ngày > hôm nay trong cửa sổ
+                     − dự phòng (settings.reserve_amount + tiền đang giữ cho quỹ chưa tính là dòng ra)
+```
+
+- Chỉ khoản kế hoạch `status = planned` trên tài khoản thanh khoản. Khoản `matched` (đã khớp giao dịch thật) và `cancelled` không bao giờ được tính.
+- Khoản thu chưa xác nhận không được cộng.
+- Khoản kế hoạch **quá hạn** (ngày < hôm nay, chưa khớp) vẫn được tính, áp vào hôm nay và gắn cờ `overdue`.
+- Kết quả trả kèm **dòng cấu thành** (số dư hiện tại, từng khoản thu/chi có ngày, dự phòng) để UI cho bấm xem.
+- **Thiếu hụt**: đi từng ngày, số dư cuối ngày trừ dự phòng; ngày đầu tiên < 0 là ngày thiếu hụt, kèm các khoản chi của ngày đó và mức thiếu nhất. Ví dụ: số dư 320.000, chi 15.000 ngày 15/12 và 300.000 ngày 20/12, dự phòng 10.000 ⇒ còn tiêu được −5.000, thiếu hụt ngày 20/12 do "Tiền nhà".
+
+### 6.3 Dự báo theo ngày
+
+- Từ hôm nay đến `ngày lương kế + settings.forecast_extra_days` (nửa mở).
+- Mỗi điểm là **số dư cuối ngày**: áp mọi dòng của ngày (thu trước hay chi trước không quan trọng) rồi mới ghi điểm. Dự báo không trừ dự phòng.
+- Trả **điểm thấp nhất** (ngày sớm nhất nếu bằng nhau), các **mốc** đến hạn/thu và **ngày lương kế**.
+- Ví dụ thẻ: quẹt 30.000 ngày 05/12 không đổi đường dự báo; kế hoạch "Trả thẻ" 30.000 ngày 20/12 làm số dư cuối ngày 20/12 giảm 30.000. Khi đã trả thật (transfer) và khớp kế hoạch, kế hoạch rời dự báo và số dư hiện tại đã phản ánh khoản trả: không trừ hai lần.
+
+## 7. Idempotency và đồng thời
+
+- Thao tác gửi lại được (giao dịch, khoản kế hoạch, movement) mang `idempotencyKey` UUID do client tạo, lưu ở cột UNIQUE. Ghi bằng `INSERT … ON CONFLICT DO NOTHING`, rồi đọc lại bản gốc theo khóa. Không dùng kiểu "kiểm tra rồi chèn".
+- Mọi thao tác ghi nhiều bản ghi chạy trong một transaction DB (`withWriteTransaction`). libSQL local trả `SQLITE_BUSY` ngay khi hai transaction ghi chồng nhau, nên trong một tiến trình các transaction ghi được xếp hàng; giữa các tiến trình thì thử lại có giãn cách. Tính đúng đắn của idempotency vẫn dựa vào ràng buộc UNIQUE.
