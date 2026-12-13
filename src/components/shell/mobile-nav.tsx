@@ -52,7 +52,7 @@ export function MobileNav() {
                   >
                     <Icon aria-hidden="true" className="size-5" strokeWidth={active ? 2.25 : 1.75} />
                   </span>
-                  <span className={cn(active && "font-semibold")}>{item.label}</span>
+                  <span className={cn("whitespace-nowrap", active && "font-semibold")}>{item.label}</span>
                 </Link>
               </li>
             );
@@ -77,7 +77,7 @@ export function MobileNav() {
               >
                 <Ellipsis aria-hidden="true" className="size-5" />
               </span>
-              <span className={cn(inMore && "font-semibold")}>Thêm</span>
+              <span className={cn("whitespace-nowrap", inMore && "font-semibold")}>Thêm</span>
             </button>
           </li>
         </ul>

@@ -40,31 +40,33 @@ export function AppSidebar() {
   return (
     <aside
       data-slot="sidebar"
-      className="sticky top-0 hidden h-dvh w-[200px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-3 py-5 lg:flex desk:w-56"
+      className="hidden w-[200px] shrink-0 border-r border-sidebar-border bg-sidebar lg:block desk:w-56"
     >
-      <Link
-        href="/"
-        className="mb-6 flex min-h-11 items-center gap-2 rounded-lg px-3 text-lg font-bold text-sidebar-foreground"
-      >
-        <BookOpen aria-hidden="true" className="size-6 text-sidebar-primary" strokeWidth={2} />
-        Sổ Tiền
-      </Link>
-      <nav aria-label="Điều hướng chính" className="flex flex-1 flex-col">
-        <ul className="flex flex-col gap-1">
-          {PRIMARY_NAV.map((item) => (
-            <SidebarLink key={item.href} item={item} pathname={pathname} />
-          ))}
-        </ul>
-        <div className="mt-auto">
-          <hr className="my-4 border-sidebar-border" />
-          <p className="px-3 pb-1 text-caption font-medium text-muted-foreground">Quản lý</p>
+      <div className="sticky top-0 flex h-dvh flex-col px-3 py-5">
+        <Link
+          href="/"
+          className="mb-6 flex min-h-11 items-center gap-2 rounded-lg px-3 text-lg font-bold text-sidebar-foreground"
+        >
+          <BookOpen aria-hidden="true" className="size-6 text-sidebar-primary" strokeWidth={2} />
+          Sổ Tiền
+        </Link>
+        <nav aria-label="Điều hướng chính" className="flex flex-1 flex-col">
           <ul className="flex flex-col gap-1">
-            {MANAGE_NAV.map((item) => (
+            {PRIMARY_NAV.map((item) => (
               <SidebarLink key={item.href} item={item} pathname={pathname} />
             ))}
           </ul>
-        </div>
-      </nav>
+          <div className="mt-auto">
+            <hr className="my-4 border-sidebar-border" />
+            <p className="px-3 pb-1 text-caption font-medium text-muted-foreground">Quản lý</p>
+            <ul className="flex flex-col gap-1">
+              {MANAGE_NAV.map((item) => (
+                <SidebarLink key={item.href} item={item} pathname={pathname} />
+              ))}
+            </ul>
+          </div>
+        </nav>
+      </div>
     </aside>
   );
 }

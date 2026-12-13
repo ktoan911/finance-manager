@@ -276,9 +276,9 @@
   }
 }
 
+/* Số tiền dạng ¥36.000 không có khoảng trắng nên không bị ngắt; câu dài vẫn xuống dòng. */
 @utility num {
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 /* Kẻ sọc cho phần vượt ngân sách (không chỉ dựa vào màu) */

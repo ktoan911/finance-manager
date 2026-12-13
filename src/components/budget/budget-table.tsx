@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 export type BudgetRowAction = "base" | "adjust" | "transfer" | "advance";
 
 const pair = (a: number, b: number) => (
-  <span className="num">
+  <span className="num whitespace-nowrap">
     {formatYen(a, { sign: a > 0 ? "always" : "auto" })}
     <span className="text-muted-foreground"> / </span>
     {formatYen(b > 0 ? -b : 0)}
@@ -124,7 +124,7 @@ export function BudgetTable({
           <caption className="sr-only">Ngân sách theo danh mục, các cột theo công thức hạn mức sau điều chỉnh</caption>
           <thead className="bg-muted">
             <tr>
-              <th scope="col" className="px-3 py-2 text-left font-semibold align-bottom">Danh mục</th>
+              <th scope="col" className="w-40 px-3 py-2 text-left font-semibold align-bottom">Danh mục</th>
               <th scope="col" className={th}>Hạn mức cơ bản</th>
               <th scope="col" className={th}>Điều chỉnh / Ngoại lệ</th>
               <th scope="col" className={th}>Chuyển vào / ra</th>
