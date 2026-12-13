@@ -54,6 +54,25 @@ export const jsonCheck = (column: AnySQLiteColumn): SQL =>
   sql`(${column} IS NULL OR json_valid(${column}))`;
 
 // ---------------------------------------------------------------------------
+// Helper của bảng Đợt 1 (`schema.ts`). Giữ NGUYÊN văn bản SQL như migration 0003 để drizzle-kit
+// không tái tạo bảng Đợt 1; khác helper ở trên ở chỗ không tự cho qua NULL (cột tự xử lý NULL).
+// ---------------------------------------------------------------------------
+
+/**
+ * Ngày `YYYY-MM-DD` có thật (SEC-5): đúng mẫu VÀ `date(x)` trả lại đúng chuỗi đó
+ * (`date('2026-02-30')` = '2026-03-02', `date('2026-19-39')` = NULL ⇒ bị loại).
+ */
+export const isoDateCheck = (column: AnySQLiteColumn): SQL =>
+  sql`(${column} GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND ${column} IS date(${column}))`;
+
+/** Số nguyên thật (SEC-3): cột INTEGER của SQLite vẫn nhận REAL/TEXT nếu không kiểm `typeof`. */
+export const isInteger = (column: AnySQLiteColumn): SQL => sql`typeof(${column}) = 'integer'`;
+
+/** Tiền JPY (D3, SEC-3): số nguyên và |x| ≤ 1e12. */
+export const yenRangeCheck = (column: AnySQLiteColumn): SQL =>
+  sql`(${isInteger(column)} AND abs(${column}) <= ${MAX_ABS_YEN_SQL})`;
+
+// ---------------------------------------------------------------------------
 // Cột chuẩn
 // ---------------------------------------------------------------------------
 

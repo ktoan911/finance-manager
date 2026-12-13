@@ -32,6 +32,8 @@ const KIND_LABEL: Record<MovementKind, string> = {
   advance: "Ứng",
   rollover: "Chuyển dư",
   reversal: "Khoản đảo",
+  goal_hold: "Giữ cho quỹ",
+  goal_release: "Nhả từ quỹ",
 };
 
 function sideText(side: BudgetMovementSideVM | null, vm: BudgetPeriodVM): string {

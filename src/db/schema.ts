@@ -10,7 +10,7 @@
  *   (drizzle.config.ts gom mọi file `src/db/*schema.ts`).
  * - SQLite chỉ kiểm FK khi `PRAGMA foreign_keys = ON` (xem `create-client.ts`).
  */
-import { sql, type SQL } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   check,
   index,
@@ -35,30 +35,13 @@ import {
   TRANSACTION_TYPES,
 } from "../contracts/enums";
 import type { LocalDate } from "../domain/dates/local-date";
+import { inList, isInteger, isoDateCheck, yenRangeCheck } from "./sql-checks";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-const MAX_ABS_YEN_SQL = "1000000000000";
-
-/** `'a', 'b'` cho CHECK … IN (…). Chỉ dùng với hằng enum nội bộ. */
-const inList = (values: readonly string[]) =>
-  sql.raw(values.map((v) => `'${v.replace(/'/g, "''")}'`).join(", "));
-
-/**
- * Ngày `YYYY-MM-DD` có thật (SEC-5): đúng mẫu VÀ `date(x)` trả lại đúng chuỗi đó
- * (`date('2026-02-30')` = '2026-03-02', `date('2026-19-39')` = NULL ⇒ bị loại).
- */
-const isoDateCheck = (column: AnySQLiteColumn): SQL =>
-  sql`(${column} GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND ${column} IS date(${column}))`;
-
-/** Số nguyên thật (SEC-3): cột INTEGER của SQLite vẫn nhận REAL/TEXT nếu không kiểm `typeof`. */
-const isInteger = (column: AnySQLiteColumn): SQL => sql`typeof(${column}) = 'integer'`;
-
-/** Tiền JPY (D3, SEC-3): số nguyên và |x| ≤ 1e12. */
-const yenRangeCheck = (column: AnySQLiteColumn): SQL =>
-  sql`(${isInteger(column)} AND abs(${column}) <= ${sql.raw(MAX_ABS_YEN_SQL)})`;
+// Helper CHECK (SEC-3/SEC-5) dùng chung với schema Đợt 2/3: xem `sql-checks.ts`.
 
 const id = () =>
   text("id")
@@ -163,7 +146,7 @@ export const accounts = sqliteTable(
   ],
 );
 
-/** Bảng tối thiểu để `to_goal_id` có chỗ trỏ; Đợt 2 mở rộng. */
+/** Quỹ mục tiêu. Số đang giữ = Σ movement vào quỹ − Σ movement ra quỹ − Σ `goal_spendings`. */
 export const goals = sqliteTable(
   "goals",
   {
@@ -171,6 +154,8 @@ export const goals = sqliteTable(
     name: text("name").notNull(),
     targetAmount: integer("target_amount"),
     targetDate: text("target_date").$type<LocalDate>(),
+    /** Ghi chú tùy chọn (Đợt 2). */
+    note: text("note"),
     sortOrder: integer("sort_order").notNull().default(0),
     archivedAt: integer("archived_at"),
     createdAt: createdAt(),
@@ -183,6 +168,7 @@ export const goals = sqliteTable(
       sql`${t.targetAmount} IS NULL OR (${t.targetAmount} > 0 AND ${yenRangeCheck(t.targetAmount)})`,
     ),
     check("goals_target_date", sql`${t.targetDate} IS NULL OR ${isoDateCheck(t.targetDate)}`),
+    check("goals_note", sql`${t.note} IS NULL OR length(${t.note}) <= 500`),
   ],
 );
 
@@ -306,8 +292,14 @@ export const transactionSplits = sqliteTable(
     amount: integer("amount").notNull(),
     note: text("note"),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** Nhóm chi của riêng dòng (Đợt 3 §1.4); NULL = theo nhóm của danh mục. */
+    spendingGroup: text("spending_group", { enum: SPENDING_GROUPS }),
   },
   (t) => [
+    check(
+      "transaction_splits_spending_group",
+      sql`${t.spendingGroup} IS NULL OR ${t.spendingGroup} IN (${inList(SPENDING_GROUPS)})`,
+    ),
     check("transaction_splits_amount", sql`${t.amount} > 0 AND ${yenRangeCheck(t.amount)}`),
     index("transaction_splits_transaction_idx").on(t.transactionId),
     index("transaction_splits_category_idx").on(t.categoryId),
@@ -413,6 +405,9 @@ export const budgetAllocations = sqliteTable(
  * - rollover: từ (kỳ, danh mục) sang kỳ kế (carry / return_unassigned) hoặc sang quỹ mục tiêu.
  *   UNIQUE(from_period, from_category) WHERE kind = 'rollover' (NULL = Chưa phân bổ cũng chỉ một lần)
  *   ⇒ chạy lại không sinh trùng.
+ * - goal_hold: từ (kỳ, danh mục | NULL = Chưa phân bổ) → `to_goal_id` (giữ tiền cho quỹ).
+ * - goal_release: `from_goal_id` → (kỳ, Chưa phân bổ) (nhả tiền quỹ). Cả hai hiện ở cột
+ *   Chuyển vào/ra có nhãn quỹ (D14.1).
  * - reversal: chép nguyên các phía + số tiền của movement gốc và trỏ `reverses_movement_id`;
  *   engine trừ đi tác động của bản gốc (vẫn quy về đúng cột transfer/advance/rollover…).
  *   `reverses_movement_id` UNIQUE ⇒ mỗi movement chỉ đảo được một lần.
@@ -433,6 +428,7 @@ export const budgetMovements = sqliteTable(
       onDelete: "restrict",
     }),
     toGoalId: text("to_goal_id").references(() => goals.id, { onDelete: "restrict" }),
+    fromGoalId: text("from_goal_id").references(() => goals.id, { onDelete: "restrict" }),
     amount: integer("amount").notNull(),
     reason: text("reason").notNull().default(""),
     idempotencyKey: text("idempotency_key").notNull().unique(),
@@ -458,7 +454,8 @@ export const budgetMovements = sqliteTable(
     ),
     check(
       "budget_movements_has_side",
-      sql`${t.fromPeriodId} IS NOT NULL OR ${t.toPeriodId} IS NOT NULL OR ${t.toGoalId} IS NOT NULL`,
+      sql`${t.fromPeriodId} IS NOT NULL OR ${t.toPeriodId} IS NOT NULL OR ${t.toGoalId} IS NOT NULL
+        OR ${t.fromGoalId} IS NOT NULL`,
     ),
     check(
       "budget_movements_adjustment_shape",
@@ -480,6 +477,20 @@ export const budgetMovements = sqliteTable(
       sql`${t.kind} <> 'rollover' OR (${t.fromPeriodId} IS NOT NULL
         AND ((${t.toPeriodId} IS NOT NULL) <> (${t.toGoalId} IS NOT NULL)))`,
     ),
+    check(
+      "budget_movements_goal_hold_shape",
+      sql`${t.kind} <> 'goal_hold' OR (${t.fromPeriodId} IS NOT NULL AND ${t.toGoalId} IS NOT NULL
+        AND ${t.toPeriodId} IS NULL AND ${t.fromGoalId} IS NULL)`,
+    ),
+    check(
+      "budget_movements_goal_release_shape",
+      sql`${t.kind} <> 'goal_release' OR (${t.fromGoalId} IS NOT NULL AND ${t.toPeriodId} IS NOT NULL
+        AND ${t.toCategoryId} IS NULL AND ${t.fromPeriodId} IS NULL AND ${t.toGoalId} IS NULL)`,
+    ),
+    check(
+      "budget_movements_from_goal_kinds",
+      sql`${t.fromGoalId} IS NULL OR ${t.kind} IN ('goal_release', 'reversal')`,
+    ),
     // Hai index một phần thay cho coalesce(): drizzle-kit chưa sinh đúng index biểu thức.
     uniqueIndex("budget_movements_rollover_once_category")
       .on(t.fromPeriodId, t.fromCategoryId)
@@ -489,6 +500,8 @@ export const budgetMovements = sqliteTable(
       .where(sql`${t.kind} = 'rollover' AND ${t.fromCategoryId} IS NULL`),
     index("budget_movements_from_period_idx").on(t.fromPeriodId),
     index("budget_movements_to_period_idx").on(t.toPeriodId),
+    index("budget_movements_to_goal_idx").on(t.toGoalId),
+    index("budget_movements_from_goal_idx").on(t.fromGoalId),
   ],
 );
 

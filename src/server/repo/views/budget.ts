@@ -114,7 +114,7 @@ export function movementVM(ds: DataSet, m: BudgetMovement, today: LocalDate): Bu
     kind: m.kind,
     amount: m.amount,
     reason: m.reason,
-    from: sideVM(ds, m.fromPeriodId, m.fromCategoryId, null, today),
+    from: sideVM(ds, m.fromPeriodId, m.fromCategoryId, m.fromGoalId ?? null, today),
     to: sideVM(ds, m.toPeriodId, m.toCategoryId, m.toGoalId, today),
     createdAt: m.createdAt,
     reversesMovementId: m.reversesMovementId,

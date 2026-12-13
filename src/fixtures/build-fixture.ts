@@ -184,6 +184,7 @@ export function buildFixture(today: LocalDate): Fixture {
       name: "Quỹ du lịch",
       targetAmount: 200_000,
       targetDate: null,
+      note: null,
       sortOrder: 0,
       archivedAt: null,
       createdAt: baseTs,
@@ -613,6 +614,7 @@ export function buildFixture(today: LocalDate): Fixture {
           amount: spec.fee.amount,
           note: null,
           sortOrder: 0,
+          spendingGroup: null,
         });
       }
     } else {
@@ -629,6 +631,7 @@ export function buildFixture(today: LocalDate): Fixture {
         amount: spec.amount,
         note: null,
         sortOrder: 0,
+        spendingGroup: null,
       });
     }
   }
@@ -661,6 +664,7 @@ export function buildFixture(today: LocalDate): Fixture {
       amount: 3_900,
       note: "Thực phẩm",
       sortOrder: 0,
+      spendingGroup: null,
     },
     {
       id: `split_${splitTxId}_2`,
@@ -669,6 +673,7 @@ export function buildFixture(today: LocalDate): Fixture {
       amount: 1_500,
       note: "Đồ dùng",
       sortOrder: 1,
+      spendingGroup: null,
     },
   );
 
@@ -829,6 +834,7 @@ export function buildFixture(today: LocalDate): Fixture {
       toPeriodId: pA,
       toCategoryId: C.dining,
       toGoalId: null,
+      fromGoalId: null,
       amount: 2_000,
       reason: "Bù ăn ngoài từ mua sắm",
       idempotencyKey: FIXTURE_KEYS.transferA,
@@ -843,6 +849,7 @@ export function buildFixture(today: LocalDate): Fixture {
       toPeriodId: pA,
       toCategoryId: C.dining,
       toGoalId: null,
+      fromGoalId: null,
       amount: 4_000,
       reason: "Ứng ăn ngoài từ kỳ sau",
       idempotencyKey: FIXTURE_KEYS.advanceA,
