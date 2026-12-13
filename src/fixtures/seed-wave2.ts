@@ -16,7 +16,8 @@ import {
   setSchedule,
   syncCardStatements,
 } from "@/server/repo/cards";
-import { createRule, modifyOccurrenceOp, skipOccurrenceOp } from "@/server/repo/recurring-ops";
+import { upsertExceptionRow } from "@/server/repo/recurring";
+import { createRule } from "@/server/repo/recurring-ops";
 import { FX, type Fixture } from "./build-fixture";
 
 export const WAVE2_KEYS = {
@@ -99,22 +100,46 @@ export async function seedWave2(db: Db, fx: Fixture): Promise<Wave2SeedSummary> 
     const internetId = rules.get(WAVE2_KEYS.internet);
     const internetDate = makeLocalDate(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 27);
     if (internetId && internetDate > today) {
-      await modifyOccurrenceOp(
-        tx,
-        {
+      // Ghi ngoại lệ + đúng một khoản kế hoạch cho lần này (không đồng bộ cả luật, D19).
+      await upsertExceptionRow(tx, internetId, internetDate, {
+        action: "modify",
+        amount: yen(4_620),
+        note: "Tăng giá gói cước",
+      });
+      const key = `${internetId}:${internetDate}`;
+      const linked = await tx
+        .select()
+        .from(p.recurringOccurrences)
+        .where(eq(p.recurringOccurrences.occurrenceKey, key))
+        .get();
+      if (!linked) {
+        const [planned] = await tx
+          .insert(s.plannedItems)
+          .values({
+            date: internetDate,
+            direction: "out",
+            amount: yen(4_620),
+            accountId: FX.accounts.bank,
+            categoryId: FX.categories.utilities,
+            label: "Internet gia đình",
+            note: "Tăng giá gói cước",
+            confirmed: false,
+            status: "planned",
+          })
+          .returning();
+        await tx.insert(p.recurringOccurrences).values({
           ruleId: internetId,
-          originalDate: internetDate,
-          amount: yen(4_620),
-          note: "Tăng giá gói cước",
-        },
-        today,
-      );
+          occurrenceDate: internetDate,
+          occurrenceKey: key,
+          plannedItemId: planned!.id,
+        });
+      }
     }
     const gymId = rules.get(WAVE2_KEYS.gym);
     if (gymId) {
       let sat = addDays(today, 1);
       while (isoWeekday(sat) !== 6) sat = addDays(sat, 1);
-      await skipOccurrenceOp(tx, { ruleId: gymId, originalDate: sat }, today);
+      await upsertExceptionRow(tx, gymId, sat, { action: "skip" });
     }
 
     // Lịch thẻ: chốt ngày 24 (trùng ranh giới kỳ lương mẫu), trích ngày 5 tháng sau từ ngân hàng.

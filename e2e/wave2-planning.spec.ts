@@ -72,11 +72,14 @@ test("Định kỳ: danh sách, thêm lịch có xem trước ba lần đầu, b
   await expect(page.getByText("Đã lưu lịch.")).toBeVisible();
   await expect(page.getByTestId("recurring-tab")).toContainText("Tiền điện");
 
-  await page
-    .getByRole("button", { name: /Phòng tập ngày .*, mở chi tiết/ })
-    .first()
-    .click();
+  // Seed đã bỏ qua lần đầu sau hôm nay: chọn lần đầu còn nút "Bỏ qua lần này".
+  const occButtons = page.getByRole("button", { name: /Phòng tập ngày .*, mở chi tiết/ });
   const occ = page.getByTestId("occurrence-panel");
+  for (let i = 0; i < (await occButtons.count()); i++) {
+    await occButtons.nth(i).click();
+    if (await occ.getByTestId("occ-skip").isVisible()) break;
+    await page.keyboard.press("Escape");
+  }
   await occ.getByTestId("occ-skip").click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("Khoản này sẽ rời dự báo.");
