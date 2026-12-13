@@ -1,5 +1,6 @@
 "use server";
 
+import { eq } from "drizzle-orm";
 import {
   AppError,
   archiveCategoryInputSchema,
@@ -12,18 +13,29 @@ import {
   type Result,
   type UpdateCategoryInput,
 } from "@/contracts";
+import { getDb } from "@/db/client";
+import * as s from "@/db/schema";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
-import { fixtureSettingsVM } from "@/fixtures";
 import { parseInput, toErr } from "@/server/action-utils";
-import { getStubFixture, stubCategory, stubId } from "@/server/stubs";
+import { revalidateFinancialPages } from "@/server/action-support";
+import { categoriesRepo, withWriteTransaction, type Executor } from "@/server/repo";
+import { categorySettingsVM, loadDataSet } from "@/server/repo/views";
 
-function stubCurrentCategory(id: string) {
-  const fx = getStubFixture();
-  const current = fixtureSettingsVM(fx, { email: "", name: null }).categories.find(
-    (c) => c.id === id,
-  );
-  if (!current) throw new AppError("NOT_FOUND", "Không tìm thấy danh mục");
-  return { fx, current };
+async function categoryResult(id: string): Promise<CategoryResult> {
+  const ds = await loadDataSet(await getDb());
+  const row = ds.categoryById.get(id);
+  if (!row) throw new AppError("NOT_FOUND", "Không tìm thấy danh mục");
+  return { category: categorySettingsVM(ds, row) };
+}
+
+async function assertGoal(ex: Executor, goalId: string | null | undefined) {
+  if (!goalId) return;
+  const goal = await ex.select().from(s.goals).where(eq(s.goals.id, goalId)).get();
+  if (!goal) {
+    throw new AppError("NOT_FOUND", "Không tìm thấy quỹ mục tiêu", {
+      rolloverGoalId: ["Quỹ không tồn tại"],
+    });
+  }
 }
 
 export async function createCategory(input: CreateCategoryInput): Promise<Result<CategoryResult>> {
@@ -32,8 +44,22 @@ export async function createCategory(input: CreateCategoryInput): Promise<Result
   const parsed = parseInput(createCategoryInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): insert categories (kiểm rollover_goal_id tồn tại).
-    return ok({ category: stubCategory(getStubFixture(), parsed.data, stubId("cat")) });
+    const d = parsed.data;
+    const row = await withWriteTransaction(await getDb(), async (tx) => {
+      await assertGoal(tx, d.rolloverGoalId);
+      const existing = await categoriesRepo.listCategories(tx, { includeArchived: true });
+      return categoriesRepo.createCategory(tx, {
+        name: d.name,
+        kind: d.kind,
+        spendingGroup: d.spendingGroup ?? null,
+        rolloverPolicy: d.rolloverPolicy,
+        rolloverGoalId: d.rolloverGoalId ?? null,
+        defaultLimit: d.defaultLimit ?? null,
+        sortOrder: existing.reduce((m, c) => Math.max(m, c.sortOrder + 1), 0),
+      });
+    });
+    revalidateFinancialPages();
+    return ok(await categoryResult(row.id));
   } catch (error) {
     return toErr(error);
   }
@@ -46,22 +72,13 @@ export async function updateCategory(input: UpdateCategoryInput): Promise<Result
   const parsed = parseInput(updateCategoryInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): update categories.
-    const d = parsed.data;
-    const { fx, current } = stubCurrentCategory(d.id);
-    const goalId = d.rolloverGoalId === undefined ? current.rolloverGoal?.id : d.rolloverGoalId;
-    const goal = goalId ? fx.goals.find((g) => g.id === goalId) : undefined;
-    return ok({
-      category: {
-        ...current,
-        name: d.name ?? current.name,
-        spendingGroup: d.spendingGroup ?? current.spendingGroup,
-        rolloverPolicy: d.rolloverPolicy ?? current.rolloverPolicy,
-        rolloverGoal: goal ? { id: goal.id, name: goal.name } : null,
-        defaultLimit: d.defaultLimit === undefined ? current.defaultLimit : d.defaultLimit,
-        sortOrder: d.sortOrder ?? current.sortOrder,
-      },
+    const { id, ...patch } = parsed.data;
+    await withWriteTransaction(await getDb(), async (tx) => {
+      await assertGoal(tx, patch.rolloverGoalId);
+      return categoriesRepo.updateCategory(tx, id, patch);
     });
+    revalidateFinancialPages();
+    return ok(await categoryResult(id));
   } catch (error) {
     return toErr(error);
   }
@@ -75,11 +92,12 @@ export async function archiveCategory(
   const parsed = parseInput(archiveCategoryInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): set/clear categories.archived_at.
     const d = parsed.data;
-    const { current } = stubCurrentCategory(d.id);
-    const archivedAt = d.archived ? Date.now() : null;
-    return ok({ category: { ...current, archived: d.archived, archivedAt } });
+    await withWriteTransaction(await getDb(), (tx) =>
+      categoriesRepo.setCategoryArchived(tx, d.id, d.archived),
+    );
+    revalidateFinancialPages();
+    return ok(await categoryResult(d.id));
   } catch (error) {
     return toErr(error);
   }

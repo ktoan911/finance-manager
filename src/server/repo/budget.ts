@@ -483,7 +483,8 @@ export async function closePeriod(
       replayed: true,
     };
   }
-  if (period.start > today) throw new DomainError("CONFLICT", "Chưa thể chốt một kỳ chưa bắt đầu");
+  if (today < period.endExclusive)
+    throw new DomainError("CONFLICT", "Kỳ chưa kết thúc nên chưa chốt được");
   const next = await ensureNextPeriod(ex, period);
   const comp = await computePeriodBudget(ex, period);
   const plan = planClose(comp, categories, next.id);

@@ -12,10 +12,20 @@ import {
   type Result,
   type UpdateAccountInput,
 } from "@/contracts";
+import { getDb } from "@/db/client";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
-import { fixtureAccountsVM } from "@/fixtures";
 import { parseInput, toErr } from "@/server/action-utils";
-import { getStubFixture, stubAccount, stubId } from "@/server/stubs";
+import { revalidateFinancialPages } from "@/server/action-support";
+import { getToday } from "@/server/clock";
+import { accountsRepo, withWriteTransaction } from "@/server/repo";
+import { accountVMs, loadDataSet } from "@/server/repo/views";
+
+async function accountResult(id: string): Promise<AccountResult> {
+  const ds = await loadDataSet(await getDb());
+  const account = accountVMs(ds, getToday()).find((a) => a.id === id);
+  if (!account) throw new AppError("NOT_FOUND", "Không tìm thấy tài khoản");
+  return { account };
+}
 
 export async function createAccount(input: CreateAccountInput): Promise<Result<AccountResult>> {
   const auth = await requireOwnerForAction();
@@ -23,8 +33,20 @@ export async function createAccount(input: CreateAccountInput): Promise<Result<A
   const parsed = parseInput(createAccountInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): insert accounts.
-    return ok({ account: stubAccount(parsed.data, stubId("acc")) });
+    const d = parsed.data;
+    const row = await withWriteTransaction(await getDb(), async (tx) => {
+      const existing = await accountsRepo.listAccounts(tx, { includeArchived: true });
+      return accountsRepo.createAccount(tx, {
+        name: d.name,
+        type: d.type,
+        openingBalance: d.openingBalance,
+        openingDate: d.openingDate,
+        includeInCashflow: d.includeInCashflow ?? null,
+        sortOrder: existing.reduce((m, a) => Math.max(m, a.sortOrder + 1), 0),
+      });
+    });
+    revalidateFinancialPages();
+    return ok(await accountResult(row.id));
   } catch (error) {
     return toErr(error);
   }
@@ -36,20 +58,10 @@ export async function updateAccount(input: UpdateAccountInput): Promise<Result<A
   const parsed = parseInput(updateAccountInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): update accounts.
-    const d = parsed.data;
-    const current = fixtureAccountsVM(getStubFixture()).accounts.find((a) => a.id === d.id);
-    if (!current) throw new AppError("NOT_FOUND", "Không tìm thấy tài khoản");
-    return ok({
-      account: {
-        ...current,
-        name: d.name ?? current.name,
-        openingBalance: d.openingBalance ?? current.openingBalance,
-        openingDate: d.openingDate ?? current.openingDate,
-        includeInCashflow: d.includeInCashflow ?? current.includeInCashflow,
-        sortOrder: d.sortOrder ?? current.sortOrder,
-      },
-    });
+    const { id, ...patch } = parsed.data;
+    await withWriteTransaction(await getDb(), (tx) => accountsRepo.updateAccount(tx, id, patch));
+    revalidateFinancialPages();
+    return ok(await accountResult(id));
   } catch (error) {
     return toErr(error);
   }
@@ -62,12 +74,12 @@ export async function archiveAccount(input: ArchiveAccountInput): Promise<Result
   const parsed = parseInput(archiveAccountInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): set/clear accounts.archived_at.
     const d = parsed.data;
-    const current = fixtureAccountsVM(getStubFixture()).accounts.find((a) => a.id === d.id);
-    if (!current) throw new AppError("NOT_FOUND", "Không tìm thấy tài khoản");
-    const archivedAt = d.archived ? Date.now() : null;
-    return ok({ account: { ...current, archived: d.archived, archivedAt } });
+    await withWriteTransaction(await getDb(), (tx) =>
+      accountsRepo.setAccountArchived(tx, d.id, d.archived),
+    );
+    revalidateFinancialPages();
+    return ok(await accountResult(d.id));
   } catch (error) {
     return toErr(error);
   }

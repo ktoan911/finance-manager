@@ -1,12 +1,13 @@
 import "server-only";
 import type { AccountsVM } from "@/contracts";
+import { getDb } from "@/db/client";
 import { requireOwner } from "@/server/auth/require-owner";
-import { fixtureAccountsVM } from "@/fixtures";
-import { getStubFixture } from "@/server/stubs";
+import { getToday } from "@/server/clock";
+import { buildAccountsVM, loadDataSet } from "@/server/repo/views";
 
 /** Trang Tài khoản: số dư tính đến hết hôm nay (D5). */
 export async function getAccounts(): Promise<AccountsVM> {
   await requireOwner();
-  // TODO(backend): đọc DB.
-  return fixtureAccountsVM(getStubFixture());
+  const ds = await loadDataSet(await getDb());
+  return buildAccountsVM(ds, getToday());
 }

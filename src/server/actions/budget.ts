@@ -1,5 +1,6 @@
 "use server";
 
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
   AppError,
   adjustBudgetInputSchema,
@@ -11,8 +12,10 @@ import {
   setBaseAllocationsInputSchema,
   setupBudgetPeriodInputSchema,
   transferBudgetInputSchema,
+  UNASSIGNED_LABEL,
   type AdjustBudgetInput,
   type AdvanceBudgetInput,
+  type BudgetEffectVM,
   type BudgetMovementResult,
   type ClosePeriodInput,
   type ClosePeriodResult,
@@ -27,12 +30,132 @@ import {
   type TransferBudgetInput,
   type Warning,
 } from "@/contracts";
-import { payPeriodContaining } from "@/domain/dates";
+import { getDb } from "@/db/client";
+import * as s from "@/db/schema";
+import { lineFor, type BudgetMovement } from "@/domain/budget";
+import { formatRangeVi, type LocalDate } from "@/domain/dates";
 import { yen } from "@/domain/money";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
-import { fixtureBudgetPeriodVM, periodIdFor } from "@/fixtures";
 import { parseInput, toErr } from "@/server/action-utils";
-import { getStubFixture, stubMovementResult } from "@/server/stubs";
+import {
+  budgetWarnings,
+  closedPeriodWarnings,
+  DryRunRollback,
+  revalidateFinancialPages,
+  runDry,
+} from "@/server/action-support";
+import { getToday } from "@/server/clock";
+import {
+  allocationsRepo,
+  budgetRepo,
+  periodsRepo,
+  reviewFlagsRepo,
+  withWriteTransaction,
+  type Executor,
+} from "@/server/repo";
+import { loadDataSet, movementVMById } from "@/server/repo/views";
+
+// ---------------------------------------------------------------------------
+// Hỗ trợ (không export: file "use server" chỉ export action)
+// ---------------------------------------------------------------------------
+
+type Side = { periodId: string; categoryId: string | null };
+
+/** Kỳ đã lưu chứa `date`; chưa có → NOT_FOUND (hãy "Thiết lập ngân sách" trước). */
+async function storedPeriod(ex: Executor, date: LocalDate) {
+  const p = await periodsRepo.findPeriodContainingDate(ex, date);
+  if (!p) throw new AppError("NOT_FOUND", "Kỳ chưa được thiết lập ngân sách");
+  return p;
+}
+
+async function categoryName(ex: Executor, id: string | null): Promise<string> {
+  if (id === null) return UNASSIGNED_LABEL;
+  const c = await ex.select().from(s.categories).where(eq(s.categories.id, id)).get();
+  return c?.name ?? id;
+}
+
+async function remainingOf(ex: Executor, side: Side) {
+  const period = await periodsRepo.getPeriod(ex, side.periodId);
+  return lineFor(await budgetRepo.computePeriodBudget(ex, period), side.categoryId).remaining;
+}
+
+/** Ảnh chụp "còn lại" trước khi ghi, cho mọi phía bị chạm. */
+async function snapshotSides(ex: Executor, sides: readonly Side[]) {
+  const before = new Map<string, number>();
+  for (const side of sides)
+    before.set(`${side.periodId}|${side.categoryId}`, await remainingOf(ex, side));
+  return before;
+}
+
+async function effects(
+  ex: Executor,
+  sides: readonly Side[],
+  before: Map<string, number>,
+  projected: ReadonlySet<string> = new Set(),
+): Promise<BudgetEffectVM[]> {
+  const out: BudgetEffectVM[] = [];
+  const seen = new Set<string>();
+  for (const side of sides) {
+    const key = `${side.periodId}|${side.categoryId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const period = await periodsRepo.getPeriod(ex, side.periodId);
+    out.push({
+      periodStart: period.start as LocalDate,
+      categoryId: side.categoryId,
+      categoryName: await categoryName(ex, side.categoryId),
+      remainingBefore: yen(before.get(key) ?? 0),
+      remainingAfter: await remainingOf(ex, side),
+      projectedFromDefaults: projected.has(side.periodId),
+    });
+  }
+  return out;
+}
+
+function sidesOf(m: BudgetMovement): Side[] {
+  const sides: Side[] = [];
+  if (m.fromPeriodId) sides.push({ periodId: m.fromPeriodId, categoryId: m.fromCategoryId });
+  if (m.toPeriodId) sides.push({ periodId: m.toPeriodId, categoryId: m.toCategoryId });
+  return sides;
+}
+
+async function movementResult(
+  movementId: string | null,
+  effectList: BudgetEffectVM[],
+): Promise<BudgetMovementResult> {
+  if (!movementId) return { movement: null, effects: effectList };
+  const ds = await loadDataSet(await getDb());
+  return { movement: movementVMById(ds, movementId, getToday()), effects: effectList };
+}
+
+async function warningsFor(
+  ex: Executor,
+  w: Parameters<typeof budgetWarnings>[0],
+): Promise<Warning[]> {
+  const names = new Map<string | null, string>();
+  for (const x of w) names.set(x.categoryId, await categoryName(ex, x.categoryId));
+  return budgetWarnings(w, (id) => names.get(id) ?? UNASSIGNED_LABEL);
+}
+
+async function flaggedWarnings(ex: Executor, periodIds: readonly string[]): Promise<Warning[]> {
+  if (periodIds.length === 0) return [];
+  const rows = await ex
+    .select()
+    .from(s.budgetPeriods)
+    .where(inArray(s.budgetPeriods.id, [...new Set(periodIds)]));
+  return closedPeriodWarnings(rows);
+}
+
+interface MovementOutcome {
+  movementId: string | null;
+  effects: BudgetEffectVM[];
+  warnings: Warning[];
+  replayed: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Action
+// ---------------------------------------------------------------------------
 
 /**
  * D6a "Thiết lập ngân sách": tạo kỳ + allocations từ default_limit (cùng transaction).
@@ -46,24 +169,27 @@ export async function setupBudgetPeriod(
   const parsed = parseInput(setupBudgetPeriodInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): INSERT budget_periods ON CONFLICT(start) DO NOTHING + allocations từ default_limit.
-    const fx = getStubFixture();
-    const vm = fixtureBudgetPeriodVM(fx, parsed.data.periodStart);
-    const range = payPeriodContaining(parsed.data.periodStart, fx.settings.payDay);
-    const existing = vm.period.periodId;
+    const out = await withWriteTransaction(await getDb(), async (tx) => {
+      const { period, created } = await periodsRepo.ensurePeriodContaining(
+        tx,
+        parsed.data.periodStart,
+      );
+      const createdTarget = created.some((p) => p.id === period.id);
+      const allocations = createdTarget ? await allocationsRepo.listAllocations(tx, period.id) : [];
+      return { period, createdTarget, allocations };
+    });
+    if (out.createdTarget) revalidateFinancialPages();
     return ok(
       {
-        periodId: existing ?? periodIdFor(range.start),
-        periodStart: range.start,
-        endExclusive: range.endExclusive,
-        allocations: existing
-          ? []
-          : (vm.setup?.previewAllocations ?? []).map((a) => ({
-              categoryId: a.category.id,
-              amount: a.amount,
-            })),
+        periodId: out.period.id,
+        periodStart: out.period.start as LocalDate,
+        endExclusive: out.period.endExclusive as LocalDate,
+        allocations: out.allocations.map((a) => ({
+          categoryId: a.categoryId,
+          amount: yen(a.amount),
+        })),
       },
-      { replayed: existing !== null },
+      { replayed: !out.createdTarget },
     );
   } catch (error) {
     return toErr(error);
@@ -79,16 +205,25 @@ export async function setBaseAllocations(
   const parsed = parseInput(setBaseAllocationsInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): upsert budget_allocations.
-    const vm = fixtureBudgetPeriodVM(getStubFixture(), parsed.data.periodStart);
-    if (!vm.period.periodId) throw new AppError("NOT_FOUND", "Kỳ chưa được thiết lập ngân sách");
-    if (vm.period.status === "closed") {
-      throw new AppError("PERIOD_CLOSED", "Kỳ đã chốt: dùng Điều chỉnh hạn mức");
-    }
+    const d = parsed.data;
+    const out = await withWriteTransaction(await getDb(), async (tx) => {
+      const period = await storedPeriod(tx, d.periodStart);
+      const items = [];
+      for (const item of d.items) {
+        const row = await allocationsRepo.setAllocation(tx, {
+          periodId: period.id,
+          categoryId: item.categoryId,
+          amount: item.amount,
+        });
+        items.push({ categoryId: row.categoryId, amount: yen(row.amount) });
+      }
+      return { period, items };
+    });
+    revalidateFinancialPages();
     return ok({
-      periodStart: vm.period.start,
-      periodId: vm.period.periodId,
-      items: parsed.data.items,
+      periodStart: out.period.start as LocalDate,
+      periodId: out.period.id,
+      items: out.items,
     });
   } catch (error) {
     return toErr(error);
@@ -104,17 +239,42 @@ export async function transferBudget(
   const parsed = parseInput(transferBudgetInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): insert budget_movements(kind=transfer); ON CONFLICT(idempotency_key) → gốc.
     const d = parsed.data;
-    const { data, warnings } = stubMovementResult(getStubFixture(), {
-      kind: "transfer",
-      amount: d.amount,
-      reason: d.reason,
-      from: { periodStart: d.periodStart, categoryId: d.fromCategoryId },
-      to: { periodStart: d.periodStart, categoryId: d.toCategoryId },
-      dryRun: d.dryRun,
+    const work = (tx: Executor) => async (): Promise<MovementOutcome> => {
+      const period = await storedPeriod(tx, d.periodStart);
+      const sides: Side[] = [
+        { periodId: period.id, categoryId: d.fromCategoryId },
+        { periodId: period.id, categoryId: d.toCategoryId },
+      ];
+      const before = await snapshotSides(tx, sides);
+      const res = await budgetRepo.createBudgetTransfer(tx, {
+        periodId: period.id,
+        fromCategoryId: d.fromCategoryId,
+        toCategoryId: d.toCategoryId,
+        amount: d.amount,
+        reason: d.reason,
+        idempotencyKey: d.idempotencyKey,
+      });
+      return {
+        movementId: res.movement.id,
+        effects: await effects(tx, sides, before),
+        warnings: await warningsFor(tx, res.warnings),
+        replayed: res.replayed,
+      };
+    };
+    const db = await getDb();
+    const out = d.dryRun
+      ? await runDry<MovementOutcome>(() =>
+          withWriteTransaction(db, async (tx) => {
+            throw new DryRunRollback({ ...(await work(tx)()), movementId: null, replayed: false });
+          }),
+        )
+      : await withWriteTransaction(db, (tx) => work(tx)());
+    if (!d.dryRun) revalidateFinancialPages();
+    return ok(await movementResult(out.movementId, out.effects), {
+      warnings: out.warnings,
+      replayed: out.replayed,
     });
-    return ok(data, { warnings });
   } catch (error) {
     return toErr(error);
   }
@@ -132,17 +292,47 @@ export async function advanceBudget(
   const parsed = parseInput(advanceBudgetInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): tạo kỳ nguồn nếu chưa có (D6a) + movement advance, một transaction, idempotent.
     const d = parsed.data;
-    const { data, warnings } = stubMovementResult(getStubFixture(), {
-      kind: "advance",
-      amount: d.amount,
-      reason: d.reason,
-      from: { periodStart: d.fromPeriodStart, categoryId: d.fromCategoryId },
-      to: { periodStart: d.toPeriodStart, categoryId: d.toCategoryId },
-      dryRun: d.dryRun,
+    const work = (tx: Executor) => async (): Promise<MovementOutcome> => {
+      const toPeriod = await storedPeriod(tx, d.toPeriodStart);
+      // Kỳ nguồn chưa có thì được tạo (kèm hạn mức mặc định, D6a) trong cùng transaction.
+      const ensured = await periodsRepo.ensurePeriodContaining(tx, d.fromPeriodStart);
+      const fromPeriod = ensured.period;
+      const projected = new Set(ensured.created.map((p) => p.id));
+      const sides: Side[] = [
+        { periodId: fromPeriod.id, categoryId: d.fromCategoryId },
+        { periodId: toPeriod.id, categoryId: d.toCategoryId },
+      ];
+      const before = await snapshotSides(tx, sides);
+      const res = await budgetRepo.createAdvance(tx, {
+        toPeriodId: toPeriod.id,
+        toCategoryId: d.toCategoryId,
+        from: { periodId: fromPeriod.id },
+        fromCategoryId: d.fromCategoryId,
+        amount: d.amount,
+        reason: d.reason,
+        idempotencyKey: d.idempotencyKey,
+      });
+      return {
+        movementId: res.movement.id,
+        effects: await effects(tx, res.replayed ? sidesOf(res.movement) : sides, before, projected),
+        warnings: await warningsFor(tx, res.warnings),
+        replayed: res.replayed,
+      };
+    };
+    const db = await getDb();
+    const out = d.dryRun
+      ? await runDry<MovementOutcome>(() =>
+          withWriteTransaction(db, async (tx) => {
+            throw new DryRunRollback({ ...(await work(tx)()), movementId: null, replayed: false });
+          }),
+        )
+      : await withWriteTransaction(db, (tx) => work(tx)());
+    if (!d.dryRun) revalidateFinancialPages();
+    return ok(await movementResult(out.movementId, out.effects), {
+      warnings: out.warnings,
+      replayed: out.replayed,
     });
-    return ok(data, { warnings });
   } catch (error) {
     return toErr(error);
   }
@@ -157,18 +347,42 @@ export async function adjustBudget(
   const parsed = parseInput(adjustBudgetInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): insert movement adjustment; resolve các cờ trong resolvesReviewFlagIds.
     const d = parsed.data;
-    const side = { periodStart: d.periodStart, categoryId: d.categoryId };
-    const { data, warnings } = stubMovementResult(getStubFixture(), {
-      kind: "adjustment",
-      amount: yen(Math.abs(d.delta)),
-      reason: d.reason,
-      from: d.delta < 0 ? side : null,
-      to: d.delta > 0 ? side : null,
-      dryRun: false,
+    const out = await withWriteTransaction(await getDb(), async (tx): Promise<MovementOutcome> => {
+      const period = await storedPeriod(tx, d.periodStart);
+      const sides: Side[] = [{ periodId: period.id, categoryId: d.categoryId }];
+      const before = await snapshotSides(tx, sides);
+      const res = await budgetRepo.createBudgetAdjustment(tx, {
+        periodId: period.id,
+        categoryId: d.categoryId,
+        amount: d.delta,
+        reason: d.reason,
+        idempotencyKey: d.idempotencyKey,
+      });
+      if (!res.replayed) {
+        for (const flagId of d.resolvesReviewFlagIds ?? []) {
+          const flag = await tx
+            .select()
+            .from(s.periodReviewFlags)
+            .where(and(eq(s.periodReviewFlags.id, flagId), isNull(s.periodReviewFlags.resolvedAt)))
+            .get();
+          if (flag && flag.periodId === period.id) {
+            await reviewFlagsRepo.resolveReviewFlag(tx, flagId, `Đã điều chỉnh: ${d.reason}`);
+          }
+        }
+      }
+      return {
+        movementId: res.movement.id,
+        effects: await effects(tx, sides, before),
+        warnings: await flaggedWarnings(tx, res.flaggedPeriodIds),
+        replayed: res.replayed,
+      };
     });
-    return ok(data, { warnings });
+    revalidateFinancialPages();
+    return ok(await movementResult(out.movementId, out.effects), {
+      warnings: out.warnings,
+      replayed: out.replayed,
+    });
   } catch (error) {
     return toErr(error);
   }
@@ -183,24 +397,28 @@ export async function reverseMovement(
   const parsed = parseInput(reverseMovementInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): insert reversal (reverses_movement_id UNIQUE) + cờ xem lại nếu chạm kỳ đã chốt.
-    const fx = getStubFixture();
-    const original = fx.budgetMovements.find((m) => m.id === parsed.data.movementId);
-    if (!original) throw new AppError("NOT_FOUND", "Không tìm thấy bản ghi phân bổ");
-    if (original.kind === "reversal") throw new AppError("CONFLICT", "Không đảo được một lần đảo");
-    const startOf = (id: string | null) => fx.budgetPeriods.find((p) => p.id === id)?.start;
-    const fromStart = startOf(original.fromPeriodId);
-    const toStart = startOf(original.toPeriodId);
-    // Đảo = tác động ngược: phía "to" của bản gốc bị trừ, phía "from" được cộng lại.
-    const { data, warnings } = stubMovementResult(fx, {
-      kind: "reversal",
-      amount: yen(original.amount),
-      reason: parsed.data.reason,
-      from: toStart ? { periodStart: toStart, categoryId: original.toCategoryId } : null,
-      to: fromStart ? { periodStart: fromStart, categoryId: original.fromCategoryId } : null,
-      dryRun: false,
+    const d = parsed.data;
+    const out = await withWriteTransaction(await getDb(), async (tx): Promise<MovementOutcome> => {
+      const original = await budgetRepo.getMovement(tx, d.movementId);
+      const sides = sidesOf(original);
+      const before = await snapshotSides(tx, sides);
+      const res = await budgetRepo.reverseMovement(tx, {
+        movementId: d.movementId,
+        reason: d.reason,
+        idempotencyKey: d.idempotencyKey,
+      });
+      return {
+        movementId: res.movement.id,
+        effects: await effects(tx, sides, before),
+        warnings: await flaggedWarnings(tx, res.flaggedPeriodIds),
+        replayed: res.replayed,
+      };
     });
-    return ok(data, { warnings });
+    revalidateFinancialPages();
+    return ok(await movementResult(out.movementId, out.effects), {
+      warnings: out.warnings,
+      replayed: out.replayed,
+    });
   } catch (error) {
     return toErr(error);
   }
@@ -216,44 +434,64 @@ export async function closePeriod(input: ClosePeriodInput): Promise<Result<Close
   const parsed = parseInput(closePeriodInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): transaction: snapshot + rollover movements (UNIQUE) + tạo kỳ kế nếu cần (D6a).
-    const vm = fixtureBudgetPeriodVM(getStubFixture(), parsed.data.periodStart);
-    if (!vm.period.periodId) throw new AppError("NOT_FOUND", "Kỳ chưa được thiết lập ngân sách");
-    const alreadyClosed = vm.period.status === "closed";
-    if (!alreadyClosed && !parsed.data.dryRun && !vm.closing.canClose) {
-      throw new AppError("CONFLICT", vm.closing.blockers.join(". ") || "Chưa chốt được kỳ này");
-    }
-    const warnings: Warning[] = vm.closing.overspent.length
-      ? [
-          {
-            code: "OVERSPENT_CATEGORIES",
-            message: `${vm.closing.overspent.length} danh mục còn âm, cần bù bằng chuyển hoặc ứng`,
-          },
-        ]
-      : [];
-    return ok(
-      {
-        periodStart: vm.period.start,
-        periodId: vm.period.periodId,
-        dryRun: parsed.data.dryRun,
-        closedAt: parsed.data.dryRun ? null : (vm.closing.closedAt ?? Date.now()),
-        snapshot: vm.lines.map(({ category, status: _s, usedPct: _u, ...amounts }) => ({
-          ...amounts,
-          categoryId: category.id,
-        })),
-        rollovers: vm.closing.rolloverPreview.map((r) => ({
-          categoryId: r.category.id,
-          amount: r.amount,
-          movementId: null,
-          destinationLabel: r.destinationLabel,
-        })),
-        overspent: vm.closing.overspent.map((o) => ({
-          categoryId: o.category.id,
-          remaining: o.remaining,
-        })),
-      },
-      { warnings, replayed: alreadyClosed },
-    );
+    const d = parsed.data;
+    const today = getToday();
+    const work = (tx: Executor) => async () => {
+      const period = await storedPeriod(tx, d.periodStart);
+      const res = await budgetRepo.closePeriod(tx, period.id, today);
+      const nextLabel = formatRangeVi({
+        start: res.nextPeriod.start as LocalDate,
+        endExclusive: res.nextPeriod.endExclusive as LocalDate,
+      });
+      const rollovers = [];
+      for (const m of res.rolloverMovements) {
+        if (m.fromCategoryId === null) continue;
+        const goal = m.toGoalId
+          ? await tx.select().from(s.goals).where(eq(s.goals.id, m.toGoalId)).get()
+          : undefined;
+        const destinationLabel = m.toGoalId
+          ? (goal?.name ?? "Quỹ mục tiêu")
+          : `${await categoryName(tx, m.toCategoryId)} · ${nextLabel}`;
+        rollovers.push({
+          categoryId: m.fromCategoryId,
+          amount: m.amount,
+          movementId: d.dryRun ? null : m.id,
+          destinationLabel,
+        });
+      }
+      const result: ClosePeriodResult = {
+        periodStart: res.period.start as LocalDate,
+        periodId: res.period.id,
+        dryRun: d.dryRun,
+        closedAt: d.dryRun ? null : res.period.closedAt,
+        snapshot: res.snapshot,
+        rollovers,
+        overspent: res.overspent
+          .filter((l): l is typeof l & { categoryId: string } => l.categoryId !== null)
+          .map((l) => ({ categoryId: l.categoryId, remaining: l.remaining })),
+      };
+      return { result, replayed: res.replayed };
+    };
+    const db = await getDb();
+    const out = d.dryRun
+      ? await runDry<Awaited<ReturnType<ReturnType<typeof work>>>>(() =>
+          withWriteTransaction(db, async (tx) => {
+            throw new DryRunRollback(await work(tx)());
+          }),
+        )
+      : await withWriteTransaction(db, (tx) => work(tx)());
+    if (!d.dryRun) revalidateFinancialPages();
+    const warnings: Warning[] =
+      out.result.overspent.length > 0
+        ? [
+            {
+              code: "OVERSPENT_CATEGORIES",
+              message: `${out.result.overspent.length} danh mục còn âm, cần bù bằng chuyển hoặc ứng`,
+              details: { count: out.result.overspent.length },
+            },
+          ]
+        : [];
+    return ok(out.result, { warnings, replayed: out.replayed });
   } catch (error) {
     return toErr(error);
   }
@@ -267,10 +505,11 @@ export async function resolveReviewFlag(
   const parsed = parseInput(resolveReviewFlagInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    // TODO(backend): set resolved_at, resolution_note.
-    const flag = getStubFixture().periodReviewFlags.find((f) => f.id === parsed.data.flagId);
-    if (!flag) throw new AppError("NOT_FOUND", "Không tìm thấy cờ xem lại");
-    return ok({ flagId: flag.id, resolvedAt: Date.now() });
+    const row = await withWriteTransaction(await getDb(), (tx) =>
+      reviewFlagsRepo.resolveReviewFlag(tx, parsed.data.flagId, parsed.data.note ?? null),
+    );
+    revalidateFinancialPages();
+    return ok({ flagId: row.id, resolvedAt: row.resolvedAt ?? Date.now() });
   } catch (error) {
     return toErr(error);
   }
