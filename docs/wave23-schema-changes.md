@@ -1,5 +1,12 @@
 # Thay đổi cần gộp vào bảng Đợt 1 (`src/db/schema.ts`)
 
+> **Đã gộp (2026-12-13):** §1–§5 nằm trong `schema.ts`, migration `0006_wave23.sql` (sinh tự động,
+> sửa tay 3 câu INSERT…SELECT của bảng tái tạo + xóa tạm trigger `transactions_type_vs_splits`) và
+> `0007_wave23_triggers.sql` (custom: tạo lại trigger 0004 của `budget_movements`/`transaction_splits`
+>
+> - trigger chéo bảng §5). Engine D6: `goal_hold`/`goal_release` vào `transferOut`/`transferIn` (D14.1).
+>   Phần còn lại cho backend Đợt 2: số đang giữ của quỹ và "tiền giữ cho quỹ" trong D7.
+
 Bảng Đợt 2/3 nằm ở `src/db/planning-schema.ts` và `src/db/import-schema.ts` và không sửa bảng Đợt 1.
 Các thay đổi dưới đây là phần còn thiếu ở bảng Đợt 1. Điều phối gộp khi tích hợp, rồi sinh lại `drizzle/`.
 Mức: **bắt buộc** (thiếu thì tính năng Đợt 2/3 sai), **nên** (ràng buộc/tiện dụng).

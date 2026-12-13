@@ -16,6 +16,8 @@ export interface MovementSides {
   toPeriodId: string | null;
   toCategoryId: string | null;
   toGoalId: string | null;
+  /** Quỹ nguồn (`goal_release`). */
+  fromGoalId?: string | null;
 }
 
 export interface TransferRequest {
@@ -112,6 +114,7 @@ export function reversalOf(
     toPeriodId: original.toPeriodId,
     toCategoryId: original.toCategoryId,
     toGoalId: original.toGoalId,
+    fromGoalId: original.fromGoalId ?? null,
     amount: original.amount,
     reversedKind: original.kind,
   };
