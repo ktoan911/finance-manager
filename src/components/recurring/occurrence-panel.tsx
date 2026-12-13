@@ -8,10 +8,10 @@ import type { RecurringOccurrenceVM, RecurringRuleVM } from "@/contracts/wave2";
 import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
+import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
@@ -171,7 +171,7 @@ export function OccurrencePanel({
           <form ref={formRef} noValidate onSubmit={save} className="flex flex-col gap-3 rounded-lg border border-border p-3" aria-label="Sửa lần này">
             <div className="grid grid-cols-2 gap-3">
               <Field label="Ngày" error={firstError(all, "date")}>
-                {(p) => <Input {...p} type="date" className="num" value={date} onChange={(e) => setDate(e.target.value)} />}
+                {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
               </Field>
               <Field label="Số tiền (JPY)" error={firstError(all, "amount")}>
                 {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
@@ -317,7 +317,7 @@ export function RuleLifecycleDialog({
       initialFocus="[data-cancel]"
     >
       <Field label="Ngày hiệu lực" error={dateError}>
-        {(p) => <Input {...p} type="date" className="num" value={date} onChange={(e) => setDate(e.target.value)} />}
+        {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
       </Field>
       <section aria-live="polite" aria-busy={loading} className="rounded-lg border border-border p-3 text-sm">
         {loading ? (

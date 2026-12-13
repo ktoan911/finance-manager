@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChartFrame } from "@/components/charts/chart-frame";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
@@ -348,7 +349,7 @@ export function SimulationForm({
           {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
         </Field>
         <Field label="Ngày mua" error={firstError(errors, "date")}>
-          {(p) => <Input {...p} type="date" min={today} className="num" value={date} onChange={(e) => setDate(e.target.value)} />}
+          {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
         </Field>
         <Field label="Danh mục" error={firstError(errors, "categoryId")}>
           {(p) => (
@@ -398,7 +399,7 @@ export function SimulationForm({
             hint={cardId && cardsWithSchedule.includes(cardId) ? "Để trống để dùng lịch thẻ." : "Thẻ chưa cài lịch: nhập ngày trích."}
             error={firstError(errors, "paymentDate") ?? firstError(errors, "method.paymentDate")}
           >
-            {(p) => <Input {...p} type="date" min={today} className="num" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} />}
+            {(p) => <DateInput {...p} className="num" value={paymentDate} onValueChange={setPaymentDate} />}
           </Field>
         </div>
       )}

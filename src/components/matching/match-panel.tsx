@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { describeTransaction } from "@/components/transactions/transaction-list";
 import { ChipGroup, SidePanel, StatusPill } from "@/components/cashflow/w2-ui";
 import { fmtDate } from "@/lib/ui/format";
-import { ACCOUNT_TYPE_UI } from "@/lib/ui/labels";
+import { TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
 import { cn } from "@/lib/utils";
 
 export interface MatchActions {
@@ -231,7 +231,7 @@ export function MatchPanel({
           <p className="rounded-lg border border-dashed border-border p-3 text-sm" data-testid="match-empty">
             {mode === "suggest"
               ? "Chưa có gợi ý. Mở bộ lọc để tìm giao dịch."
-              : "Không có giao dịch khớp bộ lọc."}
+              : "Không có giao dịch khớp bộ lọc. Kiểm tra hoặc thêm giao dịch trong Giao dịch rồi thử lại."}
           </p>
         ) : (
           <fieldset>
@@ -277,7 +277,7 @@ export function MatchPanel({
                         </span>
                         {t ? (
                           <span className="text-muted-foreground">
-                            {t.account.name} · {ACCOUNT_TYPE_UI[t.account.type].label}
+                            {t.toAccount ? `${t.account.name} → ${t.toAccount.name}` : t.account.name} · {TRANSACTION_TYPE_UI[t.type].label}
                             {c.dayDiff !== 0 ? ` · lệch ${Math.abs(c.dayDiff)} ngày` : ""}
                           </span>
                         ) : null}

@@ -24,6 +24,7 @@ import { previewOccurrences, type RecurrenceFrequency } from "@/domain/planning"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import { ChipGroup, SidePanel } from "@/components/cashflow/w2-ui";
@@ -296,7 +297,7 @@ export function RecurringRulePanel({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Bắt đầu" error={firstError(all, "startDate")}>
-              {(p) => <Input {...p} type="date" className="num" value={startDate} onChange={(e) => touch(setStartDate)(e.target.value)} />}
+              {(p) => <DateInput {...p} className="num" value={startDate} onValueChange={touch(setStartDate)} />}
             </Field>
             <Field label="Kết thúc" error={hasEnd ? undefined : firstError(all, "endDate")}>
               {(p) => (
@@ -309,7 +310,7 @@ export function RecurringRulePanel({
           </div>
           {hasEnd ? (
             <Field label="Ngày kết thúc" hint="Bao gồm ngày này." error={firstError(all, "endDate")}>
-              {(p) => <Input {...p} type="date" className="num" value={endDate} onChange={(e) => touch(setEndDate)(e.target.value)} />}
+              {(p) => <DateInput {...p} className="num" value={endDate} onValueChange={touch(setEndDate)} />}
             </Field>
           ) : null}
           {isIncome ? (

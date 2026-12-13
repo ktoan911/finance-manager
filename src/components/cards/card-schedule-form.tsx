@@ -9,6 +9,7 @@ import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { nextStatementPeriods, validateCardSchedule } from "@/domain/planning";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { SidePanel } from "@/components/cashflow/w2-ui";
 import { firstError, focusFirstInvalid, useActionForm, type FieldErrors } from "@/hooks/use-action-form";
@@ -116,7 +117,7 @@ export function CardScheduleForm({
           </Field>
         </div>
         <Field label="Hiệu lực từ kỳ" hint="Áp cho các kỳ có ngày chốt từ ngày này trở đi." error={firstError(all, "effectiveFrom")}>
-          {(p) => <Input {...p} type="date" className="num" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />}
+          {(p) => <DateInput {...p} className="num" value={effectiveFrom} onValueChange={setEffectiveFrom} />}
         </Field>
         <section aria-label="Xem trước hai kỳ" aria-live="polite" className="rounded-lg border border-border bg-muted/40 p-3 text-sm" data-testid="card-schedule-preview">
           <h3 className="font-semibold">Xem trước hai kỳ</h3>

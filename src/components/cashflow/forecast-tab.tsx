@@ -102,7 +102,7 @@ export function ForecastTab({
           action={<Link href="/tai-khoan" className={linkClass}>Xem số dư theo tài khoản</Link>}
         />
         <KpiCard
-          label="Dự kiến cuối ngày"
+          label="Số dư dự kiến theo ngày"
           testId="cf-projected"
           value={
             selRow?.forecast != null ? (
@@ -138,7 +138,7 @@ export function ForecastTab({
           status={
             vm.shortfall ? (
               <span className="num font-semibold text-negative">
-                Thiếu {formatYen(vm.shortfall.amount)} ngày {fmtDate(vm.shortfall.date, today)}
+                Bắt đầu thiếu ngày {fmtDate(vm.shortfall.date, today)} · Thiếu nhiều nhất {formatYen(vm.shortfall.amount)}
               </span>
             ) : null
           }
@@ -149,7 +149,7 @@ export function ForecastTab({
       </div>
 
       {vm.shortfall ? (
-        <Notice tone="negative" title={`Thiếu ${formatYen(vm.shortfall.amount)} ngày ${fmtDate(vm.shortfall.date, today)}`}>
+        <Notice tone="negative" title={`Bắt đầu thiếu ngày ${fmtDate(vm.shortfall.date, today)} · Thiếu nhiều nhất ${formatYen(vm.shortfall.amount)} trước kỳ lương.`}>
           {vm.shortfall.causes.map((c) => (
             <span key={`${c.label}-${c.date}`} className="num block">
               {c.label} đến hạn ngày {fmtDate(c.date, today)}, cần trả {formatYen(Math.abs(c.amount))}.

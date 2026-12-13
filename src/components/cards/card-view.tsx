@@ -28,9 +28,9 @@ import type {
 import { diffDays, isLocalDate, type LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { KpiCard } from "@/components/common/kpi-card";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
+import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import { EmptyState } from "@/components/states/empty-state";
@@ -379,7 +379,7 @@ function CardPaymentDialog({
           {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
         </Field>
         <Field label="Ngày" error={form.fieldErrors.date?.[0]}>
-          {(p) => <Input {...p} type="date" className="num" value={date} onChange={(e) => setDate(e.target.value)} />}
+          {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
         </Field>
       </div>
       <FormError message={form.formError} />
@@ -423,7 +423,7 @@ function DueDateDialog({
   return (
     <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Sửa ngày trích kỳ này" testId="due-date-dialog">
       <Field label="Ngày trích" error={form.fieldErrors.paymentDueDate?.[0]}>
-        {(p) => <Input {...p} type="date" className="num" value={date} onChange={(e) => setDate(e.target.value)} />}
+        {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
       </Field>
       <FormError message={form.formError} />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

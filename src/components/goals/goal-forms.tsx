@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
@@ -100,7 +101,7 @@ export function GoalFormPanel({
           {(p) => <MoneyInput {...p} value={target} onValueChange={setTarget} />}
         </Field>
         <Field label="Hạn mục tiêu (không bắt buộc)" hint="Có hạn thì xem được lịch góp theo kỳ." error={firstError(all, "targetDate")}>
-          {(p) => <Input {...p} type="date" min={today} className="num" value={date} onChange={(e) => setDate(e.target.value)} autoFocus={focusDate} />}
+          {(p) => <DateInput {...p} className="num" value={date} autoFocus={focusDate} onValueChange={setDate} />}
         </Field>
         <Field label="Ghi chú (không bắt buộc)">
           {(p) => <Textarea {...p} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}
