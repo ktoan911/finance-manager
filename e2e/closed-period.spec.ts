@@ -33,7 +33,7 @@ test("Ngân sách: chốt kỳ, Số liệu khi chốt và cờ xem lại sau th
   await page.getByRole("button", { name: "Thêm giao dịch" }).first().click();
   const sheet = page.getByTestId("transaction-sheet");
   await sheet.getByLabel("Số tiền (JPY)").fill("500");
-  await sheet.getByLabel("Ngày giao dịch").fill("2026-11-10");
+  await sheet.getByLabel("Ngày giao dịch").fill("10/11/2026");
   await sheet.getByLabel("Tài khoản").selectOption({ label: "Tiền mặt · Tiền mặt" });
   await sheet.getByLabel("Danh mục").selectOption({ label: "Ăn ngoài" });
   await sheet.getByTestId("submit-transaction").click();

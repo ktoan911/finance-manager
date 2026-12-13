@@ -168,6 +168,7 @@ export function BudgetView({
       {vm.advanceSummary ? (
         <AdvanceSummaryLine
           summary={vm.advanceSummary}
+          today={vm.today}
           onOpenHistory={() => open({ kind: "history" })}
         />
       ) : null}

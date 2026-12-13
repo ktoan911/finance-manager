@@ -22,6 +22,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import {
@@ -157,15 +158,7 @@ export function PlannedFormSheet({
           </fieldset>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Ngày đến hạn" error={firstError(all, "date")}>
-              {(p) => (
-                <Input
-                  {...p}
-                  type="date"
-                  className="num"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                />
-              )}
+              {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
             </Field>
             <Field label="Số tiền (JPY)" error={firstError(all, "amount")}>
               {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
@@ -218,7 +211,7 @@ export function PlannedFormSheet({
             </label>
           ) : null}
           <FormError message={form.formError} />
-          <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-border bg-popover pt-3">
+          <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-border bg-popover pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
             <Button
               type="button"
               variant="outline"

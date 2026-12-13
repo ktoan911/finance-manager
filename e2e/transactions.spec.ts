@@ -43,6 +43,8 @@ test("Giao dịch: thêm khoản chi bằng ngăn nhập nhanh", async ({ page }
   await expect(sheet.getByRole("heading", { name: "Thêm giao dịch" })).toBeVisible();
   const amount = sheet.getByLabel("Số tiền (JPY)");
   await expect(amount).toHaveAttribute("inputmode", "numeric");
+  // UI-1: ngày hiển thị dd/mm/yyyy bất kể ngôn ngữ trình duyệt.
+  await expect(sheet.getByLabel("Ngày giao dịch")).toHaveValue("13/12/2026");
   await amount.fill("1200");
   await sheet.getByLabel("Tài khoản").selectOption({ label: "Tiền mặt · Tiền mặt" });
   await sheet.getByLabel("Danh mục").selectOption({ label: "Ăn ngoài" });
