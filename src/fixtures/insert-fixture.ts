@@ -2,41 +2,16 @@
  * Ghi một `Fixture` vào DB (seed dev, test tích hợp). Chạy trong một transaction.
  * `reset: true` xóa dữ liệu nghiệp vụ trước (giữ bảng auth).
  */
-import { isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/create-client";
 import * as schema from "@/db/schema";
+import { deleteBusinessData } from "@/server/repo/reset";
+import { withWriteTransaction, type Executor } from "@/server/repo/executor";
 import type { Fixture } from "./build-fixture";
 
-/** Thứ tự xóa (con trước, cha sau). */
-const TABLES_CHILD_FIRST = [
-  schema.periodReviewFlags,
-  schema.periodSnapshots,
-  schema.budgetMovements,
-  schema.budgetAllocations,
-  schema.budgetPeriods,
-  schema.plannedItems,
-  schema.transactionSplits,
-  schema.transactions,
-  schema.categories,
-  schema.goals,
-  schema.accounts,
-  schema.payScheduleHistory,
-  schema.settings,
-];
-
 export async function insertFixture(db: Db, fx: Fixture, options: { reset?: boolean } = {}) {
-  await db.transaction(async (tx) => {
-    if (options.reset) {
-      for (const table of TABLES_CHILD_FIRST) {
-        // FK tự tham chiếu: xóa phí (fee_of_transaction_id) trước giao dịch chuyển.
-        if (table === schema.transactions) {
-          await tx
-            .delete(schema.transactions)
-            .where(isNotNull(schema.transactions.feeOfTransactionId));
-        }
-        await tx.delete(table);
-      }
-    }
+  await withWriteTransaction(db, async (tx: Executor) => {
+    // Xóa theo thứ tự khóa ngoại, mở khóa trigger "chỉ thêm" trong cùng transaction (SEC-6).
+    if (options.reset) await deleteBusinessData(tx);
     await tx.insert(schema.settings).values(fx.settings);
     await tx.insert(schema.payScheduleHistory).values(fx.payScheduleHistory);
     await tx.insert(schema.accounts).values(fx.accounts);

@@ -7,6 +7,8 @@ import * as s from "@/db/schema";
 import type { Executor } from "./executor";
 
 export async function deleteBusinessData(ex: Executor): Promise<void> {
+  // Mở khóa trigger "chỉ thêm" (SEC-6) chỉ trong transaction này.
+  await ex.insert(s.ledgerResetGuard).values({ id: 1 }).onConflictDoNothing();
   await ex.delete(s.periodReviewFlags);
   await ex.delete(s.periodSnapshots);
   // Reversal trỏ về bản gốc: xóa reversal trước.
@@ -24,4 +26,5 @@ export async function deleteBusinessData(ex: Executor): Promise<void> {
   await ex.delete(s.accounts);
   await ex.delete(s.payScheduleHistory);
   await ex.delete(s.settings);
+  await ex.delete(s.ledgerResetGuard);
 }

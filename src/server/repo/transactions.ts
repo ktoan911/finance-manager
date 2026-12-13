@@ -236,6 +236,8 @@ export async function updateTransaction(
   ]);
   assertValidTransactionDraft(toDraft(input), await draftContext(ex, allow));
 
+  // Xóa dòng tách cũ trước khi đổi loại (trigger chặn transfer/adjustment có dòng tách).
+  await ex.delete(s.transactionSplits).where(eq(s.transactionSplits.transactionId, id));
   await ex
     .update(s.transactions)
     .set({
@@ -248,7 +250,6 @@ export async function updateTransaction(
       note: input.note ?? null,
     })
     .where(eq(s.transactions.id, id));
-  await ex.delete(s.transactionSplits).where(eq(s.transactionSplits.transactionId, id));
   await insertSplits(
     ex,
     id,
