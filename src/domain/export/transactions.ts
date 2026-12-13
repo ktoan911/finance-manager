@@ -4,6 +4,7 @@
  * Tiền là số nguyên không có `¥`, luôn dương với chi/thu/hoàn/chuyển (cột Loại cho biết chiều), có dấu với điều chỉnh.
  */
 import type { LocalDate } from "../dates";
+import { DEFAULT_CURRENCY, type Currency } from "../money";
 import { integer, text, writeCsv, type WriteCsvOptions, type CsvCell } from "./csv";
 
 export interface ExportSplit {
@@ -28,20 +29,23 @@ export interface ExportTransaction {
   splits?: readonly ExportSplit[];
 }
 
-export const EXPORT_COLUMNS = [
-  "Mã giao dịch",
-  "Ngày",
-  "Loại",
-  "Tài khoản",
-  "Tài khoản nhận",
-  "Danh mục",
-  "Số tiền dòng (JPY)",
-  "Tổng giao dịch (JPY)",
-  "Nội dung",
-  "Ghi chú",
-  "Mã ngoài",
-  "Mã liên kết",
-] as const;
+export const exportColumns = (currency: Currency) =>
+  [
+    "Mã giao dịch",
+    "Ngày",
+    "Loại",
+    "Tài khoản",
+    "Tài khoản nhận",
+    "Danh mục",
+    `Số tiền dòng (${currency})`,
+    `Tổng giao dịch (${currency})`,
+    "Nội dung",
+    "Ghi chú",
+    "Mã ngoài",
+    "Mã liên kết",
+  ] as const;
+
+export const EXPORT_COLUMNS = exportColumns(DEFAULT_CURRENCY);
 
 export interface ExportPreview {
   columns: readonly string[];
@@ -75,10 +79,13 @@ function rowsFor(t: ExportTransaction): CsvCell[][] {
   return splits.map((s) => base(s.categoryName, s.amount, s.note));
 }
 
-export function previewExport(transactions: readonly ExportTransaction[]): ExportPreview {
+export function previewExport(
+  transactions: readonly ExportTransaction[],
+  currency: Currency = DEFAULT_CURRENCY,
+): ExportPreview {
   const rows = transactions.reduce((n, t) => n + Math.max(1, t.splits?.length ?? 0), 0);
   return {
-    columns: EXPORT_COLUMNS,
+    columns: exportColumns(currency),
     transactionCount: transactions.length,
     rowCount: rows,
     hasSplitRows: transactions.some((t) => (t.splits?.length ?? 0) > 1),
@@ -88,9 +95,9 @@ export function previewExport(transactions: readonly ExportTransaction[]): Expor
 /** Giữ đúng thứ tự `transactions` (backend đã sắp theo ngày). Không giới hạn trang. */
 export function exportTransactionsCsv(
   transactions: readonly ExportTransaction[],
-  options: WriteCsvOptions = {},
+  { currency = DEFAULT_CURRENCY, ...options }: WriteCsvOptions & { currency?: Currency } = {},
 ): string {
-  return writeCsv(EXPORT_COLUMNS, transactions.flatMap(rowsFor), options);
+  return writeCsv(exportColumns(currency), transactions.flatMap(rowsFor), options);
 }
 
 /** Tên tệp gợi ý, chỉ ký tự an toàn: `so-tien-giao-dich_2026-11-25_2026-12-24.csv`. */

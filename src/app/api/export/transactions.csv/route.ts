@@ -4,6 +4,7 @@ import { requireOwnerForRoute } from "@/server/auth/require-owner";
 import { privateJson, privateNoStoreHeaders } from "@/server/auth/http";
 import { getToday } from "@/server/clock";
 import { buildTransactionsCsv, exportInputFromSearchParams } from "@/server/repo/backup-export";
+import { withWriteTransaction } from "@/server/repo/executor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,7 +41,10 @@ export async function GET(request: NextRequest) {
   try {
     const today = getToday();
     const input = exportInputFromSearchParams(request.nextUrl.searchParams, today);
-    const result = await buildTransactionsCsv(await getDb(), input, { today });
+    // Đọc đơn vị và số tiền trong cùng snapshot khi có thao tác đổi đơn vị đồng thời.
+    const result = await withWriteTransaction(await getDb(), (tx) =>
+      buildTransactionsCsv(tx, input, { today }),
+    );
     const headers = privateNoStoreHeaders({
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${result.fileName}"`,

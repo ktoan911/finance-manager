@@ -56,26 +56,34 @@ const advance = (amount: number, extra: Record<string, unknown> = {}) =>
   });
 
 describe("UI-12: expectedSourceRemaining", () => {
-  it("ứng kỳ sau: khớp → ghi; lệch → CONFLICT kèm số mới, không ghi", async () => {
-    // Kỳ B Ăn ngoài còn ¥26.000 (ca bắt buộc D6).
-    const preview = await advance(1_000, { dryRun: true });
-    expect(
-      preview.ok && preview.data.effects.find((e) => e.periodStart === B)?.remainingBefore,
-    ).toBe(26_000);
-    const n0 = await movementCount();
-    const stale = await advance(1_000, { expectedSourceRemaining: 30_000 });
-    expect(stale).toMatchObject({
-      ok: false,
-      error: {
-        code: "CONFLICT",
-        details: { expectedSourceRemaining: 30_000, currentSourceRemaining: 26_000 },
-        fieldErrors: { expectedSourceRemaining: ["Hiện còn ¥26.000"] },
-      },
-    });
-    expect(await movementCount()).toBe(n0);
-    expect(await advance(1_000, { expectedSourceRemaining: 26_000 })).toMatchObject({ ok: true });
-    expect(await movementCount()).toBe(n0 + 1);
-  });
+  it.each([
+    ["JPY", "¥30.000", "¥26.000"],
+    ["VND", "30.000\u00a0₫", "26.000\u00a0₫"],
+  ] as const)(
+    "ứng kỳ sau (%s): khớp → ghi; lệch → CONFLICT kèm số mới, không ghi",
+    async (currency, expectedMoney, currentMoney) => {
+      await t.db.update(s.settings).set({ currency });
+      // Kỳ B Ăn ngoài còn ¥26.000 (ca bắt buộc D6).
+      const preview = await advance(1_000, { dryRun: true });
+      expect(
+        preview.ok && preview.data.effects.find((e) => e.periodStart === B)?.remainingBefore,
+      ).toBe(26_000);
+      const n0 = await movementCount();
+      const stale = await advance(1_000, { expectedSourceRemaining: 30_000 });
+      expect(stale).toMatchObject({
+        ok: false,
+        error: {
+          code: "CONFLICT",
+          details: { expectedSourceRemaining: 30_000, currentSourceRemaining: 26_000 },
+          message: expect.stringContaining(`${expectedMoney} → ${currentMoney}`),
+          fieldErrors: { expectedSourceRemaining: [`Hiện còn ${currentMoney}`] },
+        },
+      });
+      expect(await movementCount()).toBe(n0);
+      expect(await advance(1_000, { expectedSourceRemaining: 26_000 })).toMatchObject({ ok: true });
+      expect(await movementCount()).toBe(n0 + 1);
+    },
+  );
 
   it("hai yêu cầu song song cùng số đã xem: yêu cầu sau thấy số đã đổi nên bị CONFLICT", async () => {
     const n0 = await movementCount();
@@ -111,6 +119,7 @@ describe("UI-12: expectedSourceRemaining", () => {
   });
 
   it("chuyển ngân sách: lệch → CONFLICT; không gửi trường thì hành vi cũ giữ nguyên", async () => {
+    await t.db.update(s.settings).set({ currency: "VND" });
     const base = {
       periodStart: A,
       fromCategoryId: FX.categories.groceries,
@@ -141,7 +150,11 @@ describe("UI-12: expectedSourceRemaining", () => {
     expect(parallel.filter((r) => r.ok)).toHaveLength(1);
     expect(parallel.find((r) => !r.ok)).toMatchObject({
       ok: false,
-      error: { code: "CONFLICT", details: { currentSourceRemaining: remaining - 500 } },
+      error: {
+        code: "CONFLICT",
+        details: { currentSourceRemaining: remaining - 500 },
+        fieldErrors: { expectedSourceRemaining: [expect.stringMatching(/\u00a0₫$/u)] },
+      },
     });
     expect(await movementCount()).toBe(n0 + 1);
     expect(await budgetActions.transferBudget({ ...base, idempotencyKey: key() })).toMatchObject({

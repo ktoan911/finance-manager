@@ -15,11 +15,13 @@ import {
 } from "./labels-ui";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { DateInput } from "@/components/forms/date-input";
+import { MoneyInput } from "@/components/forms/money-input";
+import { useMoney } from "@/components/providers/currency-provider";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { formatDateFullVi, addMonths, type LocalDate } from "@/domain/dates";
 import { parseMoneyInput } from "@/domain/money";
-import { Collapsible, IntInput, RateInput, SavingsMoneyInput } from "./bits";
+import { Collapsible, IntInput, RateInput } from "./bits";
 import {
   applyRateTable,
   draftEndDate,
@@ -96,6 +98,7 @@ export function CalculatorView({
 }) {
   const router = useRouter();
   const { draft, setDraft, setResult, result, stale, currency, money } = useSavings();
+  const { example, unitWord } = useMoney();
   const [errors, setErrors] = useState<DraftErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -160,13 +163,12 @@ export function CalculatorView({
             hint={`Có thể là ${money(0)}.`}
           >
             {(p) => (
-              <SavingsMoneyInput
-                currency={currency}
+              <MoneyInput
                 {...p}
                 data-field="initialDeposit"
                 value={draft.initialDeposit}
                 onValueChange={set("initialDeposit")}
-                placeholder="Ví dụ: 100000"
+                placeholder={example(100_000)}
               />
             )}
           </Field>
@@ -187,16 +189,15 @@ export function CalculatorView({
           <Field
             label={`Số góp mỗi tháng (${currency})`}
             error={err("monthlyDeposit")}
-            hint="Nhập số nguyên yên."
+            hint={`Nhập số nguyên ${unitWord}.`}
           >
             {(p) => (
-              <SavingsMoneyInput
-                currency={currency}
+              <MoneyInput
                 {...p}
                 data-field="monthlyDeposit"
                 value={draft.monthlyDeposit}
                 onValueChange={set("monthlyDeposit")}
-                placeholder="Ví dụ: 25000"
+                placeholder={example(25_000)}
               />
             )}
           </Field>
@@ -455,8 +456,7 @@ export function CalculatorView({
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={`Số tiền cần rút (${currency})`} error={err("need.amount")}>
               {(p) => (
-                <SavingsMoneyInput
-                  currency={currency}
+                <MoneyInput
                   {...p}
                   data-field="need.amount"
                   value={draft.needAmount}
@@ -503,8 +503,7 @@ export function CalculatorView({
               hint="Không bắt buộc. Dùng để báo khi chưa đạt."
             >
               {(p) => (
-                <SavingsMoneyInput
-                  currency={currency}
+                <MoneyInput
                   {...p}
                   data-field="target"
                   value={draft.target}

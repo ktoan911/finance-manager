@@ -18,6 +18,7 @@ import {
 import { getDb } from "@/db/client";
 import * as s from "@/db/schema";
 import type { LocalDate } from "@/domain/dates";
+import { ZERO_YEN } from "@/domain/money";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
 import { revalidateFinancialPages } from "@/server/action-support";
@@ -35,8 +36,10 @@ import { settingsBlock } from "@/server/repo/views";
 
 /** Cài đặt sau khi ghi, đọc TRONG transaction (BE-7). */
 async function currentSettings(ex: Executor) {
-  const row = await settingsRepo.getSettings(ex);
-  return settingsBlock({ settings: row });
+  const row = await settingsRepo.readSettings(ex);
+  return row
+    ? settingsBlock({ settings: row })
+    : { ...settingsRepo.DEFAULT_SETTINGS, reserveAmount: ZERO_YEN };
 }
 
 /**
@@ -163,7 +166,7 @@ export async function updateSettings(
 /**
  * D18 "Đổi đơn vị tiền" (JPY ↔ VND). `relabel` giữ nguyên số; `convert` quy đổi mọi số tiền theo
  * `rateNum/rateDen` (half-even, dồn phần dư để tổng dòng tách/phân bổ không lệch). Một
- * transaction, idempotent theo `idempotencyKey`. `dryRun` trả số bản ghi bị ảnh hưởng, không ghi.
+ * transaction, idempotent theo `idempotencyKey`. `dryRun` trả số bản ghi và ví dụ, không ghi.
  * Kỳ đã chốt nhận cờ xem lại. Nên tải bản sao lưu trước khi quy đổi.
  */
 export async function changeCurrency(
@@ -191,6 +194,7 @@ export async function changeCurrency(
         rateDen: r.rateDen,
         affected: r.affected,
         affectedTotal: r.affectedTotal,
+        examples: r.examples,
         flaggedPeriods: r.flaggedPeriodIds.length,
         changeId: r.changeId,
         settings: out.settings,

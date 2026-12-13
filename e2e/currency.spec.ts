@@ -73,6 +73,41 @@ test("quy đổi theo tỷ giá 1 JPY = 180 VND: ca bắt buộc nhân tỷ giá
   await expect(page.getByTestId("advance-summary")).toContainText(`Kỳ sau còn 4.680.000${NBSP}₫`);
 });
 
+test("Tiết kiệm dùng ô tiền của sổ và giữ nhãn đơn vị của kịch bản cũ", async ({ page }) => {
+  const name = `Tiết kiệm bằng yên ${Date.now()}`;
+  await page.goto("/tiet-kiem");
+  const yenInput = page.getByLabel("Số tiền ban đầu (JPY)");
+  await expect(yenInput.locator("..").getByText("¥", { exact: true })).toBeVisible();
+  await yenInput.fill("¥50,000");
+  await yenInput.blur();
+  await expect(yenInput).toHaveValue("50.000");
+  await page.getByRole("button", { name: "Tính và so sánh" }).click();
+  await page.getByRole("button", { name: "Lưu kịch bản" }).click();
+  const dialog = page.getByTestId("save-scenario-dialog");
+  await dialog.getByLabel("Tên kịch bản").fill(name);
+  await dialog.getByRole("button", { name: "Lưu kịch bản" }).click();
+  await expect(dialog).toBeHidden();
+
+  await changeCurrency(page, "relabel");
+  await page.goto("/tiet-kiem");
+  const dongInput = page.getByLabel("Số tiền ban đầu (VND)");
+  await expect(dongInput.locator("..").getByText("₫", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nhập số nguyên đồng.", { exact: true })).toBeVisible();
+  await dongInput.fill("１２３.０００ ₫");
+  await dongInput.blur();
+  await expect(dongInput).toHaveValue("123.000");
+
+  await page.getByRole("link", { name: "Tính ngược" }).click();
+  const target = page.getByLabel("Mục tiêu (VND)");
+  await target.fill("999.000đ");
+  await target.blur();
+  await expect(target).toHaveValue("999.000");
+
+  await page.getByRole("link", { name: "Đã lưu" }).click();
+  const scenario = page.getByTestId("scenario-item").filter({ hasText: name });
+  await expect(scenario.getByTestId("currency-badge")).toHaveText("Lưu theo ¥");
+});
+
 test("D16.2: bỏ dòng tách có chia tiền → liệt kê liên kết rồi gửi lại với confirmDetach", async ({
   page,
 }) => {

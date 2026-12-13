@@ -1,6 +1,6 @@
 import type { LocalDate } from "@/domain/dates";
 import type { Currency, Yen } from "@/domain/money";
-import type { BudgetMode, RolloverPolicy } from "../enums";
+import type { BudgetMode, CurrencyChangeMode, RolloverPolicy } from "../enums";
 import type { CategoryRef, GoalRef } from "./common";
 
 export interface CategorySettingsVM extends CategoryRef {
@@ -19,6 +19,25 @@ export interface PayScheduleEntryVM {
   budgetMode: BudgetMode;
   effectiveFrom: LocalDate;
   createdAt: number;
+}
+
+export interface CurrencyChangeEntryVM {
+  id: string;
+  /** Thời điểm ghi, ms epoch. */
+  createdAt: number;
+  from: Currency;
+  to: Currency;
+  mode: CurrencyChangeMode;
+  rateNum: number | null;
+  rateDen: number | null;
+}
+
+export interface CurrencyChangeExampleVM {
+  table: string;
+  recordId: string | number;
+  label: string;
+  before: number;
+  after: number;
 }
 
 export interface SettingsVM {
@@ -40,6 +59,8 @@ export interface SettingsVM {
     /** Mốc sớm nhất mà một thay đổi lịch mới có thể áp dụng (= hết kỳ cuối đã tạo). */
     nextEffectiveFrom: LocalDate;
   };
+  /** Lịch sử đổi đơn vị (D18), mới nhất trước. */
+  currencyChanges: CurrencyChangeEntryVM[];
   categories: CategorySettingsVM[];
   goals: GoalRef[];
 }

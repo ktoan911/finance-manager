@@ -9,8 +9,9 @@ import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { addMonths, formatDateFullVi, isBusinessDate, type LocalDate } from "@/domain/dates";
+import { MoneyInput } from "@/components/forms/money-input";
 import { parseMoneyInput } from "@/domain/money";
-import { Collapsible, IntInput, SavingsMoneyInput, SuggestionList } from "./bits";
+import { Collapsible, IntInput, SuggestionList } from "./bits";
 import { parseDraft, type DraftErrors, type SavingsDraft } from "./draft-model";
 import { SaveScenarioDialog, type SaveScenarioAction } from "./save-scenario-dialog";
 import { useSavings, type SavingsCalcActions } from "./savings-context";
@@ -265,8 +266,7 @@ export function ReverseView({
           )}
           <Field label={`Mục tiêu (${currency})`} error={errors.target}>
             {(p) => (
-              <SavingsMoneyInput
-                currency={currency}
+              <MoneyInput
                 {...p}
                 value={draft.target}
                 onValueChange={(v) => setDraft((d) => ({ ...d, target: v }))}
@@ -275,8 +275,7 @@ export function ReverseView({
           </Field>
           <Field label={`Số tiền ban đầu (${currency})`} error={errors.initialDeposit}>
             {(p) => (
-              <SavingsMoneyInput
-                currency={currency}
+              <MoneyInput
                 {...p}
                 value={draft.initialDeposit}
                 onValueChange={(v) => setDraft((d) => ({ ...d, initialDeposit: v }))}
@@ -309,8 +308,7 @@ export function ReverseView({
             <>
               <Field label={`Mức góp mỗi tháng (${currency})`} error={errors.monthlyDeposit}>
                 {(p) => (
-                  <SavingsMoneyInput
-                    currency={currency}
+                  <MoneyInput
                     {...p}
                     value={draft.monthlyDeposit}
                     onValueChange={(v) => setDraft((d) => ({ ...d, monthlyDeposit: v }))}

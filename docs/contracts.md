@@ -70,6 +70,7 @@ kiểu backend nhận sau parse). Trường tiền nhận cả số lẫn chuỗ
 | Nhóm      | Action (`src/server/actions/…`)                                                                                                                                                                             | Schema                                                             | idempotencyKey                  |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------- |
 | Thiết lập | `settings.completeOnboarding`, `settings.updateSettings`                                                                                                                                                    | `completeOnboarding…`, `updateSettings…`                           | –                               |
+| Đơn vị tiền | `settings.changeCurrency` | `changeCurrencyInputSchema` | có |
 | Tài khoản | `accounts.createAccount`, `updateAccount`, `archiveAccount`                                                                                                                                                 | `create/update/archiveAccount…`                                    | tạo: có (FND-3)                 |
 | Danh mục  | `categories.createCategory`, `updateCategory`, `archiveCategory`                                                                                                                                            | có `rolloverPolicy`, `defaultLimit` (D6a)                          | tạo: có (FND-3)                 |
 | Giao dịch | `transactions.createTransaction`, `updateTransaction`, `deleteTransaction`                                                                                                                                  | union theo `type`; dòng tách tổng = amount                         | tạo: có                         |
@@ -80,6 +81,12 @@ kiểu backend nhận sau parse). Trường tiền nhận cả số lẫn chuỗ
 - Sửa có `expectedUpdatedAt?` (optimistic concurrency → `CONFLICT`).
 - `transferBudget`, `advanceBudget`, `closePeriod` có `dryRun`: không ghi, trả cùng dạng dữ liệu + cảnh báo,
   để UI xác nhận trước (D6 "UI phải xác nhận lại").
+- `changeCurrency({ dryRun: true, … })` trả thêm `ChangeCurrencyResult.examples` (D18).
+  Mỗi phần tử có `table`, `recordId`, `label`, `before`, `after`. Máy chủ chọn tối đa 5 bản ghi
+  thực tiêu biểu từ giao dịch, số dư đầu, hạn mức cơ bản, mục tiêu quỹ và dự phòng.
+  `before` và `after` là số nguyên lần lượt theo `from` và `to`. Khi chỉ đổi ký hiệu, hai số bằng nhau.
+  Khi quy đổi, `after` lấy từ cùng phép tính dùng lúc ghi, kể cả làm tròn theo nhóm.
+  Mảng rỗng khi không có bản ghi phù hợp, khi ghi hoặc khi phát lại thao tác đã ghi.
 - Khóa idempotency: client sinh `crypto.randomUUID()` **một lần mỗi lần mở form**, gửi lại y nguyên khi retry.
 
 Mẫu gọi từ Client Component:
@@ -122,6 +129,10 @@ export async function createTransaction(
 | Dòng tiền | `getCashflow({ time? })`                        | `CashflowVM`                            |
 | Cài đặt   | `getSettings()`, `getAppStatus()`               | `SettingsVM`, `AppStatusVM`             |
 | Form      | `getFormOptions()`                              | `FormOptionsVM`                         |
+
+`SettingsVM.currencyChanges` là lịch sử từ bảng `currency_changes`, mới nhất trước. Mỗi mục có
+`id`, `createdAt` (ms epoch, hiển thị theo giờ Tokyo), `from`, `to`, `mode`, `rateNum` và `rateDen`.
+Hai trường tỷ giá bằng `null` khi chỉ đổi ký hiệu, còn khi quy đổi thì 1 `from` = `rateNum / rateDen` `to`.
 
 Điểm chính:
 
