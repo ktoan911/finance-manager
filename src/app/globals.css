@@ -58,6 +58,25 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  /* Thang chữ (tương thích `text-*`; code mới dùng `type-*` vì hàm `cn` coi `text-*` tùy biến là màu). */
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.125rem;
+  --text-kpi: 2.25rem;
+  --text-kpi--line-height: 2.75rem;
+  --text-kpi-lg: 3rem;
+  --text-kpi-lg--line-height: 3.5rem;
+  --text-kpi-2: 1.5rem;
+  --text-kpi-2--line-height: 2rem;
+  --text-kpi-2-lg: 1.75rem;
+  --text-kpi-2-lg--line-height: 2.25rem;
+  --text-page: 1.625rem;
+  --text-page--line-height: 2.125rem;
+  --text-page-lg: 2rem;
+  --text-page-lg--line-height: 2.5rem;
+  --text-block: 1.125rem;
+  --text-block--line-height: 1.625rem;
+  --text-block-lg: 1.25rem;
+  --text-block-lg--line-height: 1.75rem;
   --breakpoint-desk: 75rem;
 }
 
@@ -214,6 +233,11 @@
 }
 
 @layer base {
+  /* Vùng cuộn ngang của bảng là khối chứa cho phần tử sr-only (position: absolute) bên trong,
+     để chúng không kéo rộng trang trên mobile. */
+  :where(.overflow-x-auto, .overflow-auto) {
+    position: relative;
+  }
   * {
     @apply border-border;
   }

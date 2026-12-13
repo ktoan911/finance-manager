@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -18,7 +20,6 @@ import {
   type UpdateAccountInput,
 } from "@/contracts";
 import type { LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,7 +39,7 @@ import {
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/states/empty-state";
 import {
@@ -71,6 +72,7 @@ function AccountForm({
   onDone: (mode: "create" | "edit") => void;
   onCancel: () => void;
 }) {
+  const money = useMoney();
   const form = useActionForm();
   const ref = useRef<HTMLFormElement>(null);
   const [name, setName] = useState(initial?.name ?? "");
@@ -90,14 +92,16 @@ function AccountForm({
     const v: FieldErrors = {};
     if (!name.trim()) v.name = ["Nhập tên tài khoản."];
     if (!type) v.type = ["Chọn loại tài khoản."];
-    const m = moneyError(opening, { allowZero: true });
+    const m = money.error(opening, { allowZero: true });
     if (m)
       v.openingBalance = [
-        isCard ? "Nhập dư nợ từ 0 trở lên." : "Nhập số dư đầu bằng số nguyên yên, kể cả 0.",
+        isCard
+          ? "Nhập dư nợ từ 0 trở lên."
+          : `Nhập số dư đầu bằng số nguyên ${money.unitWord}, kể cả 0.`,
       ];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
-    const raw = readYen(opening) ?? 0;
+    const raw = money.read(opening) ?? 0;
     // Thẻ: nhập dư nợ không âm, lưu thành số dư âm (design-spec mục 2).
     const openingBalance = isCard ? -raw : raw;
     const r = await form.run((idempotencyKey) =>
@@ -168,7 +172,7 @@ function AccountForm({
           )}
         </Field>
         <Field
-          label={isCard ? "Dư nợ đầu (JPY)" : "Số dư đầu (JPY)"}
+          label={money.label(isCard ? "Dư nợ đầu" : "Số dư đầu")}
           error={firstError(all, "openingBalance")}
           hint={isCard ? "Nhập dư nợ, ví dụ 12000." : "Nhập số dư tại ngày bạn chọn."}
         >
@@ -212,6 +216,7 @@ function AccountForm({
 
 /** Trang Tài khoản: danh sách, số dư, tạo/sửa/lưu trữ, cờ tính vào dòng tiền (design-spec mục 5). */
 export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: AccountActions }) {
+  const money = useMoney();
   const router = useRouter();
   const [tab, setTab] = useState<"active" | "archived">("active");
   const [editing, setEditing] = useState<AccountVM | "new" | null>(null);
@@ -289,11 +294,11 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
   const balance = (a: AccountVM) => (
     <span className="flex flex-col items-end">
       <span className={cn("num font-semibold", a.balance < 0 && "text-negative")}>
-        {formatYen(a.balance)}
+        {money.format(a.balance)}
       </span>
       {a.type === "credit_card" && a.balance < 0 ? (
         <span className="num type-caption font-medium text-muted-foreground">
-          Dư nợ {formatYen(-a.balance)}
+          Dư nợ {money.format(-a.balance)}
         </span>
       ) : null}
     </span>
@@ -313,15 +318,15 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
       <dl className="grid grid-cols-3 gap-3 rounded-xl border border-border bg-card p-4 text-sm">
         <div>
           <dt className="text-muted-foreground">Số dư tính vào dòng tiền</dt>
-          <dd className="num type-kpi-2 font-[650]">{formatYen(vm.totals.liquid)}</dd>
+          <dd className="num type-kpi-2 font-[650]">{money.format(vm.totals.liquid)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Dư nợ thẻ</dt>
-          <dd className="num type-kpi-2 font-[650]">{formatYen(vm.totals.creditCardDebt)}</dd>
+          <dd className="num type-kpi-2 font-[650]">{money.format(vm.totals.creditCardDebt)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Tổng số dư</dt>
-          <dd className="num type-kpi-2 font-[650]">{formatYen(vm.totals.net)}</dd>
+          <dd className="num type-kpi-2 font-[650]">{money.format(vm.totals.net)}</dd>
         </div>
       </dl>
       {/* FE-3: bộ lọc danh sách là nhóm nút bật/tắt (không phải tab thiếu tabpanel). */}
@@ -453,9 +458,9 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
                 <dt className="text-muted-foreground">
                   Số dư đầu · {fmtDateFull(detail.openingDate)}
                 </dt>
-                <dd className="num text-right">{formatYen(detail.openingBalance)}</dd>
+                <dd className="num text-right">{money.format(detail.openingBalance)}</dd>
                 <dt className="text-muted-foreground">Số dư hiện tại · {fmtDateFull(vm.asOf)}</dt>
-                <dd className="num text-right font-semibold">{formatYen(detail.balance)}</dd>
+                <dd className="num text-right font-semibold">{money.format(detail.balance)}</dd>
                 <dt className="text-muted-foreground">Số giao dịch</dt>
                 <dd className="num text-right">{detail.transactionCount}</dd>
                 <dt className="text-muted-foreground">Tính vào dòng tiền</dt>

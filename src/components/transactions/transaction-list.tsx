@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -13,7 +15,6 @@ import type {
   TransactionRowVM,
 } from "@/contracts";
 import type { LocalDate, PeriodKind } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
@@ -74,11 +75,12 @@ function accountText(t: TransactionRowVM): React.ReactNode {
 }
 
 function AmountCell({ t, filteredByAccount }: { t: TransactionRowVM; filteredByAccount: boolean }) {
+  const money = useMoney();
   const value = t.type === "transfer" && !filteredByAccount ? t.amount : t.signedAmount;
   const positive = value > 0 && t.type !== "transfer";
   return (
     <span className={cn("num font-semibold whitespace-nowrap", positive && "text-positive")}>
-      {formatYen(value, { sign: positive ? "always" : "auto" })}
+      {money.format(value, { sign: positive ? "always" : "auto" })}
     </span>
   );
 }
@@ -153,6 +155,7 @@ export function TransactionList({
   defaultKind: PeriodKind;
   actions: TransactionListActions;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -218,8 +221,9 @@ export function TransactionList({
 
       <p className="text-sm text-muted-foreground" aria-live="polite">
         <span className="num">{vm.pagination.totalItems}</span> giao dịch · Thu{" "}
-        <span className="num font-medium text-foreground">{formatYen(vm.totals.income)}</span> · Chi{" "}
-        <span className="num font-medium text-foreground">{formatYen(vm.totals.spending)}</span>
+        <span className="num font-medium text-foreground">{money.format(vm.totals.income)}</span> ·
+        Chi{" "}
+        <span className="num font-medium text-foreground">{money.format(vm.totals.spending)}</span>
       </p>
 
       {vm.items.length === 0 ? (
@@ -392,7 +396,7 @@ export function TransactionList({
               </DialogHeader>
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">Số tiền</dt>
-                <dd className="num text-right font-semibold">{formatYen(viewing.amount)}</dd>
+                <dd className="num text-right font-semibold">{money.format(viewing.amount)}</dd>
                 <dt className="text-muted-foreground">Tài khoản</dt>
                 <dd className="text-right">{accountText(viewing)}</dd>
                 {viewing.splits.map((s, i) => (
@@ -402,7 +406,7 @@ export function TransactionList({
                         ? `Dòng ${i + 1} · ${s.category.name}`
                         : s.category.name}
                     </dt>
-                    <dd className="num text-right">{formatYen(s.amount)}</dd>
+                    <dd className="num text-right">{money.format(s.amount)}</dd>
                   </div>
                 ))}
                 {viewing.fee ? (
@@ -410,7 +414,7 @@ export function TransactionList({
                     <dt className="text-muted-foreground">
                       Phí chuyển · {viewing.fee.category.name}
                     </dt>
-                    <dd className="num text-right">{formatYen(viewing.fee.amount)}</dd>
+                    <dd className="num text-right">{money.format(viewing.fee.amount)}</dd>
                   </>
                 ) : null}
                 {viewing.feeOfTransactionId ? (
@@ -494,12 +498,12 @@ export function TransactionList({
           <>
             <p className="num font-medium">
               {describeTransaction(deleting)} · {fmtDateFull(deleting.date)} ·{" "}
-              {formatYen(deleting.amount)}
+              {money.format(deleting.amount)}
             </p>
             <p>Số dư, chi tiêu và ngân sách liên quan sẽ được tính lại.</p>
             {deleting.fee ? (
               <p className="font-semibold">
-                Khoản phí {formatYen(deleting.fee.amount)} đi kèm cũng sẽ được xóa.
+                Khoản phí {money.format(deleting.fee.amount)} đi kèm cũng sẽ được xóa.
               </p>
             ) : null}
             {deleting.inClosedPeriod ? (

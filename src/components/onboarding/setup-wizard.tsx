@@ -1,5 +1,15 @@
 "use client";
 
+import { CurrencyProvider, useMoney } from "@/components/providers/currency-provider";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import {
+  CURRENCIES,
+  CURRENCY_DEFAULTS,
+  DEFAULT_CURRENCY,
+  formatMoney,
+  type Currency,
+} from "@/domain/money";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -26,7 +36,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import {
   firstError,
@@ -35,7 +45,7 @@ import {
   type FieldErrors,
 } from "@/hooks/use-action-form";
 import { fmtRange } from "@/lib/ui/format";
-import { ACCOUNT_TYPE_UI } from "@/lib/ui/labels";
+import { ACCOUNT_TYPE_UI, CURRENCY_NAMES } from "@/lib/ui/labels";
 import { cn } from "@/lib/utils";
 
 interface AccountRow {
@@ -60,16 +70,33 @@ interface CategoryRow {
 const STEPS = ["Kỳ lương", "Tài khoản", "Danh mục"] as const;
 const STEP_ICONS = [CalendarDays, Wallet, Tag];
 
-/** Thiết lập ban đầu: ngày lương, số dư đầu từng tài khoản, danh mục + chính sách phần dư. */
-export function SetupWizard({
-  today,
-  alreadyCompleted,
-  completeOnboarding,
-}: {
+type WizardProps = {
   today: LocalDate;
   alreadyCompleted: boolean;
   completeOnboarding: (input: CompleteOnboardingInput) => Promise<Result<OnboardingResult>>;
-}) {
+};
+
+/**
+ * Thiết lập ban đầu: đơn vị tiền (D18), ngày lương, số dư đầu từng tài khoản, danh mục + chính
+ * sách phần dư. Đơn vị nháp bọc toàn bộ wizard để mọi ô tiền và ví dụ đổi theo lựa chọn.
+ */
+export function SetupWizard(props: WizardProps) {
+  const [currency, setCurrency] = useState<Currency>(DEFAULT_CURRENCY);
+  return (
+    <CurrencyProvider currency={currency}>
+      <SetupWizardSteps {...props} onCurrencyChange={setCurrency} />
+    </CurrencyProvider>
+  );
+}
+
+function SetupWizardSteps({
+  today,
+  alreadyCompleted,
+  completeOnboarding,
+  onCurrencyChange,
+}: WizardProps & { onCurrencyChange: (c: Currency) => void }) {
+  const money = useMoney();
+  const [pendingCurrency, setPendingCurrency] = useState<Currency | null>(null);
   const router = useRouter();
   const form = useActionForm();
   const ref = useRef<HTMLDivElement>(null);
@@ -94,6 +121,14 @@ export function SetupWizard({
   );
   const [errors, setErrors] = useState<FieldErrors>({});
   const [stepError, setStepError] = useState<string | null>(null);
+  // Người dùng đã nhập số dư hoặc sửa hạn mức mẫu → đổi đơn vị cần hỏi trước.
+  const hasDraftAmounts =
+    accounts.some((a) => a.balance.trim() !== "") ||
+    categories.some((c) => {
+      const tpl = DEFAULT_CATEGORIES[c.key];
+      const def = tpl?.defaultLimit != null ? String(tpl.defaultLimit) : "";
+      return !tpl || c.limit !== def;
+    });
   const all = { ...form.fieldErrors, ...errors };
 
   useEffect(() => {
@@ -116,11 +151,11 @@ export function SetupWizard({
         if (!a.name.trim()) e[`accounts.${i}.name`] = ["Nhập tên tài khoản."];
         if (!isLocalDate(a.date))
           e[`accounts.${i}.openingDate`] = ["Nhập ngày hợp lệ, ví dụ 13/12/2026."];
-        if (moneyError(a.balance, { allowZero: true }) && a.balance.trim() !== "") {
+        if (money.error(a.balance, { allowZero: true }) && a.balance.trim() !== "") {
           e[`accounts.${i}.openingBalance`] = [
             a.type === "credit_card"
               ? "Nhập dư nợ từ 0 trở lên."
-              : "Nhập số dư đầu bằng số nguyên yên, kể cả 0.",
+              : `Nhập số dư đầu bằng số nguyên ${money.unitWord}, kể cả 0.`,
           ];
         }
       });
@@ -129,8 +164,10 @@ export function SetupWizard({
       categories.forEach((c, i) => {
         if (!c.enabled) return;
         if (!c.name.trim()) e[`categories.${i}.name`] = ["Nhập tên danh mục."];
-        if (c.kind === "expense" && c.limit.trim() && moneyError(c.limit, { allowZero: true })) {
-          e[`categories.${i}.defaultLimit`] = ["Nhập hạn mức là số nguyên yên từ 0 trở lên."];
+        if (c.kind === "expense" && c.limit.trim() && money.error(c.limit, { allowZero: true })) {
+          e[`categories.${i}.defaultLimit`] = [
+            `Nhập hạn mức là số nguyên ${money.unitWord} từ 0 trở lên.`,
+          ];
         }
       });
     }
@@ -169,8 +206,9 @@ export function SetupWizard({
       completeOnboarding({
         payDay: pd,
         budgetMode: mode,
+        currency: money.currency,
         accounts: accounts.map((a) => {
-          const raw = readYen(a.balance) ?? 0;
+          const raw = money.read(a.balance) ?? 0;
           return {
             name: a.name.trim(),
             type: a.type,
@@ -184,7 +222,7 @@ export function SetupWizard({
           kind: c.kind,
           spendingGroup: c.kind === "expense" ? (c.spendingGroup ?? "flexible") : null,
           rolloverPolicy: c.policy,
-          defaultLimit: c.kind === "expense" && c.limit.trim() ? readYen(c.limit) : null,
+          defaultLimit: c.kind === "expense" && c.limit.trim() ? money.read(c.limit) : null,
         })),
       }),
     );
@@ -294,6 +332,43 @@ export function SetupWizard({
 
       {step === 0 ? (
         <div className="grid gap-4 sm:grid-cols-2">
+          <fieldset className="sm:col-span-2" data-testid="currency-choice">
+            <legend className="mb-1.5 text-sm font-medium">Đơn vị tiền</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {CURRENCIES.map((c) => (
+                <label
+                  key={c}
+                  className={cn(
+                    "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3",
+                    money.currency === c ? "border-primary bg-accent" : "border-input bg-card",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="currency"
+                    value={c}
+                    checked={money.currency === c}
+                    onChange={() => {
+                      if (c === money.currency) return;
+                      // Đã nhập số vào bản nháp → hỏi trước (copy-vi-currency "Đổi trong bản nháp").
+                      if (hasDraftAmounts) setPendingCurrency(c);
+                      else onCurrencyChange(c);
+                    }}
+                    className="mt-1 size-4 accent-[var(--primary)]"
+                  />
+                  <span className="text-sm">
+                    <span className="block font-medium">{CURRENCY_NAMES[c]}</span>
+                    <span className="num text-muted-foreground">
+                      Cách hiển thị: {formatMoney(CURRENCY_DEFAULTS[c].exampleAmount, c)}.
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <p className="mt-1.5 type-caption font-medium text-muted-foreground">
+              Sổ Tiền dùng một đơn vị tiền cho toàn bộ sổ.
+            </p>
+          </fieldset>
           <Field
             label="Ngày nhận lương"
             hint="Ví dụ: 25 · Nếu tháng có ít ngày hơn, Sổ Tiền dùng ngày cuối tháng."
@@ -388,7 +463,7 @@ export function SetupWizard({
                   )}
                 </Field>
                 <Field
-                  label={card ? "Dư nợ đầu (JPY)" : "Số dư đầu (JPY)"}
+                  label={money.label(card ? "Dư nợ đầu" : "Số dư đầu")}
                   error={firstError(all, `accounts.${i}.openingBalance`)}
                 >
                   {(p) => (
@@ -583,6 +658,19 @@ export function SetupWizard({
           </Button>
         )}
       </div>
+      <ConfirmDialog
+        open={pendingCurrency !== null}
+        onOpenChange={(o) => !o && setPendingCurrency(null)}
+        title="Đổi đơn vị cho bản nháp?"
+        cancelLabel="Quay lại"
+        confirmLabel="Đổi đơn vị cho bản nháp"
+        onConfirm={() => {
+          if (pendingCurrency) onCurrencyChange(pendingCurrency);
+          setPendingCurrency(null);
+        }}
+      >
+        <p>Các số dư và hạn mức bạn đã nhập sẽ giữ nguyên con số và dùng đơn vị mới.</p>
+      </ConfirmDialog>
     </div>
   );
 }

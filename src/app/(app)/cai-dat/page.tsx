@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SettingsWave3Links } from "@/components/rules/settings-links";
 import { SettingsView } from "@/components/settings/settings-view";
 import { archiveCategory, createCategory, updateCategory } from "@/server/actions/categories";
-import { updateSettings } from "@/server/actions/settings";
+import { changeCurrency, updateSettings } from "@/server/actions/settings";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getSettings } from "@/server/queries/settings";
 
@@ -16,7 +16,13 @@ export default async function SettingsPage() {
     <div className="flex flex-col gap-5">
       <SettingsView
         vm={vm}
-        actions={{ updateSettings, createCategory, updateCategory, archiveCategory }}
+        actions={{
+          updateSettings,
+          createCategory,
+          updateCategory,
+          archiveCategory,
+          changeCurrency,
+        }}
       />
       <SettingsWave3Links />
     </div>

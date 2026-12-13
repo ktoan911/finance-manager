@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -12,7 +14,6 @@ import type {
   PeopleBalancesVM,
   PersonRef,
 } from "@/contracts/wave3";
-import { formatYen } from "@/domain/money";
 import { KpiCard } from "@/components/common/kpi-card";
 import { TextLink } from "@/components/common/text-link";
 import { Field, FormError } from "@/components/forms/field";
@@ -30,6 +31,7 @@ export interface PeopleActions {
 
 /** Danh sách người chi hộ/chia tiền và số còn cần nhận (wave3-spec §4). */
 export function PeopleView({ vm, actions }: { vm: PeopleBalancesVM; actions: PeopleActions }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const formRef = useRef<HTMLFormElement>(null);
@@ -66,7 +68,7 @@ export function PeopleView({ vm, actions }: { vm: PeopleBalancesVM; actions: Peo
   };
 
   const row = (p: PeopleBalancesVM["people"][number]) => {
-    const status = personStatus(p.owed, p.received, p.outstanding, p.name);
+    const status = personStatus(p.owed, p.received, p.outstanding, p.name, money.currency);
     return (
       <li
         key={p.id}
@@ -78,15 +80,15 @@ export function PeopleView({ vm, actions }: { vm: PeopleBalancesVM; actions: Peo
         </span>
         <span className="num text-sm md:text-right">
           <span className="text-muted-foreground md:sr-only">Phải trả </span>
-          {formatYen(p.owed)}
+          {money.format(p.owed)}
         </span>
         <span className="num text-sm md:text-right">
           <span className="text-muted-foreground md:sr-only">Đã nhận </span>
-          {formatYen(p.received)}
+          {money.format(p.received)}
         </span>
         <span className="num text-sm font-semibold md:text-right">
           <span className="font-normal text-muted-foreground md:sr-only">Còn cần nhận </span>
-          {formatYen(Math.max(0, p.outstanding))}
+          {money.format(Math.max(0, p.outstanding))}
           <span className="block text-caption font-medium text-muted-foreground">{status}</span>
         </span>
         <Button
@@ -108,11 +110,11 @@ export function PeopleView({ vm, actions }: { vm: PeopleBalancesVM; actions: Peo
         <KpiCard
           testId="people-outstanding"
           label="Còn cần nhận"
-          value={formatYen(vm.people.reduce((a, p) => a + Math.max(0, p.outstanding), 0))}
+          value={money.format(vm.people.reduce((a, p) => a + Math.max(0, p.outstanding), 0))}
           caption={(() => {
             const back = vm.people.reduce((a, p) => a + Math.max(0, -p.outstanding), 0);
             return back > 0
-              ? `Tổng các phần người khác còn phải trả bạn. Cần trả lại ${formatYen(back)} cho người đã trả dư sau hoàn tiền.`
+              ? `Tổng các phần người khác còn phải trả bạn. Cần trả lại ${money.format(back)} cho người đã trả dư sau hoàn tiền.`
               : "Tổng các phần người khác còn phải trả bạn.";
           })()}
         />

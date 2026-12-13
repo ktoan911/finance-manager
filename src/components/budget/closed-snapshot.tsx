@@ -1,3 +1,7 @@
+"use client";
+
+import { useMoney } from "@/components/providers/currency-provider";
+
 import { LockKeyhole } from "lucide-react";
 import {
   UNASSIGNED_LABEL,
@@ -6,7 +10,6 @@ import {
   type UnassignedFundVM,
 } from "@/contracts";
 import { tokyoDateOf, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +37,7 @@ export function ClosedSnapshotPanel({
   today: LocalDate;
   showLive: boolean;
 }) {
+  const money = useMoney();
   const rows: Row[] = [];
   const seen = new Set<string>();
   for (const s of snapshot.lines) {
@@ -56,11 +60,11 @@ export function ClosedSnapshotPanel({
   const closedDay = fmtDate(tokyoDateOf(Date.parse(snapshot.closedAt)), today);
   const anyChange = rows.some(changed) || lines.some((l) => l.snapshotDiff);
   const live = showLive || anyChange;
-  const cell = (v: number | undefined) => (v === undefined ? "—" : formatYen(v));
+  const cell = (v: number | undefined) => (v === undefined ? "—" : money.format(v));
   const deltaText = (r: Row) => {
     const d =
       r.snap && r.live ? r.live.remaining - r.snap.remaining : r.live ? r.live.remaining : 0;
-    return d === 0 ? "¥0" : formatYen(d, { sign: "always" });
+    return d === 0 ? money.format(0) : money.format(d, { sign: "always" });
   };
   // Mục có thay đổi lên đầu (giữ thứ tự gốc trong mỗi nhóm).
   const ordered = live ? [...rows.filter(changed), ...rows.filter((r) => !changed(r))] : rows;

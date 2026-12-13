@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { BudgetLineVM } from "@/contracts";
-import { formatYen } from "@/domain/money";
+import { formatMoney, type Currency } from "@/domain/money";
 import { budgetStatusText } from "@/lib/ui/budget-status";
 import { cn } from "@/lib/utils";
 
@@ -44,15 +44,18 @@ export function BudgetBar({
 /** Danh sách "Ngân sách theo danh mục" trên Tổng quan. `spentHref` mở Giao dịch đã lọc. */
 export function BudgetBarList({
   lines,
+  currency,
   spentHref,
 }: {
   lines: BudgetLineVM[];
+  /** D18: rendered từ Server Component nên nhận đơn vị qua props (không dùng hook). */
+  currency: Currency;
   spentHref: (categoryId: string) => string;
 }) {
   return (
     <ul className="flex flex-col divide-y divide-border">
       {lines.map((line) => {
-        const status = budgetStatusText(line);
+        const status = budgetStatusText(line, currency);
         return (
           <li key={line.category.id} className="flex flex-col gap-1.5 py-2.5 first:pt-0 last:pb-0">
             <div className="flex items-baseline justify-between gap-2">
@@ -70,9 +73,9 @@ export function BudgetBarList({
               <span>
                 Đã chi{" "}
                 <span className="amt num font-semibold text-foreground underline-offset-4">
-                  {formatYen(line.spent)}
+                  {formatMoney(line.spent, currency)}
                 </span>{" "}
-                / <span className="num">{formatYen(line.adjustedLimit)}</span>
+                / <span className="num">{formatMoney(line.adjustedLimit, currency)}</span>
                 <span className="sr-only"> · {line.category.name}, xem giao dịch</span>
               </span>
             </Link>
@@ -84,7 +87,7 @@ export function BudgetBarList({
 }
 
 /** Bảng tương đương cho thanh ngân sách. */
-export function BudgetBarTable({ lines }: { lines: BudgetLineVM[] }) {
+export function BudgetBarTable({ lines, currency }: { lines: BudgetLineVM[]; currency: Currency }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
       <table className="w-full text-sm">
@@ -114,12 +117,12 @@ export function BudgetBarTable({ lines }: { lines: BudgetLineVM[] }) {
               <th scope="row" className="px-3 py-2 text-left font-medium">
                 {l.category.name}
               </th>
-              <td className="num px-3 py-2 text-right">{formatYen(l.spent)}</td>
-              <td className="num px-3 py-2 text-right">{formatYen(l.adjustedLimit)}</td>
+              <td className="num px-3 py-2 text-right">{formatMoney(l.spent, currency)}</td>
+              <td className="num px-3 py-2 text-right">{formatMoney(l.adjustedLimit, currency)}</td>
               <td className={cn("num px-3 py-2 text-right", l.remaining < 0 && "text-over-budget")}>
-                {formatYen(l.remaining)}
+                {formatMoney(l.remaining, currency)}
               </td>
-              <td className="px-3 py-2">{budgetStatusText(l).text}</td>
+              <td className="px-3 py-2">{budgetStatusText(l, currency).text}</td>
             </tr>
           ))}
         </tbody>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -22,13 +24,13 @@ import type {
   UpsertCostShareInput,
 } from "@/contracts/wave3";
 import type { LocalDate } from "@/domain/dates";
-import { formatYen, splitEvenly, yen } from "@/domain/money";
+import { splitEvenly, yen } from "@/domain/money";
 import { KpiCard } from "@/components/common/kpi-card";
 import { Money } from "@/components/common/money";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
 import { TextLink } from "@/components/common/text-link";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -68,6 +70,7 @@ export function TransactionSharing({
   today: LocalDate;
   actions: TransactionSharingActions;
 }) {
+  const money = useMoney();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [formKey, setFormKey] = useState(0);
   const isExpense = tx.type === "expense";
@@ -82,7 +85,7 @@ export function TransactionSharing({
   return (
     <div className="flex flex-col gap-5" data-testid="transaction-sharing">
       <p className="num text-sm text-muted-foreground">
-        {fmtDate(tx.date, today)} · {formatYen(tx.amount)} · {tx.account.name}
+        {fmtDate(tx.date, today)} · {money.format(tx.amount)} · {tx.account.name}
       </p>
       {!isExpense ? (
         <Notice>
@@ -121,10 +124,10 @@ export function TransactionSharing({
         <KpiCard
           testId="my-net-cost"
           label="Phần tôi thực sự chịu"
-          value={formatYen(share ? share.myNetCost : isExpense ? tx.amount : 0)}
+          value={money.format(share ? share.myNetCost : isExpense ? tx.amount : 0)}
           caption={
             share
-              ? `Phần của bạn ${formatYen(share.myShare)}${share.myRefunded ? `, đã hoàn ${formatYen(share.myRefunded)}` : ""}.`
+              ? `Phần của bạn ${money.format(share.myShare)}${share.myRefunded ? `, đã hoàn ${money.format(share.myRefunded)}` : ""}.`
               : "Chưa chia tiền: bạn chịu toàn bộ."
           }
         />
@@ -165,29 +168,35 @@ export function TransactionSharing({
                     <th scope="row" className="px-4 py-2 text-left font-medium">
                       {p.person.name}
                       <span className="block text-caption font-medium text-muted-foreground">
-                        {personStatus(p.amount, p.received, p.outstanding, p.person.name)}
+                        {personStatus(
+                          p.amount,
+                          p.received,
+                          p.outstanding,
+                          p.person.name,
+                          money.currency,
+                        )}
                       </span>
                     </th>
                     <td className="num px-4 py-2 text-right">
-                      {formatYen(p.received + p.outstanding)}
+                      {money.format(p.received + p.outstanding)}
                       {p.received + p.outstanding !== p.amount ? (
                         <span className="block text-caption font-medium text-muted-foreground">
-                          Gốc {formatYen(p.amount)}, hoàn{" "}
-                          {formatYen(p.amount - p.received - p.outstanding)}
+                          Gốc {money.format(p.amount)}, hoàn{" "}
+                          {money.format(p.amount - p.received - p.outstanding)}
                         </span>
                       ) : null}
                     </td>
-                    <td className="num px-4 py-2 text-right">{formatYen(p.received)}</td>
+                    <td className="num px-4 py-2 text-right">{money.format(p.received)}</td>
                     <td className="num px-4 py-2 text-right font-semibold">
                       {p.outstanding < 0 ? (
                         <>
-                          {formatYen(0)}
+                          {money.format(0)}
                           <span className="block text-caption font-medium text-warning">
-                            Cần trả lại {formatYen(-p.outstanding)}
+                            Cần trả lại {money.format(-p.outstanding)}
                           </span>
                         </>
                       ) : (
-                        formatYen(p.outstanding)
+                        money.format(p.outstanding)
                       )}
                     </td>
                   </tr>
@@ -197,12 +206,12 @@ export function TransactionSharing({
           </div>
           <p className="text-caption font-medium text-muted-foreground">
             Khoản nhận lại làm giảm số đang chờ nhận của người đó. Còn cần nhận tổng{" "}
-            {formatYen(outstanding)}
+            {money.format(outstanding)}
             {payBack > 0 ? (
               <>
                 {" "}
-                · Cần trả lại {formatYen(payBack)} · Chênh lệch thu trừ trả{" "}
-                {formatYen(outstanding - payBack)}
+                · Cần trả lại {money.format(payBack)} · Chênh lệch thu trừ trả{" "}
+                {money.format(outstanding - payBack)}
               </>
             ) : null}
             .
@@ -223,8 +232,8 @@ export function TransactionSharing({
               <li key={l.splitId ?? i} className="flex flex-wrap justify-between gap-2 px-4 py-2">
                 <span className="font-medium">{l.category?.name ?? "Dòng chi"}</span>
                 <span className="num text-muted-foreground">
-                  Gốc {formatYen(l.original)} · Đã hoàn {formatYen(l.refunded)} · Còn có thể hoàn{" "}
-                  {formatYen(l.refundable)}
+                  Gốc {money.format(l.original)} · Đã hoàn {money.format(l.refunded)} · Còn có thể
+                  hoàn {money.format(l.refundable)}
                 </span>
               </li>
             ))}
@@ -233,7 +242,7 @@ export function TransactionSharing({
             <ul className="flex flex-col gap-1 text-sm">
               {refund.refunds.map((r) => (
                 <li key={r.refundTransactionId} className="num">
-                  Khoản liên quan · Hoàn tiền {fmtDateFull(r.date)} · {formatYen(r.amount)}
+                  Khoản liên quan · Hoàn tiền {fmtDateFull(r.date)} · {money.format(r.amount)}
                 </li>
               ))}
             </ul>
@@ -249,7 +258,7 @@ export function TransactionSharing({
         open={dialog === "split" || dialog === "paid_for_others"}
         onOpenChange={(o) => !o && setDialog(null)}
         title={dialog === "split" ? "Chia tiền" : "Chi hộ"}
-        description={`Giao dịch gốc · ${fmtDate(tx.date, today)} · ${formatYen(tx.amount)}`}
+        description={`Giao dịch gốc · ${fmtDate(tx.date, today)} · ${money.format(tx.amount)}`}
         testId="cost-share-dialog"
       >
         {dialog === "split" || dialog === "paid_for_others" ? (
@@ -269,7 +278,7 @@ export function TransactionSharing({
         open={dialog === "refund"}
         onOpenChange={(o) => !o && setDialog(null)}
         title="Ghi hoàn tiền"
-        description={`Giao dịch gốc · ${describe(tx)} · ${formatYen(tx.amount)}`}
+        description={`Giao dịch gốc · ${describe(tx)} · ${money.format(tx.amount)}`}
         testId="refund-dialog"
       >
         {dialog === "refund" ? (
@@ -329,6 +338,7 @@ function CostShareForm({
   actions: TransactionSharingActions;
   onDone: () => void;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const [splitId, setSplitId] = useState(share?.splitId ?? tx.splits[0]?.id ?? "");
@@ -364,8 +374,8 @@ function CostShareForm({
     return { mine, others, remainder: amounts[amounts.length - 1]! - base };
   })();
   const amountOf = (i: number) =>
-    mode === "equal" && equal ? equal.others[i]! : (readYen(parts[i]!.amount) ?? 0);
-  const mine = mode === "equal" && equal ? equal.mine : (readYen(myShare) ?? 0);
+    mode === "equal" && equal ? equal.others[i]! : (money.read(parts[i]!.amount) ?? 0);
+  const mine = mode === "equal" && equal ? equal.mine : (money.read(myShare) ?? 0);
   const allocated = mine + parts.reduce((s, _, i) => s + amountOf(i), 0);
   const remaining = lineTotal - allocated;
   const othersTotal = allocated - mine;
@@ -375,9 +385,9 @@ function CostShareForm({
     const ids = parts.map((p) => p.personId).filter(Boolean);
     if (new Set(ids).size !== ids.length) return "Mỗi người một dòng.";
     if (parts.some((_, i) => amountOf(i) <= 0))
-      return "Nhập số nguyên yên lớn hơn 0 cho từng người.";
+      return `Nhập số nguyên ${money.unitWord} lớn hơn 0 cho từng người.`;
     if (kind === "split" && mine <= 0) return "Chia tiền cần có phần của bạn.";
-    if (remaining !== 0) return `Tổng các phần phải bằng ${formatYen(lineTotal)}.`;
+    if (remaining !== 0) return `Tổng các phần phải bằng ${money.format(lineTotal)}.`;
     return null;
   };
 
@@ -406,14 +416,14 @@ function CostShareForm({
     return (
       <div className="flex flex-col gap-3" data-testid="cost-share-preview">
         <p className="font-semibold">
-          Lưu cách chia {formatYen(lineTotal)}? Phần bạn chịu là {formatYen(mine)}, còn chờ nhận{" "}
-          {formatYen(othersTotal)}.
+          Lưu cách chia {money.format(lineTotal)}? Phần bạn chịu là {money.format(mine)}, còn chờ
+          nhận {money.format(othersTotal)}.
         </p>
         <ul className="flex flex-col gap-1 text-sm">
           {parts.map((p, i) => (
             <li key={p.key} className="num flex justify-between">
               <span>{nameOf(p, i)}</span>
-              <span>{formatYen(amountOf(i))}</span>
+              <span>{money.format(amountOf(i))}</span>
             </li>
           ))}
         </ul>
@@ -443,7 +453,7 @@ function CostShareForm({
             <NativeSelect {...p} value={splitId} onChange={(e) => setSplitId(e.target.value)}>
               {tx.splits.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.category.name} · {formatYen(s.amount)}
+                  {s.category.name} · {money.format(s.amount)}
                 </option>
               ))}
             </NativeSelect>
@@ -475,7 +485,7 @@ function CostShareForm({
       <Field label={kind === "split" ? "Phần tôi" : "Phần tôi (nếu có)"}>
         {(p) =>
           mode === "equal" ? (
-            <Input {...p} readOnly value={formatYen(mine)} className="num" />
+            <Input {...p} readOnly value={money.format(mine)} className="num" />
           ) : (
             <MoneyInput {...p} value={myShare} onValueChange={setMyShare} />
           )
@@ -530,7 +540,7 @@ function CostShareForm({
             <Field label={`Số tiền người ${i + 1}`} labelClassName="sr-only">
               {(fp) =>
                 mode === "equal" ? (
-                  <Input {...fp} readOnly value={formatYen(amountOf(i))} className="num" />
+                  <Input {...fp} readOnly value={money.format(amountOf(i))} className="num" />
                 ) : (
                   <MoneyInput
                     {...fp}
@@ -587,11 +597,11 @@ function CostShareForm({
         Thêm người
       </Button>
       <p className="num text-sm" aria-live="polite" data-testid="cost-share-summary">
-        Tổng tiền được chia {formatYen(lineTotal)} · Đã chia {formatYen(allocated)} ·{" "}
-        {remaining === 0 ? "Đã chia đủ" : `Còn phải chia ${formatYen(remaining)}`}
+        Tổng tiền được chia {money.format(lineTotal)} · Đã chia {money.format(allocated)} ·{" "}
+        {remaining === 0 ? "Đã chia đủ" : `Còn phải chia ${money.format(remaining)}`}
         {mode === "equal" && equal && equal.remainder > 0 && parts.length ? (
           <span className="block text-muted-foreground">
-            Phần lẻ {formatYen(equal.remainder)} được cộng vào phần của{" "}
+            Phần lẻ {money.format(equal.remainder)} được cộng vào phần của{" "}
             {nameOf(parts[parts.length - 1]!, parts.length - 1)}.
           </span>
         ) : null}
@@ -628,6 +638,7 @@ function RefundForm({
   actions: TransactionSharingActions;
   onDone: () => void;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const lines = refund.lines.filter((l) => l.refundable > 0);
@@ -638,7 +649,7 @@ function RefundForm({
   const [error, setError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const line = lines.find((l) => l.splitId === lineId) ?? lines[0];
-  const value = readYen(amount) ?? 0;
+  const value = money.read(amount) ?? 0;
 
   if (!line) return <Notice>Dòng này đã được hoàn đủ.</Notice>;
 
@@ -673,7 +684,7 @@ function RefundForm({
     return (
       <div className="flex flex-col gap-3">
         <p className="font-semibold">
-          Ghi hoàn {formatYen(value)} cho {describe(tx)}?
+          Ghi hoàn {money.format(value)} cho {describe(tx)}?
         </p>
         <p className="num text-sm">
           {fmtDateFull(date as LocalDate)} · {accounts.find((a) => a.id === accountId)?.name} ·{" "}
@@ -700,7 +711,7 @@ function RefundForm({
             <NativeSelect {...p} value={lineId} onChange={(e) => setLineId(e.target.value)}>
               {lines.map((l) => (
                 <option key={l.splitId} value={l.splitId ?? ""}>
-                  {l.category?.name} · còn {formatYen(l.refundable)}
+                  {l.category?.name} · còn {money.format(l.refundable)}
                 </option>
               ))}
             </NativeSelect>
@@ -708,7 +719,7 @@ function RefundForm({
         </Field>
       ) : null}
       <p className="num text-sm text-muted-foreground">
-        Đã hoàn {formatYen(line.refunded)} · Còn có thể hoàn {formatYen(line.refundable)} ·{" "}
+        Đã hoàn {money.format(line.refunded)} · Còn có thể hoàn {money.format(line.refundable)} ·{" "}
         {line.category?.name}
       </p>
       <div className="grid grid-cols-2 gap-3">
@@ -737,7 +748,7 @@ function RefundForm({
           )}
         </Field>
       </div>
-      <Field label="Số tiền hoàn (JPY)" error={error ?? undefined}>
+      <Field label={money.label("Số tiền hoàn")} error={error ?? undefined}>
         {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
       </Field>
       <div className="flex justify-end">
@@ -746,9 +757,9 @@ function RefundForm({
           onClick={() => {
             const e =
               value <= 0
-                ? "Nhập số nguyên yên lớn hơn 0."
+                ? `Nhập số nguyên ${money.unitWord} lớn hơn 0.`
                 : value > line.refundable
-                  ? `Dòng này còn có thể hoàn ${formatYen(line.refundable)}.`
+                  ? `Dòng này còn có thể hoàn ${money.format(line.refundable)}.`
                   : !date
                     ? "Chọn ngày nhận."
                     : null;
@@ -776,6 +787,7 @@ function ReimburseForm({
   actions: TransactionSharingActions;
   onDone: () => void;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const [incomeId, setIncomeId] = useState(incomes[0]?.id ?? "");
@@ -785,7 +797,7 @@ function ReimburseForm({
   const [unlinking, setUnlinking] = useState<string | null>(null);
   const income = incomes.find((t) => t.id === incomeId);
   const links = share.participants
-    .map((p) => ({ p, amount: readYen(amounts[p.id] ?? "") ?? 0 }))
+    .map((p) => ({ p, amount: money.read(amounts[p.id] ?? "") ?? 0 }))
     .filter((l) => l.amount > 0);
   const total = links.reduce((s, l) => s + l.amount, 0);
 
@@ -794,7 +806,7 @@ function ReimburseForm({
     if (links.length === 0) return "Nhập số tiền cho ít nhất một người.";
     const over = links.find((l) => l.amount > l.p.outstanding);
     if (over)
-      return `${over.p.person.name} còn cần hoàn lại tối đa ${formatYen(over.p.outstanding)}.`;
+      return `${over.p.person.name} còn cần hoàn lại tối đa ${money.format(over.p.outstanding)}.`;
     if (total > income.amount) return "Số liên kết vượt số tiền nhận được.";
     return null;
   };
@@ -820,11 +832,11 @@ function ReimburseForm({
   if (previewing && income) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="font-semibold">Liên kết khoản nhận lại {formatYen(total)}?</p>
+        <p className="font-semibold">Liên kết khoản nhận lại {money.format(total)}?</p>
         <ul className="flex flex-col gap-1 text-sm">
           {links.map((l) => (
             <li key={l.p.id} className="num">
-              {l.p.person.name} sẽ còn cần trả {formatYen(l.p.outstanding - l.amount)}.
+              {l.p.person.name} sẽ còn cần trả {money.format(l.p.outstanding - l.amount)}.
             </li>
           ))}
         </ul>
@@ -861,7 +873,7 @@ function ReimburseForm({
           <NativeSelect {...p} value={incomeId} onChange={(e) => setIncomeId(e.target.value)}>
             {incomes.map((t) => (
               <option key={t.id} value={t.id}>
-                {fmtDate(t.date, today)} · {describe(t)} · {formatYen(t.amount)}
+                {fmtDate(t.date, today)} · {describe(t)} · {money.format(t.amount)}
               </option>
             ))}
           </NativeSelect>
@@ -872,7 +884,9 @@ function ReimburseForm({
           <li key={p.id} className="grid grid-cols-[1fr_9rem] items-end gap-2">
             <div className="text-sm">
               <p className="font-medium">{p.person.name}</p>
-              <p className="num text-muted-foreground">Còn cần nhận {formatYen(p.outstanding)}</p>
+              <p className="num text-muted-foreground">
+                Còn cần nhận {money.format(p.outstanding)}
+              </p>
               {unlinking === p.id ? (
                 <div
                   role="alert"
@@ -934,7 +948,7 @@ function ReimburseForm({
         ))}
       </ul>
       <p className="num text-sm" aria-live="polite">
-        Số cần phân liên kết {formatYen(Math.max(0, (income?.amount ?? 0) - total))}
+        Số cần phân liên kết {money.format(Math.max(0, (income?.amount ?? 0) - total))}
       </p>
       <FormError
         message={error ?? (form.formError ? `Chưa lưu được thay đổi. ${form.formError}` : null)}

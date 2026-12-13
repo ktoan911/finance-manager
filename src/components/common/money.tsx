@@ -1,8 +1,11 @@
-import { formatYen, type FormatYenOptions } from "@/domain/money";
+"use client";
+
+import type { FormatYenOptions } from "@/domain/money";
+import { useMoney } from "@/components/providers/currency-provider";
 import { cn } from "@/lib/utils";
 
 /**
- * Số tiền JPY: `¥36.000`, `−¥4.000` (U+2212), luôn `tabular-nums` và không xuống dòng.
+ * Số tiền theo đơn vị của sổ (D18): `¥36.000` / `36.000 ₫`, âm `−¥4.000` (U+2212), luôn `tabular-nums` và không xuống dòng.
  * `tone="signed"` tô `--negative` khi âm (vẫn có dấu trừ, không chỉ dựa vào màu).
  */
 export function Money({
@@ -16,7 +19,7 @@ export function Money({
   tone?: "plain" | "signed" | "flow";
   className?: string;
 }) {
-  const text = formatYen(value, { sign });
+  const text = useMoney().format(value, { sign });
   return (
     <span
       className={cn(

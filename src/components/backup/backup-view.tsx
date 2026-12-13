@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { CheckCircle2, Download, FileJson, Loader2 } from "lucide-react";
@@ -14,7 +16,6 @@ import {
   type RestoreResultVM,
 } from "@/contracts/wave3";
 import type { LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { fmtDateFull } from "@/lib/ui/format";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Notice } from "@/components/states/notice";
@@ -104,6 +105,7 @@ const wireLength = (p: Payload) => ("content" in p ? p.content.length : p.conten
 
 /** Sao lưu JSON và khôi phục toàn bộ (wave3-spec §6). */
 export function BackupView({ actions }: { actions: BackupActions }) {
+  const money = useMoney();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<{
     name: string;
@@ -452,7 +454,7 @@ export function BackupView({ actions }: { actions: BackupActions }) {
             </p>
             <p className="num text-sm">
               {new Date(result.restoredAt).toLocaleString("vi-VN", { timeZone: "Asia/Tokyo" })} ·
-              Tổng số dư thanh khoản {formatYen(result.totalLiquidBalance)}
+              Tổng số dư thanh khoản {money.format(result.totalLiquidBalance)}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button asChild variant="outline">

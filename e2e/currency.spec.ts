@@ -1,0 +1,100 @@
+/**
+ * D18: đổi đơn vị tiền JPY → VND trong Cài đặt (chỉ đổi ký hiệu, quy đổi theo tỷ giá) và D16.2
+ * confirmDetach khi sửa giao dịch có chia tiền.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import { expectNoSeriousA11yViolations } from "./helpers/a11y";
+import { loginAsOwner } from "./helpers/auth";
+import { reseed } from "./helpers/db";
+
+const NBSP = " ";
+
+test.describe.configure({ mode: "serial" });
+test.skip(({ isMobile }) => isMobile, "Đổi đơn vị chạy một lần trên desktop");
+
+test.beforeEach(async ({ page }) => {
+  reseed();
+  await loginAsOwner(page);
+});
+test.afterAll(() => reseed());
+
+async function changeCurrency(page: Page, mode: "relabel" | "convert", rate?: string) {
+  await page.goto("/cai-dat");
+  await expect(page.getByTestId("currency-current")).toContainText("Yên Nhật (JPY)");
+  await page.getByTestId("open-change-currency").click();
+  const dialog = page.getByTestId("change-currency-dialog");
+  await expect(dialog.getByRole("heading", { name: /JPY đến VND/ })).toBeVisible();
+  // Chưa chọn cách đổi → yêu cầu chọn.
+  await dialog.getByTestId("currency-preview").click();
+  await expect(dialog.getByText("Chọn một cách đổi để xem trước.")).toBeVisible();
+  await dialog
+    .getByRole("radio", { name: mode === "relabel" ? /Chỉ đổi ký hiệu/ : /Quy đổi theo tỷ giá/ })
+    .check();
+  if (rate) await dialog.getByTestId("rate-input").fill(rate);
+  await expectNoSeriousA11yViolations(page, "[data-testid=change-currency-dialog]");
+  await dialog.getByTestId("currency-preview").click();
+  const preview = dialog.getByTestId("currency-preview-panel");
+  await expect(preview).toBeVisible();
+  await expect(preview.getByRole("link", { name: "Tải bản sao lưu" })).toHaveAttribute(
+    "href",
+    "/cai-dat/sao-luu",
+  );
+  await dialog.getByTestId("currency-continue").click();
+  const confirm = dialog.getByTestId("currency-confirm");
+  await expect(confirm).toHaveText(
+    mode === "relabel" ? "Xác nhận chỉ đổi ký hiệu" : "Xác nhận quy đổi",
+  );
+  await expect(dialog.getByRole("button", { name: "Quay lại" })).toBeFocused();
+  await confirm.click();
+  await expect(page.getByText("Đã đổi đơn vị tiền sang Đồng Việt Nam (VND).")).toBeVisible();
+  await expect(page.getByTestId("currency-current")).toContainText("Đồng Việt Nam (VND)");
+}
+
+test("chỉ đổi ký hiệu: ¥36.000 hiển thị thành 36.000 ₫", async ({ page }) => {
+  await changeCurrency(page, "relabel");
+  await page.goto("/ngan-sach");
+  const row = page.getByTestId("budget-table").getByRole("row", { name: /Ăn ngoài/ });
+  await expect(row).toContainText(`36.000${NBSP}₫`);
+  await expect(row).not.toContainText("¥");
+  await expect(page.getByTestId("advance-summary")).toContainText(`Bù kỳ sau 4.000${NBSP}₫`);
+  // Ô tiền theo VND.
+  await page.getByRole("button", { name: "Thêm giao dịch" }).first().click();
+  await expect(page.getByTestId("transaction-sheet").getByLabel("Số tiền (VND)")).toBeVisible();
+});
+
+test("quy đổi theo tỷ giá 1 JPY = 180 VND: ca bắt buộc nhân tỷ giá", async ({ page }) => {
+  await changeCurrency(page, "convert", "180");
+  await page.goto("/ngan-sach");
+  const row = page.getByTestId("budget-table").getByRole("row", { name: /Ăn ngoài/ });
+  // Hạn mức sau điều chỉnh 36.000 × 180 và đã chi 36.000 × 180.
+  await expect(row).toContainText(`6.480.000${NBSP}₫`);
+  // Bù kỳ sau 4.000 × 180, kỳ sau còn 26.000 × 180.
+  await expect(page.getByTestId("advance-summary")).toContainText(`Bù kỳ sau 720.000${NBSP}₫`);
+  await expect(page.getByTestId("advance-summary")).toContainText(`Kỳ sau còn 4.680.000${NBSP}₫`);
+});
+
+test("D16.2: bỏ dòng tách có chia tiền → liệt kê liên kết rồi gửi lại với confirmDetach", async ({
+  page,
+}) => {
+  await page.goto("/giao-dich?range=custom&from=2026-12-13&to=2026-12-13");
+  const row = page
+    .getByTestId("transactions-table")
+    .getByRole("row")
+    .filter({ hasText: "Nhà hàng nhóm bạn" })
+    .filter({ hasText: "−¥6.000" });
+  await row.getByRole("button", { name: /^Thao tác với / }).click();
+  await page.getByRole("menuitem", { name: "Sửa giao dịch" }).click();
+  const sheet = page.getByTestId("transaction-sheet");
+  await sheet.getByRole("button", { name: "Tách thêm dòng" }).click();
+  await sheet.getByLabel("Danh mục dòng 2").selectOption({ label: "Ăn ngoài" });
+  await sheet.getByLabel("Số tiền dòng 2").fill("6000");
+  await sheet.getByRole("button", { name: "Xóa dòng 1" }).click();
+  await sheet.getByTestId("submit-transaction").click();
+  const dialog = page.getByRole("alertdialog", { name: "Gỡ liên kết khi lưu?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId("detach-list").getByRole("listitem").first()).toBeVisible();
+  await expectNoSeriousA11yViolations(page, "[role=alertdialog]");
+  await dialog.getByRole("button", { name: "Gỡ liên kết và lưu" }).click();
+  await expect(page.getByText("Đã lưu thay đổi giao dịch.")).toBeVisible();
+  await expect(sheet).toBeHidden();
+});

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { CurrencyProvider } from "@/components/providers/currency-provider";
 import { AppShell } from "@/components/shell/app-shell";
 import {
   createTransaction,
@@ -19,13 +20,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!status.onboardingCompleted) redirect("/chao-mung");
   const options = await getFormOptions();
   return (
-    <AppShell
-      today={status.today}
-      accounts={options.accounts}
-      categories={options.categories}
-      actions={{ createTransaction, createTransfer, updateTransaction, updateTransfer }}
-    >
-      {children}
-    </AppShell>
+    <CurrencyProvider currency={status.currency}>
+      <AppShell
+        today={status.today}
+        accounts={options.accounts}
+        categories={options.categories}
+        actions={{ createTransaction, createTransfer, updateTransaction, updateTransfer }}
+      >
+        {children}
+      </AppShell>
+    </CurrencyProvider>
   );
 }

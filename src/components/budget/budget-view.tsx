@@ -1,11 +1,12 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ArrowLeftRight, CalendarClock, History, LockKeyhole } from "lucide-react";
 import type { BudgetPeriodVM } from "@/contracts";
-import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
@@ -54,6 +55,7 @@ export function BudgetView({
   filter: React.ReactNode;
   initialHistoryOpen?: boolean;
 }) {
+  const money = useMoney();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [dialog, setDialog] = useState<OpenDialog>(initialHistoryOpen ? { kind: "history" } : null);
@@ -92,12 +94,17 @@ export function BudgetView({
         actions={
           <>
             <Button asChild variant="outline">
-              <Link href={`/ngan-sach/phuong-phap?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`} data-testid="open-budget-methods">
+              <Link
+                href={`/ngan-sach/phuong-phap?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`}
+                data-testid="open-budget-methods"
+              >
                 Mẫu ngân sách
               </Link>
             </Button>
             <Button asChild variant="ghost">
-              <Link href={`/ngan-sach/kakeibo?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`}>
+              <Link
+                href={`/ngan-sach/kakeibo?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`}
+              >
                 Kakeibo
               </Link>
             </Button>
@@ -163,7 +170,7 @@ export function BudgetView({
       {notCreated && vm.nav?.periodHasData !== "none" ? <BudgetSetupPanel ctx={ctx} /> : null}
       {extraWarnings.map((w) => (
         <Notice key={`${w.code}-${w.categoryId}`} tone="warning" title={w.message}>
-          <span className="num">{formatYen(w.amount)}</span>
+          <span className="num">{money.format(w.amount)}</span>
         </Notice>
       ))}
 

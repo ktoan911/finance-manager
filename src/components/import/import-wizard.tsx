@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -26,7 +28,6 @@ import {
   type PreviewImportInput,
 } from "@/contracts/wave3";
 import { addDays, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { FormError, NativeSelect } from "@/components/forms/field";
 import { Notice } from "@/components/states/notice";
@@ -73,6 +74,7 @@ export function ImportWizard({
   initialAccountId?: string;
   actions: ImportActions;
 }) {
+  const money = useMoney();
   const active = accounts.filter((a) => !a.archived);
   const [step, setStep] = useState<Step>(1);
   const [accountId, setAccountId] = useState(
@@ -573,8 +575,8 @@ export function ImportWizard({
           </div>
           <MappingTable preview={preview} roles={roles} onChange={setRoles} />
           <p className="text-caption font-medium text-muted-foreground">
-            Tài khoản lấy theo Tài khoản mặc định. Số tiền được chuẩn hóa thành nguyên yên; tiền ra
-            là chi, tiền vào là thu hoặc hoàn tiền.
+            Tài khoản lấy theo Tài khoản mặc định. Số tiền được chuẩn hóa thành nguyên{" "}
+            {money.unitWord}; tiền ra là chi, tiền vào là thu hoặc hoàn tiền.
           </p>
           <FormError message={mappingError ?? error} />
           <div className="flex flex-wrap justify-between gap-2">
@@ -719,10 +721,10 @@ export function ImportWizard({
               </dd>
               <dt className="text-muted-foreground">Tổng tiền vào</dt>
               <dd className="num text-right text-positive">
-                {formatYen(stats.inflow, { sign: "always" })}
+                {money.format(stats.inflow, { sign: "always" })}
               </dd>
               <dt className="text-muted-foreground">Tổng tiền ra</dt>
-              <dd className="num text-right">{formatYen(-stats.outflow)}</dd>
+              <dd className="num text-right">{money.format(-stats.outflow)}</dd>
             </dl>
           )}
           <label className="flex min-h-11 items-center gap-3">
@@ -1011,6 +1013,7 @@ function RowList({
   comparing: number | null;
   setComparing: (line: number | null) => void;
 }) {
+  const money = useMoney();
   const usable = (r: ImportRowVM) =>
     categories.filter(
       (c) => !c.archived && ((r.signedAmount ?? 0) > 0 ? true : c.kind === "expense"),
@@ -1065,7 +1068,7 @@ function RowList({
                   "—"
                 ) : (
                   <span className={cn("font-semibold", r.signedAmount > 0 && "text-positive")}>
-                    {formatYen(r.signedAmount, { sign: r.signedAmount > 0 ? "always" : "auto" })}
+                    {money.format(r.signedAmount, { sign: r.signedAmount > 0 ? "always" : "auto" })}
                   </span>
                 )}
               </span>
@@ -1109,7 +1112,7 @@ function RowList({
                   <p className="font-semibold">Dòng {r.line} (tệp này)</p>
                   <p className="num">
                     {r.date ? fmtDateFull(r.date) : "—"} ·{" "}
-                    {r.signedAmount === null ? "—" : formatYen(r.signedAmount)}
+                    {r.signedAmount === null ? "—" : money.format(r.signedAmount)}
                   </p>
                   <p>{r.description}</p>
                 </div>
@@ -1119,7 +1122,7 @@ function RowList({
                   </p>
                   <p className="num">
                     {dup.date ? fmtDateFull(dup.date) : "—"} ·{" "}
-                    {dup.signedAmount === null ? "—" : formatYen(dup.signedAmount)}
+                    {dup.signedAmount === null ? "—" : money.format(dup.signedAmount)}
                   </p>
                   <p>{dup.description}</p>
                 </div>

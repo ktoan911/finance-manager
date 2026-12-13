@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Info } from "lucide-react";
-import { formatYen } from "@/domain/money";
+import { formatMoney } from "@/domain/money";
 import { rangeContains } from "@/domain/dates";
 import { BudgetBarList, BudgetBarTable } from "@/components/charts/budget-bars";
 import { ChartFrame, LegendSwatch } from "@/components/charts/chart-frame";
@@ -19,7 +19,7 @@ import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
 import { pageHref, transactionsHref } from "@/lib/ui/drilldown";
-import { fmtDate, fmtRange, shortfallText } from "@/lib/ui/format";
+import { fmtDate, fmtDateFull, fmtRange, shortfallText } from "@/lib/ui/format";
 import { getPageContext, resolvePageFilter, type PageSearchParams } from "@/lib/ui/page-context";
 import { sortByUrgency } from "@/lib/ui/budget-status";
 import { requireOwner } from "@/server/auth/require-owner";
@@ -32,6 +32,9 @@ export const metadata: Metadata = { title: "Tổng quan" };
 export default async function OverviewPage({ searchParams }: { searchParams: PageSearchParams }) {
   await requireOwner();
   const [params, ctx] = await Promise.all([searchParams, getPageContext()]);
+  // D18: Server Component định dạng tiền theo đơn vị trong settings.
+  const currency = ctx.settings.settings.currency;
+  const fmtMoney = (amount: number) => formatMoney(amount, currency);
   const { filter } = resolvePageFilter(params, ctx);
   const vm = await getOverview({ time: filter });
   const today = vm.today;
@@ -49,6 +52,16 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
   const noData = vm.filter.nav?.periodHasData === "none";
   const noSpend = notStarted || noData;
   const comparable = hasComparableData(vm.filter.nav);
+  // UI-15: không vẽ số dư "thực tế" trước ngày bắt đầu ghi sổ (không có căn cứ); kỳ không có dữ
+  // liệu thì chỉ còn đường dự báo từ hôm nay, kèm lời giải thích.
+  const dataStart = vm.filter.nav?.dataStartDate ?? null;
+  const chartSeries = vm.cashflowSeries.filter(
+    (p) =>
+      p.kind !== "actual" ||
+      p.date === today ||
+      (!noData && (dataStart === null || p.date >= dataStart)),
+  );
+  const noActual = noData;
   const budgetTime = {
     kind: "custom" as const,
     start: vm.budget.period.start,
@@ -85,17 +98,17 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           className="col-span-2 lg:col-span-6"
           label="Còn tiêu được đến kỳ lương"
           value={
-            <span className={cn(available < 0 && "text-negative")}>{formatYen(available)}</span>
+            <span className={cn(available < 0 && "text-negative")}>{fmtMoney(available)}</span>
           }
           status={
             vm.shortfall ? (
               <span className="num font-semibold text-negative">
-                {shortfallText(vm.shortfall, today)}
+                {shortfallText(vm.shortfall, today, currency)}
                 {vm.shortfall.causes[0] ? (
                   <span className="block font-medium text-foreground">
                     {vm.shortfall.causes[0].label} đến hạn ngày{" "}
                     {fmtDate(vm.shortfall.causes[0].date, today)}, cần trả{" "}
-                    {formatYen(Math.abs(vm.shortfall.causes[0].amount))}.
+                    {fmtMoney(Math.abs(vm.shortfall.causes[0].amount))}.
                   </span>
                 ) : null}
               </span>
@@ -118,7 +131,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           testId="kpi-balance"
           className="col-span-1 lg:col-span-3"
           label="Số dư hiện tại"
-          value={formatYen(vm.headline.currentBalance)}
+          value={fmtMoney(vm.headline.currentBalance)}
           caption={
             <span className="num">
               Tính đến {fmtDate(today, today)}
@@ -142,7 +155,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
                 href={transactionsHref({ time: spendTime, back })}
                 className="underline-offset-4 hover:underline focus-visible:underline"
               >
-                {formatYen(vm.spending.thisPeriod.current)}
+                {fmtMoney(vm.spending.thisPeriod.current)}
               </Link>
             )
           }
@@ -156,7 +169,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
                     ? `Chưa có dữ liệu kỳ trước cho ${fmtRange(vm.spending.previousPeriod, today)}.`
                     : vm.spending.thisPeriod.delta === 0
                       ? "Bằng kỳ trước"
-                      : `${vm.spending.thisPeriod.delta > 0 ? "Tăng" : "Giảm"} ${formatYen(Math.abs(vm.spending.thisPeriod.delta))} so với cùng mốc kỳ trước`}
+                      : `${vm.spending.thisPeriod.delta > 0 ? "Tăng" : "Giảm"} ${fmtMoney(Math.abs(vm.spending.thisPeriod.delta))} so với cùng mốc kỳ trước`}
             </span>
           }
           caption={
@@ -187,14 +200,16 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
       <div className="grid items-start gap-4 lg:grid-cols-12 desk:gap-6">
         <BalanceChartCard
           className="lg:col-span-8"
-          series={vm.cashflowSeries}
+          series={chartSeries}
           today={today}
           nextPayday={vm.nextPayday}
           lowest={vm.headline.lowestProjected}
           rangeNote={
-            viewingPast
-              ? `Thực tế ${fmtRange(vm.filter.range, today)} · Dự báo từ hôm nay đến ngày lương ${fmtDate(vm.nextPayday, today)}`
-              : undefined
+            noActual
+              ? `Chưa có số dư thực tế cho kỳ này. Dự báo từ hôm nay ${fmtDateFull(today)} đến ngày lương ${fmtDateFull(vm.nextPayday)}.`
+              : viewingPast
+                ? `Thực tế ${fmtRange(vm.filter.range, today)} · Dự báo từ hôm nay đến ngày lương ${fmtDate(vm.nextPayday, today)}`
+                : undefined
           }
         />
         <div className="flex flex-col gap-4 lg:col-span-4 desk:gap-6">
@@ -212,7 +227,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
                 <LegendSwatch label="Vượt" color="var(--over-budget)" shape="bar" />
               </>
             }
-            table={<BudgetBarTable lines={budgetLines} />}
+            table={<BudgetBarTable lines={budgetLines} currency={currency} />}
           >
             {vm.budget.isPreview ? (
               <EmptyState
@@ -233,6 +248,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
               <>
                 {/* UI-4: chỉ 4 danh mục cần chú ý nhất (vượt/sắp hết lên đầu); bảng số liệu vẫn đủ. */}
                 <BudgetBarList
+                  currency={currency}
                   lines={budgetLines.slice(0, 4)}
                   spentHref={(id) => transactionsHref({ time: budgetTime, categoryId: id, back })}
                 />
@@ -261,7 +277,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
       {vm.shortfall ? (
         <Notice
           tone="negative"
-          title={shortfallText(vm.shortfall, today)}
+          title={shortfallText(vm.shortfall, today, currency)}
           action={
             vm.shortfall.causes[0]?.plannedItemId ? (
               <TextLink href={`/dong-tien?khoan=${vm.shortfall.causes[0].plannedItemId}`}>
@@ -273,7 +289,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           {vm.shortfall.causes.map((c) => (
             <span key={`${c.label}-${c.date}`} className="num block">
               {c.label} đến hạn ngày {fmtDate(c.date, today)}, cần trả{" "}
-              {formatYen(Math.abs(c.amount))}.
+              {fmtMoney(Math.abs(c.amount))}.
             </span>
           ))}
         </Notice>
@@ -288,7 +304,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
             <h2 className="type-block font-[650] lg:type-block-lg">Sắp đến hạn</h2>
             <TextLink href="/dong-tien">Xem dòng tiền</TextLink>
           </div>
-          <UpcomingList items={vm.upcoming} today={today} />
+          <UpcomingList items={vm.upcoming} today={today} currency={currency} />
         </section>
         {noSpend ? (
           <section

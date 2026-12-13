@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
+
 import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
@@ -21,7 +23,6 @@ import {
   type UpdateSettingsInput,
   type UpdateSettingsResult,
 } from "@/contracts";
-import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,7 +41,7 @@ import {
 } from "@/components/ui/sheet";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { PageHeader } from "@/components/shell/page-header";
 import { Notice } from "@/components/states/notice";
 import {
@@ -53,18 +54,21 @@ import { authClient } from "@/lib/auth-client";
 import { fmtDateFull } from "@/lib/ui/format";
 import { ROLLOVER_UI } from "@/lib/ui/labels";
 import { cn } from "@/lib/utils";
+import { CurrencySection, type ChangeCurrencyAction } from "./currency-section";
 
 export interface SettingsActions {
   updateSettings: (input: UpdateSettingsInput) => Promise<Result<UpdateSettingsResult>>;
   createCategory: (input: CreateCategoryInput) => Promise<Result<CategoryResult>>;
   updateCategory: (input: UpdateCategoryInput) => Promise<Result<CategoryResult>>;
   archiveCategory: (input: ArchiveCategoryInput) => Promise<Result<CategoryResult>>;
+  changeCurrency: ChangeCurrencyAction;
 }
 
 const section = "flex flex-col gap-4 rounded-xl border border-border bg-card p-4 lg:p-6";
 const h2 = "type-block font-[650] lg:type-block-lg";
 
 function ScheduleForm({ vm, actions }: { vm: SettingsVM; actions: SettingsActions }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const ref = useRef<HTMLFormElement>(null);
@@ -82,8 +86,8 @@ function ScheduleForm({ vm, actions }: { vm: SettingsVM; actions: SettingsAction
     const v: FieldErrors = {};
     const pd = Number(payDay);
     if (!Number.isInteger(pd) || pd < 1 || pd > 31) v.payDay = ["Chọn một ngày từ 1 đến 31."];
-    if (moneyError(reserve, { allowZero: true }))
-      v.reserveAmount = ["Nhập số nguyên yên từ 0 trở lên."];
+    if (money.error(reserve, { allowZero: true }))
+      v.reserveAmount = [`Nhập số nguyên ${money.unitWord} từ 0 trở lên.`];
     const ex = Number(extra);
     if (!/^\d+$/.test(extra) || ex > 366)
       v.forecastExtraDays = ["Nhập số ngày là số nguyên từ 0 đến 366."];
@@ -93,7 +97,7 @@ function ScheduleForm({ vm, actions }: { vm: SettingsVM; actions: SettingsAction
       actions.updateSettings({
         payDay: pd,
         budgetMode: mode,
-        reserveAmount: readYen(reserve) ?? 0,
+        reserveAmount: money.read(reserve) ?? 0,
         forecastExtraDays: ex,
       }),
     );
@@ -144,7 +148,7 @@ function ScheduleForm({ vm, actions }: { vm: SettingsVM; actions: SettingsAction
           )}
         </Field>
         <Field
-          label="Tiền dự phòng (JPY)"
+          label={money.label("Tiền dự phòng")}
           hint="Số tiền này được trừ khi tính còn tiêu được."
           error={firstError(all, "reserveAmount")}
         >
@@ -199,6 +203,7 @@ function CategoryForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const money = useMoney();
   const form = useActionForm();
   const ref = useRef<HTMLFormElement>(null);
   const [name, setName] = useState(initial?.name ?? "");
@@ -216,11 +221,11 @@ function CategoryForm({
     const v: FieldErrors = {};
     if (!name.trim()) v.name = ["Nhập tên danh mục."];
     if (kind === "expense" && !group) v.spendingGroup = ["Chọn nhóm chi tiêu."];
-    if (kind === "expense" && limit.trim() && moneyError(limit, { allowZero: true }))
-      v.defaultLimit = ["Nhập hạn mức là số nguyên yên từ 0 trở lên."];
+    if (kind === "expense" && limit.trim() && money.error(limit, { allowZero: true }))
+      v.defaultLimit = [`Nhập hạn mức là số nguyên ${money.unitWord} từ 0 trở lên.`];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
-    const defaultLimit = kind === "expense" && limit.trim() ? readYen(limit) : null;
+    const defaultLimit = kind === "expense" && limit.trim() ? money.read(limit) : null;
     const r = await form.run((idempotencyKey) =>
       initial
         ? actions.updateCategory({
@@ -296,7 +301,7 @@ function CategoryForm({
             )}
           </Field>
           <Field
-            label="Hạn mức mặc định (JPY)"
+            label={money.label("Hạn mức mặc định")}
             hint="Ví dụ: 30000 · Dùng cho các kỳ ngân sách tạo sau."
             error={firstError(all, "defaultLimit")}
           >
@@ -395,6 +400,7 @@ function ThemePicker() {
 
 /** Trang Cài đặt (design-spec mục 8). */
 export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: SettingsActions }) {
+  const money = useMoney();
   const router = useRouter();
   const [editing, setEditing] = useState<CategorySettingsVM | "new" | null>(null);
   const [formKey, setFormKey] = useState(0);
@@ -446,7 +452,7 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
         {c.kind === "expense" ? ROLLOVER_UI[c.rolloverPolicy] : "—"}
       </td>
       <td className="num px-4 py-1 text-right">
-        {c.defaultLimit != null ? formatYen(c.defaultLimit) : "—"}
+        {c.defaultLimit != null ? money.format(c.defaultLimit) : "—"}
       </td>
       <td className="px-2 py-1 text-right">
         <DropdownMenu>
@@ -489,7 +495,7 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
             Thêm danh mục
           </Button>
         </div>
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div className="relative overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-[560px] text-sm">
             <caption className="sr-only">Danh mục thu chi</caption>
             <thead className="bg-muted">
@@ -524,7 +530,20 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
           Giao diện và vùng
         </h2>
         <ThemePicker />
-        <p className="text-sm text-muted-foreground">Tiếng Việt · JPY · Asia/Tokyo</p>
+        <p className="text-sm text-muted-foreground">Tiếng Việt · Giờ Tokyo</p>
+        <CurrencySection
+          currency={vm.settings.currency}
+          changeCurrency={actions.changeCurrency}
+          samples={[
+            ...vm.categories
+              .filter((c) => !c.archived && c.defaultLimit != null && c.defaultLimit > 0)
+              .slice(0, 3)
+              .map((c) => ({ label: `Hạn mức ${c.name}`, amount: c.defaultLimit as number })),
+            ...(vm.settings.reserveAmount > 0
+              ? [{ label: "Tiền dự phòng", amount: vm.settings.reserveAmount }]
+              : []),
+          ]}
+        />
       </section>
 
       <section className={section} aria-labelledby="du-lieu">
