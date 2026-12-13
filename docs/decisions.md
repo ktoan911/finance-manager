@@ -133,3 +133,6 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
 ## Nhật ký quyết định bổ sung
 
 (Điều phối ghi thêm ở đây khi trả lời câu hỏi của worker.)
+
+- 2026-12-13 · Môi trường: máy không có Node, nên điều phối cài Node 24.24.0 (kiểm SHA-256 với SHASUMS chính thức) vào `~/.local/opt/node`, rồi bật pnpm qua corepack vào `~/.local/bin`. Codex CLI 0.177.4 thiếu `codex-code-mode-host`, khiến worker Codex không chạy được lệnh nào. Điều phối đã cài bản đúng phiên bản từ release chính thức `openai/codex` (khớp digest) vào `~/.local/bin`.
+- 2026-12-13 · Migration: trước khi có DB production, điều phối được phép xóa và sinh lại `drizzle/` từ schema đã gộp khi tích hợp các nhánh song song, để tránh xung đột số thứ tự/snapshot.
