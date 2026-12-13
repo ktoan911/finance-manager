@@ -77,3 +77,6 @@ Hàng chờ (giao Codex nếu Claude thấp):
 ## 2026-12-14 00:50 — chủ dự án đi ngủ, yêu cầu xong hết trước sáng
 main = v0.1.0 (63a4937). develop đang tiến. Đang chạy: Claude w2-frontend (D20+UI2), Codex cx-cur-sav (CUR/SAV), Codex cx-docs (README/HANDOFF).
 Sau 01:30 (Claude reset): (a) briefs/d18-wave2-sweep.md khi w2-frontend xong; (b) briefs/light-review-final.md (Claude, kiểm định nhẹ); (c) sửa FIN-*; (d) cổng cuối (D22: test, acceptance, build, e2e, check:secrets) → điền số liệu vào docs/HANDOFF.md → main = develop + tag v1.0.0 → push.
+
+## 2026-12-14 ~01:25 — HOÀN TẤT, phát hành v1.0.0
+Cổng cuối trên a870b6f: lint/typecheck 0 lỗi; vitest 1.347 đạt (0 it.fails); acceptance 57/57; migrate 0000→0014 + seed; build; e2e 132 đạt / 0 lỗi; check:secrets sạch. Đã sửa FIN-1..6 (D20a, D23) và hồi quy layout key. main = develop, tag v1.0.0. Không còn worker nào chạy. Việc còn lại thuộc chủ dự án: cấu hình Turso/Vercel/Google rồi chạy migration + smoke theo docs/deploy.md; các mục giai đoạn 2 ghi trong docs/HANDOFF.md.

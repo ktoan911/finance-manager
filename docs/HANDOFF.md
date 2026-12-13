@@ -163,6 +163,8 @@ Chi tiết phân vai, mốc tích hợp và việc đang theo dõi nằm trong [
 | D20 | Giao dịch đủ tiền khớp toàn bộ. Nếu thiếu tiền, phải chọn giữ phần còn lại trong dự báo hoặc đóng khoản. Cảnh báo khi số tiền lệch trên 20%. Trạng thái tích hợp xem ở Đợt 2. |
 | D21 | Ưu tiên hai tài khoản Claude lần lượt cho kỹ sư, dùng Codex khi cả hai gần hết hạn mức. Ưu tiên Claude cho kiểm định độc lập. |
 | D22 | Worker kiểm phần sửa trong lúc làm, cuối task chạy Vitest toàn bộ và e2e đúng màn. Điều phối chạy lint/typecheck sau mỗi merge và cổng đầy đủ trước phát hành. Kiểm định còn lại gộp một lượt nhẹ cho lỗi nghiệp vụ hoặc bảo mật high trở lên. |
+| D20a | Phần còn lại khi khớp một phần luôn bằng kế hoạch − giao dịch, tính lại khi bỏ khớp, khớp lại, xóa hoặc sửa. Lựa chọn giữ/đóng được lưu (migration 0014). |
+| D23 | Phiên bản tiền `money_epoch`: mọi thao tác ghi tiền gửi kèm phiên bản; lệch thì CONFLICT, tránh ghi số theo đơn vị cũ sau khi đổi JPY/VND. |
 
 Nguồn và các quyết định bổ sung được ghi trong [nhật ký quyết định](decisions.md). Công thức và ví dụ cụ thể nằm ở [quy tắc tính toán](calculation-rules.md) và [hợp đồng dữ liệu](contracts.md).
 
@@ -172,14 +174,24 @@ Nguồn và các quyết định bổ sung được ghi trong [nhật ký quyế
 
 | Kiểm tra | Kết quả bản bàn giao cuối |
 | --- | --- |
-| Commit và ngày chạy | TODO |
-| `pnpm lint`, `pnpm typecheck` | TODO |
-| `pnpm test` | TODO số đạt, lỗi, bỏ qua |
-| `pnpm test:acceptance` | TODO kết quả trên 57 kịch bản |
-| `pnpm db:migrate` trên DB thử và `pnpm db:seed` | TODO migration cuối và kết quả |
-| `pnpm build`, `pnpm check:secrets` | TODO kết quả build và quét bundle/repo/lịch sử |
-| `pnpm test:e2e` | TODO desktop, mobile, CSP và số đạt/lỗi/bỏ qua |
-| `pnpm smoke -- --url <url>` và kiểm tay Google trên Preview/Production | TODO sau khi chủ dự án cấu hình dịch vụ |
+| Commit và ngày chạy | `a870b6f` trên `develop` (nội dung code giống tag `v1.0.0`), 2026-12-14 khoảng 01:20 JST, máy local Linux, Node 24.24.0, pnpm 12.29.0 |
+| `pnpm lint`, `pnpm typecheck` | Đạt, 0 lỗi |
+| `pnpm test` | 82 file, **1.347 đạt**, 0 lỗi, 1 bỏ qua (bài đo hiệu năng chỉ chạy khi `REVIEW_PERF=1`). Không còn test `it.fails` nào: mọi lỗi kiểm định đã sửa và giữ làm test hồi quy |
+| `pnpm test:acceptance` | **57/57 đạt**, gồm ca bắt buộc ¥30.000/¥36.000, gửi lại và gửi song song |
+| `pnpm db:migrate` trên DB thử và `pnpm db:seed` | DB SQLite mới: áp 0000 → **0014** sạch. `db:seed --reset` chạy được. `db:overview` in đúng "Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000" |
+| `pnpm build`, `pnpm check:secrets` | Build đạt, mọi route động (cần cho CSP nonce). `check:secrets` **sạch** trên cây làm việc, lịch sử git và `.next/static` |
+| `pnpm test:e2e` | **132 đạt, 0 lỗi**, 102 bỏ qua (ảnh chụp chỉ chạy khi `SCREENSHOTS=1`, cùng các ca chỉ dành cho một thiết bị). Gồm desktop 1440×900, mobile 390×844 và CSP production (`next start`). Lỗi "digest" trong log dev là nhiễu do Playwright đóng trang khi stream RSC chưa xong (xem `reviews/dev-stream-digest.md`) |
+| `pnpm smoke -- --url <url>` và kiểm tay Google trên Preview/Production | **Chưa chạy**: cần chủ dự án cấu hình Turso, Vercel và Google (xem bên dưới). Đã chạy được `pnpm smoke` trên `next start` local |
+
+### Kiểm định cuối (D22) và bản sửa
+
+Lượt kiểm định nhẹ cuối (`reviews/final-light.md`) tìm ra **6 lỗi nghiệp vụ high**, đều đã sửa và có test hồi quy:
+
+- **FIN-1** — D23 phiên bản tiền: form mở trước khi đổi đơn vị không thể ghi số theo đơn vị cũ; server trả CONFLICT `currency_changed`.
+- **FIN-2, FIN-3, FIN-6** — D20a vòng đời phần còn lại khi khớp một phần: khớp lại, xóa, sửa giao dịch đều tính lại phần còn lại trong cùng transaction. Migration 0014 lưu lựa chọn giữ/đóng.
+- **FIN-4, FIN-5** — máy tính tiết kiệm: áp đúng điều khoản của kỳ hạn được tự chọn; lưu kịch bản phải khớp đơn vị lúc tính.
+
+Khi chạy e2e cuối còn phát hiện thêm một hồi quy: layout dựng lại toàn bộ app khi phiên bản tiền đổi, làm mất kết quả khôi phục. Đã sửa ở `a870b6f`.
 
 ## Triển khai do chủ dự án thực hiện
 
