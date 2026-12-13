@@ -188,16 +188,16 @@ describe("review: ràng buộc đã đúng (đạt)", () => {
   });
 });
 
-describe("review: lỗi tái hiện (it.fails = đang lỗi)", () => {
-  it.fails("SEC-3: amount không nguyên (1.5) bị DB từ chối", async () => {
+describe("review: lỗi đã sửa (SEC-3…SEC-7, giữ làm hồi quy)", () => {
+  it("SEC-3: amount không nguyên (1.5) bị DB từ chối", async () => {
     await expect(tx("real", "expense", 1.5)).rejects.toThrow(/CHECK/);
   });
 
-  it.fails("SEC-3: amount kiểu TEXT ('100abc') bị DB từ chối", async () => {
+  it("SEC-3: amount kiểu TEXT ('100abc') bị DB từ chối", async () => {
     await expect(tx("text", "expense", "100abc")).rejects.toThrow(/CHECK/);
   });
 
-  it.fails("SEC-3: dòng tách có số thực (99.5) bị từ chối", async () => {
+  it("SEC-3: dòng tách có số thực (99.5) bị từ chối", async () => {
     await tx("e1", "expense", 100);
     await expect(
       run(
@@ -206,7 +206,7 @@ describe("review: lỗi tái hiện (it.fails = đang lỗi)", () => {
     ).rejects.toThrow(/CHECK/);
   });
 
-  it.fails("SEC-5: ngày không hợp lệ ('2026-19-39', '2026-02-30') bị từ chối", async () => {
+  it("SEC-5: ngày không hợp lệ ('2026-19-39', '2026-02-30') bị từ chối", async () => {
     await expect(tx("d1", "expense", 100, { date: "2026-19-39" })).rejects.toThrow(/CHECK/);
     await expect(tx("d2", "expense", 100, { date: "2026-02-30" })).rejects.toThrow(/CHECK/);
   });
@@ -216,26 +216,23 @@ describe("review: lỗi tái hiện (it.fails = đang lỗi)", () => {
     expect(cols).toContain("default_limit");
   });
 
-  it.fails("SEC-6: budget_movements chỉ thêm — UPDATE/DELETE bị DB từ chối", async () => {
+  it("SEC-6: budget_movements chỉ thêm — UPDATE/DELETE bị DB từ chối", async () => {
     await movement("u1", "adjustment", { to_period_id: "A", to_category_id: "eat" });
     await expect(
       run("UPDATE budget_movements SET amount = 999999 WHERE id = 'u1'"),
     ).rejects.toThrow();
   });
 
-  it.fails(
-    "SEC-7: transfer/adjustment không được có dòng tách (sẽ bị tính vào chi tiêu)",
-    async () => {
-      await tx("tr", "transfer", 5000);
-      await expect(
-        run(
-          `INSERT INTO transaction_splits (id, transaction_id, category_id, amount) VALUES ('s-tr','tr','eat',5000)`,
-        ),
-      ).rejects.toThrow();
-    },
-  );
+  it("SEC-7: transfer/adjustment không được có dòng tách (sẽ bị tính vào chi tiêu)", async () => {
+    await tx("tr", "transfer", 5000);
+    await expect(
+      run(
+        `INSERT INTO transaction_splits (id, transaction_id, category_id, amount) VALUES ('s-tr','tr','eat',5000)`,
+      ),
+    ).rejects.toThrow();
+  });
 
-  it.fails("SEC-7: phí chuyển phải trỏ tới giao dịch transfer", async () => {
+  it("SEC-7: phí chuyển phải trỏ tới giao dịch transfer", async () => {
     await tx("e-parent", "expense", 100);
     await expect(tx("fee", "expense", 10, { fee_of_transaction_id: "e-parent" })).rejects.toThrow();
   });

@@ -1,8 +1,9 @@
 import "server-only";
 import { timeFilterSchema, type CashflowVM, type TimeFilter } from "@/contracts";
+import { getDb } from "@/db/client";
 import { requireOwner } from "@/server/auth/require-owner";
-import { fixtureCashflowVM } from "@/fixtures";
-import { getStubFixture } from "@/server/stubs";
+import { getToday } from "@/server/clock";
+import { buildCashflowVM, loadDataSet } from "@/server/repo/views";
 
 export interface GetCashflowParams {
   /** Chỉ áp vào phần lịch sử (`historyRange`). Bỏ trống hoặc sai → mặc định theo budgetMode (D4a). */
@@ -13,6 +14,6 @@ export interface GetCashflowParams {
 export async function getCashflow(params: GetCashflowParams = {}): Promise<CashflowVM> {
   await requireOwner();
   const time = params.time ? timeFilterSchema.safeParse(params.time) : undefined;
-  // TODO(backend): domain/cashflow trên dữ liệu DB.
-  return fixtureCashflowVM(getStubFixture(), time?.success ? time.data : undefined);
+  const ds = await loadDataSet(await getDb());
+  return buildCashflowVM(ds, getToday(), time?.success ? time.data : undefined);
 }

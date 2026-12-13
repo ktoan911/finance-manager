@@ -85,7 +85,7 @@ describe("FND-2: năm 0001–0099 bị Date.UTC hiểu thành 1901–1999", () =
 });
 
 describe("FND-3: mutation tạo bản ghi không có idempotencyKey (D5)", () => {
-  it.fails("FND-3: createAccountInputSchema bắt buộc idempotencyKey", () => {
+  it("FND-3: createAccountInputSchema bắt buộc idempotencyKey", () => {
     const r = createAccountInputSchema.safeParse({
       name: "Tiền mặt",
       type: "cash",
@@ -93,7 +93,7 @@ describe("FND-3: mutation tạo bản ghi không có idempotencyKey (D5)", () =>
     });
     expect(r.success).toBe(false);
   });
-  it.fails("FND-3: createCategoryInputSchema bắt buộc idempotencyKey", () => {
+  it("FND-3: createCategoryInputSchema bắt buộc idempotencyKey", () => {
     const r = createCategoryInputSchema.safeParse({
       name: "Ăn ngoài",
       kind: "expense",
@@ -104,17 +104,14 @@ describe("FND-3: mutation tạo bản ghi không có idempotencyKey (D5)", () =>
 });
 
 describe("FND-4: updatePlannedItem cho phép khoản chi 'confirmed' (create thì chặn)", () => {
-  it.fails(
-    "FND-4: direction=out + confirmed=true bị từ chối ở Zod (không để DB CHECK ném lỗi)",
-    () => {
-      const r = updatePlannedItemInputSchema.safeParse({
-        id: "pl_1",
-        direction: "out",
-        confirmed: true,
-      });
-      expect(r.success).toBe(false);
-    },
-  );
+  it("FND-4: direction=out + confirmed=true bị từ chối ở Zod (không để DB CHECK ném lỗi)", () => {
+    const r = updatePlannedItemInputSchema.safeParse({
+      id: "pl_1",
+      direction: "out",
+      confirmed: true,
+    });
+    expect(r.success).toBe(false);
+  });
 });
 
 describe("FND-5: allocateByWeights dồn phần dư vào phần tử cuối kể cả khi trọng số = 0", () => {
@@ -135,23 +132,20 @@ describe("FND-7: seed --reset hỏng khi DB có movement reversal (FK RESTRICT t
   let t: TestDb | undefined;
   afterEach(() => t?.cleanup());
 
-  it.fails(
-    "FND-7: insertFixture({ reset: true }) chạy được sau khi đã đảo một movement",
-    async () => {
-      t = await createTestDb();
-      const fx = buildFixture("2026-12-13");
-      await insertFixture(t.db, fx);
-      const original = fx.budgetMovements.find((m) => m.id === FX.movements.transferA)!;
-      // Dùng app một thời gian: đảo một movement (D6).
-      await t.db.insert(s.budgetMovements).values({
-        ...original,
-        id: "mv_reversal_1",
-        kind: "reversal",
-        idempotencyKey: "00000000-0000-4000-8000-0000000000f1",
-        reversesMovementId: original.id,
-      });
-      await insertFixture(t.db, fx, { reset: true });
-      expect(await t.db.select().from(s.budgetMovements)).toHaveLength(fx.budgetMovements.length);
-    },
-  );
+  it("FND-7: insertFixture({ reset: true }) chạy được sau khi đã đảo một movement", async () => {
+    t = await createTestDb();
+    const fx = buildFixture("2026-12-13");
+    await insertFixture(t.db, fx);
+    const original = fx.budgetMovements.find((m) => m.id === FX.movements.transferA)!;
+    // Dùng app một thời gian: đảo một movement (D6).
+    await t.db.insert(s.budgetMovements).values({
+      ...original,
+      id: "mv_reversal_1",
+      kind: "reversal",
+      idempotencyKey: "00000000-0000-4000-8000-0000000000f1",
+      reversesMovementId: original.id,
+    });
+    await insertFixture(t.db, fx, { reset: true });
+    expect(await t.db.select().from(s.budgetMovements)).toHaveLength(fx.budgetMovements.length);
+  });
 });

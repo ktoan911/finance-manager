@@ -36,19 +36,32 @@ export const createPlannedItemInputSchema = z
 export type CreatePlannedItemInput = z.input<typeof createPlannedItemInputSchema>;
 export type CreatePlannedItemData = z.output<typeof createPlannedItemInputSchema>;
 
-/** Chỉ sửa được khoản đang `planned`. */
-export const updatePlannedItemInputSchema = z.object({
-  id: idSchema,
-  expectedUpdatedAt: z.number().int().nonnegative().optional(),
-  date: localDateSchema.optional(),
-  direction: plannedDirectionSchema.optional(),
-  amount: positiveYenSchema.optional(),
-  accountId: idSchema.optional(),
-  categoryId: idSchema.nullish(),
-  label: labelSchema.optional(),
-  note: noteSchema,
-  confirmed: z.boolean().optional(),
-});
+/**
+ * Chỉ sửa được khoản đang `planned`. Backend gộp bản ghi hiện tại với patch rồi kiểm lại; đổi sang
+ * `out` thì `confirmed` tự về `false` (FND-4).
+ */
+export const updatePlannedItemInputSchema = z
+  .object({
+    id: idSchema,
+    expectedUpdatedAt: z.number().int().nonnegative().optional(),
+    date: localDateSchema.optional(),
+    direction: plannedDirectionSchema.optional(),
+    amount: positiveYenSchema.optional(),
+    accountId: idSchema.optional(),
+    categoryId: idSchema.nullish(),
+    label: labelSchema.optional(),
+    note: noteSchema,
+    confirmed: z.boolean().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.direction === "out" && v.confirmed === true) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["confirmed"],
+        message: "Chỉ khoản thu mới cần xác nhận",
+      });
+    }
+  });
 export type UpdatePlannedItemInput = z.input<typeof updatePlannedItemInputSchema>;
 export type UpdatePlannedItemData = z.output<typeof updatePlannedItemInputSchema>;
 
