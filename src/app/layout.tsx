@@ -1,25 +1,40 @@
-import type { Metadata } from "next";
-import { Geist } from "next/font/google";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
+import { headers } from "next/headers";
+import { AppProviders } from "@/components/providers/app-providers";
 import { cn } from "@/lib/utils";
 import "./globals.css";
 
-// Font tạm của theme shadcn mặc định; frontend sẽ chọn font hỗ trợ đủ dấu tiếng Việt.
-const geist = Geist({ subsets: ["latin", "latin-ext"], variable: "--font-sans" });
+// typography-layout.md: Inter biến thiên, đủ dấu tiếng Việt, chữ số tabular.
+const inter = Inter({
+  subsets: ["latin", "vietnamese"],
+  display: "swap",
+  variable: "--font-sans",
+});
 
 export const metadata: Metadata = {
-  title: "Sổ Tiền",
+  title: { default: "Sổ Tiền", template: "%s · Sổ Tiền" },
   description: "Quản lý tài chính cá nhân",
   robots: { index: false, follow: false },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f7f6f0" },
+    { media: "(prefers-color-scheme: dark)", color: "#141d1a" },
+  ],
+};
+
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // CSP có nonce (src/proxy.ts): script chống nháy giao diện của next-themes cần nonce.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
-    <html lang="vi" className={cn("font-sans", geist.variable)}>
+    <html lang="vi" className={cn("font-sans", inter.variable)} suppressHydrationWarning>
       <body>
-        <TooltipProvider>{children}</TooltipProvider>
-        <Toaster />
+        <AppProviders nonce={nonce}>{children}</AppProviders>
       </body>
     </html>
   );

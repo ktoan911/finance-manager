@@ -1,0 +1,468 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ArrowRight, Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
+import type {
+  DeleteTransactionInput,
+  DeleteTransactionResult,
+  Result,
+  TransactionListVM,
+  TransactionRowVM,
+} from "@/contracts";
+import type { LocalDate, PeriodKind } from "@/domain/dates";
+import { formatYen } from "@/domain/money";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { EmptyState } from "@/components/states/empty-state";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useQuickAdd } from "@/components/shell/quick-add-context";
+import { TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
+import { fmtDate, fmtDateFull } from "@/lib/ui/format";
+import { cn } from "@/lib/utils";
+import { TransactionFilters } from "./transaction-filters";
+import { TransactionSheet } from "./transaction-sheet";
+import type { TransactionActions } from "./transaction-form";
+
+export interface TransactionListActions extends TransactionActions {
+  deleteTransaction: (input: DeleteTransactionInput) => Promise<Result<DeleteTransactionResult>>;
+}
+
+export function describeTransaction(t: TransactionRowVM): string {
+  if (t.feeOfTransactionId) return t.note ?? "Phí chuyển";
+  return t.merchant ?? t.note ?? TRANSACTION_TYPE_UI[t.type].label;
+}
+
+function categoryText(t: TransactionRowVM): string {
+  if (t.type === "transfer") return "Chuyển nội bộ";
+  if (t.type === "adjustment") return "Điều chỉnh số dư";
+  if (t.primaryCategory) return t.primaryCategory.name;
+  if (t.splits.length > 1) return `${t.splits.length} danh mục`;
+  return "—";
+}
+
+function accountText(t: TransactionRowVM): React.ReactNode {
+  if (t.type === "transfer" && t.toAccount) {
+    return (
+      <span className="inline-flex items-center gap-1">
+        {t.account.name}
+        <ArrowRight aria-label="sang" className="size-3.5" />
+        {t.toAccount.name}
+      </span>
+    );
+  }
+  return t.account.name;
+}
+
+function AmountCell({ t, filteredByAccount }: { t: TransactionRowVM; filteredByAccount: boolean }) {
+  const value = t.type === "transfer" && !filteredByAccount ? t.amount : t.signedAmount;
+  const positive = value > 0 && t.type !== "transfer";
+  return (
+    <span className={cn("num font-semibold", positive && "text-positive")}>
+      {formatYen(value, { sign: positive ? "always" : "auto" })}
+    </span>
+  );
+}
+
+function RowMenu({
+  t,
+  onEdit,
+  onDelete,
+}: {
+  t: TransactionRowVM;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={`Thao tác với ${describeTransaction(t)}`}>
+          <Ellipsis aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem
+          onSelect={onEdit}
+          disabled={Boolean(t.feeOfTransactionId)}
+          className="min-h-11"
+        >
+          <Pencil aria-hidden="true" />
+          Sửa giao dịch
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onDelete} variant="destructive" className="min-h-11">
+          <Trash2 aria-hidden="true" />
+          Xóa giao dịch
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Trang Giao dịch (phần client): bộ lọc, danh sách, sửa/xóa, phân trang. */
+export function TransactionList({
+  vm,
+  today,
+  payDay,
+  defaultKind,
+  actions,
+}: {
+  vm: TransactionListVM;
+  today: LocalDate;
+  payDay: number;
+  defaultKind: PeriodKind;
+  actions: TransactionListActions;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const { openQuickAdd } = useQuickAdd();
+  const [editing, setEditing] = useState<TransactionRowVM | null>(null);
+  const [viewing, setViewing] = useState<TransactionRowVM | null>(null);
+  const [deleting, setDeleting] = useState<TransactionRowVM | null>(null);
+  const [deletePending, setDeletePending] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const filteredByAccount = Boolean(vm.query.accountId);
+  const hasFilters = Boolean(
+    vm.query.accountId || vm.query.categoryId || vm.query.type || vm.query.q,
+  );
+  const { page, totalPages } = vm.pagination;
+  const pageHref = (p: number) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (p > 1) params.set("page", String(p));
+    else params.delete("page");
+    return `${pathname}?${params.toString()}`;
+  };
+
+  const confirmDelete = async () => {
+    if (!deleting || deletePending) return;
+    setDeletePending(true);
+    setDeleteError(null);
+    try {
+      const result = await actions.deleteTransaction({ id: deleting.id });
+      if (result.ok) {
+        toast.success("Đã xóa giao dịch.");
+        setDeleting(null);
+        router.refresh();
+      } else {
+        setDeleteError(result.error.message || "Chưa xóa được. Thử lại nhé.");
+      }
+    } catch {
+      setDeleteError("Chưa xác nhận được kết quả. Thử lại để lấy trạng thái thao tác.");
+    } finally {
+      setDeletePending(false);
+    }
+  };
+
+  // Nhóm theo ngày cho mobile (cùng thứ tự với bảng desktop).
+  const groups: { date: LocalDate; items: TransactionRowVM[] }[] = [];
+  for (const t of vm.items) {
+    const last = groups[groups.length - 1];
+    if (last && last.date === t.date) last.items.push(t);
+    else groups.push({ date: t.date, items: [t] });
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <TransactionFilters
+        key={searchParams.toString()}
+        query={vm.query}
+        payDay={payDay}
+        today={today}
+        accounts={vm.options.accounts}
+        categories={vm.options.categories}
+        defaultKind={defaultKind}
+      />
+
+      <p className="text-sm text-muted-foreground" aria-live="polite">
+        <span className="num">{vm.pagination.totalItems}</span> giao dịch · Thu{" "}
+        <span className="num font-medium text-foreground">{formatYen(vm.totals.income)}</span> · Chi{" "}
+        <span className="num font-medium text-foreground">{formatYen(vm.totals.spending)}</span>
+      </p>
+
+      {vm.items.length === 0 ? (
+        hasFilters ? (
+          <EmptyState
+            title="Không có giao dịch khớp bộ lọc."
+            action={
+              <Button variant="outline" asChild>
+                <Link
+                  href={`${pathname}?${(() => {
+                    const p = new URLSearchParams(searchParams.toString());
+                    for (const k of ["account", "category", "type", "q", "page"]) p.delete(k);
+                    return p.toString();
+                  })()}`}
+                >
+                  Xóa bộ lọc
+                </Link>
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            title="Chưa có giao dịch trong khoảng này."
+            action={
+              <Button type="button" onClick={openQuickAdd}>
+                <Plus aria-hidden="true" />
+                Thêm giao dịch
+              </Button>
+            }
+          />
+        )
+      ) : (
+        <>
+          {/* Desktop: bảng */}
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
+            <table className="w-full text-sm" data-testid="transactions-table">
+              <caption className="sr-only">Danh sách giao dịch, mới nhất trước</caption>
+              <thead className="bg-muted">
+                <tr>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">
+                    Ngày
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">
+                    Nội dung
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">
+                    Tài khoản
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">
+                    Danh mục
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    Số tiền
+                  </th>
+                  <th scope="col" className="w-14 px-2 py-3">
+                    <span className="sr-only">Thao tác</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {vm.items.map((t) => (
+                  <tr key={t.id} className="border-t border-border">
+                    <td className="num px-4 py-1 text-muted-foreground">
+                      {fmtDate(t.date, today)}
+                    </td>
+                    <th scope="row" className="px-4 py-1 text-left font-medium">
+                      <button
+                        type="button"
+                        className="min-h-11 text-left underline-offset-4 hover:underline"
+                        onClick={() => setViewing(t)}
+                      >
+                        {describeTransaction(t)}
+                      </button>
+                    </th>
+                    <td className="px-4 py-1">{accountText(t)}</td>
+                    <td className="px-4 py-1 text-muted-foreground">{categoryText(t)}</td>
+                    <td className="px-4 py-1 text-right">
+                      <AmountCell t={t} filteredByAccount={filteredByAccount} />
+                    </td>
+                    <td className="px-2 py-1 text-right">
+                      <RowMenu t={t} onEdit={() => setEditing(t)} onDelete={() => setDeleting(t)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile: danh sách theo ngày */}
+          <div className="flex flex-col gap-4 md:hidden" data-testid="transactions-list">
+            {groups.map((g) => (
+              <section key={g.date} aria-label={fmtDateFull(g.date)}>
+                <h2 className="num mb-1 text-caption font-semibold text-muted-foreground">
+                  {fmtDate(g.date, today)}
+                </h2>
+                <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+                  {g.items.map((t) => (
+                    <li key={t.id} className="flex items-center gap-2 py-1 pr-1 pl-3">
+                      <button
+                        type="button"
+                        onClick={() => setViewing(t)}
+                        className="flex min-h-12 min-w-0 flex-1 flex-col items-start text-left"
+                      >
+                        <span className="flex w-full items-baseline justify-between gap-2">
+                          <span className="truncate font-medium">{describeTransaction(t)}</span>
+                          <AmountCell t={t} filteredByAccount={filteredByAccount} />
+                        </span>
+                        <span className="truncate text-caption font-medium text-muted-foreground">
+                          {accountText(t)} · {categoryText(t)}
+                        </span>
+                      </button>
+                      <RowMenu t={t} onEdit={() => setEditing(t)} onDelete={() => setDeleting(t)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+
+          {totalPages > 1 ? (
+            <nav aria-label="Phân trang" className="flex items-center justify-between gap-2">
+              {page > 1 ? (
+                <Button variant="outline" asChild>
+                  <Link href={pageHref(page - 1)}>Trang trước</Link>
+                </Button>
+              ) : (
+                <Button variant="outline" disabled>
+                  Trang trước
+                </Button>
+              )}
+              <span className="num text-sm text-muted-foreground">
+                Trang {page}/{totalPages}
+              </span>
+              {page < totalPages ? (
+                <Button variant="outline" asChild>
+                  <Link href={pageHref(page + 1)}>Trang sau</Link>
+                </Button>
+              ) : (
+                <Button variant="outline" disabled>
+                  Trang sau
+                </Button>
+              )}
+            </nav>
+          ) : null}
+        </>
+      )}
+
+      {/* Chi tiết */}
+      <Dialog open={viewing !== null} onOpenChange={(o) => !o && setViewing(null)}>
+        <DialogContent className="sm:max-w-md">
+          {viewing ? (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-lg font-semibold">
+                  {describeTransaction(viewing)}
+                </DialogTitle>
+                <DialogDescription className="num">
+                  {TRANSACTION_TYPE_UI[viewing.type].label} · {fmtDateFull(viewing.date)}
+                </DialogDescription>
+              </DialogHeader>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+                <dt className="text-muted-foreground">Số tiền</dt>
+                <dd className="num text-right font-semibold">{formatYen(viewing.amount)}</dd>
+                <dt className="text-muted-foreground">Tài khoản</dt>
+                <dd className="text-right">{accountText(viewing)}</dd>
+                {viewing.splits.map((s, i) => (
+                  <div key={s.id} className="contents">
+                    <dt className="text-muted-foreground">
+                      {viewing.splits.length > 1
+                        ? `Dòng ${i + 1} · ${s.category.name}`
+                        : s.category.name}
+                    </dt>
+                    <dd className="num text-right">{formatYen(s.amount)}</dd>
+                  </div>
+                ))}
+                {viewing.fee ? (
+                  <>
+                    <dt className="text-muted-foreground">
+                      Phí chuyển · {viewing.fee.category.name}
+                    </dt>
+                    <dd className="num text-right">{formatYen(viewing.fee.amount)}</dd>
+                  </>
+                ) : null}
+                {viewing.feeOfTransactionId ? (
+                  <>
+                    <dt className="text-muted-foreground">Liên kết</dt>
+                    <dd className="text-right">Phí của một giao dịch chuyển nội bộ</dd>
+                  </>
+                ) : null}
+                {viewing.note ? (
+                  <>
+                    <dt className="text-muted-foreground">Ghi chú</dt>
+                    <dd className="text-right">{viewing.note}</dd>
+                  </>
+                ) : null}
+              </dl>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setDeleting(viewing);
+                    setViewing(null);
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
+                  Xóa giao dịch
+                </Button>
+                {!viewing.feeOfTransactionId ? (
+                  <Button
+                    onClick={() => {
+                      setEditing(viewing);
+                      setViewing(null);
+                    }}
+                  >
+                    <Pencil aria-hidden="true" />
+                    Sửa giao dịch
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <TransactionSheet
+        open={editing !== null}
+        onOpenChange={(o) => !o && setEditing(null)}
+        initial={editing ?? undefined}
+        today={today}
+        accounts={vm.options.accounts}
+        categories={vm.options.categories}
+        actions={actions}
+        currentRange={{ start: vm.range.start, endExclusive: vm.range.endExclusive }}
+      />
+
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(o) => {
+          if (!o) {
+            setDeleting(null);
+            setDeleteError(null);
+          }
+        }}
+        title="Xóa giao dịch này?"
+        confirmLabel="Xóa giao dịch"
+        pendingLabel="Đang xóa…"
+        pending={deletePending}
+        destructive
+        onConfirm={confirmDelete}
+        error={deleteError}
+      >
+        {deleting ? (
+          <>
+            <p className="num font-medium">
+              {describeTransaction(deleting)} · {fmtDateFull(deleting.date)} ·{" "}
+              {formatYen(deleting.amount)}
+            </p>
+            <p>Số dư, chi tiêu và ngân sách liên quan sẽ được tính lại.</p>
+            {deleting.fee ? (
+              <p className="font-semibold">
+                Khoản phí {formatYen(deleting.fee.amount)} đi kèm cũng sẽ được xóa.
+              </p>
+            ) : null}
+            {deleting.inClosedPeriod ? (
+              <p className="font-semibold">
+                Kỳ đã chốt chứa ngày {fmtDate(deleting.date, today)} sẽ cần xem lại.
+              </p>
+            ) : null}
+          </>
+        ) : null}
+      </ConfirmDialog>
+    </div>
+  );
+}

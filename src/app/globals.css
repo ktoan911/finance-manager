@@ -2,11 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Chủ đề tối bằng lớp .dark trên <html> (next-themes). */
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-sans), system-ui, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -24,6 +25,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -38,6 +40,17 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  /* Token ngữ nghĩa Sổ Tiền (tokens.css) */
+  --color-positive: var(--positive);
+  --color-positive-surface: var(--positive-surface);
+  --color-negative: var(--negative);
+  --color-negative-surface: var(--negative-surface);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
+  --color-forecast: var(--forecast);
+  --color-forecast-surface: var(--forecast-surface);
+  --color-over-budget: var(--over-budget);
+  --color-over-budget-surface: var(--over-budget-surface);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -45,85 +58,249 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  /* Cỡ chữ theo typography-layout.md (rem để phóng to được) */
+  --text-kpi: 2.25rem;
+  --text-kpi--line-height: 2.75rem;
+  --text-kpi-lg: 3rem;
+  --text-kpi-lg--line-height: 3.5rem;
+  --text-kpi-2: 1.5rem;
+  --text-kpi-2--line-height: 2rem;
+  --text-kpi-2-lg: 1.75rem;
+  --text-kpi-2-lg--line-height: 2.25rem;
+  --text-page: 1.625rem;
+  --text-page--line-height: 2.125rem;
+  --text-page-lg: 2rem;
+  --text-page-lg--line-height: 2.5rem;
+  --text-block: 1.125rem;
+  --text-block--line-height: 1.625rem;
+  --text-block-lg: 1.25rem;
+  --text-block-lg--line-height: 1.75rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.125rem;
+  --breakpoint-desk: 75rem;
 }
 
+/* Màu: chép nguyên từ docs/design/tokens.css (tỉ lệ tương phản đã đo ở đó). */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  /* Chữ / nền
+     foreground / background 13.34:1
+     card-foreground / card 14.31:1
+     popover-foreground / popover 14.31:1
+     primary-foreground / primary 8.13:1
+     secondary-foreground / secondary 10.07:1
+     accent-foreground / accent 8.29:1
+     destructive-foreground / destructive 7.60:1
+     sidebar-primary-foreground / sidebar-primary 8.13:1
+     sidebar-accent-foreground / sidebar-accent 8.29:1
+     sidebar-foreground / sidebar 10.88:1
+     muted-foreground / muted 6.15:1, background 6.56:1, card 7.04:1, popover 7.04:1
+     positive / positive-surface 6.34:1, background 6.74:1, card 7.23:1
+     negative / negative-surface 6.42:1, background 6.98:1, card 7.48:1
+     warning / warning-surface 7.06:1, background 7.57:1, card 8.12:1
+     forecast / forecast-surface 6.37:1, background 6.98:1, card 7.49:1
+     over-budget / over-budget-surface 6.63:1, background 7.20:1, card 7.73:1
+     primary / card 8.13:1, popover 8.13:1
+  */
+  /* Nét / nền
+     ring / background 5.69:1, card 6.10:1, popover 6.10:1, muted 5.33:1, accent 5.07:1
+     input / background 4.28:1, card 4.60:1, popover 4.60:1, muted 4.01:1, accent 3.82:1
+     sidebar-ring / sidebar 5.37:1, sidebar-accent 5.07:1
+     chart-1 / card 7.01:1
+     chart-2 / card 5.84:1
+     chart-3 / card 6.24:1
+     chart-4 / card 6.52:1
+     chart-5 / card 7.24:1
+     forecast / card 7.49:1
+  */
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --background: oklch(0.975522 0.006697 97.351);
+  --foreground: oklch(0.283384 0.019946 169.2992);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.283384 0.019946 169.2992);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.283384 0.019946 169.2992);
+  --primary: oklch(0.420205 0.073663 179.2226);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.943644 0.009577 140.5156);
+  --secondary-foreground: oklch(0.333927 0.034072 162.0856);
+  --muted: oklch(0.953206 0.009286 106.5744);
+  --muted-foreground: oklch(0.460165 0.021613 160.403);
+  --accent: oklch(0.934521 0.020263 169.3209);
+  --accent-foreground: oklch(0.373355 0.06073 177.0975);
+  --destructive: oklch(0.465149 0.161581 18.6377);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.897583 0.014467 148.7643);
+  --input: oklch(0.560131 0.023432 160.9533);
+  --ring: oklch(0.488103 0.077472 206.9085);
+  --sidebar: oklch(0.955447 0.009333 113.1622);
+  --sidebar-foreground: oklch(0.323741 0.02537 162.8841);
+  --sidebar-primary: oklch(0.420205 0.073663 179.2226);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.934521 0.020263 169.3209);
+  --sidebar-accent-foreground: oklch(0.373355 0.06073 177.0975);
+  --sidebar-border: oklch(0.897583 0.014467 148.7643);
+  --sidebar-ring: oklch(0.488103 0.077472 206.9085);
+  --positive: oklch(0.445934 0.088829 161.2778);
+  --positive-surface: oklch(0.953228 0.015717 160.6203);
+  --negative: oklch(0.468178 0.156121 18.2409);
+  --negative-surface: oklch(0.950009 0.021032 6.6129);
+  --warning: oklch(0.435926 0.094529 63.313);
+  --warning-surface: oklch(0.952049 0.035327 85.4082);
+  --forecast: oklch(0.462266 0.133442 299.882);
+  --forecast-surface: oklch(0.946078 0.020957 304.0278);
+  --over-budget: oklch(0.461216 0.155791 10.0687);
+  --over-budget-surface: oklch(0.950315 0.021534 351.9029);
+  --chart-1: oklch(0.45428 0.07574 181.2826);
+  --chart-2: oklch(0.505246 0.028438 242.7717);
+  --chart-3: oklch(0.502266 0.12262 48.1428);
+  --chart-4: oklch(0.481205 0.097683 255.5598);
+  --chart-5: oklch(0.472914 0.127205 344.7969);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  /* Chữ / nền
+     foreground / background 15.56:1
+     card-foreground / card 13.96:1
+     popover-foreground / popover 11.96:1
+     primary-foreground / primary 8.99:1
+     secondary-foreground / secondary 10.45:1
+     accent-foreground / accent 8.29:1
+     destructive-foreground / destructive 7.64:1
+     sidebar-primary-foreground / sidebar-primary 8.99:1
+     sidebar-accent-foreground / sidebar-accent 8.29:1
+     sidebar-foreground / sidebar 14.12:1
+     muted-foreground / muted 7.56:1, background 9.95:1, card 8.93:1, popover 7.65:1
+     positive / positive-surface 7.95:1, background 11.69:1, card 10.49:1
+     negative / negative-surface 6.95:1, background 9.26:1, card 8.31:1
+     warning / warning-surface 8.55:1, background 11.86:1, card 10.64:1
+     forecast / forecast-surface 7.55:1, background 10.06:1, card 9.02:1
+     over-budget / over-budget-surface 6.97:1, background 9.54:1, card 8.56:1
+     primary / card 9.35:1, popover 8.01:1
+  */
+  /* Nét / nền
+     ring / background 11.61:1, card 10.42:1, popover 8.93:1, muted 8.82:1, accent 6.87:1
+     input / background 6.07:1, card 5.44:1, popover 4.66:1, muted 4.61:1, accent 3.59:1
+     sidebar-ring / sidebar 10.81:1, sidebar-accent 6.87:1
+     chart-1 / card 8.99:1
+     chart-2 / card 7.87:1
+     chart-3 / card 9.48:1
+     chart-4 / card 9.46:1
+     chart-5 / card 8.48:1
+     forecast / card 9.02:1
+  */
+  --background: oklch(0.221594 0.013094 170.2462);
+  --foreground: oklch(0.964978 0.008458 145.5096);
+  --card: oklch(0.26047 0.017996 165.4994);
+  --card-foreground: oklch(0.964978 0.008458 145.5096);
+  --popover: oklch(0.306284 0.021624 166.8366);
+  --popover-foreground: oklch(0.964978 0.008458 145.5096);
+  --primary: oklch(0.826111 0.087246 174.2806);
+  --primary-foreground: oklch(0.270986 0.033147 172.7855);
+  --secondary: oklch(0.340089 0.02411 161.509);
+  --secondary-foreground: oklch(0.961916 0.013539 145.4691);
+  --muted: oklch(0.309562 0.023559 159.6029);
+  --muted-foreground: oklch(0.820794 0.022247 158.4844);
+  --accent: oklch(0.371519 0.039227 170.2649);
+  --accent-foreground: oklch(0.924527 0.052023 171.9516);
+  --destructive: oklch(0.788141 0.097094 11.4415);
+  --destructive-foreground: oklch(0.269538 0.069441 6.0752);
+  --border: oklch(0.397073 0.023336 161.8658);
+  --input: oklch(0.681333 0.025955 162.7901);
+  --ring: oklch(0.861601 0.083066 203.3961);
+  --sidebar: oklch(0.247986 0.018168 165.3603);
+  --sidebar-foreground: oklch(0.955713 0.012404 156.9991);
+  --sidebar-primary: oklch(0.826111 0.087246 174.2806);
+  --sidebar-primary-foreground: oklch(0.270986 0.033147 172.7855);
+  --sidebar-accent: oklch(0.371519 0.039227 170.2649);
+  --sidebar-accent-foreground: oklch(0.924527 0.052023 171.9516);
+  --sidebar-border: oklch(0.397073 0.023336 161.8658);
+  --sidebar-ring: oklch(0.861601 0.083066 203.3961);
+  --positive: oklch(0.861093 0.095929 158.4508);
+  --positive-surface: oklch(0.337429 0.034002 165.4127);
+  --negative: oklch(0.815258 0.10572 13.0673);
+  --negative-surface: oklch(0.321251 0.041897 0.4735);
+  --warning: oklch(0.880238 0.108494 78.1251);
+  --warning-surface: oklch(0.327852 0.034363 71.5863);
+  --forecast: oklch(0.83544 0.098804 302.2278);
+  --forecast-surface: oklch(0.31989 0.047058 301.461);
+  --over-budget: oklch(0.824685 0.107856 358.1648);
+  --over-budget-surface: oklch(0.3288 0.046622 348.5864);
+  --chart-1: oklch(0.814496 0.086053 177.7568);
+  --chart-2: oklch(0.784814 0.027954 237.6909);
+  --chart-3: oklch(0.8484 0.098022 56.4248);
+  --chart-4: oklch(0.839952 0.081148 253.7867);
+  --chart-5: oklch(0.819692 0.093746 331.1849);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
+    @apply border-border;
   }
   html {
     @apply font-sans;
+    -webkit-text-size-adjust: 100%;
+    /* Tránh header/thanh dưới che phần tử đang focus (WCAG 2.4.11) */
+    scroll-padding-top: 5rem;
+    scroll-padding-bottom: 9rem;
   }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Ngoài @layer để thắng outline-none/ring của shadcn. */
+/* Focus: viền 2 px từ --ring, cách 2 px, khoảng hở cùng màu bề mặt (typography-layout.md) */
+:where(
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary,
+  [tabindex],
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="option"],
+  [role="radio"],
+  [role="checkbox"],
+  [role="switch"]
+):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--background);
+}
+[data-slot="sidebar"] :focus-visible {
+  outline-color: var(--sidebar-ring);
+}
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+/* Số tiền dạng ¥36.000 không có khoảng trắng nên không bị ngắt; câu dài vẫn xuống dòng. */
+@utility num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Kẻ sọc cho phần vượt ngân sách (không chỉ dựa vào màu) */
+@utility stripes-over {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--over-budget) 0 4px,
+    color-mix(in oklch, var(--over-budget) 55%, var(--card)) 4px 8px
+  );
 }

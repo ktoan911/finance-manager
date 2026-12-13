@@ -1,0 +1,63 @@
+import type { Metadata } from "next";
+import { ChevronLeft } from "lucide-react";
+import { transactionQueryFromSearchParams } from "@/contracts";
+import { TextLink } from "@/components/common/text-link";
+import { PageHeader } from "@/components/shell/page-header";
+import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
+import { TransactionList } from "@/components/transactions/transaction-list";
+import { BACK_PARAM, pageNameOf, safeBackHref } from "@/lib/ui/drilldown";
+import { getPageContext, resolvePageFilter, type PageSearchParams } from "@/lib/ui/page-context";
+import {
+  createTransaction,
+  createTransfer,
+  deleteTransaction,
+  updateTransaction,
+  updateTransfer,
+} from "@/server/actions/transactions";
+import { requireOwner } from "@/server/auth/require-owner";
+import { listTransactions } from "@/server/queries/transactions";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Giao dịch" };
+
+export default async function TransactionsPage({
+  searchParams,
+}: {
+  searchParams: PageSearchParams;
+}) {
+  await requireOwner();
+  const [params, ctx] = await Promise.all([searchParams, getPageContext()]);
+  const { filter } = resolvePageFilter(params, ctx);
+  const query = transactionQueryFromSearchParams(params, filter);
+  const vm = await listTransactions(query);
+  const backRaw = params[BACK_PARAM];
+  const back = safeBackHref(Array.isArray(backRaw) ? backRaw[0] : backRaw);
+  const time = vm.query.time ?? filter;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader title="Giao dịch" />
+      <TimeFilterBar filter={time} range={vm.range} today={ctx.today} payDay={ctx.payDay}>
+        {back ? (
+          <TextLink href={back} data-testid="back-link">
+            <ChevronLeft aria-hidden="true" className="size-4" />
+            Về {pageNameOf(back)}
+          </TextLink>
+        ) : null}
+      </TimeFilterBar>
+      <TransactionList
+        vm={vm}
+        today={ctx.today}
+        payDay={ctx.payDay}
+        defaultKind={ctx.defaultKind}
+        actions={{
+          createTransaction,
+          createTransfer,
+          updateTransaction,
+          updateTransfer,
+          deleteTransaction,
+        }}
+      />
+    </div>
+  );
+}

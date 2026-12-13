@@ -1,0 +1,254 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Info } from "lucide-react";
+import { formatYen } from "@/domain/money";
+import { rangeContains } from "@/domain/dates";
+import { BudgetBarList, BudgetBarTable } from "@/components/charts/budget-bars";
+import { ChartFrame, LegendSwatch } from "@/components/charts/chart-frame";
+import { BalanceChartCard } from "@/components/cashflow/balance-chart-card";
+import { AdvanceSummaryLine } from "@/components/budget/budget-panels";
+import { KpiCard } from "@/components/common/kpi-card";
+import { TextLink } from "@/components/common/text-link";
+import { ComparisonCard } from "@/components/overview/comparison-card";
+import { UpcomingList } from "@/components/overview/upcoming-list";
+import { AddTransactionButton } from "@/components/shell/add-transaction-button";
+import { PageHeader } from "@/components/shell/page-header";
+import { EmptyState } from "@/components/states/empty-state";
+import { Notice } from "@/components/states/notice";
+import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
+import { pageHref, transactionsHref } from "@/lib/ui/drilldown";
+import { fmtDate, fmtRange } from "@/lib/ui/format";
+import { getPageContext, resolvePageFilter, type PageSearchParams } from "@/lib/ui/page-context";
+import { sortByUrgency } from "@/lib/ui/budget-status";
+import { requireOwner } from "@/server/auth/require-owner";
+import { getOverview } from "@/server/queries/overview";
+import { cn } from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Tổng quan" };
+
+export default async function OverviewPage({ searchParams }: { searchParams: PageSearchParams }) {
+  await requireOwner();
+  const [params, ctx] = await Promise.all([searchParams, getPageContext()]);
+  const { filter } = resolvePageFilter(params, ctx);
+  const vm = await getOverview({ time: filter });
+  const today = vm.today;
+  const back = pageHref("/", filter);
+  const viewingPast = !rangeContains(vm.filter.range, today);
+  const available = vm.headline.availableUntilPayday;
+  const spendTime = {
+    kind: "custom" as const,
+    start: vm.spending.range.start,
+    endExclusive: vm.spending.range.endExclusive,
+  };
+  const budgetTime = {
+    kind: "custom" as const,
+    start: vm.budget.period.start,
+    endExclusive: vm.budget.period.endExclusive,
+  };
+  const budgetLines = sortByUrgency(vm.budget.lines);
+
+  return (
+    <div className="flex flex-col gap-5 lg:gap-6">
+      <PageHeader title="Tổng quan" />
+      <TimeFilterBar filter={filter} range={vm.filter.range} today={today} payDay={ctx.payDay} />
+
+      {vm.isEmpty ? (
+        <EmptyState
+          title="Chưa có giao dịch trong khoảng này."
+          description="Thêm giao dịch đầu tiên để Sổ Tiền tính chi tiêu và dòng tiền."
+          action={<AddTransactionButton />}
+        />
+      ) : null}
+
+      {/* KPI: 6/3/3 cột desktop; mobile: chính nguyên hàng, hai phụ cạnh nhau */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-12 lg:gap-4 desk:gap-6">
+        <KpiCard
+          primary
+          testId="kpi-available"
+          className="col-span-2 lg:col-span-6"
+          label="Còn tiêu được đến kỳ lương"
+          value={
+            <span className={cn(available < 0 && "text-negative")}>{formatYen(available)}</span>
+          }
+          status={
+            vm.shortfall ? (
+              <span className="num font-semibold text-negative">
+                Thiếu {formatYen(vm.shortfall.amount)} ngày {fmtDate(vm.shortfall.date, today)}
+                {vm.shortfall.causes[0] ? (
+                  <span className="block font-medium text-foreground">
+                    {vm.shortfall.causes[0].label} đến hạn ngày{" "}
+                    {fmtDate(vm.shortfall.causes[0].date, today)}, cần trả{" "}
+                    {formatYen(Math.abs(vm.shortfall.causes[0].amount))}.
+                  </span>
+                ) : null}
+              </span>
+            ) : null
+          }
+          caption={
+            <span className="num">
+              Đến trước ngày lương {fmtDate(vm.nextPayday, today)} · còn {vm.daysUntilPayday} ngày
+              {viewingPast ? " · tính đến hôm nay" : ""}
+            </span>
+          }
+          action={
+            <TextLink href="/dong-tien#cau-thanh">
+              <Info aria-hidden="true" className="size-4" />
+              Xem cách tính
+            </TextLink>
+          }
+        />
+        <KpiCard
+          testId="kpi-balance"
+          className="col-span-1 lg:col-span-3"
+          label="Số dư hiện tại"
+          value={formatYen(vm.headline.currentBalance)}
+          caption={
+            <span className="num">
+              Tính đến {fmtDate(today, today)}
+              <span className="hidden lg:inline">
+                , trên các tài khoản đang dùng được chọn tính vào dòng tiền
+              </span>
+              .
+            </span>
+          }
+          action={<TextLink href="/tai-khoan">Xem số dư theo tài khoản</TextLink>}
+        />
+        <KpiCard
+          testId="kpi-spent"
+          className="col-span-1 lg:col-span-3"
+          label="Đã chi trong kỳ"
+          value={
+            <Link
+              href={transactionsHref({ time: spendTime, back })}
+              className="underline-offset-4 hover:underline focus-visible:underline"
+            >
+              {formatYen(vm.spending.thisPeriod.current)}
+            </Link>
+          }
+          status={
+            <span className="num text-muted-foreground">
+              {vm.spending.thisPeriod.delta === 0
+                ? "Bằng kỳ trước"
+                : `${vm.spending.thisPeriod.delta > 0 ? "Tăng" : "Giảm"} ${formatYen(Math.abs(vm.spending.thisPeriod.delta))} so với cùng mốc kỳ trước`}
+            </span>
+          }
+          caption={
+            <span className="num">
+              Tổng chi trừ hoàn tiền trong {fmtRange(vm.spending.range, today)}.
+              <span className="hidden lg:inline">
+                {" "}
+                Khoản trả thẻ và chuyển nội bộ không tính vào chi tiêu.
+              </span>
+            </span>
+          }
+          action={
+            <TextLink href={transactionsHref({ time: spendTime, back })}>Xem giao dịch</TextLink>
+          }
+        />
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-12 desk:gap-6">
+        <BalanceChartCard
+          className="lg:col-span-8"
+          series={vm.cashflowSeries}
+          today={today}
+          nextPayday={vm.nextPayday}
+          lowest={vm.headline.lowestProjected}
+          rangeNote={
+            viewingPast
+              ? `Thực tế ${fmtRange(vm.filter.range, today)} · Dự báo từ hôm nay đến ngày lương ${fmtDate(vm.nextPayday, today)}`
+              : undefined
+          }
+        />
+        <ChartFrame
+          title="Ngân sách theo danh mục"
+          className="lg:col-span-4"
+          summary={
+            <span className="num">
+              Kỳ {fmtRange(vm.budget.period, today)}
+              {vm.budget.overspentCount > 0 ? ` · ${vm.budget.overspentCount} danh mục vượt` : ""}
+            </span>
+          }
+          legend={
+            <>
+              <LegendSwatch label="Đã chi" color="var(--chart-1)" shape="bar" />
+              <LegendSwatch label="Vượt" color="var(--over-budget)" shape="bar" />
+            </>
+          }
+          table={<BudgetBarTable lines={budgetLines} />}
+        >
+          {vm.budget.isPreview ? (
+            <EmptyState
+              className="p-4"
+              title={`Chưa có ngân sách cho ${fmtRange(vm.budget.period, today)}.`}
+              action={
+                <TextLink
+                  href={pageHref("/ngan-sach", {
+                    kind: ctx.defaultKind,
+                    anchor: vm.budget.period.start,
+                  })}
+                >
+                  Thiết lập ngân sách
+                </TextLink>
+              }
+            />
+          ) : (
+            <BudgetBarList
+              lines={budgetLines}
+              spentHref={(id) => transactionsHref({ time: budgetTime, categoryId: id, back })}
+            />
+          )}
+        </ChartFrame>
+      </div>
+
+      {vm.advanceSummary ? (
+        <AdvanceSummaryLine
+          summary={vm.advanceSummary}
+          historyHref={`${pageHref("/ngan-sach", { kind: ctx.defaultKind, anchor: vm.budget.period.start })}&lich-su=1`}
+        />
+      ) : null}
+
+      {vm.shortfall ? (
+        <Notice
+          tone="negative"
+          title={`Thiếu ${formatYen(vm.shortfall.amount)} ngày ${fmtDate(vm.shortfall.date, today)}`}
+          action={
+            vm.shortfall.causes[0]?.plannedItemId ? (
+              <TextLink href={`/dong-tien?khoan=${vm.shortfall.causes[0].plannedItemId}`}>
+                Xem {vm.shortfall.causes[0].label.toLowerCase()}
+              </TextLink>
+            ) : undefined
+          }
+        >
+          {vm.shortfall.causes.map((c) => (
+            <span key={`${c.label}-${c.date}`} className="num block">
+              {c.label} đến hạn ngày {fmtDate(c.date, today)}, cần trả{" "}
+              {formatYen(Math.abs(c.amount))}.
+            </span>
+          ))}
+        </Notice>
+      ) : null}
+
+      <div className="grid items-start gap-4 lg:grid-cols-12 desk:gap-6">
+        <section
+          aria-label="Sắp đến hạn"
+          className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-5 lg:p-5"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-block font-[650] lg:text-block-lg">Sắp đến hạn</h2>
+            <TextLink href="/dong-tien">Xem dòng tiền</TextLink>
+          </div>
+          <UpcomingList items={vm.upcoming} today={today} />
+        </section>
+        <ComparisonCard
+          className="lg:col-span-7"
+          items={vm.spending.byCategory}
+          thisRange={vm.spending.range}
+          prevRange={vm.spending.previousPeriod}
+          back={back}
+        />
+      </div>
+    </div>
+  );
+}
