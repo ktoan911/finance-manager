@@ -440,17 +440,15 @@ describe("commitImport", () => {
   });
 
   it("giữ cả hai khi nghi trùng; bỏ qua dòng; 'Đã có' chỉ được bỏ qua", async () => {
-    await t.db
-      .insert(s.transactions)
-      .values({
-        id: "ex1",
-        type: "expense",
-        date: "2026-12-05",
-        amount: 900,
-        accountId: ACC,
-        merchant: "Có sẵn",
-        externalId: "E1",
-      });
+    await t.db.insert(s.transactions).values({
+      id: "ex1",
+      type: "expense",
+      date: "2026-12-05",
+      amount: 900,
+      accountId: ACC,
+      merchant: "Có sẵn",
+      externalId: "E1",
+    });
     await t.db
       .insert(s.transactionSplits)
       .values({ transactionId: "ex1", categoryId: FX.categories.dining, amount: 900 });
@@ -521,16 +519,14 @@ describe("commitImport", () => {
 
   it("mã ngoài vừa bị dùng sau lúc xem trước → CONFLICT, không ghi gì", async () => {
     const vm = await preview(csv("2026-12-01,A,450,,,X1", "2026-12-02,B,300,,,X2"));
-    await t.db
-      .insert(s.transactions)
-      .values({
-        id: "late",
-        type: "expense",
-        date: "2026-12-09",
-        amount: 5,
-        accountId: ACC,
-        externalId: "X2",
-      });
+    await t.db.insert(s.transactions).values({
+      id: "late",
+      type: "expense",
+      date: "2026-12-09",
+      amount: 5,
+      accountId: ACC,
+      externalId: "X2",
+    });
     await t.db
       .insert(s.transactionSplits)
       .values({ transactionId: "late", categoryId: FX.categories.dining, amount: 5 });

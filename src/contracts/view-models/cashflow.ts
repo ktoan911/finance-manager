@@ -1,6 +1,6 @@
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
-import type { AccountRef, DateRangeVM, PlannedItemRef, TimeFilterNavVM } from "./common";
+import type { AccountRef, DateRangeVM, GoalRef, PlannedItemRef, TimeFilterNavVM } from "./common";
 
 /**
  * Một dòng cấu thành con số "Còn tiêu được đến kỳ lương" (D7). `amount` có dấu:
@@ -15,7 +15,14 @@ export interface AvailableComponentVM {
   overdue: boolean;
   plannedItemId: string | null;
   accountId: string | null;
+  /** Đợt 2: nguồn của dòng (bỏ trống = như cũ). `recurring`/`card` là khoản ảo chưa có bản ghi. */
+  source?: CashflowSourceVM;
+  /** Khoản định kỳ ảo: khóa lần (`ruleId:originalDate`), để mở luật/lần tương ứng. */
+  occurrenceKey?: string | null;
 }
+
+/** Nguồn của một dòng dòng tiền: kế hoạch đã lưu, giao dịch ghi trước, lần định kỳ ảo, trả thẻ ảo. */
+export type CashflowSourceVM = "planned" | "transaction" | "recurring" | "card";
 
 /** Thiếu hụt: số dương = số tiền thiếu, kèm ngày và các khoản gây ra (D7). */
 export interface ShortfallVM {
@@ -30,6 +37,10 @@ export interface ForecastEventVM {
   amount: Yen;
   plannedItemId: string | null;
   overdue: boolean;
+  /** Đợt 2: nguồn của sự kiện (bỏ trống = như cũ). */
+  source?: CashflowSourceVM;
+  /** Lần định kỳ ảo: `ruleId:originalDate`. */
+  occurrenceKey?: string | null;
 }
 
 /**
@@ -84,4 +95,49 @@ export interface CashflowVM {
   /** Khoản kế hoạch đang `planned` trong [quá khứ chưa khớp, horizon), sắp theo ngày. */
   plannedItems: PlannedItemRef[];
   overdueCount: number;
+  /**
+   * Đợt 2 (D7, D14.1): tiền đang giữ cho quỹ mục tiêu, đã trừ chi tiêu bằng quỹ và đã gồm chuyển dư
+   * `to_goal`. Đúng bằng dòng cấu thành `goal_hold` (một lần, không trừ lại).
+   */
+  goalReserve?: { total: Yen; byGoal: { goal: GoalRef; amount: Yen }[] };
+  /**
+   * Đợt 2 (D13.1/D13.3): mốc trả thẻ theo kỳ sao kê trong tầm dự báo (và kỳ trả trong 31 ngày qua).
+   * `outstanding` = phải trả − đã trả (trả một phần làm giảm ngay); dự báo dùng `outstanding` ở `dueDate`.
+   */
+  cardPayments?: CardPaymentMilestoneVM[];
+  /** Đợt 2 (D13): lần định kỳ chưa sinh kế hoạch, đã đưa vào dự báo dạng ảo (không trùng lần đã sinh). */
+  virtualOccurrences?: VirtualOccurrenceVM[];
+}
+
+export interface CardPaymentMilestoneVM {
+  card: AccountRef;
+  /** Khóa kỳ (= ngày chốt). */
+  statementKey: string;
+  statementRange: DateRangeVM;
+  closeDate: LocalDate;
+  dueDate: LocalDate;
+  paymentAccount: AccountRef | null;
+  due: Yen;
+  paid: Yen;
+  outstanding: Yen;
+  /** Đã qua ngày chốt (chưa chốt → "Dự kiến"). */
+  closed: boolean;
+  overdue: boolean;
+  settlement: "nothing_due" | "unpaid" | "partial" | "paid";
+  /** Kế hoạch trả thẻ đã lưu (số tiền hiển thị = `outstanding`); null nếu khoản ảo. */
+  plannedItemId: string | null;
+  virtual: boolean;
+}
+
+export interface VirtualOccurrenceVM {
+  /** `ruleId:originalDate`. */
+  occurrenceKey: string;
+  ruleId: string;
+  label: string;
+  date: LocalDate;
+  originalDate: LocalDate;
+  direction: "in" | "out";
+  amount: Yen;
+  account: AccountRef;
+  confirmed: boolean;
 }

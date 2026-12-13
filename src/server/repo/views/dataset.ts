@@ -22,9 +22,9 @@ import {
   type PaySchedule,
   type PeriodShape,
 } from "@/domain/budget";
-import type { CashflowAccount, PlannedFlow } from "@/domain/cashflow";
+import type { CashflowAccount, GoalReserve, PlannedFlow } from "@/domain/cashflow";
 import { addDays, maxDate, minDate, type DateRange, type LocalDate } from "@/domain/dates";
-import { yen } from "@/domain/money";
+import { yen, type Yen } from "@/domain/money";
 import { spendingByCategory } from "@/domain/spending";
 import type { LedgerTransaction } from "@/domain/transactions";
 import type { Executor } from "../executor";
@@ -37,6 +37,11 @@ import {
 } from "../mappers";
 import { BASELINE_EFFECTIVE_FROM, DEFAULT_SETTINGS } from "../settings";
 import { loadLedger, sumEffectsBefore } from "../transactions";
+import {
+  loadCashflowPlanning,
+  type CardPaymentFlow,
+  type VirtualOccurrence,
+} from "./planning-flows";
 
 /** Các bảng nhỏ, nạp đủ (không phụ thuộc số giao dịch). */
 export interface CoreData {
@@ -84,6 +89,14 @@ export interface DataSet extends CoreData {
    */
   cashflowAccounts: CashflowAccount[];
   hasTransactions: boolean;
+  /** Đợt 2 (D7, D14.1): tiền giữ cho quỹ, đã trừ goal_spendings. */
+  goalReserve: GoalReserve;
+  /** Kỳ sao kê thẻ: còn phải trả (đã trừ phần đã trả), dùng cho mốc trả thẻ. */
+  cardPayments: CardPaymentFlow[];
+  /** Lần định kỳ chưa sinh kế hoạch, hiện dạng ảo trong dự báo. */
+  virtualOccurrences: VirtualOccurrence[];
+  /** D19: số tiền tính khi đọc của kế hoạch trả thẻ (0 = đã trả đủ). */
+  plannedAmountOverrides: Map<string, Yen>;
 }
 
 export async function loadCore(ex: Executor, today: LocalDate): Promise<CoreData> {
@@ -212,19 +225,45 @@ export async function loadDataSet(
   ex: Executor,
   today: LocalDate,
   span?: (core: CoreData) => DateRange,
+  /** `planning: false` khi trang không dùng dòng tiền (bỏ nạp quỹ/định kỳ/thẻ). */
+  opts: { planning?: boolean } = {},
 ): Promise<DataSet> {
   const core = await loadCore(ex, today);
   const range = coverRanges([span ? span(core) : emptySpan(today)], emptySpan(today));
-  const [before, ledger] = await Promise.all([
+  const horizon = addDays(
+    resolvePeriod(core, today).shape.endExclusive,
+    Math.max(0, core.settings.forecastExtraDays),
+  );
+  const [before, ledger, planning] = await Promise.all([
     sumEffectsBefore(ex, range.start),
     range.endExclusive > range.start ? loadLedger(ex, { range }) : Promise.resolve([]),
+    opts.planning === false
+      ? Promise.resolve({
+          goalReserve: { total: yen(0), byGoal: new Map<string, Yen>() },
+          plannedAmountOverrides: new Map<string, Yen>(),
+          plannedFlows: core.plannedFlows,
+          cardPayments: [],
+          virtualOccurrences: [],
+        })
+      : loadCashflowPlanning(ex, core, today, horizon),
   ]);
   const hasTransactions = core.firstTransactionDate !== null;
   const cashflowAccounts = core.accounts.map((a) => {
     const acc = toCashflowAccount(a);
     return { ...acc, openingBalance: yen(acc.openingBalance + (before.get(a.id) ?? 0)) };
   });
-  return { ...core, span: range, ledger, cashflowAccounts, hasTransactions };
+  return {
+    ...core,
+    plannedFlows: planning.plannedFlows,
+    span: range,
+    ledger,
+    cashflowAccounts,
+    hasTransactions,
+    goalReserve: planning.goalReserve,
+    cardPayments: planning.cardPayments,
+    virtualOccurrences: planning.virtualOccurrences,
+    plannedAmountOverrides: planning.plannedAmountOverrides,
+  };
 }
 
 // ---------------------------------------------------------------------------

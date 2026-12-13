@@ -573,3 +573,15 @@ export function shouldRegeneratePaymentPlan(
 ): boolean {
   return !item.matched && item.date >= effectiveFrom;
 }
+
+/**
+ * W2-3/D19: dư nợ đầu của thẻ thuộc kỳ sao kê đầu tiên có ngày chốt ≥ ngày số dư đầu, và được trích
+ * vào ngày thanh toán của kỳ đó. `null` nếu chưa có kỳ nào.
+ */
+export function openingDebtStatement(
+  periods: readonly StatementPeriod[],
+  openingDate: LocalDate,
+): StatementPeriod | null {
+  for (const p of periods) if (p.closeDate >= openingDate) return p;
+  return null;
+}
