@@ -110,6 +110,7 @@ Mọi movement có `idempotency_key` UNIQUE: gửi lại trả bản gốc (`rep
 
 ### 5.3 Chốt kỳ và chuyển dư
 
+0. Chỉ chốt được kỳ đã kết thúc (hôm nay ≥ `endExclusive`), nếu không thì `CONFLICT`.
 1. Bảo đảm có kỳ kế (tạo nếu chưa có, kèm hạn mức mặc định).
 2. Tính `computeBudgetPeriod` của kỳ.
 3. Với mỗi dòng có `remaining > 0`, sinh một movement `rollover` theo chính sách danh mục:
@@ -125,10 +126,12 @@ Phần đã chuyển đi để bù danh mục khác nằm trong `transferOut`, n
 
 ### 5.4 Thay đổi sau khi chốt
 
-- Tạo/sửa/xóa giao dịch có ngày (cũ hoặc mới) thuộc kỳ đã chốt ⇒ thêm `period_review_flags` (lý do, tham chiếu giao dịch). Snapshot và rollover **giữ nguyên**, không tự sửa trong im lặng.
+- Tạo/sửa/xóa giao dịch có ngày (cũ hoặc mới) thuộc kỳ đã chốt ⇒ thêm `period_review_flags` (lý do, tham chiếu giao dịch) và action trả cảnh báo `CLOSED_PERIOD_FLAGGED`. Snapshot và rollover **giữ nguyên**, không tự sửa trong im lặng.
 - Sửa hạn mức cơ bản của kỳ đã chốt ⇒ `PERIOD_CLOSED`. Transfer/advance chạm kỳ đã chốt ⇒ `PERIOD_CLOSED`.
 - `adjustment` trên kỳ đã chốt được phép và sinh cờ `movement_created`; đảo movement chạm kỳ đã chốt sinh cờ `movement_reversed`.
-- Người dùng xử lý cờ bằng movement `adjustment` rồi đánh dấu đã xem (`resolved_at`).
+- Người dùng xử lý cờ bằng movement `adjustment` (có thể kèm `resolvesReviewFlagIds` để đánh dấu đã xem trong cùng transaction) hoặc đánh dấu đã xem (`resolved_at`).
+- Trang Ngân sách của kỳ đã chốt hiển thị **số liệu sống** từ `computeBudgetPeriod` (gồm cả thay đổi sau chốt) cùng danh sách cờ; snapshot là bản ghi kiểm toán bất biến của lúc chốt.
+- DB bảo đảm "chỉ thêm": trigger chặn UPDATE/DELETE trên `budget_movements` và `period_snapshots` (migration `0004_ledger_triggers.sql`). Chỉ thao tác reset dữ liệu dev (`pnpm db:seed --reset`) được xóa, bằng cách chèn một dòng vào `ledger_reset_guard` trong cùng transaction rồi xóa nó.
 
 ### 5.5 Ví dụ số: ca bắt buộc
 
@@ -183,7 +186,10 @@ availableUntilPayday = currentBalance
 - Trả **điểm thấp nhất** (ngày sớm nhất nếu bằng nhau), các **mốc** đến hạn/thu và **ngày lương kế**.
 - Ví dụ thẻ: quẹt 30.000 ngày 05/12 không đổi đường dự báo; kế hoạch "Trả thẻ" 30.000 ngày 20/12 làm số dư cuối ngày 20/12 giảm 30.000. Khi đã trả thật (transfer) và khớp kế hoạch, kế hoạch rời dự báo và số dư hiện tại đã phản ánh khoản trả: không trừ hai lần.
 
-## 7. Idempotency và đồng thời
+## 7. Idempotency, đồng thời và ràng buộc DB
 
-- Thao tác gửi lại được (giao dịch, khoản kế hoạch, movement) mang `idempotencyKey` UUID do client tạo, lưu ở cột UNIQUE. Ghi bằng `INSERT … ON CONFLICT DO NOTHING`, rồi đọc lại bản gốc theo khóa. Không dùng kiểu "kiểm tra rồi chèn".
+- Thao tác gửi lại được (giao dịch, chuyển, khoản kế hoạch, movement, tạo tài khoản, tạo danh mục) mang `idempotencyKey` UUID do client tạo, lưu ở cột UNIQUE. Ghi bằng `INSERT … ON CONFLICT DO NOTHING`, rồi đọc lại bản gốc theo khóa (`replayed: true`). Không dùng kiểu "kiểm tra rồi chèn".
+- Thiết lập kỳ (`setupBudgetPeriod`) idempotent theo UNIQUE(`budget_periods.start`); chốt kỳ idempotent theo UNIQUE snapshot/rollover; thiết lập ban đầu "giành quyền" bằng một câu `UPDATE settings … WHERE onboarding_completed = 0`, lần gửi thứ hai nhận `CONFLICT`.
+- `dryRun` (chuyển/ứng/chốt kỳ) chạy đúng thao tác ghi thật trong transaction rồi rollback, nên bản xem trước và kết quả thật dùng chung một đường tính.
 - Mọi thao tác ghi nhiều bản ghi chạy trong một transaction DB (`withWriteTransaction`). libSQL local trả `SQLITE_BUSY` ngay khi hai transaction ghi chồng nhau, nên trong một tiến trình các transaction ghi được xếp hàng; giữa các tiến trình thì thử lại có giãn cách. Tính đúng đắn của idempotency vẫn dựa vào ràng buộc UNIQUE.
+- Ràng buộc ở DB (ngoài tầng ghi): tiền là số nguyên thật (`typeof = 'integer'`, |x| ≤ 1e12), ngày nghiệp vụ là ngày có thật (`col IS date(col)`), dòng tách chỉ thuộc thu/chi/hoàn và đúng loại danh mục, phí chỉ trỏ tới giao dịch chuyển, ngân sách chỉ cho danh mục chi, ứng chỉ từ kỳ sau, reversal chép đúng số tiền bản gốc. Riêng "Σ dòng tách = amount" kiểm ở tầng ghi trong cùng transaction (SQLite không có ràng buộc hoãn tới COMMIT).
