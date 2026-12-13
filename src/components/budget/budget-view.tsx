@@ -166,7 +166,7 @@ export function BudgetView({
         />
       ) : null}
       {closed && vm.closedSnapshot ? (
-        <h2 className="type-block font-[650] lg:type-block-lg">Số liệu hiện tại</h2>
+        <h2 className="type-block font-[650] lg:type-block-lg">Số liệu sau thay đổi</h2>
       ) : null}
       <BudgetTable
         lines={vm.lines}

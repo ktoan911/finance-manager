@@ -352,7 +352,7 @@ export function BudgetTable({
                 aria-controls={detailsId}
                 onClick={() => setOpen((o) => ({ ...o, [key]: !expanded }))}
               >
-                Xem phân bổ
+                Xem phân bổ<span className="sr-only"> của {name}</span>
                 {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
               </Button>
               <dl

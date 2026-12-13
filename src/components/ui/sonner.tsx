@@ -32,7 +32,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }
+      // CP-7: tên truy cập tiếng Việt cho vùng thông báo và nút đóng.
+      containerAriaLabel="Thông báo"
       toastOptions={{
+        closeButtonAriaLabel: "Đóng thông báo",
         classNames: {
           toast: "cn-toast",
         },

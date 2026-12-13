@@ -777,10 +777,10 @@ export function AdjustBudgetDialog({
         onSubmit={async (e) => {
           e.preventDefault();
           const v: FieldErrors = {};
-          if (!cat) v.categoryId = ["Chọn danh mục và nhập lý do."];
-          if (moneyError(amount))
-            v.delta = ["Chọn tăng hoặc giảm hạn mức và nhập số tiền lớn hơn 0."];
-          if (!reason.trim()) v.reason = ["Chọn danh mục và nhập lý do."];
+          if (!cat) v.categoryId = ["Chọn danh mục."];
+          const amountErr = moneyError(amount);
+          if (amountErr) v.delta = [amountErr];
+          if (!reason.trim()) v.reason = ["Nhập lý do điều chỉnh."];
           setErrors(v);
           if (Object.keys(v).length) return focusFirstInvalid(formRef.current);
           const r = await form.run((key) =>

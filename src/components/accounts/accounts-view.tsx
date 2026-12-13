@@ -232,7 +232,7 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
     try {
       const r = await actions.archiveAccount({ id: a.id, archived });
       if (r.ok) {
-        toast.success(archived ? `Đã lưu trữ ${a.name}.` : `Đã khôi phục ${a.name}.`);
+        toast.success(archived ? `Đã lưu trữ ${a.name}.` : `Đã đưa ${a.name} vào sử dụng lại.`);
         setArchiving(null);
         router.refresh();
       } else toast.error(r.error.message);
@@ -267,7 +267,7 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
         </DropdownMenuItem>
         {a.archived ? (
           <DropdownMenuItem className="min-h-11" onSelect={() => archive(a, false)}>
-            Khôi phục
+            Đưa vào sử dụng lại
           </DropdownMenuItem>
         ) : (
           <DropdownMenuItem className="min-h-11" onSelect={() => setArchiving(a)}>
@@ -304,7 +304,7 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
       />
       <dl className="grid grid-cols-3 gap-3 rounded-xl border border-border bg-card p-4 text-sm">
         <div>
-          <dt className="text-muted-foreground">Tính vào dòng tiền</dt>
+          <dt className="text-muted-foreground">Số dư tính vào dòng tiền</dt>
           <dd className="num type-kpi-2 font-[650]">{formatYen(vm.totals.liquid)}</dd>
         </div>
         <div>

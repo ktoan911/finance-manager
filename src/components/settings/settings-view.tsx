@@ -413,7 +413,7 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
     try {
       const r = await actions.archiveCategory({ id: c.id, archived: value });
       if (r.ok) {
-        toast.success(value ? `Đã lưu trữ ${c.name}.` : `Đã khôi phục ${c.name}.`);
+        toast.success(value ? `Đã lưu trữ ${c.name}.` : `Đã đưa ${c.name} vào sử dụng lại.`);
         setArchiving(null);
         router.refresh();
       } else toast.error(r.error.message);
@@ -461,7 +461,7 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
             </DropdownMenuItem>
             {c.archived ? (
               <DropdownMenuItem className="min-h-11" onSelect={() => archive(c, false)}>
-                Khôi phục
+                Đưa vào sử dụng lại
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem className="min-h-11" onSelect={() => setArchiving(c)}>

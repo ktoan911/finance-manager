@@ -37,7 +37,8 @@ import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { buildBalanceRows } from "@/lib/ui/balance-series";
-import { fmtDate, fmtRange } from "@/lib/ui/format";
+import { fmtDate, fmtRange, shortfallText } from "@/lib/ui/format";
+import { TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
 import { describeTransaction } from "@/components/transactions/transaction-list";
 import { cn } from "@/lib/utils";
 import { PlannedFormSheet, type PlannedActions } from "./planned-form";
@@ -433,7 +434,7 @@ export function CashflowView({
           status={
             vm.shortfall ? (
               <span className="num font-semibold text-negative">
-                Thiếu {formatYen(vm.shortfall.amount)} ngày {fmtDate(vm.shortfall.date, today)}
+                {shortfallText(vm.shortfall, today)}
               </span>
             ) : null
           }
@@ -453,10 +454,7 @@ export function CashflowView({
       </div>
 
       {vm.shortfall ? (
-        <Notice
-          tone="negative"
-          title={`Thiếu ${formatYen(vm.shortfall.amount)} ngày ${fmtDate(vm.shortfall.date, today)}`}
-        >
+        <Notice tone="negative" title={shortfallText(vm.shortfall, today)}>
           {vm.shortfall.causes.map((c) => (
             <span key={`${c.label}-${c.date}`} className="num block">
               {c.label} đến hạn ngày {fmtDate(c.date, today)}, cần trả{" "}
@@ -681,7 +679,9 @@ export function CashflowView({
               <option value="">Chọn giao dịch</option>
               {matchCandidates.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {fmtDate(t.date, today)} · {describeTransaction(t)} · {formatYen(t.amount)}
+                  {fmtDate(t.date, today)} · {describeTransaction(t)} ·{" "}
+                  {t.toAccount ? `${t.account.name} → ${t.toAccount.name}` : t.account.name} ·{" "}
+                  {TRANSACTION_TYPE_UI[t.type].label} · {formatYen(t.amount)}
                 </option>
               ))}
             </NativeSelect>
@@ -689,7 +689,8 @@ export function CashflowView({
         </Field>
         {matchCandidates.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Chưa có giao dịch phù hợp trong 45 ngày gần đây.
+            Chưa tìm thấy giao dịch phù hợp trong danh sách gần đây. Kiểm tra hoặc thêm giao dịch
+            trong Giao dịch rồi thử lại.
           </p>
         ) : null}
         <FormError message={matchError} />

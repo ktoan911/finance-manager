@@ -16,7 +16,12 @@ import {
   type OnboardingResult,
   type Result,
 } from "@/contracts";
-import { calendarMonthContaining, payPeriodContaining, type LocalDate } from "@/domain/dates";
+import {
+  isLocalDate,
+  calendarMonthContaining,
+  payPeriodContaining,
+  type LocalDate,
+} from "@/domain/dates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateInput } from "@/components/forms/date-input";
@@ -109,7 +114,7 @@ export function SetupWizard({
     if (s === 1) {
       accounts.forEach((a, i) => {
         if (!a.name.trim()) e[`accounts.${i}.name`] = ["Nhập tên tài khoản."];
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(a.date))
+        if (!isLocalDate(a.date))
           e[`accounts.${i}.openingDate`] = ["Nhập ngày hợp lệ, ví dụ 13/12/2026."];
         if (moneyError(a.balance, { allowZero: true }) && a.balance.trim() !== "") {
           e[`accounts.${i}.openingBalance`] = [
@@ -140,7 +145,7 @@ export function SetupWizard({
       return;
     }
     if (Object.keys(v).length) {
-      setStepError(`Nhập đủ thông tin cho ${STEPS[step]}.`);
+      setStepError("Kiểm tra các trường được đánh dấu.");
       return focusFirstInvalid(ref.current);
     }
     setStepError(null);
@@ -153,7 +158,9 @@ export function SetupWizard({
     const chosen = categories.filter((c) => c.enabled);
     if (Object.keys(v).length || !chosen.some((c) => c.kind === "expense")) {
       setStepError(
-        Object.keys(v).length ? "Nhập đủ thông tin cho Danh mục." : "Cần ít nhất một danh mục chi.",
+        Object.keys(v).length
+          ? "Kiểm tra các trường được đánh dấu."
+          : "Chọn hoặc thêm ít nhất một danh mục chi để tiếp tục.",
       );
       return focusFirstInvalid(ref.current);
     }
@@ -188,7 +195,7 @@ export function SetupWizard({
     } else if (r && !r.ok) {
       setStepError(
         r.error.code === "CONFLICT"
-          ? "Đã thiết lập ban đầu trước đó. Sửa ngày lương, tài khoản và danh mục trong Cài đặt."
+          ? "Bạn đã hoàn tất thiết lập. Mở Cài đặt để sửa ngày lương hoặc danh mục, hoặc mở Tài khoản để cập nhật tài khoản."
           : "Chưa lưu được thiết lập. Dữ liệu bạn đang nhập vẫn còn.",
       );
     }
@@ -204,14 +211,21 @@ export function SetupWizard({
       <div className="flex flex-col gap-6">
         {alreadyCompleted ? (
           <Notice tone="info" title="Bạn đã hoàn tất thiết lập.">
-            Sửa ngày lương, tài khoản và danh mục trong{" "}
+            Mở{" "}
             <Link
               href="/cai-dat"
               className="font-medium text-primary underline-offset-4 hover:underline"
             >
               Cài đặt
-            </Link>
-            .
+            </Link>{" "}
+            để sửa ngày lương hoặc danh mục, hoặc mở{" "}
+            <Link
+              href="/tai-khoan"
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Tài khoản
+            </Link>{" "}
+            để cập nhật tài khoản.
           </Notice>
         ) : null}
         <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6 lg:flex-row lg:items-center lg:justify-between lg:p-8">

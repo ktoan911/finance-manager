@@ -18,7 +18,7 @@ import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
 import { pageHref, transactionsHref } from "@/lib/ui/drilldown";
-import { fmtDate, fmtRange } from "@/lib/ui/format";
+import { fmtDate, fmtRange, shortfallText } from "@/lib/ui/format";
 import { getPageContext, resolvePageFilter, type PageSearchParams } from "@/lib/ui/page-context";
 import { sortByUrgency } from "@/lib/ui/budget-status";
 import { requireOwner } from "@/server/auth/require-owner";
@@ -88,7 +88,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           status={
             vm.shortfall ? (
               <span className="num font-semibold text-negative">
-                Thiếu {formatYen(vm.shortfall.amount)} ngày {fmtDate(vm.shortfall.date, today)}
+                {shortfallText(vm.shortfall, today)}
                 {vm.shortfall.causes[0] ? (
                   <span className="block font-medium text-foreground">
                     {vm.shortfall.causes[0].label} đến hạn ngày{" "}
@@ -153,8 +153,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
                   : !comparable
                     ? `Chưa có dữ liệu kỳ trước cho ${fmtRange(vm.spending.previousPeriod, today)}.`
                     : vm.spending.thisPeriod.delta === 0
-                  ? "Bằng kỳ trước"
-                  : `${vm.spending.thisPeriod.delta > 0 ? "Tăng" : "Giảm"} ${formatYen(Math.abs(vm.spending.thisPeriod.delta))} so với cùng mốc kỳ trước`}
+                      ? "Bằng kỳ trước"
+                      : `${vm.spending.thisPeriod.delta > 0 ? "Tăng" : "Giảm"} ${formatYen(Math.abs(vm.spending.thisPeriod.delta))} so với cùng mốc kỳ trước`}
             </span>
           }
           caption={
@@ -259,7 +259,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
       {vm.shortfall ? (
         <Notice
           tone="negative"
-          title={`Thiếu ${formatYen(vm.shortfall.amount)} ngày ${fmtDate(vm.shortfall.date, today)}`}
+          title={shortfallText(vm.shortfall, today)}
           action={
             vm.shortfall.causes[0]?.plannedItemId ? (
               <TextLink href={`/dong-tien?khoan=${vm.shortfall.causes[0].plannedItemId}`}>

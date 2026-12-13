@@ -19,7 +19,7 @@ interface Row {
 
 /**
  * Kỳ đã chốt (D6): "Số liệu khi chốt" bất biến. Khi có thay đổi sau chốt (cờ xem lại hoặc
- * `snapshotDiff`), hiện song song cột "Hiện tại" và chênh lệch còn lại để người dùng điều chỉnh.
+ * `snapshotDiff`), hiện song song cột "Số liệu sau thay đổi" (CP-18) và chênh lệch còn lại để người dùng điều chỉnh.
  */
 export function ClosedSnapshotPanel({
   snapshot,
@@ -81,8 +81,8 @@ export function ClosedSnapshotPanel({
       </div>
       {live ? (
         <p className="text-sm text-muted-foreground">
-          Số liệu khi chốt giữ nguyên. Cột Hiện tại gồm các thay đổi sau ngày chốt; dòng có thay đổi
-          được đánh dấu.
+          Số liệu khi chốt giữ nguyên. Cột Số liệu sau thay đổi dùng dữ liệu mới của kỳ này; dòng có
+          thay đổi được đánh dấu.
         </p>
       ) : (
         <p className="text-sm text-muted-foreground">Chưa có thay đổi sau khi chốt.</p>
@@ -116,7 +116,7 @@ export function ClosedSnapshotPanel({
                     colSpan={3}
                     className="border-b border-l border-border px-3 pt-2 text-center font-semibold"
                   >
-                    Hiện tại
+                    Số liệu sau thay đổi
                   </th>
                   <th
                     scope="col"
@@ -233,7 +233,7 @@ export function ClosedSnapshotPanel({
                   Khi chốt
                 </dd>
                 <dd className="type-caption text-right font-semibold text-muted-foreground">
-                  {live ? "Hiện tại" : ""}
+                  {live ? "Sau thay đổi" : ""}
                 </dd>
                 {(
                   [
@@ -251,7 +251,7 @@ export function ClosedSnapshotPanel({
                     <dd className={cn("num text-right", k === "remaining" && "font-semibold")}>
                       {live ? (
                         <>
-                          <span className="sr-only">Hiện tại: </span>
+                          <span className="sr-only">Số liệu sau thay đổi: </span>
                           {cell(r.live?.[k])}
                         </>
                       ) : null}

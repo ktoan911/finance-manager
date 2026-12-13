@@ -12,7 +12,7 @@ import type {
   Result,
   UpdatePlannedItemInput,
 } from "@/contracts";
-import type { LocalDate } from "@/domain/dates";
+import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -77,8 +77,8 @@ export function PlannedFormSheet({
     e.preventDefault();
     const v: FieldErrors = {};
     if (!label.trim()) v.label = ["Nhập tên khoản."];
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) v.date = ["Chọn ngày đến hạn và tài khoản."];
-    if (!accountId) v.accountId = ["Chọn ngày đến hạn và tài khoản."];
+    if (!isLocalDate(date)) v.date = ["Nhập ngày đến hạn hợp lệ, ví dụ 13/12/2026."];
+    if (!accountId) v.accountId = ["Chọn tài khoản đang dùng."];
     const m = moneyError(amount);
     if (m) v.amount = [m];
     setErrors(v);

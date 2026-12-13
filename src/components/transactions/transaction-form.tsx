@@ -14,7 +14,7 @@ import type {
   UpdateTransactionInput,
   UpdateTransferInput,
 } from "@/contracts";
-import type { LocalDate } from "@/domain/dates";
+import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -204,7 +204,7 @@ export function TransactionForm({
   function validate(): FieldErrors {
     const e: FieldErrors = {};
     const add = (k: string, m: string) => (e[k] ??= []).push(m);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(state.date)) add("date", "Nhập ngày hợp lệ, ví dụ 13/12/2026.");
+    if (!isLocalDate(state.date)) add("date", "Nhập ngày hợp lệ, ví dụ 13/12/2026.");
     if (state.type === "adjustment") {
       const m = moneyError(state.amount);
       if (m) add("amount", m);
