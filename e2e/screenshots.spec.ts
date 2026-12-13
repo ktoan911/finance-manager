@@ -1,0 +1,93 @@
+import { expect, test, type Page } from "@playwright/test";
+import { loginAsOwner } from "./helpers/auth";
+
+/**
+ * Ảnh chụp tài liệu (dữ liệu fixture hư cấu, "hôm nay" cố định 13/12/2026).
+ * Chạy: `SCREENSHOTS=1 pnpm test:e2e --grep @screenshots` → docs/screenshots/{trang}-{desktop|mobile}.png
+ * Desktop chụp cả trang ở khung 1440×900; mobile chụp đúng khung 390×844.
+ */
+test.skip(!process.env.SCREENSHOTS, "Đặt SCREENSHOTS=1 để chụp ảnh tài liệu");
+
+async function shot(page: Page, name: string, opts: { fullPage?: boolean } = {}) {
+  const project = test.info().project.name;
+  // Ẩn chỉ báo dev của Next để ảnh sạch.
+  await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
+  await page.waitForTimeout(300);
+  await page.screenshot({
+    path: `docs/screenshots/${name}-${project}.png`,
+    fullPage: opts.fullPage ?? project === "desktop",
+    animations: "disabled",
+  });
+}
+
+test.beforeEach(async ({ page }) => {
+  await loginAsOwner(page);
+});
+
+test("@screenshots Tổng quan", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("advance-summary")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await shot(page, "tong-quan");
+});
+
+test("@screenshots Giao dịch", async ({ page }) => {
+  await page.goto("/giao-dich");
+  await page.waitForLoadState("networkidle");
+  await shot(page, "giao-dich");
+});
+
+test("@screenshots Thêm giao dịch", async ({ page }, info) => {
+  await page.goto("/giao-dich");
+  await page.waitForLoadState("networkidle");
+  if (info.project.name === "mobile") await page.getByTestId("fab-add-transaction").click();
+  else await page.getByRole("button", { name: "Thêm giao dịch" }).first().click();
+  const sheet = page.getByTestId("transaction-sheet");
+  await sheet.getByLabel("Số tiền (JPY)").fill("1200");
+  await sheet.getByLabel("Tài khoản").selectOption({ label: "Tiền mặt · Tiền mặt" });
+  await sheet.getByLabel("Cửa hàng (không bắt buộc)").fill("Quán cơm A");
+  await sheet.getByLabel("Danh mục").selectOption({ label: "Ăn ngoài" });
+  await sheet.getByRole("button", { name: "Tách thêm dòng" }).click();
+  await sheet.getByLabel("Số tiền dòng 1").fill("1000");
+  await sheet.getByLabel("Danh mục dòng 2").selectOption({ label: "Tiện ích" });
+  await sheet.getByLabel("Ghi chú (không bắt buộc)").focus();
+  await shot(page, "them-giao-dich", { fullPage: false });
+});
+
+test("@screenshots Ngân sách", async ({ page }) => {
+  await page.goto("/ngan-sach");
+  await page.waitForLoadState("networkidle");
+  await shot(page, "ngan-sach");
+});
+
+test("@screenshots Ứng kỳ sau", async ({ page }) => {
+  await page.goto("/ngan-sach");
+  await page.waitForLoadState("networkidle");
+  await page.getByTestId("open-advance").click();
+  const dialog = page.getByTestId("advance-budget-dialog");
+  await dialog.getByLabel("Danh mục nguồn").selectOption({ label: "Ăn ngoài" });
+  await dialog.getByLabel("Danh mục nhận").selectOption({ label: "Ăn ngoài" });
+  await dialog.getByLabel("Số tiền (JPY)").fill("4000");
+  await dialog.getByLabel("Lý do").fill("Bù phần chi ăn ngoài");
+  await dialog.getByTestId("advance-preview").click();
+  await expect(dialog.getByTestId("advance-confirm")).toBeVisible();
+  await shot(page, "ung-ky-sau", { fullPage: false });
+});
+
+test("@screenshots Dòng tiền", async ({ page }) => {
+  await page.goto("/dong-tien");
+  await page.waitForLoadState("networkidle");
+  await shot(page, "dong-tien");
+});
+
+test("@screenshots Chào mừng", async ({ page }) => {
+  await page.goto("/chao-mung");
+  await page.getByTestId("start-setup").click();
+  await page.getByTestId("setup-next").click();
+  await page.getByLabel("Số dư đầu (JPY)").fill("85000");
+  await page.getByRole("button", { name: "Thêm tài khoản" }).click();
+  await page.getByLabel("Tên tài khoản").nth(1).fill("PASMO");
+  await page.getByLabel("Loại tài khoản").nth(1).selectOption({ label: "Ví/PASMO" });
+  await page.getByLabel("Số dư đầu (JPY)").nth(1).fill("5000");
+  await shot(page, "chao-mung");
+});
