@@ -101,12 +101,31 @@ export const exportTransactionsCsvInputSchema = z.object({
 });
 export type ExportTransactionsCsvInput = z.input<typeof exportTransactionsCsvInputSchema>;
 
+/**
+ * D17: body của Vercel tối đa 4,5 MB nên payload trên đường truyền (chuỗi gửi lên) phải < 4 MB. Gửi `.json`
+ * thường chỉ khi nhỏ; còn lại client nén gzip (`CompressionStream("gzip")`), mã hóa base64 rồi gửi ở
+ * `contentGzipBase64` (≈ 3 MB gzip). Server giải nén với giới hạn 50 MB sau giải nén (chống bom nén).
+ */
+export const MAX_RESTORE_WIRE_BYTES = 4 * 1024 * 1024;
+export const MAX_RESTORE_DECOMPRESSED_BYTES = 50 * 1024 * 1024;
+
+const oneContent = (v: { content?: string | undefined; contentGzipBase64?: string | undefined }) =>
+  (v.content !== undefined) !== (v.contentGzipBase64 !== undefined);
+const oneContentMessage = {
+  message: "Gửi đúng một trong content hoặc contentGzipBase64",
+  path: ["content"],
+};
+
 /** Bước 1: tải tệp lên để kiểm + xem trước (không ghi). */
-export const previewRestoreInputSchema = z.object({
-  fileName: z.string().trim().min(1).max(255),
-  /** Nội dung JSON (UTF-8). Giới hạn kích thước kiểm ở server. */
-  content: z.string().min(2),
-});
+export const previewRestoreInputSchema = z
+  .object({
+    fileName: z.string().trim().min(1).max(255),
+    /** Nội dung JSON (UTF-8), chỉ khi nhỏ (< 4 MB). */
+    content: z.string().min(2).optional(),
+    /** Nội dung JSON nén gzip, mã hóa base64 (độ dài chuỗi < 4 MB). */
+    contentGzipBase64: z.string().min(4).optional(),
+  })
+  .refine(oneContent, oneContentMessage);
 export type PreviewRestoreInput = z.input<typeof previewRestoreInputSchema>;
 
 /**
@@ -115,13 +134,17 @@ export type PreviewRestoreInput = z.input<typeof previewRestoreInputSchema>;
  * Server băm lại `content` và so với `previewHash` trước khi ghi; lệch → `CONFLICT`. `previewToken` gắn với dữ liệu
  * hiện tại (đổi sau xem trước → `CONFLICT`). Idempotent theo `idempotencyKey` (`restore_runs`).
  */
-export const confirmRestoreInputSchema = z.object({
-  idempotencyKey: idempotencyKeySchema,
-  previewHash: z.string().regex(/^[0-9a-f]{64}$/),
-  previewToken: z.string().min(16).max(128),
-  confirmReplaceAll: z.literal(true),
-  content: z.string().min(2),
-});
+export const confirmRestoreInputSchema = z
+  .object({
+    idempotencyKey: idempotencyKeySchema,
+    previewHash: z.string().regex(/^[0-9a-f]{64}$/),
+    previewToken: z.string().min(16).max(128),
+    confirmReplaceAll: z.literal(true),
+    /** Như bước 1: đúng một trong `content` / `contentGzipBase64`. `previewHash` tính trên nội dung ĐÃ giải nén. */
+    content: z.string().min(2).optional(),
+    contentGzipBase64: z.string().min(4).optional(),
+  })
+  .refine(oneContent, oneContentMessage);
 export type ConfirmRestoreInput = z.input<typeof confirmRestoreInputSchema>;
 
 export interface RestorePreviewVM {

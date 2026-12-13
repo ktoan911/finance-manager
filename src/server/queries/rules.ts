@@ -59,7 +59,7 @@ export async function getCategorySuggestion(params: {
   const rows = rulesForAccount(await listRuleRows(db), params.accountId ?? null);
   const kind = params.kind ?? "expense";
   const hit = suggestFromRules(params.name.slice(0, 256), rows, cats, (c) => c.kind === kind);
-  if (!hit) return null;
+  if (!hit?.categoryId) return null;
   const cat = cats.get(hit.categoryId);
   return cat ? { category: categoryRef(cat), ruleId: hit.rule.id, ruleName: hit.rule.name } : null;
 }

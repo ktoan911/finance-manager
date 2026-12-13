@@ -41,6 +41,10 @@ export type CategoryRuleMatchType = (typeof CATEGORY_RULE_MATCH_TYPES)[number];
  * `category`/`total`: theo hạn mức ngân sách của kỳ. `cashflow`: số dư thanh khoản thấp nhất dự kiến
  * (D7) rơi xuống dưới ngưỡng tiền; chỉ dùng loại ngưỡng `amount`, không gắn danh mục.
  */
+/** `category`: gợi ý danh mục. `transfer`: gợi ý đây là chuyển nội bộ tới `transfer_account_id` (trả thẻ, nạp PASMO…). */
+export const CATEGORY_RULE_KINDS = ["category", "transfer"] as const;
+export type CategoryRuleKind = (typeof CATEGORY_RULE_KINDS)[number];
+
 export const ALERT_SCOPES = ["category", "total", "cashflow"] as const;
 export type AlertScope = (typeof ALERT_SCOPES)[number];
 

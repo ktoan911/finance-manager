@@ -181,6 +181,12 @@ export async function buildPreviewVM(
         r.status === "error"
           ? null
           : (() => {
+              if (rule?.kind === "transfer" && rule.transferAccountId) {
+                const acc = allAccounts.find((a) => a.id === rule.transferAccountId);
+                if (acc && acc.archivedAt === null && acc.id !== account.id) {
+                  return { account: accountRef(acc), reason: "rule" as const };
+                }
+              }
               const t = suggestTransferAccount(r.description, account, allAccounts);
               return t ? { account: accountRef(t.account), reason: t.reason } : null;
             })(),
@@ -227,12 +233,23 @@ export async function buildResultVM(ex: Executor, batchId: string): Promise<Impo
     .where(and(eq(w3.importRows.batchId, batchId)))
     .orderBy(asc(w3.importRows.line));
   const done = imported.filter((r) => r.transactionId !== null);
+  const doneIds = done.map((r) => r.transactionId as string);
+  const matched =
+    doneIds.length === 0
+      ? []
+      : (
+          await ex
+            .select({ id: s.plannedItems.id, tx: s.plannedItems.matchedTransactionId })
+            .from(s.plannedItems)
+            .where(inArray(s.plannedItems.matchedTransactionId, doneIds))
+        ).map((m) => ({ transactionId: m.tx as string, plannedItemId: m.id }));
   return {
     batchId,
     importedCount: batch.importedCount,
     skippedCount: batch.skippedCount,
     keptBothCount: done.filter((r) => r.decision === "keep_both").length,
-    transactionIds: done.map((r) => r.transactionId as string),
+    transactionIds: doneIds,
+    matchedPlannedItems: matched,
     dateRange: dateRangeOf(done),
     committedAt: batch.committedAt,
   };

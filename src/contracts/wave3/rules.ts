@@ -4,14 +4,16 @@ import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
 import { idSchema, idempotencyKeySchema, nameSchema, positiveYenSchema } from "../primitives";
 import type { BudgetPeriodRefVM } from "../view-models/budget";
-import type { CategoryRef } from "../view-models/common";
+import type { AccountRef, CategoryRef } from "../view-models/common";
 import {
   ALERT_SCOPES,
   ALERT_THRESHOLD_TYPES,
+  CATEGORY_RULE_KINDS,
   CATEGORY_RULE_MATCH_TYPES,
   type AlertLevel,
   type AlertScope,
   type AlertThresholdType,
+  type CategoryRuleKind,
   type CategoryRuleMatchType,
 } from "./enums";
 
@@ -22,9 +24,56 @@ const ruleFields = {
   name: nameSchema,
   matchType: z.enum(CATEGORY_RULE_MATCH_TYPES),
   pattern: z.string().trim().min(1, "Nhập cụm chữ").max(200, "Tối đa 200 ký tự"),
-  categoryId: idSchema,
+  /** Loại `category` (mặc định): bắt buộc. Loại `transfer`: để trống. */
+  categoryId: idSchema.nullish(),
+  /**
+   * `category` (mặc định) gợi ý danh mục; `transfer` gợi ý đây là chuyển nội bộ tới `transferAccountId` (trả thẻ,
+   * nạp PASMO…). Khi nhập CSV, dòng khớp quy tắc `transfer` được gợi ý/nhập thành `transfer` (D5).
+   */
+  kind: z.enum(CATEGORY_RULE_KINDS).optional(),
+  /** Bắt buộc với loại `transfer`, không dùng với `category`. */
+  transferAccountId: idSchema.nullish(),
   accountId: idSchema.nullish(),
   enabled: z.boolean().default(true),
+};
+
+const refineKind = (
+  v: {
+    kind?: string | undefined;
+    categoryId?: string | null | undefined;
+    transferAccountId?: string | null | undefined;
+  },
+  ctx: z.RefinementCtx,
+  partial: boolean,
+) => {
+  const kind = v.kind ?? (v.transferAccountId ? "transfer" : "category");
+  if (kind === "transfer") {
+    if (!v.transferAccountId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["transferAccountId"],
+        message: "Chọn tài khoản đối ứng",
+      });
+    }
+    if (v.categoryId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["categoryId"],
+        message: "Quy tắc chuyển nội bộ không có danh mục",
+      });
+    }
+  } else {
+    if (!partial && !v.categoryId) {
+      ctx.addIssue({ code: "custom", path: ["categoryId"], message: "Chọn danh mục" });
+    }
+    if (v.transferAccountId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["transferAccountId"],
+        message: "Chỉ quy tắc chuyển nội bộ mới có tài khoản đối ứng",
+      });
+    }
+  }
 };
 
 const refineRegex = (v: { matchType?: string; pattern?: string }, ctx: z.RefinementCtx) => {
@@ -34,13 +83,20 @@ const refineRegex = (v: { matchType?: string; pattern?: string }, ctx: z.Refinem
 };
 
 /** Quy tắc mới thêm cuối danh sách ưu tiên. Mẫu regex nguy hiểm bị `validateRegexPattern` chặn ở server. */
-export const createCategoryRuleInputSchema = z.object(ruleFields).superRefine(refineRegex);
+export const createCategoryRuleInputSchema = z.object(ruleFields).superRefine((v, ctx) => {
+  refineRegex(v, ctx);
+  refineKind(v, ctx, false);
+});
 export type CreateCategoryRuleInput = z.input<typeof createCategoryRuleInputSchema>;
 export const updateCategoryRuleInputSchema = z
   .object({ id: idSchema, ...ruleFields })
   .partial()
   .required({ id: true })
-  .superRefine(refineRegex);
+  .superRefine((v, ctx) => {
+    refineRegex(v, ctx);
+    // Sửa một phần: chỉ kiểm khi đổi loại hoặc đụng tới trường của loại.
+    if (v.kind !== undefined || v.transferAccountId) refineKind(v, ctx, true);
+  });
 export type UpdateCategoryRuleInput = z.input<typeof updateCategoryRuleInputSchema>;
 export const deleteCategoryRuleInputSchema = z.object({ id: idSchema });
 /** Thứ tự ưu tiên mới (trên xuống) = thứ tự mảng id. */
@@ -117,12 +173,17 @@ export interface CategoryRuleVM {
   name: string;
   matchType: CategoryRuleMatchType;
   pattern: string;
-  category: CategoryRef;
+  /** `category` (mặc định) hoặc `transfer`. */
+  kind: CategoryRuleKind;
+  /** Danh mục gợi ý; `null` với quy tắc `transfer`. */
+  category: CategoryRef | null;
+  /** Tài khoản đối ứng của quy tắc `transfer`; `null` với quy tắc `category`. */
+  transferAccount: AccountRef | null;
   accountId: string | null;
   priority: number;
   enabled: boolean;
-  /** Danh mục đã lưu trữ → quy tắc bị vô hiệu, cần chọn lại. */
-  invalidReason: "category_archived" | "unsafe_regex" | null;
+  /** Danh mục/tài khoản đối ứng đã lưu trữ → quy tắc bị vô hiệu, cần chọn lại. */
+  invalidReason: "category_archived" | "account_archived" | "unsafe_regex" | null;
 }
 
 export interface RuleTestResultVM {
