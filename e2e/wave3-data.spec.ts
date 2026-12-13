@@ -12,7 +12,9 @@ test.beforeEach(async ({ page }) => {
 
 const noisy = (errors: string[]) => errors.filter((e) => !/DevTools/.test(e));
 
-test("Đối soát: nhập số dư sao kê, thấy chênh lệch và ghi nhận cần xem lại", async ({ page }, info) => {
+test("Đối soát: nhập số dư sao kê, thấy chênh lệch và ghi nhận cần xem lại", async ({
+  page,
+}, info) => {
   const errors = collectConsoleErrors(page);
   await page.goto("/tai-khoan/acc_bank/doi-soat");
   await expect(page.getByRole("heading", { level: 1, name: "Đối soát" })).toBeVisible();
@@ -54,7 +56,10 @@ test("Tài khoản và Giao dịch có lối vào Đợt 3", async ({ page }, in
   await page.getByRole("menuitem", { name: "Đối soát" }).click();
   await expect(page).toHaveURL(/\/tai-khoan\/acc_bank\/doi-soat/);
   await page.goto("/giao-dich");
-  await expect(page.getByRole("link", { name: "Nhập CSV" })).toHaveAttribute("href", "/giao-dich/nhap");
+  await expect(page.getByRole("link", { name: "Nhập CSV" })).toHaveAttribute(
+    "href",
+    "/giao-dich/nhap",
+  );
   await page.getByTestId("export-open").click();
   const dialog = page.getByTestId("export-dialog");
   await expect(dialog).toContainText("giao dịch");
@@ -126,7 +131,11 @@ test("Sao lưu: tệp hỏng, phiên bản chưa hỗ trợ, xem trước và x�
   await page.goto("/cai-dat/sao-luu");
   await a11y(page);
   const input = page.getByTestId("restore-file-input");
-  await input.setInputFiles({ name: "hong.json", mimeType: "application/json", buffer: Buffer.from("{oops") });
+  await input.setInputFiles({
+    name: "hong.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{oops"),
+  });
   await expect(page.getByText("Không đọc được tệp JSON.")).toBeVisible();
 
   const backup = await page.request.get("/api/backup");

@@ -57,7 +57,7 @@ export function PeopleView({ vm, actions }: { vm: PeopleBalancesVM; actions: Peo
     try {
       const r = await actions.archivePerson({ id: p.id, archived: archivedNext });
       if (r.ok) {
-        toast.success(archivedNext ? `Đã lưu trữ ${p.name}.` : `Đã khôi phục ${p.name}.`);
+        toast.success(archivedNext ? `Đã lưu trữ ${p.name}.` : `Đã đưa ${p.name} vào sử dụng lại.`);
         router.refresh();
       } else toast.error(`Chưa lưu được thay đổi. ${r.error.message}`);
     } catch {
@@ -95,7 +95,7 @@ export function PeopleView({ vm, actions }: { vm: PeopleBalancesVM; actions: Peo
           className="self-start md:self-auto"
           onClick={() => archive(p, !p.archived)}
         >
-          {p.archived ? "Khôi phục" : "Lưu trữ"}
+          {p.archived ? "Đưa vào sử dụng lại" : "Lưu trữ"}
           <span className="sr-only"> {p.name}</span>
         </Button>
       </li>

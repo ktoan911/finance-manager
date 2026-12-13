@@ -11,7 +11,9 @@ import {
   type RestorePreviewVM,
   type RestoreResultVM,
 } from "@/contracts/wave3";
+import type { LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
+import { fmtDateFull } from "@/lib/ui/format";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
@@ -257,7 +259,7 @@ export function BackupView({ actions }: { actions: BackupActions }) {
               Phiên bản tệp {preview.fileSchemaVersion} · Dải phiên bản hỗ trợ 1–
               {preview.appSchemaVersion}
               {preview.dateRange
-                ? ` · Giao dịch ${preview.dateRange.min} đến ${preview.dateRange.max}`
+                ? ` · Giao dịch ${fmtDateFull(preview.dateRange.min as LocalDate)} đến ${fmtDateFull(preview.dateRange.max as LocalDate)}`
                 : ""}
             </p>
             {preview.support === "too_new" ? (
