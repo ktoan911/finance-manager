@@ -5,7 +5,7 @@ import type { CurrencyChangeMode } from "../enums";
 import type { AccountVM } from "./accounts";
 import type { BudgetMovementVM, BudgetLineAmounts } from "./budget";
 import type { PlannedItemRef } from "./common";
-import type { CategorySettingsVM, SettingsVM } from "./settings";
+import type { CategorySettingsVM, CurrencyChangeExampleVM, SettingsVM } from "./settings";
 import type { TransactionRowVM } from "./transactions";
 
 export interface OnboardingResult {
@@ -33,6 +33,8 @@ export interface ChangeCurrencyResult {
   /** Số bản ghi có số tiền bị đổi theo bảng (relabel: chỉ `settings`). */
   affected: Record<string, number>;
   affectedTotal: number;
+  /** Tối đa 5 bản ghi thực khi xem trước; rỗng khi ghi hoặc phát lại. */
+  examples: CurrencyChangeExampleVM[];
   /** Số kỳ đã chốt nhận cờ xem lại (0 khi `dryRun` hoặc relabel). */
   flaggedPeriods: number;
   /** null khi `dryRun`. */

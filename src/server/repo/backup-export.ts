@@ -15,6 +15,7 @@ import { rangeLastDay, type DateRange, type LocalDate } from "@/domain/dates";
 import { exportFileName, exportTransactionsCsv, type ExportTransaction } from "@/domain/export";
 import type { Executor } from "./executor";
 import { toLocalDate } from "./mappers";
+import { DEFAULT_SETTINGS, readSettings } from "./settings";
 
 export const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
   income: "Thu nhập",
@@ -65,9 +66,8 @@ export async function buildTransactionsCsv(
 ): Promise<CsvExportResult> {
   const data = exportTransactionsCsvInputSchema.parse(input);
   const query = data.query;
-  const [settings] = await ex.select().from(s.settings).limit(1);
-  const payDay = settings?.payDay ?? 25;
-  const time = query.time ?? defaultTimeFilter(ctx.today, settings?.budgetMode ?? "pay_period");
+  const { payDay, budgetMode, currency } = (await readSettings(ex)) ?? DEFAULT_SETTINGS;
+  const time = query.time ?? defaultTimeFilter(ctx.today, budgetMode);
   const range = resolveTimeFilter(normalizeTimeFilter(time, { payDay }), { payDay });
 
   const conds: SQL[] = [
@@ -153,7 +153,7 @@ export async function buildTransactionsCsv(
     })),
   }));
 
-  const body = exportTransactionsCsv(exportRows, { bom: data.encoding === "utf-8-bom" });
+  const body = exportTransactionsCsv(exportRows, { bom: data.encoding === "utf-8-bom", currency });
   return {
     body,
     fileName: exportFileName(range.start, rangeLastDay(range)),

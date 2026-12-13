@@ -108,7 +108,7 @@ export type UpdateSettingsData = z.output<typeof updateSettingsInputSchema>;
  * D18 "Đổi đơn vị tiền". `relabel` = chỉ đổi ký hiệu (giữ nguyên số, khi trước đó nhập nhầm đơn
  * vị); `convert` = quy đổi mọi số tiền theo tỷ giá phân số nguyên `rateNum/rateDen` (1 đơn vị cũ =
  * rateNum/rateDen đơn vị mới), làm tròn half-even. Một transaction; idempotent theo
- * `idempotencyKey`; `dryRun` trả số bản ghi bị ảnh hưởng mà không ghi.
+ * `idempotencyKey`; `dryRun` trả số bản ghi bị ảnh hưởng và các ví dụ trước/sau mà không ghi.
  */
 export const changeCurrencyInputSchema = z
   .object({

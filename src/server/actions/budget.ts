@@ -36,7 +36,7 @@ import * as s from "@/db/schema";
 import { lineFor, type BudgetMovement } from "@/domain/budget";
 import { formatRangeVi, type LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
-import { formatYen, yen } from "@/domain/money";
+import { formatMoney, yen } from "@/domain/money";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
 import {
@@ -52,6 +52,7 @@ import {
   budgetRepo,
   periodsRepo,
   reviewFlagsRepo,
+  settingsRepo,
   withWriteTransaction,
   type Executor,
 } from "@/server/repo";
@@ -167,10 +168,13 @@ async function assertSourceUnchanged(
     .where(eq(s.budgetMovements.idempotencyKey, idempotencyKey))
     .get();
   if (used) return;
+  const { currency } = (await settingsRepo.readSettings(ex)) ?? settingsRepo.DEFAULT_SETTINGS;
+  const expectedMoney = formatMoney(expected, currency);
+  const currentMoney = formatMoney(current, currency);
   throw new DomainError(
     "CONFLICT",
-    `Số còn lại của nguồn vừa đổi: ${formatYen(expected)} → ${formatYen(current)}. Xem trước lại trước khi ghi.`,
-    { expectedSourceRemaining: [`Hiện còn ${formatYen(current)}`] },
+    `Số còn lại của nguồn vừa đổi: ${expectedMoney} → ${currentMoney}. Xem trước lại trước khi ghi.`,
+    { expectedSourceRemaining: [`Hiện còn ${currentMoney}`] },
     { expectedSourceRemaining: expected, currentSourceRemaining: current },
   );
 }

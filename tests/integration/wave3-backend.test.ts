@@ -650,6 +650,15 @@ describe("GET /api/export/transactions.csv", () => {
     expect(state.getDbCalls).toBe(0);
   });
 
+  it("đặt đơn vị của sổ vào hai cột tiền CSV và giữ giá trị số nguyên", async () => {
+    const request = () => csvUrl(`?range=payPeriod&anchor=${TODAY}&enc=utf-8`);
+    const jpy = await (await csvRoute(request())).text();
+    expect(jpy.split("\r\n")[0]).toContain("Số tiền dòng (JPY),Tổng giao dịch (JPY)");
+    await t.db.update(s.settings).set({ currency: "VND" });
+    const vnd = await (await csvRoute(request())).text();
+    expect(vnd).toBe(jpy.replace("(JPY),Tổng giao dịch (JPY)", "(VND),Tổng giao dịch (VND)"));
+  });
+
   it("R6-3: trả theo luồng nhiều khối, nội dung đầy đủ (hàng nghìn dòng)", async () => {
     const rows = Array.from({ length: 4_500 }, (_, i) => ({
       id: `stream_${String(i).padStart(5, "0")}`,

@@ -17,6 +17,7 @@ import { addDays, type LocalDate } from "@/domain/dates";
 import { sumYen, yen } from "@/domain/money";
 import { balanceEffects } from "@/domain/transactions";
 import type * as s from "@/db/schema";
+import { listCurrencyChanges } from "../currency";
 import type { Executor } from "../executor";
 import {
   accountActivity,
@@ -303,7 +304,11 @@ export async function buildSettingsVM(
   today: LocalDate,
   owner: { email: string; name: string | null },
 ): Promise<SettingsVM> {
-  const [ds, withSplits] = await Promise.all([loadCore(ex, today), categoryIdsWithSplits(ex)]);
+  const [ds, withSplits, changes] = await Promise.all([
+    loadCore(ex, today),
+    categoryIdsWithSplits(ex),
+    listCurrencyChanges(ex),
+  ]);
   const history: PayScheduleEntryVM[] = [...ds.scheduleRows]
     .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1))
     .map((h) => ({
@@ -329,6 +334,17 @@ export async function buildSettingsVM(
     owner,
     settings: settingsBlock(ds),
     schedule: { current, history, nextEffectiveFrom },
+    currencyChanges: changes.map(
+      ({ id, createdAt, fromCurrency, toCurrency, mode, rateNum, rateDen }) => ({
+        id,
+        createdAt,
+        from: fromCurrency,
+        to: toCurrency,
+        mode,
+        rateNum,
+        rateDen,
+      }),
+    ),
     categories: ds.categories.map((c) => categorySettingsVM(ds, c, withSplits)),
     goals: ds.goals.filter((g) => g.archivedAt === null).map(goalRef),
   };

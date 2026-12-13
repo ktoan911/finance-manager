@@ -1061,6 +1061,7 @@ export function fixtureSettingsVM(
       onboardingCompleted: fx.settings.onboardingCompleted,
     },
     schedule: { current: history[0] ?? null, history, nextEffectiveFrom: lastCreatedEnd },
+    currencyChanges: [],
     categories,
     goals: fx.goals.filter((g) => g.archivedAt === null).map((g) => ({ id: g.id, name: g.name })),
   };

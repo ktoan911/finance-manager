@@ -13,8 +13,9 @@
  *
  * Gọi trong `withWriteTransaction`.
  */
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import type { CurrencyChangeMode } from "@/contracts/enums";
+import type { CurrencyChangeExampleVM } from "@/contracts/view-models/settings";
 import * as s from "@/db/schema";
 import { formatRangeVi, type LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
@@ -26,7 +27,7 @@ import {
   type Currency,
 } from "@/domain/money";
 import type { Executor } from "./executor";
-import { getSettings } from "./settings";
+import { DEFAULT_SETTINGS, getSettings, readSettings } from "./settings";
 
 type Cell = string | number | null;
 type Row = Record<string, Cell>;
@@ -50,6 +51,7 @@ export interface CurrencyChangeOutcome {
   affected: Record<string, number>;
   /** Tổng số bản ghi bị đổi. */
   affectedTotal: number;
+  examples: CurrencyChangeExampleVM[];
   /** Kỳ đã chốt nhận cờ xem lại. */
   flaggedPeriodIds: string[];
   replayed: boolean;
@@ -472,6 +474,57 @@ function convertParams(params: unknown, conv: (v: number) => number): unknown {
 
 const sumValues = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
 
+/** Một khoản thực cho mỗi nhóm tiêu biểu, theo cùng kết quả làm tròn với lượt ghi. */
+async function previewExamples(
+  ex: Executor,
+  converter?: Converter,
+): Promise<CurrencyChangeExampleVM[]> {
+  const sources = [
+    {
+      table: "transactions",
+      column: "amount",
+      query: sql`SELECT id, amount AS before, COALESCE(NULLIF(merchant, ''), 'Giao dịch ' || date) AS label
+        FROM transactions WHERE deleted_at IS NULL AND amount <> 0 ORDER BY date DESC, id LIMIT 1`,
+    },
+    {
+      table: "accounts",
+      column: "opening_balance",
+      query: sql`SELECT id, opening_balance AS before, 'Số dư đầu · ' || name AS label
+        FROM accounts WHERE opening_balance <> 0 ORDER BY sort_order, id LIMIT 1`,
+    },
+    {
+      table: "budget_allocations",
+      column: "amount",
+      query: sql`SELECT a.id, a.amount AS before, 'Hạn mức · ' || COALESCE(c.name, 'Chưa phân bổ') AS label
+        FROM budget_allocations a JOIN budget_periods p ON p.id = a.period_id
+        LEFT JOIN categories c ON c.id = a.category_id WHERE a.amount <> 0
+        ORDER BY p.start DESC, a.id LIMIT 1`,
+    },
+    {
+      table: "goals",
+      column: "target_amount",
+      query: sql`SELECT id, target_amount AS before, 'Mục tiêu · ' || name AS label
+        FROM goals WHERE target_amount > 0 AND archived_at IS NULL ORDER BY id LIMIT 1`,
+    },
+    {
+      table: "settings",
+      column: "reserve_amount",
+      query: sql`SELECT id, reserve_amount AS before, 'Tiền dự phòng' AS label
+        FROM settings WHERE id = 1 AND reserve_amount > 0`,
+    },
+  ];
+  const selected = await Promise.all(
+    sources.map(async ({ table, column, query }) => {
+      const [row] = await ex.all<{ id: string | number; before: number; label: string }>(query);
+      if (!row) return [];
+      const after =
+        converter?.valueOf(table, { id: row.id, [column]: row.before }, column) ?? row.before;
+      return [{ table, recordId: row.id, label: row.label, before: row.before, after }];
+    }),
+  );
+  return selected.flat();
+}
+
 function outcomeFromRow(
   row: s.CurrencyChangeRow,
   flagged: string[],
@@ -492,6 +545,7 @@ function outcomeFromRow(
     rateDen: row.rateDen,
     affected,
     affectedTotal: sumValues(affected),
+    examples: [],
     flaggedPeriodIds: flagged,
     replayed,
   };
@@ -522,8 +576,7 @@ export async function changeCurrency(
     return outcomeFromRow(existing, [], true);
   }
 
-  const settings = await getSettings(ex);
-  const from = settings.currency;
+  const from = (await readSettings(ex))?.currency ?? DEFAULT_SETTINGS.currency;
   if (from === req.to)
     throw new DomainError("VALIDATION", "Ứng dụng đang dùng đơn vị này", {
       to: ["Chọn đơn vị khác đơn vị hiện tại"],
@@ -531,6 +584,7 @@ export async function changeCurrency(
   const write = !options.dryRun;
   let affected: Record<string, number> = { settings: 1 };
   let flagged: string[] = [];
+  let previewConverter: Converter | undefined;
 
   if (req.mode === "convert") {
     const num = req.rateNum;
@@ -563,6 +617,7 @@ export async function changeCurrency(
       );
     // Lượt 2: ghi (mở khóa sổ cái chỉ-thêm trong cùng transaction).
     const c = write ? new Converter(ex, num, den, true) : check;
+    previewConverter = check;
     if (write) {
       await ex.run(sql`INSERT OR IGNORE INTO ledger_reset_guard (id) VALUES (1)`);
       await convertAll(c, ex);
@@ -583,11 +638,13 @@ export async function changeCurrency(
       rateDen: req.mode === "convert" ? (req.rateDen ?? null) : null,
       affected,
       affectedTotal: sumValues(affected),
+      examples: await previewExamples(ex, previewConverter),
       flaggedPeriodIds: [],
       replayed: false,
     };
   }
 
+  await getSettings(ex);
   await ex.update(s.settings).set({ currency: req.to }).where(eq(s.settings.id, 1));
   const [row] = await ex
     .insert(s.currencyChanges)
@@ -626,6 +683,8 @@ async function flagClosedPeriods(ex: Executor, from: Currency, to: Currency): Pr
 
 /** Lịch sử đổi đơn vị (mới nhất trước). */
 export async function listCurrencyChanges(ex: Executor): Promise<s.CurrencyChangeRow[]> {
-  const rows = await ex.select().from(s.currencyChanges);
-  return rows.sort((a, b) => b.createdAt - a.createdAt);
+  return ex
+    .select()
+    .from(s.currencyChanges)
+    .orderBy(desc(s.currencyChanges.createdAt), desc(s.currencyChanges.id));
 }

@@ -122,12 +122,74 @@ describe("D18: đổi đơn vị tiền", () => {
     expect(res.affected.transaction_splits).toBeGreaterThan(0);
     expect(res.affectedTotal).toBeGreaterThan(10);
     expect(res.settings.currency).toBe("JPY");
+    expect(res.examples.length).toBeGreaterThan(0);
+    expect(res.examples.length).toBeLessThanOrEqual(5);
+    expect(res.examples.every((example) => example.after === example.before * 170)).toBe(true);
     expect(await dump()).toEqual(before);
     expect(await t.db.select().from(s.currencyChanges)).toHaveLength(0);
   });
 
+  it("ví dụ lấy số đã làm tròn theo nhóm, khớp số thực khi ghi", async () => {
+    // Hai hạn mức 5 và 5 cho tổng 5 ở tỷ giá 1/2. Hạn mức đầu được 3 sau khi cân tổng.
+    await t.db.run(sql`UPDATE budget_allocations SET amount = 5 WHERE id IN (
+      SELECT a.id FROM budget_allocations a JOIN budget_periods p ON p.id = a.period_id
+      WHERE a.amount > 0 ORDER BY p.start DESC, a.id LIMIT 2
+    )`);
+    const input = {
+      idempotencyKey: key(),
+      to: "VND",
+      mode: "convert",
+      rateNum: 1,
+      rateDen: 2,
+    } as const;
+    const preview = must(await settingsActions.changeCurrency({ ...input, dryRun: true }));
+    const allocation = preview.examples.find((example) => example.table === "budget_allocations");
+    expect(allocation).toMatchObject({ before: 5, after: 3 });
+    const [before] = await t.db.all<{ amount: number }>(
+      sql`SELECT amount FROM budget_allocations WHERE id = ${allocation!.recordId}`,
+    );
+    expect(before!.amount).toBe(allocation!.before);
+    const saved = must(await settingsActions.changeCurrency(input));
+    expect(saved.examples).toEqual([]);
+    const [after] = await t.db.all<{ amount: number }>(
+      sql`SELECT amount FROM budget_allocations WHERE id = ${allocation!.recordId}`,
+    );
+    expect(after!.amount).toBe(allocation!.after);
+  });
+
+  it("xem trước trên sổ trống không tạo cài đặt hay lịch sử", async () => {
+    const empty = await createTestDb();
+    state.db = empty.db;
+    try {
+      const preview = must(
+        await settingsActions.changeCurrency({
+          idempotencyKey: key(),
+          to: "VND",
+          mode: "relabel",
+          dryRun: true,
+        }),
+      );
+      expect(preview.examples).toEqual([]);
+      expect(preview.settings.currency).toBe("JPY");
+      expect(await empty.db.select().from(s.settings)).toEqual([]);
+      expect((await settingsQueries.getSettings()).currencyChanges).toEqual([]);
+    } finally {
+      await empty.cleanup();
+    }
+  });
+
   it("chỉ đổi ký hiệu: số giữ nguyên, settings + AppStatus theo đơn vị mới", async () => {
     const before = await dump();
+    const preview = must(
+      await settingsActions.changeCurrency({
+        idempotencyKey: key(),
+        to: "VND",
+        mode: "relabel",
+        dryRun: true,
+      }),
+    );
+    expect(preview.examples.length).toBeGreaterThan(0);
+    expect(preview.examples.every((example) => example.before === example.after)).toBe(true);
     const res = must(
       await settingsActions.changeCurrency({ idempotencyKey: key(), to: "VND", mode: "relabel" }),
     );
@@ -139,6 +201,50 @@ describe("D18: đổi đơn vị tiền", () => {
     expect(
       await settingsActions.changeCurrency({ idempotencyKey: key(), to: "VND", mode: "relabel" }),
     ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+  });
+
+  it("SettingsVM trả lịch sử mới nhất trước, giữ chiều và phân số tỷ giá", async () => {
+    const relabel = must(
+      await settingsActions.changeCurrency({
+        idempotencyKey: key(),
+        to: "VND",
+        mode: "relabel",
+      }),
+    );
+    const earlier = Date.UTC(2000, 0, 1);
+    await t.db.run(
+      sql`UPDATE currency_changes SET created_at = ${earlier} WHERE id = ${relabel.changeId}`,
+    );
+    const convert = must(
+      await settingsActions.changeCurrency({
+        idempotencyKey: key(),
+        to: "JPY",
+        mode: "convert",
+        rateNum: 3,
+        rateDen: 2,
+      }),
+    );
+    const { currencyChanges } = await settingsQueries.getSettings();
+    expect(currencyChanges).toEqual([
+      {
+        id: convert.changeId,
+        createdAt: expect.any(Number),
+        from: "VND",
+        to: "JPY",
+        mode: "convert",
+        rateNum: 3,
+        rateDen: 2,
+      },
+      {
+        id: relabel.changeId,
+        createdAt: earlier,
+        from: "JPY",
+        to: "VND",
+        mode: "relabel",
+        rateNum: null,
+        rateDen: null,
+      },
+    ]);
   });
 
   it("quy đổi qua lại theo tỷ giá: tổng không lệch, trở về đúng số cũ; kỳ đã chốt có cờ", async () => {
