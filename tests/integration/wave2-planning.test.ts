@@ -542,3 +542,108 @@ describe("match candidates", () => {
     ).rejects.toThrow(/login/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// "Nếu mua món này?"
+// ---------------------------------------------------------------------------
+
+import * as simulationActions from "@/server/actions/simulation";
+
+type PurchaseMethodInput =
+  | { kind: "cash"; accountId: string }
+  | { kind: "card"; cardAccountId: string; paymentDate?: string };
+const purchase = (method: PurchaseMethodInput, extra: Record<string, unknown> = {}) => ({
+  label: "Tai nghe",
+  amount: 12_000,
+  date: "2026-12-20",
+  categoryId: FX.categories.shopping,
+  method,
+  ...extra,
+});
+
+describe("purchase simulation", () => {
+  it("cash purchase: lowers available-until-payday and the category, writes nothing", async () => {
+    const before = (await t.db.select().from(s.plannedItems)).length;
+    const vm = okData(
+      await simulationActions.simulatePurchase(
+        purchase({ kind: "cash", accountId: FX.accounts.bank }),
+      ),
+    );
+    expect(vm.outflowDate).toBe("2026-12-20");
+    expect(vm.availableAfter).toBe(vm.availableBefore - 12_000);
+    expect(vm.budget!.remainingAfter).toBe(vm.budget!.remainingBefore - 12_000);
+    expect(vm.budget!.category.id).toBe(FX.categories.shopping);
+    expect(
+      vm.seriesAfter
+        .find((x) => x.date === "2026-12-20")!
+        .events.some((e) => e.label === "Tai nghe"),
+    ).toBe(true);
+    expect((await t.db.select().from(s.plannedItems)).length).toBe(before);
+  });
+
+  it("card purchase: cash leaves on the payment date (after payday), or reports a missing schedule", async () => {
+    const noSchedule = okData(
+      await simulationActions.simulatePurchase(
+        purchase({ kind: "card", cardAccountId: FX.accounts.card }),
+      ),
+    );
+    expect(noSchedule.gaps).toContain("missing_card_schedule");
+    expect(noSchedule.outflowDate).toBeNull();
+
+    okData(await cardActions.setCardSchedule(schedule()));
+    const vm = okData(
+      await simulationActions.simulatePurchase(
+        purchase({ kind: "card", cardAccountId: FX.accounts.card }),
+      ),
+    );
+    expect(vm.outflowDate).toBe("2027-01-10");
+    expect(vm.cardStatementKey).toBe("2026-12-24");
+    expect(vm.availableAfter).toBe(vm.availableBefore);
+    expect(vm.budget!.remainingAfter).toBe(vm.budget!.remainingBefore - 12_000);
+  });
+
+  it("save requires the confirmed simulation, is idempotent, and card purchases feed the statement plan", async () => {
+    okData(await cardActions.setCardSchedule(schedule()));
+    const draft = purchase({ kind: "card", cardAccountId: FX.accounts.card });
+    const sim = okData(await simulationActions.simulatePurchase(draft));
+    const stale = await simulationActions.savePlannedPurchase({
+      ...draft,
+      idempotencyKey: key(),
+      simulationHash: "0".repeat(64),
+    });
+    expect(!stale.ok && stale.error.code).toBe("CONFLICT");
+
+    const dec = () =>
+      cardQueries.getCardStatement({ accountId: FX.accounts.card, closeDate: "2026-12-24" });
+    const outstandingBefore = (await dec()).outstanding;
+    const input = { ...draft, idempotencyKey: key(), simulationHash: sim.simulationHash };
+    const saved = okData(await simulationActions.savePlannedPurchase(input));
+    expect(saved.plannedItem).toMatchObject({ amount: 12_000, status: "planned" });
+    expect(saved.plannedItem.account.id).toBe(FX.accounts.card);
+    const after = await dec();
+    expect(after.outstanding).toBe(outstandingBefore + 12_000);
+    expect(after.plannedItem!.amount).toBe(after.outstanding);
+
+    const replay = await simulationActions.savePlannedPurchase(input);
+    expect(replay.ok && replay.replayed).toBe(true);
+    expect(
+      (await t.db.select().from(s.plannedItems).where(eq(s.plannedItems.label, "Tai nghe"))).length,
+    ).toBe(1);
+  });
+
+  it("rejects past dates, income categories and unauthenticated calls", async () => {
+    const past = await simulationActions.simulatePurchase(
+      purchase({ kind: "cash", accountId: FX.accounts.bank }, { date: "2026-12-01" }),
+    );
+    expect(!past.ok && past.error.code).toBe("VALIDATION");
+    const income = await simulationActions.simulatePurchase(
+      purchase({ kind: "cash", accountId: FX.accounts.bank }, { categoryId: FX.categories.income }),
+    );
+    expect(!income.ok && income.error.code).toBe("VALIDATION");
+    state.authorized = false;
+    const denied = await simulationActions.simulatePurchase(
+      purchase({ kind: "cash", accountId: FX.accounts.bank }),
+    );
+    expect(!denied.ok && denied.error.code).toBe("UNAUTHORIZED");
+  });
+});
