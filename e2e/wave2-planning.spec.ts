@@ -10,7 +10,9 @@ test.beforeEach(async ({ page }) => {
   await loginAsOwner(page);
 });
 
-test("Dự báo: biểu đồ có bảng thay thế, chọn ngày bằng bàn phím, giữ ngày trên URL", async ({ page }) => {
+test("Dự báo: biểu đồ có bảng thay thế, chọn ngày bằng bàn phím, giữ ngày trên URL", async ({
+  page,
+}) => {
   const errors = collectConsoleErrors(page);
   await page.goto("/dong-tien");
   await expect(page.getByTestId("tab-du-bao")).toHaveAttribute("aria-current", "page");
@@ -35,7 +37,10 @@ test("Kế hoạch: lọc theo nguồn, mở khớp với giao dịch", async ({
   await page.getByRole("button", { name: "Nhập tay", exact: true }).click();
   await expect(page).toHaveURL(/nguon=manual/);
   await page.getByRole("button", { name: "Tất cả nguồn" }).click();
-  await page.getByRole("button", { name: /^Thao tác với / }).first().click();
+  await page
+    .getByRole("button", { name: /^Thao tác với / })
+    .first()
+    .click();
   await page.getByRole("menuitem", { name: "Khớp với giao dịch" }).click();
   const panel = page.getByTestId("match-panel");
   await expect(panel.getByRole("heading", { name: "Khớp với giao dịch" })).toBeVisible();
@@ -44,7 +49,9 @@ test("Kế hoạch: lọc theo nguồn, mở khớp với giao dịch", async ({
   await expect(panel.getByLabel("Khoảng ngày quanh ngày kế hoạch")).toBeVisible();
   await expectNoSeriousA11yViolations(page, "[data-testid=match-panel]");
   await panel.getByTestId("match-confirm").click();
-  await expect(panel.getByRole("alert").or(page.getByText("Đã khớp kế hoạch với giao dịch."))).toBeVisible();
+  await expect(
+    panel.getByRole("alert").or(page.getByText("Đã khớp kế hoạch với giao dịch.")),
+  ).toBeVisible();
 });
 
 test("Định kỳ: danh sách, thêm lịch có xem trước ba lần đầu, bỏ qua một lần", async ({ page }) => {
@@ -62,7 +69,10 @@ test("Định kỳ: danh sách, thêm lịch có xem trước ba lần đầu, b
   await expect(page.getByText("Đã lưu lịch.")).toBeVisible();
   await expect(page.getByTestId("recurring-tab")).toContainText("Tiền điện");
 
-  await page.getByRole("button", { name: /Phòng tập ngày .*, mở chi tiết/ }).first().click();
+  await page
+    .getByRole("button", { name: /Phòng tập ngày .*, mở chi tiết/ })
+    .first()
+    .click();
   const occ = page.getByTestId("occurrence-panel");
   await occ.getByTestId("occ-skip").click();
   const dialog = page.getByRole("alertdialog");
@@ -96,4 +106,24 @@ test("Nếu mua món này?: xem trước không ghi, đóng giữ nguyên dữ l
   await expect(page.getByTestId("sim-plan-summary")).toContainText("Ngày mua");
   await page.getByTestId("sim-save-plan").click();
   await expect(page.getByText("Đã lưu khoản mua dự kiến.")).toBeVisible();
+});
+
+test("Kế hoạch: lần định kỳ ảo (D19) hiện trong danh sách, khớp sẽ ghi lần đó rồi mở ngăn khớp", async ({ page }) => {
+  await page.goto("/dong-tien?tab=ke-hoach");
+  const virtual = page.getByTestId("virtual-list");
+  await expect(virtual).toContainText("Từ lịch định kỳ");
+  await virtual.getByRole("button", { name: "Khớp với giao dịch" }).first().click();
+  await expect(page.getByTestId("match-panel").getByTestId("match-source")).toBeVisible();
+});
+
+test("Giao dịch → Khớp với kế hoạch", async ({ page }) => {
+  await page.goto("/giao-dich");
+  await page.getByRole("button", { name: /^Thao tác với / }).first().click();
+  const item = page.getByRole("menuitem", { name: "Khớp với kế hoạch" });
+  if (!(await item.isVisible())) test.skip(true, "Giao dịch đầu tiên đã khớp");
+  await item.click();
+  const panel = page.getByTestId("transaction-match-panel");
+  await expect(panel.getByRole("heading", { name: "Khớp với kế hoạch" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Xác nhận khớp" })).toBeVisible();
+  await expectNoSeriousA11yViolations(page, "[data-testid=transaction-match-panel]");
 });

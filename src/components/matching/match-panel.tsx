@@ -76,7 +76,11 @@ export function MatchPanel({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    findMatchCandidates({ plannedItemId: planned.id, searchDays: query.searchDays, q: query.q || undefined })
+    findMatchCandidates({
+      plannedItemId: planned.id,
+      searchDays: query.searchDays,
+      q: query.q || undefined,
+    })
       .then((r) => {
         if (cancelled) return;
         if (r.ok) {
@@ -85,7 +89,8 @@ export function MatchPanel({
         } else setLoaded({ key: queryKey, state: { kind: "error", message: r.error.message } });
       })
       .catch(() => {
-        if (!cancelled) setLoaded({ key: queryKey, state: { kind: "error", message: "Chưa tải được gợi ý." } });
+        if (!cancelled)
+          setLoaded({ key: queryKey, state: { kind: "error", message: "Chưa tải được gợi ý." } });
       });
     return () => {
       cancelled = true;
@@ -121,7 +126,10 @@ export function MatchPanel({
         onOpenChange(false);
         router.refresh();
       } else if (r.error.code === "CONFLICT") {
-        setRowError({ id: chosen.transaction.id, message: "Giao dịch này đã được khớp ở nơi khác." });
+        setRowError({
+          id: chosen.transaction.id,
+          message: "Giao dịch này đã được khớp ở nơi khác.",
+        });
         load();
       } else setError(r.error.message);
     } catch {
@@ -139,7 +147,13 @@ export function MatchPanel({
       testId="match-panel"
       footer={
         <>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending} className="hidden sm:inline-flex">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={pending}
+            className="hidden sm:inline-flex"
+          >
             Hủy
           </Button>
           <Button type="button" onClick={confirm} disabled={pending} data-testid="match-confirm">
@@ -148,7 +162,10 @@ export function MatchPanel({
         </>
       }
     >
-      <div className="rounded-lg border border-border bg-muted/50 p-3 text-sm" data-testid="match-source">
+      <div
+        className="rounded-lg border border-border bg-muted/50 p-3 text-sm"
+        data-testid="match-source"
+      >
         <p className="font-semibold">
           {planned.label} · <span className="num">{fmtDate(planned.date, today)}</span> ·{" "}
           <span className="num">{formatYen(planned.amount)}</span>
@@ -179,7 +196,9 @@ export function MatchPanel({
           }}
         >
           <Field label="Từ khóa (cửa hàng, ghi chú)">
-            {(p) => <Input {...p} value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} />}
+            {(p) => (
+              <Input {...p} value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} />
+            )}
           </Field>
           <Button type="submit" variant="outline" aria-label="Tìm giao dịch">
             <Search aria-hidden="true" />
@@ -206,21 +225,31 @@ export function MatchPanel({
         </form>
       ) : null}
 
-      <section aria-label="Giao dịch ứng viên" aria-busy={state.kind === "loading"} className="flex flex-col gap-2">
+      <section
+        aria-label="Giao dịch ứng viên"
+        aria-busy={state.kind === "loading"}
+        className="flex flex-col gap-2"
+      >
         {state.kind === "ready" ? (
-          <p className="num text-caption font-medium text-muted-foreground">
+          <p className="num type-caption font-medium text-muted-foreground">
             Tìm từ {fmtDate(state.vm.searchRange.start, today)} đến trước{" "}
-            {fmtDate(state.vm.searchRange.endExclusive, today)}. Ưu tiên cùng ngày, sau đó ngày gần nhất.
+            {fmtDate(state.vm.searchRange.endExclusive, today)}. Ưu tiên cùng ngày, sau đó ngày gần
+            nhất.
           </p>
         ) : null}
         {state.kind === "loading" ? (
           <>
-            <p role="status" className="sr-only">Đang tải gợi ý…</p>
+            <p role="status" className="sr-only">
+              Đang tải gợi ý…
+            </p>
             <Skeleton className="h-16 w-full" />
             <Skeleton className="h-16 w-full" />
           </>
         ) : state.kind === "error" ? (
-          <div role="alert" className="flex flex-col items-start gap-2 rounded-lg border border-negative/40 bg-negative-surface p-3 text-sm text-negative">
+          <div
+            role="alert"
+            className="flex flex-col items-start gap-2 rounded-lg border border-negative/40 bg-negative-surface p-3 text-sm text-negative"
+          >
             Chưa tải được gợi ý.
             <Button type="button" variant="outline" size="sm" onClick={load}>
               <RotateCw aria-hidden="true" />
@@ -228,7 +257,10 @@ export function MatchPanel({
             </Button>
           </div>
         ) : shown.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border p-3 text-sm" data-testid="match-empty">
+          <p
+            className="rounded-lg border border-dashed border-border p-3 text-sm"
+            data-testid="match-empty"
+          >
             {mode === "suggest"
               ? "Chưa có gợi ý. Mở bộ lọc để tìm giao dịch."
               : "Không có giao dịch khớp bộ lọc. Kiểm tra hoặc thêm giao dịch trong Giao dịch rồi thử lại."}
@@ -273,22 +305,37 @@ export function MatchPanel({
                             <span className="num">{t ? fmtDate(t.date, today) : ""}</span> ·{" "}
                             {t ? describeTransaction(t) : c.plannedItem?.label}
                           </span>
-                          <span className="num">{formatYen(t?.amount ?? c.plannedItem?.amount ?? 0)}</span>
+                          <span className="num">
+                            {formatYen(t?.amount ?? c.plannedItem?.amount ?? 0)}
+                          </span>
                         </span>
                         {t ? (
                           <span className="text-muted-foreground">
-                            {t.toAccount ? `${t.account.name} → ${t.toAccount.name}` : t.account.name} · {TRANSACTION_TYPE_UI[t.type].label}
+                            {t.toAccount
+                              ? `${t.account.name} → ${t.toAccount.name}`
+                              : t.account.name}{" "}
+                            · {TRANSACTION_TYPE_UI[t.type].label}
                             {c.dayDiff !== 0 ? ` · lệch ${Math.abs(c.dayDiff)} ngày` : ""}
                           </span>
                         ) : null}
                         {c.reasons.map((r) => (
-                          <span key={r} className={cn("text-caption font-medium", c.amountMatches ? "text-muted-foreground" : "text-warning")}>
+                          <span
+                            key={r}
+                            className={cn(
+                              "type-caption font-medium",
+                              c.amountMatches ? "text-muted-foreground" : "text-warning",
+                            )}
+                          >
                             {r}
                           </span>
                         ))}
-                        {disabled ? <StatusPill tone="warn">Đã được khớp ở nơi khác</StatusPill> : null}
+                        {disabled ? (
+                          <StatusPill tone="warn">Đã được khớp ở nơi khác</StatusPill>
+                        ) : null}
                         {rowError?.id === id ? (
-                          <span role="alert" className="text-sm font-medium text-negative">{rowError.message}</span>
+                          <span role="alert" className="text-sm font-medium text-negative">
+                            {rowError.message}
+                          </span>
                         ) : null}
                       </span>
                     </label>
@@ -303,14 +350,18 @@ export function MatchPanel({
       <section aria-label="Tác động" className="rounded-lg border border-border p-3 text-sm">
         <h3 className="font-semibold">Tác động lên dự báo</h3>
         <p className="num mt-1">
-          Khoản kế hoạch {formatYen(planned.amount)} ngày {fmtDate(planned.date, today)} sẽ rời dự báo.
+          Khoản kế hoạch {formatYen(planned.amount)} ngày {fmtDate(planned.date, today)} sẽ rời dự
+          báo.
         </p>
         {chosen?.transaction && !chosen.amountMatches ? (
           <p className="mt-1 font-medium text-warning">
             Hai khoản khác số tiền. Kiểm tra hoặc sửa khoản cần khớp.
           </p>
         ) : null}
-        <Link href="/dong-tien?tab=du-bao" className="mt-1 inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline">
+        <Link
+          href="/dong-tien?tab=du-bao"
+          className="mt-1 inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+        >
           Xem dự báo trước và sau
         </Link>
       </section>
@@ -369,8 +420,8 @@ export function UnmatchDialog({
       {item ? (
         <>
           <p className="num">
-            Khoản dự kiến {formatYen(item.amount)} ngày {fmtDate(item.date, today)} sẽ trở lại dự báo
-            nếu còn hiệu lực.
+            Khoản dự kiến {formatYen(item.amount)} ngày {fmtDate(item.date, today)} sẽ trở lại dự
+            báo nếu còn hiệu lực.
           </p>
           {item.date < today ? (
             <p className="num font-medium text-warning">

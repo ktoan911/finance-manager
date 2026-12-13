@@ -77,7 +77,10 @@ test("@screenshots thêm lịch định kỳ", async ({ page }) => {
 
 test("@screenshots khớp kế hoạch", async ({ page }) => {
   await page.goto("/dong-tien?tab=ke-hoach");
-  await page.getByRole("button", { name: /^Thao tác với / }).first().click();
+  await page
+    .getByRole("button", { name: /^Thao tác với / })
+    .first()
+    .click();
   await page.getByRole("menuitem", { name: "Khớp với giao dịch" }).click();
   await expect(page.getByTestId("match-source")).toBeVisible();
   await page.waitForLoadState("networkidle");
@@ -91,8 +94,18 @@ test("@screenshots xem trước mẫu ngân sách", async ({ page }, info) => {
     const chip = chips.getByRole("button", { name });
     if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.click();
   }
-  if (info.project.name === "mobile") await page.getByRole("button", { name: "Cấu hình", exact: true }).first().click();
+  if (info.project.name === "mobile")
+    await page.getByRole("button", { name: "Cấu hình", exact: true }).first().click();
   await page.getByTestId("template-preview").click();
   await expect(page.getByTestId("unassigned-before-after")).toBeVisible();
   await shot(page, "mau-ngan-sach-xem-truoc");
+});
+
+test("@screenshots khớp từ giao dịch", async ({ page }) => {
+  await page.goto("/giao-dich");
+  await page.getByRole("button", { name: /^Thao tác với / }).first().click();
+  await page.getByRole("menuitem", { name: "Khớp với kế hoạch" }).click();
+  await expect(page.getByTestId("transaction-match-panel")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await shot(page, "khop-tu-giao-dich", { fullPage: false });
 });

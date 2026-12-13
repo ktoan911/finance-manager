@@ -18,6 +18,9 @@ import {
 import { requireOwner } from "@/server/auth/require-owner";
 import { listTransactions } from "@/server/queries/transactions";
 
+import { matchPlannedItem } from "@/server/actions/planned";
+import { findMatchCandidates } from "../dong-tien/actions";
+
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Giao dịch" };
 
@@ -64,6 +67,8 @@ export default async function TransactionsPage({
           updateTransaction,
           updateTransfer,
           deleteTransaction,
+          findMatchCandidates,
+          matchPlannedItem,
         }}
       />
     </div>

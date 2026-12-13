@@ -44,7 +44,7 @@ function Progress({ goal }: { goal: GoalSummaryVM }) {
       >
         <div className="h-full rounded-full bg-chart-1" style={{ width: `${pct}%` }} />
       </div>
-      <p className="num text-caption font-medium text-muted-foreground">
+      <p className="num type-caption font-medium text-muted-foreground">
         {formatYen(goal.held)}
         {goal.targetAmount ? ` / ${formatYen(goal.targetAmount)} · ${goal.progressPct ?? 0}%` : ""}
       </p>
@@ -56,7 +56,9 @@ function goalPills(g: GoalSummaryVM, today: LocalDate) {
   return (
     <span className="flex flex-wrap gap-1">
       {g.achieved ? <StatusPill tone="positive">Đã đạt mục tiêu</StatusPill> : null}
-      {g.overdueShortfall ? <StatusPill tone="negative">Hết hạn ngày {fmtDate(g.targetDate!, today)}</StatusPill> : null}
+      {g.overdueShortfall ? (
+        <StatusPill tone="negative">Hết hạn ngày {fmtDate(g.targetDate!, today)}</StatusPill>
+      ) : null}
       {g.archived ? <StatusPill>Đã lưu trữ</StatusPill> : null}
     </span>
   );
@@ -88,7 +90,9 @@ function GoalList({
           >
             <span className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="font-semibold">{g.name}</span>
-              <span className="text-caption font-medium text-muted-foreground">{goalDateLabel(g)}</span>
+              <span className="type-caption font-medium text-muted-foreground">
+                {goalDateLabel(g)}
+              </span>
             </span>
             <Progress goal={g} />
             {goalPills(g, today)}
@@ -105,7 +109,11 @@ function FilterTabs({ filter }: { filter: GoalsListVM["filter"] }) {
       label="Bộ lọc quỹ"
       items={[
         { href: "/quy-muc-tieu", label: "Đang dùng", active: filter === "active" },
-        { href: "/quy-muc-tieu?loc=da-luu-tru", label: "Đã lưu trữ", active: filter === "archived" },
+        {
+          href: "/quy-muc-tieu?loc=da-luu-tru",
+          label: "Đã lưu trữ",
+          active: filter === "archived",
+        },
       ]}
     />
   );
@@ -136,7 +144,7 @@ export function GoalsListView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FilterTabs filter={vm.filter} />
         <p className="num text-sm" data-testid="goals-total">
-          Tổng đang giữ <span className="text-kpi-2 font-[650]">{formatYen(vm.totalHeld)}</span>
+          Tổng đang giữ <span className="type-kpi-2 font-[650]">{formatYen(vm.totalHeld)}</span>
         </p>
       </div>
       {vm.goals.length === 0 ? (
@@ -144,7 +152,11 @@ export function GoalsListView({
           <EmptyState
             title="Chưa có quỹ. Tạo quỹ để dành tiền cho một mục tiêu."
             description="Tiền nạp được giữ khỏi số còn tiêu được, vẫn nằm trong tài khoản của bạn."
-            action={<Button type="button" onClick={() => setCreating(true)}>Tạo quỹ</Button>}
+            action={
+              <Button type="button" onClick={() => setCreating(true)}>
+                Tạo quỹ
+              </Button>
+            }
           />
         ) : (
           <EmptyState title="Chưa có quỹ đã lưu trữ." />
@@ -152,7 +164,15 @@ export function GoalsListView({
       ) : (
         <GoalList vm={vm} today={today} />
       )}
-      {creating ? <GoalFormPanel open onOpenChange={setCreating} goal={null} today={today} actions={actions} /> : null}
+      {creating ? (
+        <GoalFormPanel
+          open
+          onOpenChange={setCreating}
+          goal={null}
+          today={today}
+          actions={actions}
+        />
+      ) : null}
     </div>
   );
 }
@@ -180,7 +200,7 @@ export function GoalDetailView({
   return (
     <div className="grid gap-5 lg:grid-cols-12 lg:gap-6" data-testid="goal-detail-view">
       <aside className="hidden flex-col gap-3 lg:col-span-4 lg:flex" aria-label="Danh sách quỹ">
-        <h2 className="text-block font-[650]">Quỹ mục tiêu</h2>
+        <h2 className="type-block font-[650]">Quỹ mục tiêu</h2>
         <FilterTabs filter={list.filter} />
         <p className="num text-sm">Tổng đang giữ {formatYen(list.totalHeld)}</p>
         <GoalList vm={list} selectedId={g.id} today={today} compact />
@@ -188,79 +208,137 @@ export function GoalDetailView({
       <div className="flex flex-col gap-5 lg:col-span-8">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
-            <Button asChild variant="ghost" size="icon" aria-label="Quay lại danh sách quỹ" className="lg:hidden">
-              <Link href={backHref}><ArrowLeft aria-hidden="true" /></Link>
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              aria-label="Quay lại danh sách quỹ"
+              className="lg:hidden"
+            >
+              <Link href={backHref}>
+                <ArrowLeft aria-hidden="true" />
+              </Link>
             </Button>
             <div className="min-w-0">
-              <h1 className="text-page font-bold tracking-tight lg:text-page-lg">{g.name}</h1>
-              <p className="text-sm text-muted-foreground">{goalDateLabel(g)}{g.note ? ` · ${g.note}` : ""}</p>
+              <h1 className="type-page font-bold tracking-tight lg:type-page-lg">{g.name}</h1>
+              <p className="text-sm text-muted-foreground">
+                {goalDateLabel(g)}
+                {g.note ? ` · ${g.note}` : ""}
+              </p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {!g.archived ? (
               <>
-                <Button type="button" onClick={() => setPanel("hold")} data-testid="goal-hold">Nạp quỹ</Button>
-                <Button type="button" variant="outline" onClick={() => setPanel("release")} disabled={g.held <= 0} data-testid="goal-release">Rút quỹ</Button>
-                <Button type="button" variant="outline" onClick={() => setPanel("edit")}>Sửa</Button>
-                <Button type="button" variant="ghost" onClick={() => setPanel("archive")}>Lưu trữ</Button>
+                <Button type="button" onClick={() => setPanel("hold")} data-testid="goal-hold">
+                  Nạp quỹ
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPanel("release")}
+                  disabled={g.held <= 0}
+                  data-testid="goal-release"
+                >
+                  Rút quỹ
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setPanel("edit")}>
+                  Sửa
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setPanel("archive")}>
+                  Lưu trữ
+                </Button>
               </>
             ) : null}
           </div>
         </header>
         {goalPills(g, today)}
 
-        <section aria-label="Tiến độ" className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-3 lg:p-5" data-testid="goal-progress">
+        <section
+          aria-label="Tiến độ"
+          className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-3 lg:p-5"
+          data-testid="goal-progress"
+        >
           <div>
             <p className="text-sm text-muted-foreground">Đang giữ</p>
-            <p className="num text-kpi-2 font-[650] lg:text-kpi-2-lg">{formatYen(g.held)}</p>
+            <p className="num type-kpi-2 font-[650] lg:type-kpi-2-lg">{formatYen(g.held)}</p>
           </div>
           <div>
             <p className="text-sm text-muted-foreground">Số tiền mục tiêu</p>
-            <p className="num text-kpi-2 font-[650] lg:text-kpi-2-lg">{g.targetAmount ? formatYen(g.targetAmount) : "—"}</p>
+            <p className="num type-kpi-2 font-[650] lg:type-kpi-2-lg">
+              {g.targetAmount ? formatYen(g.targetAmount) : "—"}
+            </p>
           </div>
           <div>
             <p className="text-sm text-muted-foreground">Còn cần</p>
-            <p className="num text-kpi-2 font-[650] lg:text-kpi-2-lg">{formatYen(g.remainingToTarget)}</p>
+            <p className="num type-kpi-2 font-[650] lg:type-kpi-2-lg">
+              {formatYen(g.remainingToTarget)}
+            </p>
           </div>
-          <div className="sm:col-span-3"><Progress goal={g} /></div>
+          <div className="sm:col-span-3">
+            <Progress goal={g} />
+          </div>
         </section>
 
         {g.overdueShortfall ? (
           <Notice
             tone="negative"
             title={`Hết hạn ngày ${fmtDate(g.targetDate!, today)}. Còn cần ${formatYen(g.overdueShortfall)}.`}
-            action={<Button type="button" variant="outline" onClick={() => setPanel("date")}>Đổi hạn mục tiêu</Button>}
+            action={
+              <Button type="button" variant="outline" onClick={() => setPanel("date")}>
+                Đổi hạn mục tiêu
+              </Button>
+            }
           />
         ) : !g.targetDate && !g.achieved ? (
-          <Notice tone="info" title="Chưa đặt hạn. Thêm hạn để xem lịch góp." action={<Button type="button" variant="outline" onClick={() => setPanel("date")}>Đổi hạn mục tiêu</Button>} />
+          <Notice
+            tone="info"
+            title="Chưa đặt hạn. Thêm hạn để xem lịch góp."
+            action={
+              <Button type="button" variant="outline" onClick={() => setPanel("date")}>
+                Đổi hạn mục tiêu
+              </Button>
+            }
+          />
         ) : null}
 
         {g.contributionPlan.length > 0 ? (
           <section aria-labelledby="plan-title" className="flex flex-col gap-2">
             <SectionHeader id="plan-title" title="Lịch góp" />
             <p className="num text-sm">
-              {g.contributionPlan.length} kỳ còn lại · Gợi ý góp mỗi kỳ {next ? formatYen(next.amount) : "—"}
+              {g.contributionPlan.length} kỳ còn lại · Gợi ý góp mỗi kỳ{" "}
+              {next ? formatYen(next.amount) : "—"}
             </p>
             <details className="rounded-xl border border-border bg-card p-3 text-sm">
-              <summary className="min-h-11 cursor-pointer content-center font-medium text-primary">Xem lịch góp</summary>
+              <summary className="min-h-11 cursor-pointer content-center font-medium text-primary">
+                Xem lịch góp
+              </summary>
               <table className="mt-2 w-full">
                 <caption className="sr-only">Lịch góp dự kiến theo kỳ</caption>
                 <thead>
                   <tr className="border-b border-border text-muted-foreground">
-                    <th scope="col" className="py-1 text-left font-medium">Kỳ ngân sách</th>
-                    <th scope="col" className="py-1 text-right font-medium">Góp</th>
+                    <th scope="col" className="py-1 text-left font-medium">
+                      Kỳ ngân sách
+                    </th>
+                    <th scope="col" className="py-1 text-right font-medium">
+                      Góp
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {g.contributionPlan.map((c) => (
                     <tr key={c.period.start} className="border-b border-border">
-                      <th scope="row" className="num py-1 text-left font-medium">{c.period.label}</th>
+                      <th scope="row" className="num py-1 text-left font-medium">
+                        {c.period.label}
+                      </th>
                       <td className="num py-1 text-right">{formatYen(c.amount)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <p className="mt-1 text-caption text-muted-foreground">Phần lẻ do làm tròn được góp vào kỳ cuối.</p>
+              <p className="mt-1 type-caption text-muted-foreground">
+                Phần lẻ do làm tròn được góp vào kỳ cuối.
+              </p>
             </details>
           </section>
         ) : null}
@@ -270,37 +348,66 @@ export function GoalDetailView({
           {detail.history.length === 0 ? (
             <EmptyState title="Quỹ này chưa có hoạt động." />
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-border bg-card" tabIndex={0} role="region" aria-label="Bảng lịch sử quỹ">
+            <div
+              className="overflow-x-auto rounded-xl border border-border bg-card"
+              tabIndex={0}
+              role="region"
+              aria-label="Bảng lịch sử quỹ"
+            >
               <table className="w-full text-sm" data-testid="goal-history">
                 <caption className="sr-only">Lịch sử nạp, rút và chuyển dư của quỹ</caption>
                 <thead className="bg-muted">
                   <tr>
-                    <th scope="col" className="px-3 py-2 text-left font-semibold">Ngày</th>
-                    <th scope="col" className="px-3 py-2 text-left font-semibold">Loại</th>
-                    <th scope="col" className="px-3 py-2 text-left font-semibold">Nguồn/đích</th>
-                    <th scope="col" className="px-3 py-2 text-right font-semibold">Số tiền</th>
-                    <th scope="col" className="px-3 py-2 text-right font-semibold">Sau</th>
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
+                      Ngày
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
+                      Loại
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
+                      Nguồn/đích
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-semibold">
+                      Số tiền
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-semibold">
+                      Sau
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {detail.history.map((e) => {
-                    const day = new Date(e.createdAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Tokyo", day: "2-digit", month: "2-digit" });
+                    const day = new Date(e.createdAt).toLocaleDateString("vi-VN", {
+                      timeZone: "Asia/Tokyo",
+                      day: "2-digit",
+                      month: "2-digit",
+                    });
                     return (
                       <tr key={e.id} className="border-t border-border">
                         <td className="num px-3 py-1">{day}</td>
                         <td className="px-3 py-1">{LEDGER_LABEL[e.kind]}</td>
                         <td className="px-3 py-1">
                           {e.transactionId ? (
-                            <Link href={`/giao-dich?q=${encodeURIComponent(e.transactionId)}`} className={linkClass}>Xem giao dịch</Link>
+                            <Link
+                              href={`/giao-dich?q=${encodeURIComponent(e.transactionId)}`}
+                              className={linkClass}
+                            >
+                              Xem giao dịch
+                            </Link>
                           ) : e.period ? (
-                            <Link href={`/ngan-sach?range=payPeriod&anchor=${e.period.start}&lich-su=1`} className={linkClass}>
+                            <Link
+                              href={`/ngan-sach?range=payPeriod&anchor=${e.period.start}&lich-su=1`}
+                              className={linkClass}
+                            >
                               {e.category?.name ?? "Chưa phân bổ"} · {e.period.label}
                             </Link>
                           ) : (
                             <span>{e.reason || "—"}</span>
                           )}
                         </td>
-                        <td className="num px-3 py-1 text-right font-semibold">{formatYen(e.amount, { sign: "always" })}</td>
+                        <td className="num px-3 py-1 text-right font-semibold">
+                          {formatYen(e.amount, { sign: "always" })}
+                        </td>
                         <td className="num px-3 py-1 text-right">{formatYen(e.heldAfter)}</td>
                       </tr>
                     );
@@ -313,12 +420,33 @@ export function GoalDetailView({
       </div>
 
       {panel === "edit" || panel === "date" ? (
-        <GoalFormPanel open onOpenChange={(o) => !o && setPanel(null)} goal={g} today={today} actions={actions} focusDate={panel === "date"} />
+        <GoalFormPanel
+          open
+          onOpenChange={(o) => !o && setPanel(null)}
+          goal={g}
+          today={today}
+          actions={actions}
+          focusDate={panel === "date"}
+        />
       ) : null}
       {panel === "hold" || panel === "release" ? (
-        <GoalMovementPanel open onOpenChange={(o) => !o && setPanel(null)} kind={panel} goal={g} periods={periods} categories={categories} actions={actions} />
+        <GoalMovementPanel
+          open
+          onOpenChange={(o) => !o && setPanel(null)}
+          kind={panel}
+          goal={g}
+          periods={periods}
+          categories={categories}
+          actions={actions}
+        />
       ) : null}
-      <ArchiveGoalDialog goal={g} rolloverSources={detail.rolloverSourceCategories} open={panel === "archive"} onOpenChange={(o) => !o && setPanel(null)} archiveGoal={actions.archiveGoal} />
+      <ArchiveGoalDialog
+        goal={g}
+        rolloverSources={detail.rolloverSourceCategories}
+        open={panel === "archive"}
+        onOpenChange={(o) => !o && setPanel(null)}
+        archiveGoal={actions.archiveGoal}
+      />
     </div>
   );
 }

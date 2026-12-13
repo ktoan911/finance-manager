@@ -4,7 +4,11 @@ import { CardView } from "@/components/cards/card-view";
 import type { CardOverviewVM } from "@/contracts/wave2";
 import { AppError } from "@/contracts";
 import { getPageContext, type PageSearchParams } from "@/lib/ui/page-context";
-import { linkStatementPlannedItem, overrideStatementDueDate, setCardSchedule } from "@/server/actions/cards";
+import {
+  linkStatementPlannedItem,
+  overrideStatementDueDate,
+  setCardSchedule,
+} from "@/server/actions/cards";
 import { matchPlannedItem, unmatchPlannedItem } from "@/server/actions/planned";
 import { createTransfer } from "@/server/actions/transactions";
 import { requireOwner } from "@/server/auth/require-owner";
@@ -30,12 +34,16 @@ export default async function CardPage({
   try {
     overview = await getCardOverview({ accountId: decodeURIComponent(id) });
   } catch (error) {
-    if (error instanceof AppError && (error.code === "NOT_FOUND" || error.code === "VALIDATION")) notFound();
+    if (error instanceof AppError && (error.code === "NOT_FOUND" || error.code === "VALIDATION"))
+      notFound();
     throw error;
   }
   const ky = typeof sp.ky === "string" ? sp.ky : null;
   const periods = overview.statements.filter((s) => s.closeDate !== null);
-  const st = (ky ? periods.find((s) => s.key === ky) : undefined) ?? periods.find((s) => !s.closed) ?? periods[periods.length - 1];
+  const st =
+    (ky ? periods.find((s) => s.key === ky) : undefined) ??
+    periods.find((s) => !s.closed) ??
+    periods[periods.length - 1];
   const [options, charges, cashflow] = await Promise.all([
     getFormOptions(),
     st?.range
@@ -47,7 +55,9 @@ export default async function CardPage({
       : Promise.resolve(null),
     getCashflow(),
   ]);
-  const statementPlanIds = new Set(overview.statements.map((s) => s.plannedItem?.id).filter(Boolean));
+  const statementPlanIds = new Set(
+    overview.statements.map((s) => s.plannedItem?.id).filter(Boolean),
+  );
   const plannedCandidates = cashflow.plannedItems.filter(
     (p) =>
       p.direction === "out" &&

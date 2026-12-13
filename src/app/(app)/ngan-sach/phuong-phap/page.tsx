@@ -17,7 +17,11 @@ import { getFormOptions } from "@/server/queries/reference";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Mẫu ngân sách" };
 
-export default async function BudgetMethodsPage({ searchParams }: { searchParams: PageSearchParams }) {
+export default async function BudgetMethodsPage({
+  searchParams,
+}: {
+  searchParams: PageSearchParams;
+}) {
   await requireOwner();
   const [params, ctx] = await Promise.all([searchParams, getPageContext()]);
   const { filter } = resolvePageFilter(params, ctx, [ctx.defaultKind]);

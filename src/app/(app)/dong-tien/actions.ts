@@ -4,7 +4,11 @@
  * trước thay đổi chuỗi). Cổng chủ sở hữu trước tiên (D8); query bên trong cũng tự kiểm.
  */
 import { ok, type Result } from "@/contracts";
-import type { MatchCandidatesQuery, MatchCandidatesVM, SeriesChangePreviewVM } from "@/contracts/wave2";
+import type {
+  MatchCandidatesQuery,
+  MatchCandidatesVM,
+  SeriesChangePreviewVM,
+} from "@/contracts/wave2";
 import { toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getMatchCandidates } from "@/server/queries/matching";

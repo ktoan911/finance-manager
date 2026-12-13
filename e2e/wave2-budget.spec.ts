@@ -25,7 +25,9 @@ test("Thẻ: kỳ sao kê, chuyển kỳ, cài lịch có xem trước hai kỳ"
   await expect(form.getByTestId("card-schedule-preview")).toContainText("Trích");
   await form.getByLabel("Tháng trích").selectOption("same_month");
   await form.getByLabel("Ngày chốt sao kê").fill("28");
-  await expect(form.getByTestId("card-schedule-preview")).toContainText("Ngày trích phải sau ngày chốt");
+  await expect(form.getByTestId("card-schedule-preview")).toContainText(
+    "Ngày trích phải sau ngày chốt",
+  );
 });
 
 test("Quỹ mục tiêu: danh sách, chi tiết, nạp quỹ có xem trước rồi xác nhận", async ({ page }) => {
@@ -49,17 +51,25 @@ test("Quỹ mục tiêu: danh sách, chi tiết, nạp quỹ có xem trước r�
   await expect(page.getByText("Đã nạp ¥5.000.")).toBeVisible();
 
   await page.goto("/quy-muc-tieu?loc=da-luu-tru");
-  await expect(page.getByRole("link", { name: "Đã lưu trữ" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "Đã lưu trữ" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
-test("Mẫu ngân sách: kết hợp phương pháp, xem trước rồi áp dụng có xác nhận", async ({ page }, info) => {
+test("Mẫu ngân sách: kết hợp phương pháp, xem trước rồi áp dụng có xác nhận", async ({
+  page,
+}, info) => {
   await page.goto("/ngan-sach/phuong-phap");
   await expect(page.getByRole("heading", { level: 1, name: "Mẫu ngân sách" })).toBeVisible();
   const chips = page.getByTestId("method-chips");
-  if ((await chips.getByRole("button", { name: "Phong bì" }).getAttribute("aria-pressed")) !== "true") {
+  if (
+    (await chips.getByRole("button", { name: "Phong bì" }).getAttribute("aria-pressed")) !== "true"
+  ) {
     await chips.getByRole("button", { name: "Phong bì" }).click();
   }
-  if (info.project.name === "mobile") await page.getByRole("button", { name: "Cấu hình", exact: true }).first().click();
+  if (info.project.name === "mobile")
+    await page.getByRole("button", { name: "Cấu hình", exact: true }).first().click();
   await page.getByTestId("template-preview").click();
   const result = page.getByTestId("template-preview-result");
   await expect(result.getByTestId("unassigned-before-after")).toBeVisible();
@@ -70,7 +80,9 @@ test("Mẫu ngân sách: kết hợp phương pháp, xem trước rồi áp dụ
     const confirm = page.getByRole("alertdialog");
     await expect(confirm).toContainText("Sẽ cập nhật");
     await confirm.getByRole("button", { name: "Áp dụng" }).click();
-    await expect(page.getByText(/Đã áp dụng mẫu|Không có thay đổi để áp dụng/).first()).toBeVisible();
+    await expect(
+      page.getByText(/Đã áp dụng mẫu|Không có thay đổi để áp dụng/).first(),
+    ).toBeVisible();
   }
 });
 

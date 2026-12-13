@@ -75,10 +75,16 @@ export function SimulationScreen(props: Common) {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       <header className="flex items-center gap-2">
-        <Button type="button" variant="ghost" size="icon" aria-label="Quay lại" onClick={requestBack}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Quay lại"
+          onClick={requestBack}
+        >
           <ArrowLeft aria-hidden="true" />
         </Button>
-        <h1 className="text-page font-bold tracking-tight lg:text-page-lg">Nếu mua món này?</h1>
+        <h1 className="type-page font-bold tracking-tight lg:type-page-lg">Nếu mua món này?</h1>
       </header>
       <SimulationForm
         {...props}

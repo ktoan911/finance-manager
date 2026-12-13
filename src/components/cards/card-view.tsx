@@ -58,7 +58,8 @@ function statementStatus(s: CardStatementVM, today: LocalDate) {
   out.push(s.closed ? { text: "Đã chốt", tone: "neutral" } : { text: "Dự kiến", tone: "info" });
   if (s.settlement === "paid") out.push({ text: "Đã trả đủ", tone: "positive" });
   else if (s.settlement === "partial") out.push({ text: "Đã trả một phần", tone: "warn" });
-  if (s.overdue && s.paymentDate) out.push({ text: `Quá hạn từ ${fmtDate(s.paymentDate, today)}`, tone: "negative" });
+  if (s.overdue && s.paymentDate)
+    out.push({ text: `Quá hạn từ ${fmtDate(s.paymentDate, today)}`, tone: "negative" });
   return out;
 }
 
@@ -108,7 +109,10 @@ export function CardView({
     if (!st?.id || !candidate) return;
     setLinkPending(true);
     try {
-      const r = await actions.linkStatementPlannedItem({ statementId: st.id, plannedItemId: candidate.id });
+      const r = await actions.linkStatementPlannedItem({
+        statementId: st.id,
+        plannedItemId: candidate.id,
+      });
       if (r.ok) {
         toast.success("Đã dùng kế hoạch hiện có cho kỳ sao kê.");
         router.refresh();
@@ -125,14 +129,23 @@ export function CardView({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <Button asChild variant="ghost" size="icon" aria-label="Quay lại Tài khoản">
-            <Link href="/tai-khoan"><ArrowLeft aria-hidden="true" /></Link>
+            <Link href="/tai-khoan">
+              <ArrowLeft aria-hidden="true" />
+            </Link>
           </Button>
           <div className="min-w-0">
             <p className="text-sm text-muted-foreground">Tài khoản / Thẻ tín dụng</p>
-            <h1 className="truncate text-page font-bold tracking-tight lg:text-page-lg">{card.name}</h1>
+            <h1 className="truncate type-page font-bold tracking-tight lg:type-page-lg">
+              {card.name}
+            </h1>
           </div>
         </div>
-        <Button type="button" variant="outline" onClick={() => setScheduleOpen(true)} data-testid="open-card-schedule">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setScheduleOpen(true)}
+          data-testid="open-card-schedule"
+        >
           <Settings2 aria-hidden="true" />
           Cài lịch thẻ
         </Button>
@@ -140,79 +153,152 @@ export function CardView({
       <LinkTabs
         label="Phần của thẻ"
         items={[
-          { href: `/giao-dich?account=${encodeURIComponent(card.id)}`, label: "Giao dịch", active: false },
+          {
+            href: `/giao-dich?account=${encodeURIComponent(card.id)}`,
+            label: "Giao dịch",
+            active: false,
+          },
           { href: base, label: "Kỳ sao kê", active: true },
         ]}
       />
 
       {!overview.schedule ? (
         <>
-          <KpiCard label={debt < 0 ? "Số dư có" : "Dư nợ hiện tại"} value={formatYen(Math.abs(debt))} testId="card-debt" />
+          <KpiCard
+            label={debt < 0 ? "Số dư có" : "Dư nợ hiện tại"}
+            value={formatYen(Math.abs(debt))}
+            testId="card-debt"
+          />
           <EmptyState
             title="Chưa cài lịch thẻ. Đặt ngày chốt và ngày trích để xem kỳ sao kê và khoản trả dự kiến."
-            action={<Button type="button" onClick={() => setScheduleOpen(true)}>Cài lịch thẻ</Button>}
+            action={
+              <Button type="button" onClick={() => setScheduleOpen(true)}>
+                Cài lịch thẻ
+              </Button>
+            }
           />
         </>
       ) : !st ? (
-        <EmptyState title="Chưa có kỳ sao kê trong khoảng này." action={<Button type="button" onClick={() => setScheduleOpen(true)}>Cài lịch thẻ</Button>} />
+        <EmptyState
+          title="Chưa có kỳ sao kê trong khoảng này."
+          action={
+            <Button type="button" onClick={() => setScheduleOpen(true)}>
+              Cài lịch thẻ
+            </Button>
+          }
+        />
       ) : (
         <>
           <nav aria-label="Chọn kỳ sao kê" className="flex items-center gap-2">
             {idx > 0 ? (
               <Button asChild variant="outline" size="icon" aria-label="Kỳ sao kê trước">
-                <Link href={`${base}?ky=${periods[idx - 1]!.key}`} scroll={false}><ChevronLeft aria-hidden="true" /></Link>
+                <Link href={`${base}?ky=${periods[idx - 1]!.key}`} scroll={false}>
+                  <ChevronLeft aria-hidden="true" />
+                </Link>
               </Button>
             ) : (
-              <Button variant="outline" size="icon" aria-label="Kỳ sao kê trước" disabled><ChevronLeft aria-hidden="true" /></Button>
+              <Button variant="outline" size="icon" aria-label="Kỳ sao kê trước" disabled>
+                <ChevronLeft aria-hidden="true" />
+              </Button>
             )}
-            <p className="num min-w-0 flex-1 text-center font-semibold sm:flex-none" data-testid="statement-range">
+            <p
+              className="num min-w-0 flex-1 text-center font-semibold sm:flex-none"
+              data-testid="statement-range"
+            >
               Sao kê {st.range?.label}
             </p>
             {idx < periods.length - 1 ? (
               <Button asChild variant="outline" size="icon" aria-label="Kỳ sao kê sau">
-                <Link href={`${base}?ky=${periods[idx + 1]!.key}`} scroll={false}><ChevronRight aria-hidden="true" /></Link>
+                <Link href={`${base}?ky=${periods[idx + 1]!.key}`} scroll={false}>
+                  <ChevronRight aria-hidden="true" />
+                </Link>
               </Button>
             ) : (
-              <Button variant="outline" size="icon" aria-label="Kỳ sao kê sau" disabled><ChevronRight aria-hidden="true" /></Button>
+              <Button variant="outline" size="icon" aria-label="Kỳ sao kê sau" disabled>
+                <ChevronRight aria-hidden="true" />
+              </Button>
             )}
             <span className="hidden flex-wrap gap-1 sm:flex">
-              {statementStatus(st, today).map((x) => <StatusPill key={x.text} tone={x.tone}>{x.text}</StatusPill>)}
+              {statementStatus(st, today).map((x) => (
+                <StatusPill key={x.text} tone={x.tone}>
+                  {x.text}
+                </StatusPill>
+              ))}
             </span>
           </nav>
           <div className="flex flex-wrap gap-1 sm:hidden">
-            {statementStatus(st, today).map((x) => <StatusPill key={x.text} tone={x.tone}>{x.text}</StatusPill>)}
+            {statementStatus(st, today).map((x) => (
+              <StatusPill key={x.text} tone={x.tone}>
+                {x.text}
+              </StatusPill>
+            ))}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <KpiCard label={debt < 0 ? "Số dư có" : "Dư nợ hiện tại"} value={formatYen(Math.abs(debt))} caption="Toàn thẻ, gồm mọi kỳ." testId="card-debt" />
-            <KpiCard label="Số phải trả kỳ sao kê" value={formatYen(st.due)} caption={st.closed ? "Đã chốt" : "Dự kiến"} testId="card-due" />
+            <KpiCard
+              label={debt < 0 ? "Số dư có" : "Dư nợ hiện tại"}
+              value={formatYen(Math.abs(debt))}
+              caption="Toàn thẻ, gồm mọi kỳ."
+              testId="card-debt"
+            />
+            <KpiCard
+              label="Số phải trả kỳ sao kê"
+              value={formatYen(st.due)}
+              caption={st.closed ? "Đã chốt" : "Dự kiến"}
+              testId="card-due"
+            />
             <KpiCard
               label="Còn phải trả"
               primary
-              value={<span className={cn(st.overdue && "text-negative")}>{formatYen(st.outstanding)}</span>}
+              value={
+                <span className={cn(st.overdue && "text-negative")}>
+                  {formatYen(st.outstanding)}
+                </span>
+              }
               caption={st.paid > 0 ? `Đã trả ${formatYen(st.paid)}` : undefined}
-              className="[&_.text-kpi]:text-kpi-2 lg:[&_.text-kpi]:text-kpi-2-lg"
+              className="[&_.type-kpi]:type-kpi-2 lg:[&_.type-kpi]:type-kpi-2-lg"
               testId="card-outstanding"
             />
           </div>
 
-          <p className="num flex flex-wrap items-center gap-x-3 text-sm" data-testid="statement-dates">
+          <p
+            className="num flex flex-wrap items-center gap-x-3 text-sm"
+            data-testid="statement-dates"
+          >
             <span>
-              Chốt {st.closeDate ? fmtDate(st.closeDate, today) : "—"} · Trích {st.paymentDate ? fmtDate(st.paymentDate, today) : "—"}
-              {st.dueDateOverridden ? " (đã sửa mốc)" : ""} · Tài khoản trả {overview.schedule.paymentAccount.name}
+              Chốt {st.closeDate ? fmtDate(st.closeDate, today) : "—"} · Trích{" "}
+              {st.paymentDate ? fmtDate(st.paymentDate, today) : "—"}
+              {st.dueDateOverridden ? " (đã sửa mốc)" : ""} · Tài khoản trả{" "}
+              {overview.schedule.paymentAccount.name}
             </span>
-            <Link href="/dong-tien?tab=ke-hoach&nguon=card" className={linkClass}>Xem kế hoạch</Link>
+            <Link href="/dong-tien?tab=ke-hoach&nguon=card" className={linkClass}>
+              Xem kế hoạch
+            </Link>
             {st.id ? (
-              <button type="button" className={linkClass} onClick={() => setDueOpen(true)}>Sửa ngày trích kỳ này</button>
+              <button type="button" className={linkClass} onClick={() => setDueOpen(true)}>
+                Sửa ngày trích kỳ này
+              </button>
             ) : null}
           </p>
           {st.closed && st.changedSinceClose ? (
-            <Notice tone="warning" title={`Phát sinh sau chốt ${formatYen(st.changedSinceClose, { sign: "always" })}`}>
-              Số đã chốt {formatYen(st.closedObligation ?? 0)}. Đối chiếu các giao dịch thay đổi sau ngày chốt.
+            <Notice
+              tone="warning"
+              title={`Phát sinh sau chốt ${formatYen(st.changedSinceClose, { sign: "always" })}`}
+            >
+              Số đã chốt {formatYen(st.closedObligation ?? 0)}. Đối chiếu các giao dịch thay đổi sau
+              ngày chốt.
             </Notice>
           ) : null}
           {st.overdue && st.paymentDate ? (
-            <Notice tone="negative" title={`Quá hạn từ ${fmtDate(st.paymentDate, today)}. Còn phải trả ${formatYen(st.outstanding)}.`} action={<Link href={`/dong-tien?ngay=${today}`} className={linkClass}>Xem dòng tiền ngày này</Link>} />
+            <Notice
+              tone="negative"
+              title={`Quá hạn từ ${fmtDate(st.paymentDate, today)}. Còn phải trả ${formatYen(st.outstanding)}.`}
+              action={
+                <Link href={`/dong-tien?ngay=${today}`} className={linkClass}>
+                  Xem dòng tiền ngày này
+                </Link>
+              }
+            />
           ) : null}
           {candidate ? (
             <Notice
@@ -220,8 +306,18 @@ export function CardView({
               title={`Đã có khoản kế hoạch ${candidate.label} ngày ${fmtDate(candidate.date, today)}. Dùng khoản này cho kỳ sao kê?`}
               action={
                 <>
-                  <Link href={`/dong-tien?tab=ke-hoach&khoan=${candidate.id}`} className={linkClass}>Xem khoản</Link>
-                  <Button type="button" variant="outline" onClick={linkExisting} disabled={linkPending}>
+                  <Link
+                    href={`/dong-tien?tab=ke-hoach&khoan=${candidate.id}`}
+                    className={linkClass}
+                  >
+                    Xem khoản
+                  </Link>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={linkExisting}
+                    disabled={linkPending}
+                  >
                     {linkPending ? "Đang lưu…" : "Dùng kế hoạch hiện có"}
                   </Button>
                 </>
@@ -232,19 +328,33 @@ export function CardView({
           <section aria-labelledby="charges-title" className="flex flex-col gap-2">
             <SectionHeader id="charges-title" title="Giao dịch mua và hoàn" />
             <p className="num text-sm text-muted-foreground">
-              Mua {formatYen(st.purchases)} · Hoàn {formatYen(st.refunds)} · Ròng {formatYen(st.net)}
-              {overview.unassignedCharges.count > 0 ? ` · Chưa phân kỳ ${overview.unassignedCharges.count} khoản (${formatYen(overview.unassignedCharges.amount)})` : ""}
+              Mua {formatYen(st.purchases)} · Hoàn {formatYen(st.refunds)} · Ròng{" "}
+              {formatYen(st.net)}
+              {overview.unassignedCharges.count > 0
+                ? ` · Chưa phân kỳ ${overview.unassignedCharges.count} khoản (${formatYen(overview.unassignedCharges.amount)})`
+                : ""}
             </p>
             {charges.length === 0 ? (
               <EmptyState title="Chưa có giao dịch mua hoặc hoàn trong kỳ này." />
             ) : (
-              <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card" data-testid="statement-charges">
+              <ul
+                className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card"
+                data-testid="statement-charges"
+              >
                 {charges.map((t) => (
-                  <li key={t.id} className="flex min-h-11 items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <li
+                    key={t.id}
+                    className="flex min-h-11 items-center justify-between gap-2 px-3 py-2 text-sm"
+                  >
                     <span className="min-w-0 truncate">
-                      <span className="num">{fmtDate(t.date, today)}</span> · {describeTransaction(t)}
+                      <span className="num">{fmtDate(t.date, today)}</span> ·{" "}
+                      {describeTransaction(t)}
                     </span>
-                    <span className="num font-semibold">{formatYen(t.type === "refund" ? t.amount : -t.amount, { sign: t.type === "refund" ? "always" : "auto" })}</span>
+                    <span className="num font-semibold">
+                      {formatYen(t.type === "refund" ? t.amount : -t.amount, {
+                        sign: t.type === "refund" ? "always" : "auto",
+                      })}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -257,19 +367,32 @@ export function CardView({
               title="Lịch sử thanh toán"
               actions={
                 <>
-                  <Button type="button" onClick={() => setPayOpen(true)} data-testid="open-card-payment">Ghi trả thẻ</Button>
+                  <Button
+                    type="button"
+                    onClick={() => setPayOpen(true)}
+                    data-testid="open-card-payment"
+                  >
+                    Ghi trả thẻ
+                  </Button>
                   {st.plannedItem ? (
-                    <Button type="button" variant="outline" onClick={() => setMatching(true)}>Khớp giao dịch trả thẻ</Button>
+                    <Button type="button" variant="outline" onClick={() => setMatching(true)}>
+                      Khớp giao dịch trả thẻ
+                    </Button>
                   ) : null}
                 </>
               }
             />
             {st.allocations.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground">Chưa có khoản trả cho kỳ này.</p>
+              <p className="rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground">
+                Chưa có khoản trả cho kỳ này.
+              </p>
             ) : (
               <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">
                 {st.allocations.map((a) => (
-                  <li key={a.paymentId} className="flex min-h-11 items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <li
+                    key={a.paymentId}
+                    className="flex min-h-11 items-center justify-between gap-2 px-3 py-2 text-sm"
+                  >
                     <span>
                       <span className="num">{a.date ? fmtDate(a.date, today) : "—"}</span> ·{" "}
                       {a.paymentId.startsWith("credit:") ? "Hoàn vượt chi kỳ trước" : "Trả thẻ"}
@@ -281,7 +404,9 @@ export function CardView({
               </ul>
             )}
             {opening && opening.outstanding > 0 ? (
-              <p className="num text-sm text-muted-foreground">Dư nợ đầu còn {formatYen(opening.outstanding)}.</p>
+              <p className="num text-sm text-muted-foreground">
+                Dư nợ đầu còn {formatYen(opening.outstanding)}.
+              </p>
             ) : null}
           </section>
         </>
@@ -311,10 +436,22 @@ export function CardView({
         />
       ) : null}
       {dueOpen && st?.id ? (
-        <DueDateDialog open onOpenChange={setDueOpen} statement={st} today={today} overrideStatementDueDate={actions.overrideStatementDueDate} />
+        <DueDateDialog
+          open
+          onOpenChange={setDueOpen}
+          statement={st}
+          today={today}
+          overrideStatementDueDate={actions.overrideStatementDueDate}
+        />
       ) : null}
       {matching && st?.plannedItem ? (
-        <MatchPanel open onOpenChange={setMatching} planned={st.plannedItem} today={today} actions={actions} />
+        <MatchPanel
+          open
+          onOpenChange={setMatching}
+          planned={st.plannedItem}
+          today={today}
+          actions={actions}
+        />
       ) : null}
     </div>
   );
@@ -352,25 +489,45 @@ function CardPaymentDialog({
     if (m || !isLocalDate(date)) return;
     const amt = readYen(amount) ?? 0;
     const r = await form.run((key) =>
-      createTransfer({ idempotencyKey: key, date, fromAccountId: from, toAccountId: card.id, amount: amt, note: "Trả thẻ" }),
+      createTransfer({
+        idempotencyKey: key,
+        date,
+        fromAccountId: from,
+        toAccountId: card.id,
+        amount: amt,
+        note: "Trả thẻ",
+      }),
     );
     if (r?.ok) {
       const left = Math.max(0, statement.outstanding - amt);
       toast.success(`Đã ghi trả thẻ ${formatYen(amt)}.`, {
-        description: left > 0 && statement.paymentDate ? `Còn phải trả ${formatYen(left)} vào ${fmtDate(statement.paymentDate, today)}.` : undefined,
+        description:
+          left > 0 && statement.paymentDate
+            ? `Còn phải trả ${formatYen(left)} vào ${fmtDate(statement.paymentDate, today)}.`
+            : undefined,
       });
       onOpenChange(false);
       router.refresh();
     }
   };
   return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Ghi trả thẻ" description="Chuyển nội bộ từ tài khoản trả sang thẻ. Trả thẻ không tính vào chi tiêu." testId="card-payment-dialog">
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Ghi trả thẻ"
+      description="Chuyển nội bộ từ tài khoản trả sang thẻ. Trả thẻ không tính vào chi tiêu."
+      testId="card-payment-dialog"
+    >
       <Field label="Từ tài khoản">
         {(p) => (
           <NativeSelect {...p} value={from} onChange={(e) => setFrom(e.target.value)}>
-            {accounts.filter((a) => !a.archived && a.type !== "credit_card").map((a) => (
-              <option key={a.id} value={a.id}>{a.name}</option>
-            ))}
+            {accounts
+              .filter((a) => !a.archived && a.type !== "credit_card")
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
           </NativeSelect>
         )}
       </Field>
@@ -384,8 +541,20 @@ function CardPaymentDialog({
       </div>
       <FormError message={form.formError} />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={form.pending}>Hủy</Button>
-        <Button type="button" onClick={submit} disabled={form.pending} data-testid="card-payment-save">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onOpenChange(false)}
+          disabled={form.pending}
+        >
+          Hủy
+        </Button>
+        <Button
+          type="button"
+          onClick={submit}
+          disabled={form.pending}
+          data-testid="card-payment-save"
+        >
           {form.pending ? "Đang lưu…" : "Ghi trả thẻ"}
         </Button>
       </div>
@@ -412,7 +581,10 @@ function DueDateDialog({
   const [date, setDate] = useState<string>(statement.paymentDate ?? today);
   const save = async (reset: boolean) => {
     const r = await form.run(() =>
-      overrideStatementDueDate({ statementId: statement.id!, paymentDueDate: reset ? null : (date as LocalDate) }),
+      overrideStatementDueDate({
+        statementId: statement.id!,
+        paymentDueDate: reset ? null : (date as LocalDate),
+      }),
     );
     if (r?.ok) {
       toast.success("Đã lưu lịch thẻ.");
@@ -421,16 +593,30 @@ function DueDateDialog({
     }
   };
   return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Sửa ngày trích kỳ này" testId="due-date-dialog">
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Sửa ngày trích kỳ này"
+      testId="due-date-dialog"
+    >
       <Field label="Ngày trích" error={form.fieldErrors.paymentDueDate?.[0]}>
         {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
       </Field>
       <FormError message={form.formError} />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         {statement.dueDateOverridden ? (
-          <Button type="button" variant="outline" onClick={() => save(true)} disabled={form.pending}>Về ngày theo lịch</Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => save(true)}
+            disabled={form.pending}
+          >
+            Về ngày theo lịch
+          </Button>
         ) : null}
-        <Button type="button" onClick={() => save(false)} disabled={form.pending}>{form.pending ? "Đang lưu…" : "Lưu"}</Button>
+        <Button type="button" onClick={() => save(false)} disabled={form.pending}>
+          {form.pending ? "Đang lưu…" : "Lưu"}
+        </Button>
       </div>
     </ResponsiveDialog>
   );

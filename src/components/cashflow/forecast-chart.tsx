@@ -36,7 +36,10 @@ export interface CardPaymentMarker {
 }
 
 /** Một hàng mở rộng: thêm số "Sau khi mua" khi mô phỏng. */
-export type ForecastRow = BalanceRow & { after?: number | null; cardPayments?: CardPaymentMarker[] };
+export type ForecastRow = BalanceRow & {
+  after?: number | null;
+  cardPayments?: CardPaymentMarker[];
+};
 
 function compactYen(v: number): string {
   const abs = Math.abs(v);
@@ -58,7 +61,15 @@ export function rowMarks(r: ForecastRow): string[] {
   ].filter((x): x is string => Boolean(x));
 }
 
-function TooltipBody({ row, today, compare }: { row: ForecastRow; today: LocalDate; compare: boolean }) {
+function TooltipBody({
+  row,
+  today,
+  compare,
+}: {
+  row: ForecastRow;
+  today: LocalDate;
+  compare: boolean;
+}) {
   return (
     <div className="min-w-52 rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-md">
       <p className="num mb-1 font-semibold">{fmtDate(row.date, today)}</p>
@@ -157,9 +168,17 @@ export function ForecastChart({
 }) {
   const paydayInData = rows.some((r) => r.date === nextPayday);
   return (
-    <div className={cn("h-60 w-full lg:h-80", className)} aria-hidden="true" data-testid="forecast-chart">
+    <div
+      className={cn("h-60 w-full lg:h-80", className)}
+      aria-hidden="true"
+      data-testid="forecast-chart"
+    >
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={rows} margin={{ top: 24, right: 12, bottom: 0, left: 4 }} accessibilityLayer={false}>
+        <ComposedChart
+          data={rows}
+          margin={{ top: 24, right: 12, bottom: 0, left: 4 }}
+          accessibilityLayer={false}
+        >
           <CartesianGrid stroke="var(--border)" vertical={false} />
           <XAxis
             dataKey="date"
@@ -194,13 +213,20 @@ export function ForecastChart({
             />
           ) : null}
           {selectedDate ? (
-            <ReferenceLine x={selectedDate} stroke="var(--forecast)" strokeDasharray="2 3" strokeWidth={1} />
+            <ReferenceLine
+              x={selectedDate}
+              stroke="var(--forecast)"
+              strokeDasharray="2 3"
+              strokeWidth={1}
+            />
           ) : null}
           <Tooltip
             cursor={{ stroke: "var(--input)", strokeWidth: 1 }}
             content={(props: TooltipContentProps) => {
               const row = props.payload?.[0]?.payload as ForecastRow | undefined;
-              return props.active && row ? <TooltipBody row={row} today={today} compare={compare} /> : null;
+              return props.active && row ? (
+                <TooltipBody row={row} today={today} compare={compare} />
+              ) : null;
             }}
           />
           <Line
@@ -284,7 +310,15 @@ function SquareSwatch({ label }: { label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <svg width="24" height="12" aria-hidden="true" className="shrink-0">
-        <rect x="7" y="1" width="10" height="10" fill="var(--card)" stroke={COLOR_FORECAST} strokeWidth="2" />
+        <rect
+          x="7"
+          y="1"
+          width="10"
+          height="10"
+          fill="var(--card)"
+          stroke={COLOR_FORECAST}
+          strokeWidth="2"
+        />
       </svg>
       {label}
     </span>
@@ -299,7 +333,15 @@ export function ForecastLegend({ compare = false }: { compare?: boolean }) {
       {compare ? (
         <span className="inline-flex items-center gap-1.5">
           <svg width="24" height="12" aria-hidden="true" className="shrink-0">
-            <line x1="1" y1="6" x2="23" y2="6" stroke={COLOR_AFTER} strokeWidth="2.5" strokeDasharray="7 2 2 2" />
+            <line
+              x1="1"
+              y1="6"
+              x2="23"
+              y2="6"
+              stroke={COLOR_AFTER}
+              strokeWidth="2.5"
+              strokeDasharray="7 2 2 2"
+            />
           </svg>
           Sau khi mua
         </span>
@@ -340,18 +382,32 @@ export function ForecastTable({
         <caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 bg-muted">
           <tr className="text-left">
-            <th scope="col" className="px-3 py-2 font-semibold">Ngày</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">Thực tế</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">Đầu ngày</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">Tiền vào</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">Tiền ra</th>
+            <th scope="col" className="px-3 py-2 font-semibold">
+              Ngày
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Thực tế
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Đầu ngày
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Tiền vào
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Tiền ra
+            </th>
             <th scope="col" className="px-3 py-2 text-right font-semibold">
               {compare ? "Dự báo gốc" : "Cuối ngày"}
             </th>
             {compare ? (
-              <th scope="col" className="px-3 py-2 text-right font-semibold">Sau khi mua</th>
+              <th scope="col" className="px-3 py-2 text-right font-semibold">
+                Sau khi mua
+              </th>
             ) : null}
-            <th scope="col" className="px-3 py-2 font-semibold">Mốc</th>
+            <th scope="col" className="px-3 py-2 font-semibold">
+              Mốc
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -359,7 +415,9 @@ export function ForecastTable({
             const prev = rows[i - 1];
             const opening = r.forecast === null ? null : (prev?.forecast ?? prev?.actual ?? null);
             const inflow = r.events.filter((e) => e.amount > 0).reduce((s, e) => s + e.amount, 0);
-            const outflow = r.events.filter((e) => e.amount < 0).reduce((s, e) => s - e.amount, 0);
+            const outflow =
+              r.events.filter((e) => e.amount < 0).reduce((s, e) => s - e.amount, 0) +
+              (r.cardPayments ?? []).reduce((s, c) => s + Math.abs(c.amount), 0);
             const selected = selectedDate === r.date;
             return (
               <tr
@@ -380,15 +438,33 @@ export function ForecastTable({
                     <span className="num">{fmtDate(r.date, today)}</span>
                   )}
                 </th>
-                <td className="num px-3 py-1 text-right">{r.actual === null ? "—" : formatYen(r.actual)}</td>
-                <td className="num px-3 py-1 text-right">{opening === null ? "—" : formatYen(opening)}</td>
-                <td className="num px-3 py-1 text-right">{r.forecast === null || !inflow ? "—" : formatYen(inflow)}</td>
-                <td className="num px-3 py-1 text-right">{r.forecast === null || !outflow ? "—" : formatYen(-outflow)}</td>
-                <td className={cn("num px-3 py-1 text-right", r.forecast !== null && r.forecast < 0 && "text-negative")}>
+                <td className="num px-3 py-1 text-right">
+                  {r.actual === null ? "—" : formatYen(r.actual)}
+                </td>
+                <td className="num px-3 py-1 text-right">
+                  {opening === null ? "—" : formatYen(opening)}
+                </td>
+                <td className="num px-3 py-1 text-right">
+                  {r.forecast === null || !inflow ? "—" : formatYen(inflow)}
+                </td>
+                <td className="num px-3 py-1 text-right">
+                  {r.forecast === null || !outflow ? "—" : formatYen(-outflow)}
+                </td>
+                <td
+                  className={cn(
+                    "num px-3 py-1 text-right",
+                    r.forecast !== null && r.forecast < 0 && "text-negative",
+                  )}
+                >
                   {r.forecast === null ? "—" : formatYen(r.forecast)}
                 </td>
                 {compare ? (
-                  <td className={cn("num px-3 py-1 text-right", (r.after ?? 0) < 0 && "text-negative")}>
+                  <td
+                    className={cn(
+                      "num px-3 py-1 text-right",
+                      (r.after ?? 0) < 0 && "text-negative",
+                    )}
+                  >
                     {r.after == null ? "—" : formatYen(r.after)}
                   </td>
                 ) : null}
@@ -423,7 +499,10 @@ export function DayStepper({
 }) {
   const id = useId();
   const forecastRows = rows.filter((r) => r.forecast !== null);
-  const idx = Math.max(0, forecastRows.findIndex((r) => r.date === selected));
+  const idx = Math.max(
+    0,
+    forecastRows.findIndex((r) => r.date === selected),
+  );
   const row = forecastRows[idx];
   const go = (i: number) => {
     const r = forecastRows[Math.min(forecastRows.length - 1, Math.max(0, i))];
@@ -451,23 +530,44 @@ export function DayStepper({
         {children}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="icon" aria-label="Ngày trước" onClick={() => go(idx - 1)} disabled={idx <= 0}>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label="Ngày trước"
+          onClick={() => go(idx - 1)}
+          disabled={idx <= 0}
+        >
           <ChevronLeft aria-hidden="true" />
         </Button>
-        <p id={`${id}-live`} aria-live="polite" className="num min-w-0 flex-1 text-sm font-medium" data-testid="selected-day">
+        <p
+          id={`${id}-live`}
+          aria-live="polite"
+          className="num min-w-0 flex-1 text-sm font-medium"
+          data-testid="selected-day"
+        >
           {row ? (
             <>
               {fmtDate(row.date, today)} · Cuối ngày{" "}
               <span className={cn(row.forecast !== null && row.forecast < 0 && "text-negative")}>
                 {formatYen(row.forecast ?? 0)}
               </span>
-              {rowMarks(row).length ? <span className="text-muted-foreground"> · {rowMarks(row).join(" · ")}</span> : null}
+              {rowMarks(row).length ? (
+                <span className="text-muted-foreground"> · {rowMarks(row).join(" · ")}</span>
+              ) : null}
             </>
           ) : (
             "Chưa đủ dữ liệu cho khoảng này."
           )}
         </p>
-        <Button type="button" variant="outline" size="icon" aria-label="Ngày sau" onClick={() => go(idx + 1)} disabled={idx >= forecastRows.length - 1}>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label="Ngày sau"
+          onClick={() => go(idx + 1)}
+          disabled={idx >= forecastRows.length - 1}
+        >
           <ChevronRight aria-hidden="true" />
         </Button>
       </div>

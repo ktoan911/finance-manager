@@ -37,10 +37,26 @@ export interface BudgetMethodActions {
 }
 
 type Resolution = { method: BudgetMethod } | { amount: number };
-const SOURCE_LABEL = { income: "Thu nhập", unassigned: "Chưa phân bổ", current: "Giữ hiện tại" } as const;
+const SOURCE_LABEL = {
+  income: "Thu nhập",
+  unassigned: "Chưa phân bổ",
+  current: "Giữ hiện tại",
+} as const;
 
 /** Chi tiết riêng của 50/30/20 trong `methodDetails` (domain `FiftyThirtyTwentyDetails`). */
-function isFtt(d: unknown): d is { provisional: boolean; groups: { group: string; label: string; ratio: number; amount: number; currentAllocated: number; gap: number }[] } {
+function isFtt(
+  d: unknown,
+): d is {
+  provisional: boolean;
+  groups: {
+    group: string;
+    label: string;
+    ratio: number;
+    amount: number;
+    currentAllocated: number;
+    gap: number;
+  }[];
+} {
   return typeof d === "object" && d !== null && Array.isArray((d as { groups?: unknown }).groups);
 }
 
@@ -75,7 +91,9 @@ export function BudgetMethodsView({
   actions: BudgetMethodActions;
 }) {
   const router = useRouter();
-  const [selected, setSelected] = useState<BudgetMethod[]>(() => configs.filter((c) => c.enabled).map((c) => c.method));
+  const [selected, setSelected] = useState<BudgetMethod[]>(() =>
+    configs.filter((c) => c.enabled).map((c) => c.method),
+  );
   const [drafts, setDrafts] = useState<Record<string, BudgetMethodConfigInput>>(() =>
     Object.fromEntries(configs.map((c) => [c.method, c.config as BudgetMethodConfigInput])),
   );
@@ -127,7 +145,12 @@ export function BudgetMethodsView({
         setStep("preview");
         setApplied(null);
         apply.reset();
-      } else setPreviewError(r.error.fieldErrors ? Object.values(r.error.fieldErrors).flat()[0] ?? r.error.message : r.error.message);
+      } else
+        setPreviewError(
+          r.error.fieldErrors
+            ? (Object.values(r.error.fieldErrors).flat()[0] ?? r.error.message)
+            : r.error.message,
+        );
     } catch {
       setPreviewError("Chưa tải được bản xem trước. Thử lại.");
     } finally {
@@ -144,9 +167,17 @@ export function BudgetMethodsView({
   const saveConfig = async (m: BudgetMethod) => {
     setSaving(m);
     try {
-      const r = await actions.saveBudgetMethodConfig({ ...drafts[m]!, enabled: selected.includes(m) } as SaveBudgetMethodConfigInput);
+      const r = await actions.saveBudgetMethodConfig({
+        ...drafts[m]!,
+        enabled: selected.includes(m),
+      } as SaveBudgetMethodConfigInput);
       if (r.ok) toast.success(`Đã lưu cấu hình ${METHOD_LABEL[m]}.`);
-      else toast.error(r.error.fieldErrors ? Object.values(r.error.fieldErrors).flat()[0] ?? r.error.message : r.error.message);
+      else
+        toast.error(
+          r.error.fieldErrors
+            ? (Object.values(r.error.fieldErrors).flat()[0] ?? r.error.message)
+            : r.error.message,
+        );
     } catch {
       toast.error("Chưa lưu được thay đổi.");
     } finally {
@@ -156,11 +187,19 @@ export function BudgetMethodsView({
 
   const doApply = async () => {
     if (!preview) return;
-    const r = await apply.run((key) => actions.applyBudgetTemplate({ ...request(resolutions), idempotencyKey: key, previewHash: preview.previewHash }));
+    const r = await apply.run((key) =>
+      actions.applyBudgetTemplate({
+        ...request(resolutions),
+        idempotencyKey: key,
+        previewHash: preview.previewHash,
+      }),
+    );
     setConfirm(false);
     if (r?.ok) {
       setApplied(r.data);
-      toast.success(r.data.changedCount === 0 ? "Không có thay đổi để áp dụng." : "Đã áp dụng mẫu.");
+      toast.success(
+        r.data.changedCount === 0 ? "Không có thay đổi để áp dụng." : "Đã áp dụng mẫu.",
+      );
       router.refresh();
     } else if (r && !r.ok && r.error.code === "CONFLICT") {
       apply.setFormError("Nguồn tiền vừa đổi. Xem trước lại trước khi áp dụng.");
@@ -171,34 +210,59 @@ export function BudgetMethodsView({
   };
 
   const stepClass = (s: typeof step) => cn(step !== s && "max-lg:hidden");
-  const rowName = (r: TemplatePreviewRowVM) => (r.category ? r.category.name : r.goal ? `Quỹ ${r.goal.name}` : r.key);
+  const rowName = (r: TemplatePreviewRowVM) =>
+    r.category ? r.category.name : r.goal ? `Quỹ ${r.goal.name}` : r.key;
 
   return (
     <div className="flex flex-col gap-5" data-testid="budget-methods-view">
       <header className="flex flex-wrap items-center gap-2">
         <Button asChild variant="ghost" size="icon" aria-label="Quay lại Ngân sách">
-          <Link href={budgetHref}><ArrowLeft aria-hidden="true" /></Link>
+          <Link href={budgetHref}>
+            <ArrowLeft aria-hidden="true" />
+          </Link>
         </Button>
         <div>
           <p className="text-sm text-muted-foreground">Ngân sách</p>
-          <h1 className="text-page font-bold tracking-tight lg:text-page-lg">Mẫu ngân sách</h1>
+          <h1 className="type-page font-bold tracking-tight lg:type-page-lg">Mẫu ngân sách</h1>
         </div>
       </header>
       {filter}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
         <p className="num text-sm" data-testid="unassigned-kpi">
-          Tiền chưa phân bổ <span className="ml-2 text-kpi-2 font-[650]">{formatYen(unassigned)}</span>
+          Tiền chưa phân bổ{" "}
+          <span className="ml-2 type-kpi-2 font-[650]">{formatYen(unassigned)}</span>
         </p>
         <p className="num text-sm text-muted-foreground">
           Nguồn thu thực nhận {formatYen(income.amount)} · {income.label}
         </p>
       </div>
       {closed ? (
-        <Notice tone="warning" title="Kỳ này đã chốt. Mở Ngân sách để tạo điều chỉnh có lý do." action={<Link href={budgetHref} className={linkClass}>Về ngân sách kỳ này</Link>} />
+        <Notice
+          tone="warning"
+          title="Kỳ này đã chốt. Mở Ngân sách để tạo điều chỉnh có lý do."
+          action={
+            <Link href={budgetHref} className={linkClass}>
+              Về ngân sách kỳ này
+            </Link>
+          }
+        />
       ) : period.status === "not_created" ? (
-        <Notice tone="forecast" title="Kỳ chưa tạo: xem theo hạn mức mặc định. Áp dụng sẽ tạo kỳ sau khi bạn xác nhận." />
+        <Notice
+          tone="forecast"
+          title="Kỳ chưa tạo: xem theo hạn mức mặc định. Áp dụng sẽ tạo kỳ sau khi bạn xác nhận."
+        />
       ) : null}
-      {income.source === "none" ? <Notice tone="info" title="Chưa có lương thực nhận trong kỳ này." action={<Link href="/dong-tien?tab=dinh-ky" className={linkClass}>Thêm lương định kỳ</Link>} /> : null}
+      {income.source === "none" ? (
+        <Notice
+          tone="info"
+          title="Chưa có lương thực nhận trong kỳ này."
+          action={
+            <Link href="/dong-tien?tab=dinh-ky" className={linkClass}>
+              Thêm lương định kỳ
+            </Link>
+          }
+        />
+      ) : null}
 
       <nav aria-label="Các bước" className="lg:hidden">
         <ol className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 text-sm">
@@ -214,7 +278,10 @@ export function BudgetMethodsView({
                 type="button"
                 aria-current={step === s ? "step" : undefined}
                 onClick={() => (s === "preview" ? void runPreview() : setStep(s))}
-                className={cn("min-h-11 w-full rounded-md px-2 font-medium", step === s ? "bg-card shadow-sm" : "text-muted-foreground")}
+                className={cn(
+                  "min-h-11 w-full rounded-md px-2 font-medium",
+                  step === s ? "bg-card shadow-sm" : "text-muted-foreground",
+                )}
               >
                 {label}
               </button>
@@ -224,9 +291,17 @@ export function BudgetMethodsView({
       </nav>
 
       <div className="grid items-start gap-5 lg:grid-cols-12 lg:gap-6">
-        <section aria-labelledby="choose-title" className={cn("flex flex-col gap-3 lg:col-span-5", stepClass("choose"))}>
+        <section
+          aria-labelledby="choose-title"
+          className={cn("flex flex-col gap-3 lg:col-span-5", stepClass("choose"))}
+        >
           <SectionHeader id="choose-title" title="Chọn phương pháp" />
-          <div role="group" aria-label="Phương pháp" className="flex flex-wrap gap-2" data-testid="method-chips">
+          <div
+            role="group"
+            aria-label="Phương pháp"
+            className="flex flex-wrap gap-2"
+            data-testid="method-chips"
+          >
             {BUDGET_METHODS.map((m) => (
               <button
                 key={m}
@@ -235,7 +310,9 @@ export function BudgetMethodsView({
                 onClick={() => toggle(m)}
                 className={cn(
                   "min-h-11 rounded-lg border px-3 text-sm font-medium",
-                  selected.includes(m) ? "border-primary bg-accent text-accent-foreground" : "border-input bg-card hover:bg-muted",
+                  selected.includes(m)
+                    ? "border-primary bg-accent text-accent-foreground"
+                    : "border-input bg-card hover:bg-muted",
                 )}
               >
                 {METHOD_LABEL[m]}
@@ -248,26 +325,78 @@ export function BudgetMethodsView({
           ) : (
             <ol className="flex flex-col gap-1" data-testid="selected-methods">
               {selected.map((m, i) => (
-                <li key={m} className={cn("flex items-center gap-2 rounded-lg border px-2", active === m ? "border-primary" : "border-border")}>
-                  <button type="button" className="min-h-11 flex-1 text-left text-sm font-medium" onClick={() => { setActive(m); setStep("config"); }}>
+                <li
+                  key={m}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border px-2",
+                    active === m ? "border-primary" : "border-border",
+                  )}
+                >
+                  <button
+                    type="button"
+                    className="min-h-11 flex-1 text-left text-sm font-medium"
+                    onClick={() => {
+                      setActive(m);
+                      setStep("config");
+                    }}
+                  >
                     {i + 1}. {METHOD_LABEL[m]}
-                    <span className="block text-caption font-normal text-muted-foreground">{METHOD_HINT[m]}</span>
+                    <span className="block type-caption font-normal text-muted-foreground">
+                      {METHOD_HINT[m]}
+                    </span>
                   </button>
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Lên ${METHOD_LABEL[m]}`} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp aria-hidden="true" /></Button>
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Xuống ${METHOD_LABEL[m]}`} disabled={i === selected.length - 1} onClick={() => move(i, 1)}><ArrowDown aria-hidden="true" /></Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Lên ${METHOD_LABEL[m]}`}
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
+                  >
+                    <ArrowUp aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Xuống ${METHOD_LABEL[m]}`}
+                    disabled={i === selected.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <ArrowDown aria-hidden="true" />
+                  </Button>
                 </li>
               ))}
             </ol>
           )}
-          <Button type="button" className="lg:hidden" onClick={() => setStep("config")} disabled={selected.length === 0}>Cấu hình</Button>
+          <Button
+            type="button"
+            className="lg:hidden"
+            onClick={() => setStep("config")}
+            disabled={selected.length === 0}
+          >
+            Cấu hình
+          </Button>
         </section>
 
-        <section aria-labelledby="config-title" className={cn("flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-7 lg:p-5", stepClass("config"))}>
+        <section
+          aria-labelledby="config-title"
+          className={cn(
+            "flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-7 lg:p-5",
+            stepClass("config"),
+          )}
+        >
           <SectionHeader
             id="config-title"
             title={`Cấu hình · ${METHOD_LABEL[active]}`}
             actions={
-              <Button type="button" variant="outline" size="sm" onClick={() => saveConfig(active)} disabled={saving !== null}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => saveConfig(active)}
+                disabled={saving !== null}
+              >
                 {saving === active ? "Đang lưu…" : "Lưu cấu hình"}
               </Button>
             }
@@ -284,117 +413,226 @@ export function BudgetMethodsView({
             kakeiboHref={kakeiboHref}
           />
           <FormError message={previewError} />
-          <Button type="button" onClick={() => void runPreview()} disabled={previewing || selected.length === 0} data-testid="template-preview" className="self-end">
+          <Button
+            type="button"
+            onClick={() => void runPreview()}
+            disabled={previewing || selected.length === 0}
+            data-testid="template-preview"
+            className="self-end"
+          >
             {previewing ? "Đang tính dự báo…" : "Xem trước thay đổi"}
           </Button>
         </section>
       </div>
 
-      <section aria-labelledby="preview-title" aria-live="polite" className={cn("flex flex-col gap-3", stepClass("preview"))} data-testid="template-preview-result">
+      <section
+        aria-labelledby="preview-title"
+        aria-live="polite"
+        className={cn("flex flex-col gap-3", stepClass("preview"))}
+        data-testid="template-preview-result"
+      >
         <SectionHeader id="preview-title" title="Xem trước thay đổi" />
         {!preview ? (
           <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
-            {selected.length === 0 ? "Chưa chọn phương pháp." : "Bấm Xem trước thay đổi để xem số tiền theo từng danh mục hoặc quỹ."}
+            {selected.length === 0
+              ? "Chưa chọn phương pháp."
+              : "Bấm Xem trước thay đổi để xem số tiền theo từng danh mục hoặc quỹ."}
           </p>
         ) : (
           <>
             <dl className="rounded-xl border border-border bg-card px-4 py-2">
-              <BeforeAfter label="Tiền chưa phân bổ trước / sau" before={preview.unassignedBefore} after={preview.unassignedAfter} testId="unassigned-before-after" />
+              <BeforeAfter
+                label="Tiền chưa phân bổ trước / sau"
+                before={preview.unassignedBefore}
+                after={preview.unassignedAfter}
+                testId="unassigned-before-after"
+              />
               <div className="flex justify-between py-1 text-sm">
                 <dt className="text-muted-foreground">Nguồn thu</dt>
-                <dd className="num">{formatYen(preview.income.amount)} · {preview.income.label}</dd>
+                <dd className="num">
+                  {formatYen(preview.income.amount)} · {preview.income.label}
+                </dd>
               </div>
             </dl>
-            {preview.requiresPeriodCreation ? <p className="text-sm text-muted-foreground">Dự kiến theo hạn mức mặc định. Áp dụng sẽ tạo kỳ trước khi ghi.</p> : null}
+            {preview.requiresPeriodCreation ? (
+              <p className="text-sm text-muted-foreground">
+                Dự kiến theo hạn mức mặc định. Áp dụng sẽ tạo kỳ trước khi ghi.
+              </p>
+            ) : null}
             {preview.issues.map((i, k) => (
-              <Notice key={k} tone={i.code === "conflict" || i.code === "over_source" ? "negative" : "warning"} title={`${i.method ? `${METHOD_LABEL[i.method]}: ` : ""}${i.message}`} />
+              <Notice
+                key={k}
+                tone={i.code === "conflict" || i.code === "over_source" ? "negative" : "warning"}
+                title={`${i.method ? `${METHOD_LABEL[i.method]}: ` : ""}${i.message}`}
+              />
             ))}
-            {preview.methodDetails.filter((d) => d.method === "fifty_thirty_twenty" && isFtt(d.details)).map((d) => {
-              const det = d.details as Parameters<typeof isFtt>[0] & { provisional: boolean; groups: { group: string; label: string; ratio: number; amount: number; currentAllocated: number; gap: number }[] };
-              return (
-                <div key="ftt" className="overflow-x-auto rounded-xl border border-border bg-card" tabIndex={0} role="region" aria-label="Bảng 50/30/20">
-                  <table className="w-full text-sm">
-                    <caption className="p-2 text-left font-semibold">
-                      50/30/20 {det.provisional ? "· Dự kiến từ lương chưa nhận" : "· Lương thực nhận đã ghi"}
-                    </caption>
-                    <thead className="bg-muted">
-                      <tr>
-                        <th scope="col" className="px-3 py-2 text-left">Nhóm</th>
-                        <th scope="col" className="px-3 py-2 text-right">Tỷ lệ (%)</th>
-                        <th scope="col" className="px-3 py-2 text-right">Số tiền nhóm</th>
-                        <th scope="col" className="px-3 py-2 text-right">Đang phân bổ</th>
-                        <th scope="col" className="px-3 py-2 text-right">Chênh</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {det.groups.map((g) => (
-                        <tr key={g.group} className="border-t border-border">
-                          <th scope="row" className="px-3 py-1 text-left font-medium">{g.label}</th>
-                          <td className="num px-3 py-1 text-right">{g.ratio}</td>
-                          <td className="num px-3 py-1 text-right">{formatYen(g.amount)}</td>
-                          <td className="num px-3 py-1 text-right">{formatYen(g.currentAllocated)}</td>
-                          <td className="num px-3 py-1 text-right">{formatYen(g.gap, { sign: "always" })}</td>
+            {preview.methodDetails
+              .filter((d) => d.method === "fifty_thirty_twenty" && isFtt(d.details))
+              .map((d) => {
+                const det = d.details as Parameters<typeof isFtt>[0] & {
+                  provisional: boolean;
+                  groups: {
+                    group: string;
+                    label: string;
+                    ratio: number;
+                    amount: number;
+                    currentAllocated: number;
+                    gap: number;
+                  }[];
+                };
+                return (
+                  <div
+                    key="ftt"
+                    className="overflow-x-auto rounded-xl border border-border bg-card"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Bảng 50/30/20"
+                  >
+                    <table className="w-full text-sm">
+                      <caption className="p-2 text-left font-semibold">
+                        50/30/20{" "}
+                        {det.provisional
+                          ? "· Dự kiến từ lương chưa nhận"
+                          : "· Lương thực nhận đã ghi"}
+                      </caption>
+                      <thead className="bg-muted">
+                        <tr>
+                          <th scope="col" className="px-3 py-2 text-left">
+                            Nhóm
+                          </th>
+                          <th scope="col" className="px-3 py-2 text-right">
+                            Tỷ lệ (%)
+                          </th>
+                          <th scope="col" className="px-3 py-2 text-right">
+                            Số tiền nhóm
+                          </th>
+                          <th scope="col" className="px-3 py-2 text-right">
+                            Đang phân bổ
+                          </th>
+                          <th scope="col" className="px-3 py-2 text-right">
+                            Chênh
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              );
-            })}
+                      </thead>
+                      <tbody>
+                        {det.groups.map((g) => (
+                          <tr key={g.group} className="border-t border-border">
+                            <th scope="row" className="px-3 py-1 text-left font-medium">
+                              {g.label}
+                            </th>
+                            <td className="num px-3 py-1 text-right">{g.ratio}</td>
+                            <td className="num px-3 py-1 text-right">{formatYen(g.amount)}</td>
+                            <td className="num px-3 py-1 text-right">
+                              {formatYen(g.currentAllocated)}
+                            </td>
+                            <td className="num px-3 py-1 text-right">
+                              {formatYen(g.gap, { sign: "always" })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })}
             {preview.rows.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-border p-4 text-sm">Không có thay đổi để áp dụng.</p>
+              <p className="rounded-xl border border-dashed border-border p-4 text-sm">
+                Không có thay đổi để áp dụng.
+              </p>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-border bg-card" tabIndex={0} role="region" aria-label="Bảng xem trước">
+              <div
+                className="overflow-x-auto rounded-xl border border-border bg-card"
+                tabIndex={0}
+                role="region"
+                aria-label="Bảng xem trước"
+              >
                 <table className="w-full text-sm" data-testid="template-rows">
                   <caption className="sr-only">Thay đổi theo danh mục hoặc quỹ</caption>
                   <thead className="bg-muted">
                     <tr>
-                      <th scope="col" className="px-3 py-2 text-left font-semibold">Danh mục hoặc quỹ</th>
-                      <th scope="col" className="px-3 py-2 text-left font-semibold">Phương pháp đề xuất</th>
-                      <th scope="col" className="px-3 py-2 text-right font-semibold">Trước</th>
-                      <th scope="col" className="px-3 py-2 text-right font-semibold">Sau</th>
-                      <th scope="col" className="px-3 py-2 text-right font-semibold">Chênh</th>
+                      <th scope="col" className="px-3 py-2 text-left font-semibold">
+                        Danh mục hoặc quỹ
+                      </th>
+                      <th scope="col" className="px-3 py-2 text-left font-semibold">
+                        Phương pháp đề xuất
+                      </th>
+                      <th scope="col" className="px-3 py-2 text-right font-semibold">
+                        Trước
+                      </th>
+                      <th scope="col" className="px-3 py-2 text-right font-semibold">
+                        Sau
+                      </th>
+                      <th scope="col" className="px-3 py-2 text-right font-semibold">
+                        Chênh
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {preview.rows.map((r) => (
-                      <tr key={r.key} className={cn("border-t border-border align-top", r.status === "conflict" && "bg-warning-surface")}>
+                      <tr
+                        key={r.key}
+                        className={cn(
+                          "border-t border-border align-top",
+                          r.status === "conflict" && "bg-warning-surface",
+                        )}
+                      >
                         <th scope="row" className="px-3 py-2 text-left font-medium">
                           {rowName(r)}
-                          <span className="block text-caption font-normal text-muted-foreground">
+                          <span className="block type-caption font-normal text-muted-foreground">
                             {r.kind === "base_limit" ? "Hạn mức cơ bản" : "Giữ cho quỹ"}
                           </span>
-                          {r.status === "conflict" ? <StatusPill tone="warn">Xung đột</StatusPill> : r.status === "resolved" ? <StatusPill tone="info">Đã chọn</StatusPill> : null}
+                          {r.status === "conflict" ? (
+                            <StatusPill tone="warn">Xung đột</StatusPill>
+                          ) : r.status === "resolved" ? (
+                            <StatusPill tone="info">Đã chọn</StatusPill>
+                          ) : null}
                         </th>
                         <td className="px-3 py-2">
                           {r.status === "agreed" ? (
                             <span>
-                              {r.contributors.map((c) => `${METHOD_LABEL[c.method]} (${SOURCE_LABEL[c.source]})`).join(", ")}
+                              {r.contributors
+                                .map((c) => `${METHOD_LABEL[c.method]} (${SOURCE_LABEL[c.source]})`)
+                                .join(", ")}
                             </span>
                           ) : (
                             <fieldset>
-                              <legend className="mb-1 text-caption font-medium">
-                                Chọn giá trị cho {rowName(r)}. Hai phương pháp đang đề xuất các mức khác nhau.
+                              <legend className="mb-1 type-caption font-medium">
+                                Chọn giá trị cho {rowName(r)}. Hai phương pháp đang đề xuất các mức
+                                khác nhau.
                               </legend>
                               {r.contributors.map((c) => (
                                 <label key={c.method} className="flex min-h-11 items-center gap-2">
                                   <input
                                     type="radio"
                                     name={`res-${r.key}`}
-                                    checked={"method" in (resolutions[r.key] ?? {}) && (resolutions[r.key] as { method: BudgetMethod }).method === c.method}
+                                    checked={
+                                      "method" in (resolutions[r.key] ?? {}) &&
+                                      (resolutions[r.key] as { method: BudgetMethod }).method ===
+                                        c.method
+                                    }
                                     onChange={() => resolve(r.key, { method: c.method })}
                                     className="size-4 accent-[var(--primary)]"
                                   />
-                                  <span className="num">{METHOD_LABEL[c.method]} · {formatYen(c.amount)} ({SOURCE_LABEL[c.source]})</span>
+                                  <span className="num">
+                                    {METHOD_LABEL[c.method]} · {formatYen(c.amount)} (
+                                    {SOURCE_LABEL[c.source]})
+                                  </span>
                                 </label>
                               ))}
-                              <CustomAmount onPick={(amount) => resolve(r.key, { amount })} label={rowName(r)} />
+                              <CustomAmount
+                                onPick={(amount) => resolve(r.key, { amount })}
+                                label={rowName(r)}
+                              />
                             </fieldset>
                           )}
                         </td>
                         <td className="num px-3 py-2 text-right">{formatYen(r.before)}</td>
-                        <td className="num px-3 py-2 text-right font-semibold">{formatYen(r.after)}</td>
-                        <td className="num px-3 py-2 text-right">{formatYen(r.delta, { sign: "always" })}</td>
+                        <td className="num px-3 py-2 text-right font-semibold">
+                          {formatYen(r.after)}
+                        </td>
+                        <td className="num px-3 py-2 text-right">
+                          {formatYen(r.delta, { sign: "always" })}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -405,15 +643,30 @@ export function BudgetMethodsView({
             {applied ? (
               <Notice
                 tone="info"
-                title={applied.changedCount === 0 ? "Không có thay đổi để áp dụng." : `Đã áp dụng mẫu. Tiền chưa phân bổ còn ${formatYen(applied.unassignedAfter)}.`}
-                action={<Link href={budgetHref} className={linkClass}>Về ngân sách kỳ này</Link>}
+                title={
+                  applied.changedCount === 0
+                    ? "Không có thay đổi để áp dụng."
+                    : `Đã áp dụng mẫu. Tiền chưa phân bổ còn ${formatYen(applied.unassignedAfter)}.`
+                }
+                action={
+                  <Link href={budgetHref} className={linkClass}>
+                    Về ngân sách kỳ này
+                  </Link>
+                }
               />
             ) : (
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {preview.conflictCount > 0 ? (
-                  <p className="text-sm font-medium text-warning">Giải quyết {preview.conflictCount} dòng xung đột trước khi áp dụng.</p>
+                  <p className="text-sm font-medium text-warning">
+                    Giải quyết {preview.conflictCount} dòng xung đột trước khi áp dụng.
+                  </p>
                 ) : null}
-                <Button type="button" onClick={() => setConfirm(true)} disabled={!preview.canApply || closed || apply.pending} data-testid="template-apply">
+                <Button
+                  type="button"
+                  onClick={() => setConfirm(true)}
+                  disabled={!preview.canApply || closed || apply.pending}
+                  data-testid="template-apply"
+                >
                   {apply.pending ? "Đang áp dụng…" : "Áp dụng"}
                 </Button>
               </div>
@@ -434,7 +687,8 @@ export function BudgetMethodsView({
       >
         {preview ? (
           <p className="num">
-            Sẽ cập nhật {preview.changedCount} danh mục hoặc quỹ. Tiền chưa phân bổ còn {formatYen(preview.unassignedAfter)}.
+            Sẽ cập nhật {preview.changedCount} danh mục hoặc quỹ. Tiền chưa phân bổ còn{" "}
+            {formatYen(preview.unassignedAfter)}.
           </p>
         ) : null}
       </ConfirmDialog>
@@ -446,8 +700,22 @@ function CustomAmount({ onPick, label }: { onPick: (amount: number) => void; lab
   const [v, setV] = useState("");
   return (
     <div className="mt-1 flex items-center gap-2">
-      <MoneyInput aria-label={`Số khác cho ${label}`} placeholder="Số khác" value={v} onValueChange={setV} className="max-w-36" />
-      <Button type="button" variant="outline" size="sm" onClick={() => { const n = readYen(v); if (n !== null && n >= 0) onPick(n); }}>
+      <MoneyInput
+        aria-label={`Số khác cho ${label}`}
+        placeholder="Số khác"
+        value={v}
+        onValueChange={setV}
+        className="max-w-36"
+      />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          const n = readYen(v);
+          if (n !== null && n >= 0) onPick(n);
+        }}
+      >
         Dùng số này
       </Button>
     </div>

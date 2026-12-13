@@ -12,10 +12,17 @@ import { ChartFrame } from "@/components/charts/chart-frame";
 import { KpiCard } from "@/components/common/kpi-card";
 import { Notice } from "@/components/states/notice";
 import { buildBalanceRows } from "@/lib/ui/balance-series";
-import { fmtDate, fmtRange } from "@/lib/ui/format";
+import { fmtDate, fmtRange, shortfallText } from "@/lib/ui/format";
+import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { cn } from "@/lib/utils";
-import { DayStepper, ForecastChart, ForecastLegend, ForecastTable, type ForecastRow } from "./forecast-chart";
-import type { PlanContext } from "./plan-sources";
+import {
+  DayStepper,
+  ForecastChart,
+  ForecastLegend,
+  ForecastTable,
+  type ForecastRow,
+} from "./forecast-chart";
+import { cardHref, occurrenceHref, type PlanContext } from "./plan-sources";
 import { linkClass } from "./w2-ui";
 
 const COMPONENT_LABEL: Record<AvailableComponentVM["kind"], string> = {
@@ -50,9 +57,16 @@ export function ForecastTab({
     });
     return base.map((r) => {
       const cards = plan.cardPayments.filter((c) => c.date === r.date);
-      return cards.length ? { ...r, cardPayments: cards } : r;
+      if (!cards.length) return r;
+      // Khoản trả thẻ hiện bằng mốc riêng (ô vuông), không lặp lại trong danh sách sự kiện.
+      const events = r.events.filter(
+        (e) =>
+          e.source !== "card" &&
+          !(e.plannedItemId && plan.sources[e.plannedItemId]?.kind === "card"),
+      );
+      return { ...r, events, cardPayments: cards };
     });
-  }, [vm, today, plan.cardPayments]);
+  }, [vm, today, plan.cardPayments, plan.sources]);
   const forecastRows = rows.filter((r) => r.forecast !== null);
   const [selected, setSelectedState] = useState<LocalDate>(() => {
     const d = initialDay;
@@ -65,18 +79,31 @@ export function ForecastTab({
     url.searchParams.set("ngay", d);
     window.history.replaceState(window.history.state, "", url.toString());
   };
-  const selIndex = Math.max(0, forecastRows.findIndex((r) => r.date === selected));
+  const selIndex = Math.max(
+    0,
+    forecastRows.findIndex((r) => r.date === selected),
+  );
   const selRow = forecastRows[selIndex];
   const step = (d: number) => {
     const next = forecastRows[selIndex + d];
     if (next) setSelected(next.date);
   };
-  const lastForecast = forecastRows[forecastRows.length - 1]?.date ?? addDays(vm.horizonEndExclusive, -1);
-  const hasEvents = forecastRows.some((r) => r.events.length > 0 || (r.cardPayments?.length ?? 0) > 0);
+  const lastForecast =
+    forecastRows[forecastRows.length - 1]?.date ?? addDays(vm.horizonEndExclusive, -1);
+  const hasEvents = forecastRows.some(
+    (r) => r.events.length > 0 || (r.cardPayments?.length ?? 0) > 0,
+  );
   const unconfirmed = vm.plannedItems.filter((p) => p.direction === "in" && !p.confirmed);
-  const goalHold = vm.components.find((c) => c.kind === "goal_hold");
 
-  const componentLink = (c: AvailableComponentVM) => {
+  const componentLink = (c: AvailableComponentVM): { href?: string; onClick?: () => void } => {
+    if (c.source === "recurring" && c.occurrenceKey)
+      return { href: occurrenceHref(c.occurrenceKey) };
+    if (c.source === "card") {
+      const card = (vm.cardPayments ?? []).find(
+        (x) => x.dueDate === c.date && (!c.accountId || x.paymentAccount?.id === c.accountId),
+      );
+      if (card) return { href: cardHref(card.card.id, card.statementKey) };
+    }
     if (c.plannedItemId) {
       const p = vm.plannedItems.find((x) => x.id === c.plannedItemId);
       if (p) return { onClick: () => onOpenPlanned(p) };
@@ -89,6 +116,7 @@ export function ForecastTab({
 
   return (
     <div className="flex flex-col gap-5 lg:gap-6" data-testid="forecast-tab">
+      <DataCoverageNotice nav={vm.historyNav} today={today} />
       <div className="grid gap-3 sm:grid-cols-3 lg:gap-4">
         <KpiCard
           label="Số dư hiện tại"
@@ -99,32 +127,56 @@ export function ForecastTab({
               Tính đến {fmtDate(today, today)} · {vm.liquidAccounts.length} tài khoản thanh khoản
             </span>
           }
-          action={<Link href="/tai-khoan" className={linkClass}>Xem số dư theo tài khoản</Link>}
+          action={
+            <Link href="/tai-khoan" className={linkClass}>
+              Xem số dư theo tài khoản
+            </Link>
+          }
         />
         <KpiCard
           label="Số dư dự kiến theo ngày"
           testId="cf-projected"
           value={
             selRow?.forecast != null ? (
-              <span className={cn(selRow.forecast < 0 && "text-negative")}>{formatYen(selRow.forecast)}</span>
+              <span className={cn(selRow.forecast < 0 && "text-negative")}>
+                {formatYen(selRow.forecast)}
+              </span>
             ) : (
               "—"
             )
           }
           caption={
             selRow ? (
-              <span className="num">Dự kiến cuối ngày {fmtDate(selRow.date, today)}, sau các khoản trong ngày.</span>
+              <span className="num">
+                Dự kiến cuối ngày {fmtDate(selRow.date, today)}, sau các khoản trong ngày.
+              </span>
             ) : (
               "Chưa tải được dự báo."
             )
           }
           action={
             <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="icon" aria-label="Ngày trước" onClick={() => step(-1)} disabled={selIndex <= 0}>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Ngày trước"
+                onClick={() => step(-1)}
+                disabled={selIndex <= 0}
+              >
                 <ChevronLeft aria-hidden="true" />
               </Button>
-              <span className="num min-w-14 text-center font-semibold">{selRow ? fmtDate(selRow.date, today) : "—"}</span>
-              <Button type="button" variant="outline" size="icon" aria-label="Ngày sau" onClick={() => step(1)} disabled={selIndex >= forecastRows.length - 1}>
+              <span className="num min-w-14 text-center font-semibold">
+                {selRow ? fmtDate(selRow.date, today) : "—"}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Ngày sau"
+                onClick={() => step(1)}
+                disabled={selIndex >= forecastRows.length - 1}
+              >
                 <ChevronRight aria-hidden="true" />
               </Button>
             </div>
@@ -134,43 +186,65 @@ export function ForecastTab({
           label="Còn tiêu được đến kỳ lương"
           testId="cf-available"
           primary
-          value={<span className={cn(vm.availableUntilPayday < 0 && "text-negative")}>{formatYen(vm.availableUntilPayday)}</span>}
+          value={
+            <span className={cn(vm.availableUntilPayday < 0 && "text-negative")}>
+              {formatYen(vm.availableUntilPayday)}
+            </span>
+          }
           status={
             vm.shortfall ? (
               <span className="num font-semibold text-negative">
-                Bắt đầu thiếu ngày {fmtDate(vm.shortfall.date, today)} · Thiếu nhiều nhất {formatYen(vm.shortfall.amount)}
+                {shortfallText(vm.shortfall, today)}
               </span>
             ) : null
           }
-          caption={<span className="num">Tất cả tài khoản thanh khoản · đến trước ngày lương {fmtDate(vm.nextPayday, today)}.</span>}
-          action={<a href="#cau-thanh" className={linkClass}>Xem cách tính</a>}
-          className="[&_.text-kpi]:text-kpi-2 lg:[&_.text-kpi]:text-kpi-2-lg"
+          caption={
+            <span className="num">
+              Tất cả tài khoản thanh khoản · đến trước ngày lương {fmtDate(vm.nextPayday, today)}.
+            </span>
+          }
+          action={
+            <a href="#cau-thanh" className={linkClass}>
+              Xem cách tính
+            </a>
+          }
+          className="[&_.type-kpi]:type-kpi-2 lg:[&_.type-kpi]:type-kpi-2-lg"
         />
       </div>
 
       {vm.shortfall ? (
-        <Notice tone="negative" title={`Bắt đầu thiếu ngày ${fmtDate(vm.shortfall.date, today)} · Thiếu nhiều nhất ${formatYen(vm.shortfall.amount)} trước kỳ lương.`}>
+        <Notice tone="negative" title={shortfallText(vm.shortfall, today)}>
           {vm.shortfall.causes.map((c) => (
             <span key={`${c.label}-${c.date}`} className="num block">
-              {c.label} đến hạn ngày {fmtDate(c.date, today)}, cần trả {formatYen(Math.abs(c.amount))}.
+              {c.label} đến hạn ngày {fmtDate(c.date, today)}, cần trả{" "}
+              {formatYen(Math.abs(c.amount))}.
             </span>
           ))}
         </Notice>
       ) : null}
 
-      <p className="num flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground" data-testid="forecast-range">
+      <p
+        className="num flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground"
+        data-testid="forecast-range"
+      >
         <span>
-          Dự báo {fmtRange({ start: today, endExclusive: addDays(lastForecast, 1) }, today)} · Lịch sử{" "}
-          {vm.historyRange.label}
+          Dự báo {fmtRange({ start: today, endExclusive: addDays(lastForecast, 1) }, today)} · Lịch
+          sử {vm.historyRange.label}
         </span>
-        <Link href="/cai-dat" className={linkClass}>Đổi số ngày dự báo</Link>
+        <Link href="/cai-dat" className={linkClass}>
+          Đổi số ngày dự báo
+        </Link>
       </p>
 
       {!hasEvents ? (
         <Notice
           tone="info"
           title="Chưa có khoản đã xác nhận trong phạm vi này."
-          action={<Button type="button" variant="outline" onClick={onAddPlanned}>Thêm kế hoạch</Button>}
+          action={
+            <Button type="button" variant="outline" onClick={onAddPlanned}>
+              Thêm kế hoạch
+            </Button>
+          }
         />
       ) : null}
 
@@ -180,8 +254,8 @@ export function ForecastTab({
           className="lg:col-span-8"
           summary={
             <span className="num">
-              Thấp nhất {fmtDate(vm.lowestPoint.date, today)} · {formatYen(vm.lowestPoint.balance)} · Ngày lương{" "}
-              {fmtDate(vm.nextPayday, today)}
+              Thấp nhất {fmtDate(vm.lowestPoint.date, today)} · {formatYen(vm.lowestPoint.balance)}{" "}
+              · Ngày lương {fmtDate(vm.nextPayday, today)}
               {plan.cardPayments.length > 0
                 ? ` · Trả thẻ ${plan.cardPayments.map((c) => fmtDate(c.date, today)).join(", ")}`
                 : ""}
@@ -189,17 +263,35 @@ export function ForecastTab({
             </span>
           }
           legend={<ForecastLegend />}
-          table={<ForecastTable rows={rows} today={today} onSelect={setSelected} selectedDate={selected} />}
+          table={
+            <ForecastTable
+              rows={rows}
+              today={today}
+              onSelect={setSelected}
+              selectedDate={selected}
+            />
+          }
         >
           {rows.length > 0 ? (
             <DayStepper rows={rows} selected={selected} onSelect={setSelected} today={today}>
-              <ForecastChart rows={rows} today={today} nextPayday={vm.nextPayday} lowest={vm.lowestPoint} selectedDate={selected} />
+              <ForecastChart
+                rows={rows}
+                today={today}
+                nextPayday={vm.nextPayday}
+                lowest={vm.lowestPoint}
+                selectedDate={selected}
+              />
             </DayStepper>
           ) : (
-            <p className="flex h-60 items-center text-sm text-muted-foreground lg:h-80">Chưa tải được dự báo.</p>
+            <p className="flex h-60 items-center text-sm text-muted-foreground lg:h-80">
+              Chưa tải được dự báo.
+            </p>
           )}
           {selRow ? (
-            <details className="rounded-lg border border-border p-3 text-sm" data-testid="day-items">
+            <details
+              className="rounded-lg border border-border p-3 text-sm"
+              data-testid="day-items"
+            >
               <summary className="min-h-11 cursor-pointer content-center font-medium text-primary">
                 Xem khoản trong ngày {fmtDate(selRow.date, today)}
               </summary>
@@ -209,18 +301,30 @@ export function ForecastTab({
                 <ul className="mt-1 flex flex-col">
                   {(selRow.cardPayments ?? []).map((c) => (
                     <li key={c.href} className="flex items-center justify-between gap-2">
-                      <Link href={c.href} className={linkClass}>{c.label}</Link>
+                      <Link href={c.href} className={linkClass}>
+                        {c.label}
+                      </Link>
                       <span className="num">{formatYen(-Math.abs(c.amount))}</span>
                     </li>
                   ))}
                   {selRow.events.map((e, i) => {
-                    const p = e.plannedItemId ? vm.plannedItems.find((x) => x.id === e.plannedItemId) : undefined;
+                    const p = e.plannedItemId
+                      ? vm.plannedItems.find((x) => x.id === e.plannedItemId)
+                      : undefined;
                     return (
                       <li key={i} className="flex items-center justify-between gap-2">
                         {p ? (
-                          <button type="button" className={cn(linkClass, "text-left")} onClick={() => onOpenPlanned(p)}>
+                          <button
+                            type="button"
+                            className={cn(linkClass, "text-left")}
+                            onClick={() => onOpenPlanned(p)}
+                          >
                             {e.label}
                           </button>
+                        ) : e.occurrenceKey ? (
+                          <Link href={occurrenceHref(e.occurrenceKey)} className={linkClass}>
+                            {e.label} · Từ lịch định kỳ
+                          </Link>
                         ) : (
                           <span className="inline-flex min-h-11 items-center">{e.label}</span>
                         )}
@@ -237,19 +341,29 @@ export function ForecastTab({
           ) : null}
         </ChartFrame>
 
-        <section id="cau-thanh" aria-label="Dòng cấu thành" className="flex scroll-mt-24 flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-4 lg:p-5">
-          <h2 className="text-block font-[650] lg:text-block-lg">Dòng cấu thành</h2>
-          <p className="text-caption font-medium text-muted-foreground">
-            Còn tiêu được = Số dư hiện tại + thu đã xác nhận − khoản phải trả − dự phòng − tiền giữ cho quỹ.
-            Tính cho toàn bộ thanh khoản.
+        <section
+          id="cau-thanh"
+          aria-label="Dòng cấu thành"
+          className="flex scroll-mt-24 flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-4 lg:p-5"
+        >
+          <h2 className="type-block font-[650] lg:type-block-lg">Dòng cấu thành</h2>
+          <p className="type-caption font-medium text-muted-foreground">
+            Còn tiêu được = Số dư hiện tại + thu đã xác nhận − khoản phải trả − dự phòng − tiền giữ
+            cho quỹ. Tính cho toàn bộ thanh khoản.
           </p>
           <table className="w-full text-sm" data-testid="components-table">
             <caption className="sr-only">Các dòng tạo nên số còn tiêu được đến kỳ lương</caption>
             <thead>
               <tr className="border-b border-border text-muted-foreground">
-                <th scope="col" className="py-2 text-left font-medium">Ngày</th>
-                <th scope="col" className="py-2 text-left font-medium">Khoản</th>
-                <th scope="col" className="py-2 text-right font-medium">Tiền</th>
+                <th scope="col" className="py-2 text-left font-medium">
+                  Ngày
+                </th>
+                <th scope="col" className="py-2 text-left font-medium">
+                  Khoản
+                </th>
+                <th scope="col" className="py-2 text-right font-medium">
+                  Tiền
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -259,24 +373,41 @@ export function ForecastTab({
                   <>
                     {c.label || COMPONENT_LABEL[c.kind]}
                     {c.overdue ? (
-                      <Badge variant="outline" className="ml-1 border-warning/50 text-warning">Quá hạn</Badge>
+                      <Badge variant="outline" className="ml-1 border-warning/50 text-warning">
+                        Quá hạn
+                      </Badge>
                     ) : null}
                   </>
                 );
                 return (
                   <tr key={i} className="border-b border-border">
-                    <td className="num py-1 text-muted-foreground">{c.date ? fmtDate(c.date, today) : "—"}</td>
+                    <td className="num py-1 text-muted-foreground">
+                      {c.date ? fmtDate(c.date, today) : "—"}
+                    </td>
                     <th scope="row" className="py-1 text-left font-medium">
                       {link.href ? (
-                        <Link href={link.href} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">{name}</Link>
+                        <Link
+                          href={link.href}
+                          className="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
+                        >
+                          {name}
+                        </Link>
                       ) : link.onClick ? (
-                        <button type="button" onClick={link.onClick} className="inline-flex min-h-11 items-center text-left underline-offset-4 hover:underline">{name}</button>
+                        <button
+                          type="button"
+                          onClick={link.onClick}
+                          className="inline-flex min-h-11 items-center text-left underline-offset-4 hover:underline"
+                        >
+                          {name}
+                        </button>
                       ) : (
                         <span className="inline-flex min-h-11 items-center">{name}</span>
                       )}
                     </th>
                     <td className="num py-1 text-right font-medium">
-                      {formatYen(c.amount, { sign: c.kind === "current_balance" ? "auto" : "always" })}
+                      {formatYen(c.amount, {
+                        sign: c.kind === "current_balance" ? "auto" : "always",
+                      })}
                     </td>
                   </tr>
                 );
@@ -284,8 +415,15 @@ export function ForecastTab({
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row" colSpan={2} className="py-2 text-left font-semibold">Tổng còn tiêu được</th>
-                <td className={cn("num py-2 text-right font-bold", vm.availableUntilPayday < 0 && "text-negative")}>
+                <th scope="row" colSpan={2} className="py-2 text-left font-semibold">
+                  Tổng còn tiêu được
+                </th>
+                <td
+                  className={cn(
+                    "num py-2 text-right font-bold",
+                    vm.availableUntilPayday < 0 && "text-negative",
+                  )}
+                >
                   {formatYen(vm.availableUntilPayday)}
                 </td>
               </tr>
@@ -294,21 +432,49 @@ export function ForecastTab({
         </section>
       </div>
 
-      <section aria-labelledby="outside-title" className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 lg:p-5">
-        <h2 id="outside-title" className="text-block font-[650] lg:text-block-lg">Ngoài phép tính</h2>
+      <section
+        aria-labelledby="outside-title"
+        className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 lg:p-5"
+      >
+        <h2 id="outside-title" className="type-block font-[650] lg:type-block-lg">
+          Ngoài phép tính
+        </h2>
         <ul className="flex flex-col gap-1 text-sm">
           <li className="flex flex-wrap items-center justify-between gap-2">
             <span>Thu chưa xác nhận · {unconfirmed.length} khoản</span>
-            <Link href="/dong-tien?tab=ke-hoach#ngoai" className={linkClass}>Xem khoản thu chưa xác nhận</Link>
+            <Link href="/dong-tien?tab=ke-hoach#ngoai" className={linkClass}>
+              Xem khoản thu chưa xác nhận
+            </Link>
           </li>
           <li className="flex flex-wrap items-center justify-between gap-2">
             <span>Khoản đã khớp · {plan.matched.length} khoản</span>
-            <Link href="/dong-tien?tab=ke-hoach#ngoai" className={linkClass}>Xem kế hoạch</Link>
+            <Link href="/dong-tien?tab=ke-hoach#ngoai" className={linkClass}>
+              Xem kế hoạch
+            </Link>
           </li>
-          {goalHold ? (
-            <li className="flex flex-wrap items-center justify-between gap-2">
-              <span className="num">Tiền giữ cho quỹ {formatYen(Math.abs(goalHold.amount))} · đã trừ một lần trong còn tiêu được</span>
-              <Link href="/quy-muc-tieu" className={linkClass}>Quỹ mục tiêu</Link>
+          {vm.goalReserve && vm.goalReserve.total > 0 ? (
+            <li className="flex flex-col gap-1" data-testid="goal-reserve">
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                <span className="num">
+                  Tiền giữ cho quỹ {formatYen(vm.goalReserve.total)} · đã trừ một lần trong còn tiêu
+                  được, dự báo số dư không trừ
+                </span>
+                <Link href="/quy-muc-tieu" className={linkClass}>
+                  Quỹ mục tiêu
+                </Link>
+              </span>
+              <ul className="num flex flex-wrap gap-x-4 text-muted-foreground">
+                {vm.goalReserve.byGoal.map((g) => (
+                  <li key={g.goal.id}>
+                    <Link
+                      href={`/quy-muc-tieu/${encodeURIComponent(g.goal.id)}`}
+                      className={linkClass}
+                    >
+                      {g.goal.name} {formatYen(g.amount)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </li>
           ) : null}
         </ul>

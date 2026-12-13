@@ -42,7 +42,9 @@ export function KakeiboView({
 }) {
   const router = useRouter();
   const form = useActionForm();
-  const [answers, setAnswers] = useState<Record<string, string>>(() => Object.fromEntries(vm.questions.map((q) => [q.id, q.answer])));
+  const [answers, setAnswers] = useState<Record<string, string>>(() =>
+    Object.fromEntries(vm.questions.map((q) => [q.id, q.answer])),
+  );
   const [note, setNote] = useState(vm.closingNote);
   const [target, setTarget] = useState(vm.savingsTarget != null ? String(vm.savingsTarget) : "");
   const [updatedAt, setUpdatedAt] = useState(vm.updatedAt);
@@ -71,20 +73,58 @@ export function KakeiboView({
     <div className="flex flex-col gap-5" data-testid="kakeibo-view">
       <header className="flex flex-wrap items-center gap-2">
         <Button asChild variant="ghost" size="icon" aria-label="Quay lại Ngân sách">
-          <Link href={budgetHref}><ArrowLeft aria-hidden="true" /></Link>
+          <Link href={budgetHref}>
+            <ArrowLeft aria-hidden="true" />
+          </Link>
         </Button>
         <div>
           <p className="text-sm text-muted-foreground">Ngân sách</p>
-          <h1 className="text-page font-bold tracking-tight lg:text-page-lg">Kakeibo</h1>
+          <h1 className="type-page font-bold tracking-tight lg:type-page-lg">Kakeibo</h1>
         </div>
-        {vm.status ? <StatusPill tone={vm.status === "final" ? "positive" : "info"}>{vm.status === "final" ? "Đã lưu ghi chú" : "Bản nháp"}</StatusPill> : null}
+        {vm.status ? (
+          <StatusPill tone={vm.status === "final" ? "positive" : "info"}>
+            {vm.status === "final" ? "Đã lưu ghi chú" : "Bản nháp"}
+          </StatusPill>
+        ) : null}
       </header>
       {filter}
-      {vm.period.status === "closed" ? <Notice tone="info" title="Kỳ này đã chốt. Ghi chú cuối kỳ vẫn lưu được và không đổi số liệu." /> : null}
+      {vm.period.status === "closed" ? (
+        <Notice
+          tone="info"
+          title="Kỳ này đã chốt. Ghi chú cuối kỳ vẫn lưu được và không đổi số liệu."
+        />
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-3">
-        <KpiCard label="Thu trong kỳ" value={formatYen(vm.figures.income)} testId="kakeibo-income" action={<Link href={transactionsHref} className={linkClass}>Xem giao dịch</Link>} />
-        <KpiCard label="Chi trong kỳ" value={formatYen(vm.figures.spent)} testId="kakeibo-spent" action={<Link href={budgetHref} className={linkClass}>Xem ngân sách</Link>} />
-        <KpiCard label="Đã giữ" value={formatYen(vm.figures.saved)} testId="kakeibo-saved" action={<Link href="/quy-muc-tieu" className={linkClass}>Quỹ mục tiêu</Link>} />
+        <KpiCard
+          label="Thu trong kỳ"
+          value={formatYen(vm.figures.income)}
+          testId="kakeibo-income"
+          action={
+            <Link href={transactionsHref} className={linkClass}>
+              Xem giao dịch
+            </Link>
+          }
+        />
+        <KpiCard
+          label="Chi trong kỳ"
+          value={formatYen(vm.figures.spent)}
+          testId="kakeibo-spent"
+          action={
+            <Link href={budgetHref} className={linkClass}>
+              Xem ngân sách
+            </Link>
+          }
+        />
+        <KpiCard
+          label="Đã giữ"
+          value={formatYen(vm.figures.saved)}
+          testId="kakeibo-saved"
+          action={
+            <Link href="/quy-muc-tieu" className={linkClass}>
+              Quỹ mục tiêu
+            </Link>
+          }
+        />
       </div>
       <form
         className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 lg:p-5"
@@ -95,25 +135,63 @@ export function KakeiboView({
         noValidate
       >
         {vm.questions.map((q) => (
-          <Field key={q.id} label={q.prompt} error={firstError(form.fieldErrors, `answers.${q.id}`)}>
+          <Field
+            key={q.id}
+            label={q.prompt}
+            error={firstError(form.fieldErrors, `answers.${q.id}`)}
+          >
             {(p) => (
-              <Textarea {...p} value={answers[q.id] ?? ""} maxLength={KAKEIBO_ANSWER_MAX} onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))} />
+              <Textarea
+                {...p}
+                value={answers[q.id] ?? ""}
+                maxLength={KAKEIBO_ANSWER_MAX}
+                onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}
+              />
             )}
           </Field>
         ))}
-        <Field label="Số muốn để dành (JPY, không bắt buộc)" error={firstError(form.fieldErrors, "savingsTarget")}>
-          {(p) => <MoneyInput {...p} value={target} onValueChange={setTarget} className="max-w-xs" />}
+        <Field
+          label="Số muốn để dành (JPY, không bắt buộc)"
+          error={firstError(form.fieldErrors, "savingsTarget")}
+        >
+          {(p) => (
+            <MoneyInput {...p} value={target} onValueChange={setTarget} className="max-w-xs" />
+          )}
         </Field>
-        <Field label="Ghi chú cuối kỳ" hint="Ghi chú không tạo phân bổ." error={firstError(form.fieldErrors, "closingNote")}>
-          {(p) => <Textarea {...p} rows={4} value={note} maxLength={KAKEIBO_NOTE_MAX} onChange={(e) => setNote(e.target.value)} />}
+        <Field
+          label="Ghi chú cuối kỳ"
+          hint="Ghi chú không tạo phân bổ."
+          error={firstError(form.fieldErrors, "closingNote")}
+        >
+          {(p) => (
+            <Textarea
+              {...p}
+              rows={4}
+              value={note}
+              maxLength={KAKEIBO_NOTE_MAX}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          )}
         </Field>
-        {vm.lastEditedOn ? <p className="num text-caption text-muted-foreground">Sửa lần cuối {fmtDateFull(vm.lastEditedOn)}</p> : null}
+        {vm.lastEditedOn ? (
+          <p className="num type-caption text-muted-foreground">
+            Sửa lần cuối {fmtDateFull(vm.lastEditedOn)}
+          </p>
+        ) : null}
         <FormError message={form.formError} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={() => void save("draft")} disabled={form.pending} data-testid="kakeibo-draft">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void save("draft")}
+            disabled={form.pending}
+            data-testid="kakeibo-draft"
+          >
             {form.pending ? "Đang lưu…" : "Lưu nháp"}
           </Button>
-          <Button type="submit" disabled={form.pending} data-testid="kakeibo-final">Lưu ghi chú</Button>
+          <Button type="submit" disabled={form.pending} data-testid="kakeibo-final">
+            Lưu ghi chú
+          </Button>
         </div>
       </form>
     </div>

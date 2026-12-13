@@ -74,7 +74,7 @@ export function SidePanel({
             <ArrowLeft aria-hidden="true" />
           </Button>
           <div className="min-w-0">
-            <SheetTitle className="text-block font-[650] lg:text-block-lg">{title}</SheetTitle>
+            <SheetTitle className="type-block font-[650] lg:type-block-lg">{title}</SheetTitle>
             {description ? (
               <SheetDescription className="text-sm text-muted-foreground">
                 {description}
@@ -240,7 +240,7 @@ export function SectionHeader({
   const H = level === 2 ? "h2" : "h3";
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <H id={id} className="text-block font-[650] lg:text-block-lg">
+      <H id={id} className="type-block font-[650] lg:type-block-lg">
         {title}
       </H>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}

@@ -28,14 +28,22 @@ import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import { ChipGroup, SidePanel } from "@/components/cashflow/w2-ui";
-import { firstError, focusFirstInvalid, useActionForm, type FieldErrors } from "@/hooks/use-action-form";
+import {
+  firstError,
+  focusFirstInvalid,
+  useActionForm,
+  type FieldErrors,
+} from "@/hooks/use-action-form";
 import { fmtDate } from "@/lib/ui/format";
 import { ACCOUNT_TYPE_UI } from "@/lib/ui/labels";
 import { cn } from "@/lib/utils";
 import { FREQUENCY_OPTIONS, WEEKDAYS } from "./labels";
 
 /** Tham số xem trước "Sửa cả chuỗi" (query `previewSeriesChange`, không ghi). */
-export type SeriesPreviewRequest = Omit<UpdateRecurringSeriesInput, "idempotencyKey" | "previewToken">;
+export type SeriesPreviewRequest = Omit<
+  UpdateRecurringSeriesInput,
+  "idempotencyKey" | "previewToken"
+>;
 
 export interface RecurringActions {
   createRecurringRule: (i: CreateRecurringRuleInput) => Promise<Result<RecurringRuleResult>>;
@@ -96,10 +104,12 @@ export function RecurringRulePanel({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const all = { ...form.fieldErrors, ...errors };
   const isIncome = kind === "salary";
-  const touch = <T,>(set: (v: T) => void) => (v: T) => {
-    set(v);
-    setDirty(true);
-  };
+  const touch =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v);
+      setDirty(true);
+    };
 
   const frequency: RecurrenceFrequencyData | null = useMemo(() => {
     const d = Number(dayOfMonth);
@@ -147,7 +157,9 @@ export function RecurringRulePanel({
     if (hasEnd && (!DATE_RE.test(endDate) || endDate < startDate))
       v.endDate = ["Ngày kết thúc phải từ ngày bắt đầu trở đi."];
     if (!v.endDate && frequency && preview && preview.first.length === 0)
-      v.endDate = ["Không có lần đến hạn nào theo các mốc đã chọn. Kiểm tra ngày bắt đầu và kết thúc."];
+      v.endDate = [
+        "Không có lần đến hạn nào theo các mốc đã chọn. Kiểm tra ngày bắt đầu và kết thúc.",
+      ];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(formRef.current);
     const r = await form.run((key) =>
@@ -172,7 +184,9 @@ export function RecurringRulePanel({
     } else focusFirstInvalid(formRef.current);
   };
 
-  const cats = categories.filter((c) => !c.archived && c.kind === (isIncome ? "income" : "expense"));
+  const cats = categories.filter(
+    (c) => !c.archived && c.kind === (isIncome ? "income" : "expense"),
+  );
   const firstClamped = preview?.first.find((o) => o.clamped);
 
   return (
@@ -203,7 +217,13 @@ export function RecurringRulePanel({
           />
           <Field label="Tên lịch" error={firstError(all, "name")}>
             {(p) => (
-              <Input {...p} value={name} maxLength={80} placeholder="Ví dụ: Tiền nhà" onChange={(e) => touch(setName)(e.target.value)} />
+              <Input
+                {...p}
+                value={name}
+                maxLength={80}
+                placeholder="Ví dụ: Tiền nhà"
+                onChange={(e) => touch(setName)(e.target.value)}
+              />
             )}
           </Field>
           <Field
@@ -216,7 +236,11 @@ export function RecurringRulePanel({
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Tài khoản" error={firstError(all, "accountId")}>
               {(p) => (
-                <NativeSelect {...p} value={accountId} onChange={(e) => touch(setAccountId)(e.target.value)}>
+                <NativeSelect
+                  {...p}
+                  value={accountId}
+                  onChange={(e) => touch(setAccountId)(e.target.value)}
+                >
                   <option value="">Chọn tài khoản</option>
                   {accounts
                     .filter((a) => !a.archived && a.type !== "credit_card")
@@ -230,7 +254,11 @@ export function RecurringRulePanel({
             </Field>
             <Field label="Danh mục (không bắt buộc)">
               {(p) => (
-                <NativeSelect {...p} value={categoryId} onChange={(e) => touch(setCategoryId)(e.target.value)}>
+                <NativeSelect
+                  {...p}
+                  value={categoryId}
+                  onChange={(e) => touch(setCategoryId)(e.target.value)}
+                >
                   <option value="">Không chọn</option>
                   {cats.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -244,7 +272,13 @@ export function RecurringRulePanel({
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Lặp lại">
               {(p) => (
-                <NativeSelect {...p} value={freqKind} onChange={(e) => touch(setFreqKind)(e.target.value as RecurrenceFrequencyData["kind"])}>
+                <NativeSelect
+                  {...p}
+                  value={freqKind}
+                  onChange={(e) =>
+                    touch(setFreqKind)(e.target.value as RecurrenceFrequencyData["kind"])
+                  }
+                >
                   {FREQUENCY_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
@@ -256,7 +290,11 @@ export function RecurringRulePanel({
             {freqKind === "weekly" ? (
               <Field label="Thứ trong tuần">
                 {(p) => (
-                  <NativeSelect {...p} value={weekday} onChange={(e) => touch(setWeekday)(e.target.value)}>
+                  <NativeSelect
+                    {...p}
+                    value={weekday}
+                    onChange={(e) => touch(setWeekday)(e.target.value)}
+                  >
                     {WEEKDAYS.map((w) => (
                       <option key={w.value} value={w.value}>
                         {w.label}
@@ -274,7 +312,11 @@ export function RecurringRulePanel({
                 {freqKind === "yearly" ? (
                   <Field label="Tháng">
                     {(p) => (
-                      <NativeSelect {...p} value={month} onChange={(e) => touch(setMonth)(e.target.value)}>
+                      <NativeSelect
+                        {...p}
+                        value={month}
+                        onChange={(e) => touch(setMonth)(e.target.value)}
+                      >
                         {Array.from({ length: 12 }, (_, i) => (
                           <option key={i + 1} value={i + 1}>
                             Tháng {i + 1}
@@ -289,7 +331,16 @@ export function RecurringRulePanel({
                   error={firstError(all, "frequency.dayOfMonth")}
                 >
                   {(p) => (
-                    <Input {...p} type="number" inputMode="numeric" min={1} max={31} className="num" value={dayOfMonth} onChange={(e) => touch(setDayOfMonth)(e.target.value)} />
+                    <Input
+                      {...p}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={31}
+                      className="num"
+                      value={dayOfMonth}
+                      onChange={(e) => touch(setDayOfMonth)(e.target.value)}
+                    />
                   )}
                 </Field>
               </div>
@@ -297,11 +348,22 @@ export function RecurringRulePanel({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Bắt đầu" error={firstError(all, "startDate")}>
-              {(p) => <DateInput {...p} className="num" value={startDate} onValueChange={touch(setStartDate)} />}
+              {(p) => (
+                <DateInput
+                  {...p}
+                  className="num"
+                  value={startDate}
+                  onValueChange={touch(setStartDate)}
+                />
+              )}
             </Field>
             <Field label="Kết thúc" error={hasEnd ? undefined : firstError(all, "endDate")}>
               {(p) => (
-                <NativeSelect {...p} value={hasEnd ? "date" : "none"} onChange={(e) => touch(setHasEnd)(e.target.value === "date")}>
+                <NativeSelect
+                  {...p}
+                  value={hasEnd ? "date" : "none"}
+                  onChange={(e) => touch(setHasEnd)(e.target.value === "date")}
+                >
                   <option value="none">Không có ngày kết thúc</option>
                   <option value="date">Ngày kết thúc</option>
                 </NativeSelect>
@@ -309,24 +371,45 @@ export function RecurringRulePanel({
             </Field>
           </div>
           {hasEnd ? (
-            <Field label="Ngày kết thúc" hint="Bao gồm ngày này." error={firstError(all, "endDate")}>
-              {(p) => <DateInput {...p} className="num" value={endDate} onValueChange={touch(setEndDate)} />}
+            <Field
+              label="Ngày kết thúc"
+              hint="Bao gồm ngày này."
+              error={firstError(all, "endDate")}
+            >
+              {(p) => (
+                <DateInput
+                  {...p}
+                  className="num"
+                  value={endDate}
+                  onValueChange={touch(setEndDate)}
+                />
+              )}
             </Field>
           ) : null}
           {isIncome ? (
             <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-input bg-card p-3">
-              <input type="checkbox" checked={autoConfirm} onChange={(e) => touch(setAutoConfirm)(e.target.checked)} className="mt-1 size-4 accent-[var(--primary)]" />
+              <input
+                type="checkbox"
+                checked={autoConfirm}
+                onChange={(e) => touch(setAutoConfirm)(e.target.checked)}
+                className="mt-1 size-4 accent-[var(--primary)]"
+              />
               <span className="text-sm">
                 <span className="block font-medium">Tự xác nhận số tiền theo lịch</span>
                 <span className="text-muted-foreground">
-                  Tắt thì dùng Xác nhận lương theo từng lần. Khoản thu chưa xác nhận sẽ xuất hiện trong
-                  Kế hoạch. Sau khi xác nhận, khoản này được cộng vào dự báo.
+                  Tắt thì dùng Xác nhận lương theo từng lần. Khoản thu chưa xác nhận sẽ xuất hiện
+                  trong Kế hoạch. Sau khi xác nhận, khoản này được cộng vào dự báo.
                 </span>
               </span>
             </label>
           ) : null}
 
-          <section aria-label="Xem trước" aria-live="polite" className="rounded-lg border border-border bg-muted/40 p-3 text-sm" data-testid="recurring-preview">
+          <section
+            aria-label="Xem trước"
+            aria-live="polite"
+            className="rounded-lg border border-border bg-muted/40 p-3 text-sm"
+            data-testid="recurring-preview"
+          >
             <h3 className="font-semibold">Xem trước · Ba lần đầu</h3>
             {preview && preview.first.length > 0 ? (
               <>
@@ -335,21 +418,35 @@ export function RecurringRulePanel({
                 </p>
                 {firstClamped ? (
                   <p className="num mt-1 text-muted-foreground">
-                    Tháng này kết thúc ngày {fmtDate(firstClamped.date, today)}, khoản được đặt vào ngày đó.
+                    Tháng này kết thúc ngày {fmtDate(firstClamped.date, today)}, khoản được đặt vào
+                    ngày đó.
                   </p>
                 ) : null}
-                <p className="num mt-1 text-muted-foreground">{preview.inHorizon} lần trong phạm vi dự báo.</p>
+                <p className="num mt-1 text-muted-foreground">
+                  {preview.inHorizon} lần trong phạm vi dự báo.
+                </p>
               </>
             ) : (
-              <p className="mt-1 text-muted-foreground">Chọn tần suất và ngày đến hạn để xem các lần đầu.</p>
+              <p className="mt-1 text-muted-foreground">
+                Chọn tần suất và ngày đến hạn để xem các lần đầu.
+              </p>
             )}
           </section>
           <FormError message={form.formError} />
           <div className="sticky bottom-0 flex gap-2 border-t border-border bg-popover pt-3">
-            <Button type="button" variant="outline" className="hidden sm:inline-flex" onClick={() => (dirty ? setConfirmDiscard(true) : onOpenChange(false))}>
+            <Button
+              type="button"
+              variant="outline"
+              className="hidden sm:inline-flex"
+              onClick={() => (dirty ? setConfirmDiscard(true) : onOpenChange(false))}
+            >
               Hủy
             </Button>
-            <Button type="submit" disabled={form.pending} className="flex-1 sm:ml-auto sm:flex-none">
+            <Button
+              type="submit"
+              disabled={form.pending}
+              className="flex-1 sm:ml-auto sm:flex-none"
+            >
               {form.pending ? "Đang lưu…" : "Lưu lịch"}
             </Button>
           </div>
@@ -460,7 +557,12 @@ export function SeriesEditPanel({
       testId="series-edit"
       footer={
         <>
-          <Button type="button" variant="outline" className="hidden sm:inline-flex" onClick={() => onOpenChange(false)}>
+          <Button
+            type="button"
+            variant="outline"
+            className="hidden sm:inline-flex"
+            onClick={() => onOpenChange(false)}
+          >
             Hủy
           </Button>
           {preview ? (
@@ -468,7 +570,12 @@ export function SeriesEditPanel({
               {form.pending ? "Đang lưu…" : "Lưu lịch"}
             </Button>
           ) : (
-            <Button type="button" onClick={runPreview} disabled={previewing} data-testid="series-preview">
+            <Button
+              type="button"
+              onClick={runPreview}
+              disabled={previewing}
+              data-testid="series-preview"
+            >
               {previewing ? "Đang tính dự báo…" : "Xem trước thay đổi"}
             </Button>
           )}
@@ -483,28 +590,62 @@ export function SeriesEditPanel({
             ["from_next", "Từ lần tiếp theo"],
           ] as const
         ).map(([v, label]) => (
-          <label key={v} className={cn("flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 text-sm", mode === v ? "border-primary bg-accent" : "border-input bg-card")}>
-            <input type="radio" name="series-mode" checked={mode === v} onChange={() => { setMode(v); setPreview(null); }} className="size-4 accent-[var(--primary)]" />
+          <label
+            key={v}
+            className={cn(
+              "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 text-sm",
+              mode === v ? "border-primary bg-accent" : "border-input bg-card",
+            )}
+          >
+            <input
+              type="radio"
+              name="series-mode"
+              checked={mode === v}
+              onChange={() => {
+                setMode(v);
+                setPreview(null);
+              }}
+              className="size-4 accent-[var(--primary)]"
+            />
             {label}
           </label>
         ))}
       </fieldset>
       <Field label="Số tiền (JPY)" error={amountError}>
         {(p) => (
-          <MoneyInput {...p} value={amount} onValueChange={(v) => { setAmount(v); setPreview(null); }} />
+          <MoneyInput
+            {...p}
+            value={amount}
+            onValueChange={(v) => {
+              setAmount(v);
+              setPreview(null);
+            }}
+          />
         )}
       </Field>
       <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-        <input type="checkbox" checked={keepModified} onChange={(e) => setKeepModified(e.target.checked)} className="size-4 accent-[var(--primary)]" />
+        <input
+          type="checkbox"
+          checked={keepModified}
+          onChange={(e) => setKeepModified(e.target.checked)}
+          className="size-4 accent-[var(--primary)]"
+        />
         Giữ các lần đã chỉnh riêng
       </label>
       {conflict ? (
-        <p role="alert" className="rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-sm font-medium text-warning">
+        <p
+          role="alert"
+          className="rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-sm font-medium text-warning"
+        >
           Lịch vừa thay đổi. Xem lại danh sách các lần bị ảnh hưởng.
         </p>
       ) : null}
       {preview ? (
-        <section aria-label="Xem trước" className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm" data-testid="series-preview-result">
+        <section
+          aria-label="Xem trước"
+          className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm"
+          data-testid="series-preview-result"
+        >
           <p className="num font-medium">
             Thay đổi áp dụng cho {preview.affectedCount} lần
             {preview.firstDate ? ` từ ${fmtDate(preview.firstDate, today)}` : ""}
@@ -521,17 +662,27 @@ export function SeriesEditPanel({
             <caption className="sr-only">Các lần bị ảnh hưởng</caption>
             <thead>
               <tr className="border-b border-border text-muted-foreground">
-                <th scope="col" className="py-1 text-left font-medium">Ngày</th>
-                <th scope="col" className="py-1 text-right font-medium">Trước</th>
-                <th scope="col" className="py-1 text-right font-medium">Sau</th>
+                <th scope="col" className="py-1 text-left font-medium">
+                  Ngày
+                </th>
+                <th scope="col" className="py-1 text-right font-medium">
+                  Trước
+                </th>
+                <th scope="col" className="py-1 text-right font-medium">
+                  Sau
+                </th>
               </tr>
             </thead>
             <tbody>
               {preview.before.slice(0, 6).map((b, i) => (
                 <tr key={b.key} className="border-b border-border">
-                  <th scope="row" className="num py-1 text-left font-medium">{fmtDate(b.date, today)}</th>
+                  <th scope="row" className="num py-1 text-left font-medium">
+                    {fmtDate(b.date, today)}
+                  </th>
                   <td className="num py-1 text-right">{formatYen(b.amount)}</td>
-                  <td className="num py-1 text-right">{preview.after[i] ? formatYen(preview.after[i]!.amount) : "—"}</td>
+                  <td className="num py-1 text-right">
+                    {preview.after[i] ? formatYen(preview.after[i]!.amount) : "—"}
+                  </td>
                 </tr>
               ))}
             </tbody>

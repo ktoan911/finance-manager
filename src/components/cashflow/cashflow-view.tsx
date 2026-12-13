@@ -14,7 +14,7 @@ import type {
   Result,
 } from "@/contracts";
 import type { RecurringListVM } from "@/contracts/wave2";
-import type { DateRange, LocalDate } from "@/domain/dates";
+import { diffDays, type DateRange, type LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
@@ -27,7 +27,7 @@ import type { SimulationActions } from "@/components/simulation/simulation-form"
 import { fmtDate } from "@/lib/ui/format";
 import { ForecastTab } from "./forecast-tab";
 import { PlanTab } from "./plan-tab";
-import type { PlanContext, PlanSourceFilter } from "./plan-sources";
+import type { PlanContext, PlanSourceFilter, VirtualPlan } from "./plan-sources";
 import { PlannedFormSheet, type PlannedActions } from "./planned-form";
 import { LinkTabs } from "./w2-ui";
 
@@ -84,7 +84,9 @@ export function CashflowView({
 
   const tabHref = (t: CashflowTab) => {
     const p = new URLSearchParams(searchParams.toString());
-    ["tab", "khoan", "them", "lan", "nguon", "loai", "tt", "tk", "ngay"].forEach((k) => p.delete(k));
+    ["tab", "khoan", "them", "lan", "nguon", "loai", "tt", "tk", "ngay"].forEach((k) =>
+      p.delete(k),
+    );
     if (t !== "du-bao") p.set("tab", t);
     const q = p.toString();
     return q ? `${pathname}?${q}` : pathname;
@@ -137,6 +139,45 @@ export function CashflowView({
     }
   };
 
+  /** D19: lần định kỳ ảo chỉ ghi thành kế hoạch khi người dùng thao tác; khớp = ghi rồi mở ngăn khớp. */
+  const [virtualPending, setVirtualPending] = useState<string | null>(null);
+  const matchVirtual = async (v: VirtualPlan) => {
+    if (virtualPending) return;
+    setVirtualPending(v.occurrenceKey);
+    try {
+      const r = await actions.recurring.modifyOccurrence({
+        ruleId: v.ruleId,
+        originalDate: v.originalDate,
+      });
+      if (!r.ok) {
+        toast.error(r.error.message);
+        return;
+      }
+      const occ = r.data.rule.upcoming.find((o) => o.key === v.occurrenceKey);
+      if (!occ?.plannedItemId) {
+        toast.error("Chưa tạo được khoản kế hoạch cho lần này. Thử lại.");
+        return;
+      }
+      setMatching({
+        id: occ.plannedItemId,
+        date: occ.date,
+        label: v.label,
+        direction: v.direction,
+        amount: occ.amount,
+        account: occ.account,
+        category: null,
+        confirmed: occ.confirmed,
+        overdue: occ.date < today,
+        daysFromToday: diffDays(today, occ.date),
+      });
+      router.refresh();
+    } catch {
+      toast.error("Chưa xác nhận được kết quả. Thử lại để kiểm tra trạng thái thao tác.");
+    } finally {
+      setVirtualPending(null);
+    }
+  };
+
   const headerActions =
     tab === "dinh-ky" ? (
       <Button type="button" onClick={() => setRuleOpen(true)} data-testid="add-recurring">
@@ -147,7 +188,13 @@ export function CashflowView({
       <>
         {tab === "du-bao" ? (
           <>
-            <Button type="button" variant="outline" onClick={() => setSimOpen(true)} className="hidden lg:inline-flex" data-testid="open-simulation">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setSimOpen(true)}
+              className="hidden lg:inline-flex"
+              data-testid="open-simulation"
+            >
               <ShoppingBag aria-hidden="true" />
               Nếu mua món này?
             </Button>
@@ -181,7 +228,13 @@ export function CashflowView({
       {filter}
 
       {tab === "du-bao" ? (
-        <ForecastTab vm={vm} plan={plan} initialDay={initialDay} onOpenPlanned={openForm} onAddPlanned={() => openForm("new")} />
+        <ForecastTab
+          vm={vm}
+          plan={plan}
+          initialDay={initialDay}
+          onOpenPlanned={openForm}
+          onAddPlanned={() => openForm("new")}
+        />
       ) : tab === "ke-hoach" ? (
         <PlanTab
           vm={vm}
@@ -195,6 +248,8 @@ export function CashflowView({
             setCancelling(p);
           }}
           onUnmatch={setUnmatching}
+          onMatchVirtual={matchVirtual}
+          virtualPending={virtualPending}
           onAdd={() => openForm("new")}
         />
       ) : (

@@ -1,10 +1,10 @@
 /**
  * Ghép nguồn của từng khoản kế hoạch (nhập tay / từ lịch định kỳ / từ lịch thẻ) và mốc trả thẻ từ
- * các query Đợt 2 (`getRecurringList`, `getCardOverview`), để Dòng tiền không cần trường mới trên
- * `CashflowVM`. Hàm thuần, dùng được ở server và client.
+ * phần mở rộng Đợt 2 của `getCashflow` (`cardPayments`, `virtualOccurrences`, D19) cùng
+ * `getRecurringList` (lần đã ghi thành kế hoạch). Hàm thuần, dùng được ở server và client.
  */
 import type { CashflowVM, PlannedItemRef } from "@/contracts";
-import type { CardOverviewVM, RecurringListVM, RecurringOccurrenceVM } from "@/contracts/wave2";
+import type { RecurringListVM, RecurringOccurrenceVM } from "@/contracts/wave2";
 import type { LocalDate } from "@/domain/dates";
 import type { CardPaymentMarker } from "./forecast-chart";
 
@@ -21,11 +21,18 @@ export const PLAN_SOURCE_LABEL: Record<PlanSource["kind"], string> = {
   card: "Từ lịch thẻ",
 };
 
+/** Lần định kỳ ảo (D19): tính khi đọc, chỉ ghi thành kế hoạch khi người dùng thao tác. */
+export type VirtualPlan = NonNullable<CashflowVM["virtualOccurrences"]>[number];
+/** Khoản trả thẻ ảo (kỳ còn nợ chưa có kế hoạch). */
+export type VirtualCardPlan = NonNullable<CashflowVM["cardPayments"]>[number];
+
 export interface PlanContext {
   /** id khoản kế hoạch → nguồn. Thiếu = nhập tay. */
   sources: Record<string, PlanSource>;
   cardPayments: CardPaymentMarker[];
-  /** Lần định kỳ ngoài phép tính dự báo (đã khớp, đã bỏ qua, thu chưa xác nhận, xem trước). */
+  virtualOccurrences: VirtualPlan[];
+  virtualCards: VirtualCardPlan[];
+  /** Lần định kỳ ngoài phép tính dự báo (đã khớp, đã bỏ qua, thu chưa xác nhận). */
   occurrencesOutside: (RecurringOccurrenceVM & { ruleName: string })[];
   /** Khoản kế hoạch đã khớp (rời dự báo), có thể bỏ khớp. */
   matched: {
@@ -38,13 +45,18 @@ export interface PlanContext {
   }[];
 }
 
+export const cardHref = (cardId: string, closeDate: string) =>
+  `/tai-khoan/${encodeURIComponent(cardId)}/the?ky=${closeDate}`;
+export const occurrenceHref = (key: string) =>
+  `/dong-tien?tab=dinh-ky&lan=${encodeURIComponent(key)}`;
+
 export function buildPlanContext(
-  cashflow: Pick<CashflowVM, "today" | "horizonEndExclusive" | "plannedItems">,
+  vm: Pick<CashflowVM, "today" | "horizonEndExclusive" | "cardPayments" | "virtualOccurrences">,
   recurring: RecurringListVM | null,
-  cards: CardOverviewVM[],
 ): PlanContext {
   const sources: Record<string, PlanSource> = {};
   const occurrencesOutside: PlanContext["occurrencesOutside"] = [];
+  const ruleName = new Map((recurring?.rules ?? []).map((r) => [r.id, r.name]));
   for (const rule of recurring?.rules ?? []) {
     for (const o of rule.upcoming) {
       if (o.plannedItemId) {
@@ -58,50 +70,47 @@ export function buildPlanContext(
       const outside =
         o.status === "matched" ||
         o.status === "skipped" ||
-        (rule.direction === "in" && !o.confirmed) ||
-        (o.plannedItemId === null && o.status !== "paused");
+        (rule.direction === "in" && !o.confirmed && o.plannedItemId !== null);
       if (outside) occurrencesOutside.push({ ...o, ruleName: rule.name });
     }
   }
   const cardPayments: CardPaymentMarker[] = [];
   const matched: PlanContext["matched"] = [];
-  for (const card of cards) {
-    for (const s of card.statements) {
-      if (!s.closeDate) continue;
-      if (s.plannedItem && s.settlement === "paid") {
+  const virtualCards: VirtualCardPlan[] = [];
+  for (const c of vm.cardPayments ?? []) {
+    const href = cardHref(c.card.id, c.statementKey);
+    if (c.plannedItemId) {
+      sources[c.plannedItemId] = {
+        kind: "card",
+        cardAccountId: c.card.id,
+        cardName: c.card.name,
+        closeDate: c.closeDate,
+      };
+      if (c.settlement === "paid") {
         matched.push({
-          plannedItemId: s.plannedItem.id,
-          label: s.plannedItem.label,
-          amount: s.plannedItem.amount,
-          date: s.plannedItem.date,
-          transactionId: s.allocations.find((a) => !a.paymentId.startsWith("credit:"))?.paymentId ?? null,
-          href: `/tai-khoan/${encodeURIComponent(card.card.id)}/the?ky=${s.closeDate}`,
+          plannedItemId: c.plannedItemId,
+          label: `Trả thẻ ${c.card.name}`,
+          amount: c.due,
+          date: c.dueDate,
+          transactionId: null,
+          href,
         });
       }
-      if (s.plannedItem) {
-        sources[s.plannedItem.id] = {
-          kind: "card",
-          cardAccountId: card.card.id,
-          cardName: card.card.name,
-          closeDate: s.closeDate,
-        };
-      }
-      if (
-        s.paymentDate &&
-        s.outstanding > 0 &&
-        s.paymentDate < cashflow.horizonEndExclusive &&
-        (s.paymentDate >= cashflow.today || s.overdue)
-      ) {
-        cardPayments.push({
-          date: s.paymentDate < cashflow.today ? cashflow.today : s.paymentDate,
-          label: `Trả thẻ ${card.card.name}`,
-          amount: s.outstanding,
-          href: `/tai-khoan/${encodeURIComponent(card.card.id)}/the?ky=${s.closeDate}`,
-        });
-      }
+    } else if (c.outstanding > 0) virtualCards.push(c);
+    if (c.outstanding > 0 && c.dueDate < vm.horizonEndExclusive) {
+      cardPayments.push({
+        date: c.dueDate < vm.today ? vm.today : c.dueDate,
+        label: `Trả thẻ ${c.card.name}`,
+        amount: c.outstanding,
+        href,
+      });
     }
   }
-  return { sources, cardPayments, occurrencesOutside, matched };
+  const virtualOccurrences = (vm.virtualOccurrences ?? []).map((v) => ({
+    ...v,
+    label: v.label || ruleName.get(v.ruleId) || v.label,
+  }));
+  return { sources, cardPayments, virtualOccurrences, virtualCards, occurrencesOutside, matched };
 }
 
 export function sourceOf(ctx: PlanContext, p: PlannedItemRef): PlanSource {

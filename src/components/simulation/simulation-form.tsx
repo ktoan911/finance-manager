@@ -34,7 +34,12 @@ import {
   ForecastTable,
   type ForecastRow,
 } from "@/components/cashflow/forecast-chart";
-import { firstError, focusFirstInvalid, useActionForm, type FieldErrors } from "@/hooks/use-action-form";
+import {
+  firstError,
+  focusFirstInvalid,
+  useActionForm,
+  type FieldErrors,
+} from "@/hooks/use-action-form";
 import { fmtDate } from "@/lib/ui/format";
 import { ACCOUNT_TYPE_UI } from "@/lib/ui/labels";
 
@@ -55,7 +60,11 @@ type Draft = {
     | { kind: "card"; cardAccountId: string; paymentDate: LocalDate | null };
 };
 
-function rowsFrom(sim: PurchaseSimulationVM, today: LocalDate, nextPayday: LocalDate): ForecastRow[] {
+function rowsFrom(
+  sim: PurchaseSimulationVM,
+  today: LocalDate,
+  nextPayday: LocalDate,
+): ForecastRow[] {
   const after = new Map(sim.seriesAfter.map((p) => [p.date, p.balance]));
   return sim.seriesBefore.map((p) => ({
     date: p.date,
@@ -128,19 +137,31 @@ export function SimulationForm({
 
   const draft: Draft | null = useMemo(() => {
     const amt = readYen(amount);
-    if (!label.trim() || !amt || amt <= 0 || !isLocalDate(date) || date < today || !categoryId) return null;
-    if (method === "cash") return accountId ? { label: label.trim(), amount: amt, date, categoryId, method: { kind: "cash", accountId } } : null;
+    if (!label.trim() || !amt || amt <= 0 || !isLocalDate(date) || date < today || !categoryId)
+      return null;
+    if (method === "cash")
+      return accountId
+        ? {
+            label: label.trim(),
+            amount: amt,
+            date,
+            categoryId,
+            method: { kind: "cash", accountId },
+          }
+        : null;
     if (!cardId) return null;
-    const needsDate = !cardsWithSchedule.includes(cardId);
-    if (needsDate && !isLocalDate(paymentDate)) return null;
     return {
       label: label.trim(),
       amount: amt,
       date,
       categoryId,
-      method: { kind: "card", cardAccountId: cardId, paymentDate: isLocalDate(paymentDate) ? paymentDate : null },
+      method: {
+        kind: "card",
+        cardAccountId: cardId,
+        paymentDate: isLocalDate(paymentDate) ? paymentDate : null,
+      },
     };
-  }, [label, amount, date, today, categoryId, method, accountId, cardId, paymentDate, cardsWithSchedule]);
+  }, [label, amount, date, today, categoryId, method, accountId, cardId, paymentDate]);
 
   const draftKey = draft ? JSON.stringify(draft) : "";
   useEffect(() => {
@@ -173,7 +194,10 @@ export function SimulationForm({
   }, [draftKey]);
 
   const current = sim && draftKey === JSON.stringify(sim.draft) ? sim.vm : null;
-  const rows = useMemo(() => (current ? rowsFrom(current, today, nextPayday) : []), [current, today, nextPayday]);
+  const rows = useMemo(
+    () => (current ? rowsFrom(current, today, nextPayday) : []),
+    [current, today, nextPayday],
+  );
   const catName = cats.find((c) => c.id === categoryId)?.name ?? "danh mục";
 
   const validate = (): boolean => {
@@ -184,8 +208,8 @@ export function SimulationForm({
     if (!categoryId) v.categoryId = ["Chọn danh mục chi."];
     if (method === "cash" && !accountId) v.accountId = ["Chọn tài khoản hoặc thẻ đang dùng."];
     if (method === "card" && !cardId) v.cardId = ["Chọn tài khoản hoặc thẻ đang dùng."];
-    if (method === "card" && cardId && !cardsWithSchedule.includes(cardId) && !isLocalDate(paymentDate))
-      v.paymentDate = ["Chọn ngày trích dự kiến để xem dòng tiền."];
+    if (method === "card" && paymentDate && !isLocalDate(paymentDate))
+      v.paymentDate = ["Nhập ngày trích hợp lệ, ví dụ 10/01/2027."];
     setErrors(v);
     if (Object.keys(v).length) {
       focusFirstInvalid(formRef.current);
@@ -232,7 +256,11 @@ export function SimulationForm({
   const savePlan = async () => {
     if (!sim) return;
     const r = await save.run((key) =>
-      actions.savePlannedPurchase({ ...sim.draft, idempotencyKey: key, simulationHash: sim.vm.simulationHash }),
+      actions.savePlannedPurchase({
+        ...sim.draft,
+        idempotencyKey: key,
+        simulationHash: sim.vm.simulationHash,
+      }),
     );
     if (r?.ok) {
       toast.success("Đã lưu khoản mua dự kiến.", {
@@ -263,7 +291,8 @@ export function SimulationForm({
     return (
       <div className="flex flex-col gap-4" data-testid="simulation-confirm">
         <p className="text-sm">
-          <span className="font-semibold">{d.label}</span> · <span className="num">{formatYen(d.amount)}</span> ·{" "}
+          <span className="font-semibold">{d.label}</span> ·{" "}
+          <span className="num">{formatYen(d.amount)}</span> ·{" "}
           <span className="num">{fmtDate(d.date, today)}</span> · {catName}
         </p>
         {step === "choose" ? (
@@ -272,28 +301,49 @@ export function SimulationForm({
               <h3 className="font-semibold">Đã mua món này?</h3>
               <p className="text-sm text-muted-foreground">Ghi giao dịch chi vào ngày mua.</p>
               {d.date !== today ? (
-                <p className="text-sm text-muted-foreground">Chỉ ghi giao dịch chi cho khoản mua hôm nay.</p>
+                <p className="text-sm text-muted-foreground">
+                  Chỉ ghi giao dịch chi cho khoản mua hôm nay.
+                </p>
               ) : null}
-              <Button type="button" variant="outline" onClick={() => setStep("expense")} disabled={d.date !== today} data-testid="sim-choose-expense">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setStep("expense")}
+                disabled={d.date !== today}
+                data-testid="sim-choose-expense"
+              >
                 Ghi giao dịch chi
               </Button>
             </section>
             <section className="flex flex-col gap-2 rounded-lg border border-border p-4">
               <h3 className="font-semibold">Chưa mua?</h3>
-              <p className="text-sm text-muted-foreground">Lưu khoản mua dự kiến và xem trong Kế hoạch.</p>
+              <p className="text-sm text-muted-foreground">
+                Lưu khoản mua dự kiến và xem trong Kế hoạch.
+              </p>
               <Button type="button" onClick={() => setStep("plan")} data-testid="sim-choose-plan">
                 Lưu khoản mua dự kiến
               </Button>
             </section>
           </div>
         ) : step === "expense" ? (
-          <section className="flex flex-col gap-2 rounded-lg border border-border p-4 text-sm" aria-label="Ghi giao dịch chi">
+          <section
+            className="flex flex-col gap-2 rounded-lg border border-border p-4 text-sm"
+            aria-label="Ghi giao dịch chi"
+          >
             <h3 className="font-semibold">Ghi giao dịch chi</h3>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
               <dt className="text-muted-foreground">Ngày</dt>
               <dd className="num">{fmtDate(d.date, today)}</dd>
               <dt className="text-muted-foreground">Tài khoản</dt>
-              <dd>{accounts.find((a) => a.id === (d.method.kind === "cash" ? d.method.accountId : d.method.cardAccountId))?.name}</dd>
+              <dd>
+                {
+                  accounts.find(
+                    (a) =>
+                      a.id ===
+                      (d.method.kind === "cash" ? d.method.accountId : d.method.cardAccountId),
+                  )?.name
+                }
+              </dd>
               <dt className="text-muted-foreground">Danh mục</dt>
               <dd>{catName}</dd>
               <dt className="text-muted-foreground">Cửa hàng</dt>
@@ -303,12 +353,17 @@ export function SimulationForm({
             </dl>
           </section>
         ) : (
-          <section className="flex flex-col gap-2 rounded-lg border border-border p-4 text-sm" aria-label="Lưu khoản mua dự kiến" data-testid="sim-plan-summary">
+          <section
+            className="flex flex-col gap-2 rounded-lg border border-border p-4 text-sm"
+            aria-label="Lưu khoản mua dự kiến"
+            data-testid="sim-plan-summary"
+          >
             <h3 className="font-semibold">Lưu khoản mua dự kiến</h3>
             <p className="num">Ngày mua {fmtDate(d.date, today)}.</p>
             {v.budget ? (
               <p className="num">
-                {v.budget.category.name}: còn lại {formatYen(v.budget.remainingBefore)} → {formatYen(v.budget.remainingAfter)} trong kỳ {v.budget.period.label}.
+                {v.budget.category.name}: còn lại {formatYen(v.budget.remainingBefore)} →{" "}
+                {formatYen(v.budget.remainingAfter)} trong kỳ {v.budget.period.label}.
               </p>
             ) : null}
             {v.outflowDate ? (
@@ -322,15 +377,30 @@ export function SimulationForm({
         )}
         <FormError message={save.formError} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={() => setStep(step === "choose" ? "form" : "choose")} disabled={save.pending}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setStep(step === "choose" ? "form" : "choose")}
+            disabled={save.pending}
+          >
             Quay lại
           </Button>
           {step === "expense" ? (
-            <Button type="button" onClick={saveExpense} disabled={save.pending} data-testid="sim-save-expense">
+            <Button
+              type="button"
+              onClick={saveExpense}
+              disabled={save.pending}
+              data-testid="sim-save-expense"
+            >
               {save.pending ? "Đang lưu…" : "Lưu giao dịch"}
             </Button>
           ) : step === "plan" ? (
-            <Button type="button" onClick={savePlan} disabled={save.pending} data-testid="sim-save-plan">
+            <Button
+              type="button"
+              onClick={savePlan}
+              disabled={save.pending}
+              data-testid="sim-save-plan"
+            >
               {save.pending ? "Đang lưu…" : "Lưu khoản mua dự kiến"}
             </Button>
           ) : null}
@@ -340,10 +410,24 @@ export function SimulationForm({
   }
 
   return (
-    <form ref={formRef} noValidate onSubmit={onContinue} className="flex flex-col gap-4" data-testid="simulation-form">
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={onContinue}
+      className="flex flex-col gap-4"
+      data-testid="simulation-form"
+    >
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Tên món" error={firstError(errors, "label")}>
-          {(p) => <Input {...p} value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} placeholder="Ví dụ: Tai nghe" />}
+          {(p) => (
+            <Input
+              {...p}
+              value={label}
+              maxLength={80}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="Ví dụ: Tai nghe"
+            />
+          )}
         </Field>
         <Field label="Số tiền (JPY)" error={firstError(errors, "amount")}>
           {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
@@ -356,7 +440,9 @@ export function SimulationForm({
             <NativeSelect {...p} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
               <option value="">Chọn danh mục</option>
               {cats.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
               ))}
             </NativeSelect>
           )}
@@ -372,45 +458,75 @@ export function SimulationForm({
         ]}
       />
       {method === "cash" ? (
-        <Field label="Tài khoản thanh toán" error={firstError(errors, "accountId") ?? firstError(errors, "method.accountId")}>
+        <Field
+          label="Tài khoản thanh toán"
+          error={firstError(errors, "accountId") ?? firstError(errors, "method.accountId")}
+        >
           {(p) => (
             <NativeSelect {...p} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
               <option value="">Chọn tài khoản</option>
               {liquid.map((a) => (
-                <option key={a.id} value={a.id}>{a.name} · {ACCOUNT_TYPE_UI[a.type].label}</option>
+                <option key={a.id} value={a.id}>
+                  {a.name} · {ACCOUNT_TYPE_UI[a.type].label}
+                </option>
               ))}
             </NativeSelect>
           )}
         </Field>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Thẻ tín dụng" error={firstError(errors, "cardId") ?? firstError(errors, "method.cardAccountId")}>
+          <Field
+            label="Thẻ tín dụng"
+            error={firstError(errors, "cardId") ?? firstError(errors, "method.cardAccountId")}
+          >
             {(p) => (
               <NativeSelect {...p} value={cardId} onChange={(e) => setCardId(e.target.value)}>
                 <option value="">Chọn thẻ</option>
                 {cards.map((a) => (
-                  <option key={a.id} value={a.id}>{a.name}</option>
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
                 ))}
               </NativeSelect>
             )}
           </Field>
           <Field
             label="Ngày trích dự kiến"
-            hint={cardId && cardsWithSchedule.includes(cardId) ? "Để trống để dùng lịch thẻ." : "Thẻ chưa cài lịch: nhập ngày trích."}
+            hint={
+              cardId && cardsWithSchedule.includes(cardId)
+                ? "Để trống để dùng lịch thẻ."
+                : "Chưa thấy lịch thẻ trong tầm dự báo: nhập ngày trích nếu biết."
+            }
             error={firstError(errors, "paymentDate") ?? firstError(errors, "method.paymentDate")}
           >
-            {(p) => <DateInput {...p} className="num" value={paymentDate} onValueChange={setPaymentDate} />}
+            {(p) => (
+              <DateInput
+                {...p}
+                className="num"
+                value={paymentDate}
+                onValueChange={setPaymentDate}
+              />
+            )}
           </Field>
         </div>
       )}
 
       {stale ? (
-        <p role="alert" className="rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-sm font-medium text-warning">
+        <p
+          role="alert"
+          className="rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-sm font-medium text-warning"
+        >
           Số liệu vừa đổi. Xem lại kết quả trước khi tiếp tục.
         </p>
       ) : null}
 
-      <section aria-label="Xem trước" aria-live="polite" aria-busy={simState === "loading"} className="flex flex-col gap-3" data-testid="simulation-result">
+      <section
+        aria-label="Xem trước"
+        aria-live="polite"
+        aria-busy={simState === "loading"}
+        className="flex flex-col gap-3"
+        data-testid="simulation-result"
+      >
         {!draft ? (
           <p className="rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground">
             Nhập đủ tên món, số tiền, ngày mua, danh mục và tài khoản để xem trước.
@@ -418,55 +534,102 @@ export function SimulationForm({
         ) : simState === "loading" && !current ? (
           <p className="rounded-lg border border-border p-3 text-sm">Đang tính dự báo…</p>
         ) : simState === "error" && simError ? (
-          <p role="alert" className="rounded-lg border border-negative/40 bg-negative-surface p-3 text-sm text-negative">{simError}</p>
+          <p
+            role="alert"
+            className="rounded-lg border border-negative/40 bg-negative-surface p-3 text-sm text-negative"
+          >
+            {simError}
+          </p>
         ) : current ? (
           <>
             <dl className="rounded-lg border border-border px-3 py-2">
               {current.budget ? (
                 <>
-                  <BeforeAfter label={`Còn lại trước / sau khi mua · ${current.budget.category.name}`} before={current.budget.remainingBefore} after={current.budget.remainingAfter} testId="sim-remaining" />
+                  <BeforeAfter
+                    label={`Còn lại trước / sau khi mua · ${current.budget.category.name}`}
+                    before={current.budget.remainingBefore}
+                    after={current.budget.remainingAfter}
+                    testId="sim-remaining"
+                  />
                   <div className="flex justify-between py-1 text-sm">
                     <dt className="text-muted-foreground">Đã chi trong kỳ</dt>
-                    <dd className="num">{formatYen(current.budget.spentBefore)} → {formatYen(current.budget.spentAfter)} / {formatYen(current.budget.adjustedLimit)}</dd>
+                    <dd className="num">
+                      {formatYen(current.budget.spentBefore)} →{" "}
+                      {formatYen(current.budget.spentAfter)} /{" "}
+                      {formatYen(current.budget.adjustedLimit)}
+                    </dd>
                   </div>
                   {current.budget.isPreview ? (
-                    <p className="text-caption font-medium text-muted-foreground">Dự kiến theo hạn mức mặc định</p>
+                    <p className="type-caption font-medium text-muted-foreground">
+                      Dự kiến theo hạn mức mặc định
+                    </p>
                   ) : null}
                 </>
               ) : null}
-              <BeforeAfter label="Còn tiêu được đến kỳ lương" before={current.availableBefore} after={current.availableAfter} testId="sim-available" />
+              <BeforeAfter
+                label="Còn tiêu được đến kỳ lương"
+                before={current.availableBefore}
+                after={current.availableAfter}
+                testId="sim-available"
+              />
               <div className="flex flex-wrap justify-between gap-2 py-1 text-sm">
                 <dt className="text-muted-foreground">Đáy gốc</dt>
                 <dd className="num font-semibold">
-                  {current.lowestBefore ? `${formatYen(current.lowestBefore.balance)} ngày ${fmtDate(current.lowestBefore.date, today)}` : "—"}
+                  {current.lowestBefore
+                    ? `${formatYen(current.lowestBefore.balance)} ngày ${fmtDate(current.lowestBefore.date, today)}`
+                    : "—"}
                 </dd>
               </div>
-              <div className="flex flex-wrap justify-between gap-2 py-1 text-sm" data-testid="sim-lowest-after">
+              <div
+                className="flex flex-wrap justify-between gap-2 py-1 text-sm"
+                data-testid="sim-lowest-after"
+              >
                 <dt className="text-muted-foreground">Đáy mới</dt>
                 <dd className="num font-semibold">
-                  {current.lowestAfter ? `${formatYen(current.lowestAfter.balance)} ngày ${fmtDate(current.lowestAfter.date, today)}` : "—"}
+                  {current.lowestAfter
+                    ? `${formatYen(current.lowestAfter.balance)} ngày ${fmtDate(current.lowestAfter.date, today)}`
+                    : "—"}
                 </dd>
               </div>
             </dl>
             {current.budget?.overBudgetAfter ? (
-              <Notice tone="negative" title={`Sau khi mua, ${current.budget.category.name} vượt ${formatYen(-current.budget.remainingAfter)}.`} />
+              <Notice
+                tone="negative"
+                title={`Sau khi mua, ${current.budget.category.name} vượt ${formatYen(-current.budget.remainingAfter)}.`}
+              />
             ) : null}
             {current.shortfallAfter ? (
-              <Notice tone="negative" title={`Dự kiến thiếu ${formatYen(current.shortfallAfter.amount)} vào ${fmtDate(current.shortfallAfter.date, today)}.`} />
+              <Notice
+                tone="negative"
+                title={`Dự kiến thiếu ${formatYen(current.shortfallAfter.amount)} vào ${fmtDate(current.shortfallAfter.date, today)}.`}
+              />
             ) : null}
             {outflowNote ? <p className="num text-sm">{outflowNote}</p> : null}
             {current.outsideHorizon && current.outflowDate ? (
-              <Notice tone="forecast" title={`Khoản này tác động vào ${fmtDate(current.outflowDate, today)}, ngoài khoảng dự báo đang xem.`} action={<Link href="/cai-dat" className={linkClass}>Đổi số ngày dự báo</Link>} />
+              <Notice
+                tone="forecast"
+                title={`Khoản này tác động vào ${fmtDate(current.outflowDate, today)}, ngoài khoảng dự báo đang xem.`}
+                action={
+                  <Link href="/cai-dat" className={linkClass}>
+                    Đổi số ngày dự báo
+                  </Link>
+                }
+              />
             ) : null}
             {current.gaps.map((g) => (
-              <p key={g} className="text-sm text-muted-foreground">{GAP_TEXT[g]}</p>
+              <p key={g} className="text-sm text-muted-foreground">
+                {GAP_TEXT[g]}
+              </p>
             ))}
             <details className="rounded-lg border border-border p-3 text-sm">
-              <summary className="min-h-11 cursor-pointer content-center font-medium text-primary">Xem cách tính</summary>
+              <summary className="min-h-11 cursor-pointer content-center font-medium text-primary">
+                Xem cách tính
+              </summary>
               <p className="mt-1 text-muted-foreground">
-                Khoản chi tính vào hạn mức của kỳ ngân sách chứa ngày mua. Tiền mặt rời tài khoản vào ngày mua;
-                thẻ rời tài khoản trả thẻ vào ngày trích của kỳ sao kê, cộng vào nghĩa vụ hiện có một lần.
-                Còn tiêu được = số dư hiện tại + thu đã xác nhận − khoản phải trả trước ngày lương − dự phòng.
+                Khoản chi tính vào hạn mức của kỳ ngân sách chứa ngày mua. Tiền mặt rời tài khoản
+                vào ngày mua; thẻ rời tài khoản trả thẻ vào ngày trích của kỳ sao kê, cộng vào nghĩa
+                vụ hiện có một lần. Còn tiêu được = số dư hiện tại + thu đã xác nhận − khoản phải
+                trả trước ngày lương − dự phòng.
               </p>
             </details>
             {rows.length > 0 ? (
@@ -474,9 +637,24 @@ export function SimulationForm({
                 title="Dự báo gốc / Sau khi mua"
                 headingLevel={3}
                 legend={<ForecastLegend compare />}
-                table={<ForecastTable rows={rows} today={today} compare caption="Số dư dự báo trước và sau khi mua" />}
+                table={
+                  <ForecastTable
+                    rows={rows}
+                    today={today}
+                    compare
+                    caption="Số dư dự báo trước và sau khi mua"
+                  />
+                }
               >
-                <ForecastChart rows={rows} today={today} nextPayday={nextPayday} lowest={current.lowestBefore} lowestAfter={current.lowestAfter} compare className="h-56 lg:h-64" />
+                <ForecastChart
+                  rows={rows}
+                  today={today}
+                  nextPayday={nextPayday}
+                  lowest={current.lowestBefore}
+                  lowestAfter={current.lowestAfter}
+                  compare
+                  className="h-56 lg:h-64"
+                />
               </ChartFrame>
             ) : null}
           </>
@@ -485,8 +663,12 @@ export function SimulationForm({
 
       <FormError message={simError && simState !== "error" ? simError : null} />
       <div className="sticky bottom-0 flex gap-2 border-t border-border bg-popover pt-3 pb-[env(safe-area-inset-bottom)]">
-        <Button type="button" variant="outline" onClick={onClose}>Hủy</Button>
-        <Button type="submit" className="flex-1 sm:ml-auto sm:flex-none" data-testid="sim-continue">Tiếp tục</Button>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Hủy
+        </Button>
+        <Button type="submit" className="flex-1 sm:ml-auto sm:flex-none" data-testid="sim-continue">
+          Tiếp tục
+        </Button>
       </div>
     </form>
   );

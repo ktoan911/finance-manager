@@ -24,7 +24,12 @@ import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { BeforeAfter, SidePanel } from "@/components/cashflow/w2-ui";
-import { firstError, focusFirstInvalid, useActionForm, type FieldErrors } from "@/hooks/use-action-form";
+import {
+  firstError,
+  focusFirstInvalid,
+  useActionForm,
+  type FieldErrors,
+} from "@/hooks/use-action-form";
 import { fmtDateFull } from "@/lib/ui/format";
 
 export interface GoalActions {
@@ -73,7 +78,8 @@ export function GoalFormPanel({
     const v: FieldErrors = {};
     if (!name.trim()) v.name = ["Nhập tên quỹ."];
     if (moneyError(target)) v.targetAmount = ["Nhập số tiền mục tiêu là số nguyên yên lớn hơn 0."];
-    if (date && (!isLocalDate(date) || date < today)) v.targetDate = ["Hạn mục tiêu phải từ hôm nay trở đi."];
+    if (date && (!isLocalDate(date) || date < today))
+      v.targetDate = ["Hạn mục tiêu phải từ hôm nay trở đi."];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
     const common = {
@@ -82,7 +88,9 @@ export function GoalFormPanel({
       targetDate: date ? (date as LocalDate) : null,
       note: note.trim() || null,
     };
-    const r = await form.run(() => (goal ? actions.updateGoal({ id: goal.id, ...common }) : actions.createGoal(common)));
+    const r = await form.run(() =>
+      goal ? actions.updateGoal({ id: goal.id, ...common }) : actions.createGoal(common),
+    );
     if (r?.ok) {
       toast.success(goal ? "Đã cập nhật quỹ." : "Đã tạo quỹ.");
       onOpenChange(false);
@@ -92,23 +100,63 @@ export function GoalFormPanel({
   };
 
   return (
-    <SidePanel open={open} onOpenChange={onOpenChange} title={goal ? "Sửa quỹ" : "Tạo quỹ"} testId="goal-form">
+    <SidePanel
+      open={open}
+      onOpenChange={onOpenChange}
+      title={goal ? "Sửa quỹ" : "Tạo quỹ"}
+      testId="goal-form"
+    >
       <form ref={ref} noValidate onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Tên quỹ" error={firstError(all, "name")}>
-          {(p) => <Input {...p} value={name} maxLength={80} placeholder="Ví dụ: Du lịch" onChange={(e) => setName(e.target.value)} autoFocus={!focusDate} />}
+          {(p) => (
+            <Input
+              {...p}
+              value={name}
+              maxLength={80}
+              placeholder="Ví dụ: Du lịch"
+              onChange={(e) => setName(e.target.value)}
+              autoFocus={!focusDate}
+            />
+          )}
         </Field>
         <Field label="Số tiền mục tiêu (JPY)" error={firstError(all, "targetAmount")}>
           {(p) => <MoneyInput {...p} value={target} onValueChange={setTarget} />}
         </Field>
-        <Field label="Hạn mục tiêu (không bắt buộc)" hint="Có hạn thì xem được lịch góp theo kỳ." error={firstError(all, "targetDate")}>
-          {(p) => <DateInput {...p} className="num" value={date} autoFocus={focusDate} onValueChange={setDate} />}
+        <Field
+          label="Hạn mục tiêu (không bắt buộc)"
+          hint="Có hạn thì xem được lịch góp theo kỳ."
+          error={firstError(all, "targetDate")}
+        >
+          {(p) => (
+            <DateInput
+              {...p}
+              className="num"
+              value={date}
+              autoFocus={focusDate}
+              onValueChange={setDate}
+            />
+          )}
         </Field>
         <Field label="Ghi chú (không bắt buộc)">
-          {(p) => <Textarea {...p} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}
+          {(p) => (
+            <Textarea
+              {...p}
+              value={note}
+              maxLength={500}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          )}
         </Field>
         <FormError message={form.formError} />
         <div className="sticky bottom-0 flex gap-2 border-t border-border bg-popover pt-3">
-          <Button type="button" variant="outline" className="hidden sm:inline-flex" onClick={() => onOpenChange(false)}>Hủy</Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="hidden sm:inline-flex"
+            onClick={() => onOpenChange(false)}
+          >
+            Hủy
+          </Button>
           <Button type="submit" disabled={form.pending} className="flex-1 sm:ml-auto sm:flex-none">
             {form.pending ? "Đang lưu…" : "Lưu quỹ"}
           </Button>
@@ -162,7 +210,9 @@ export function GoalMovementPanel({
       reason: reason.trim(),
       dryRun,
     };
-    return isHold ? actions.holdToGoal({ ...base, fromCategoryId: source || null }) : actions.releaseFromGoal(base);
+    return isHold
+      ? actions.holdToGoal({ ...base, fromCategoryId: source || null })
+      : actions.releaseFromGoal(base);
   };
 
   const runPreview = async (e: React.FormEvent) => {
@@ -191,37 +241,68 @@ export function GoalMovementPanel({
       router.refresh();
     } else {
       setConfirm(false);
-      if (r && !r.ok && r.error.code === "CONFLICT") form.setFormError("Số dư quỹ vừa đổi. Xem lại nguồn và số tiền.");
+      if (r && !r.ok && r.error.code === "CONFLICT")
+        form.setFormError("Số dư quỹ vừa đổi. Xem lại nguồn và số tiền.");
       setPreview(null);
     }
   };
 
   const periodLabel = periods.find((p) => p.start === periodStart)?.label ?? "";
-  const sourceName = source ? (categories.find((c) => c.id === source)?.name ?? "") : "Chưa phân bổ";
+  const sourceName = source
+    ? (categories.find((c) => c.id === source)?.name ?? "")
+    : "Chưa phân bổ";
 
   return (
     <>
-      <SidePanel open={open} onOpenChange={onOpenChange} title={`${isHold ? "Nạp quỹ" : "Rút quỹ"} · ${goal.name}`} testId="goal-movement">
+      <SidePanel
+        open={open}
+        onOpenChange={onOpenChange}
+        title={`${isHold ? "Nạp quỹ" : "Rút quỹ"} · ${goal.name}`}
+        testId="goal-movement"
+      >
         <form ref={ref} noValidate onSubmit={runPreview} className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">
-            Tiền nạp được giữ cho mục tiêu. Chuyển giữa hai tài khoản là thao tác riêng trong Giao dịch.
+            Tiền nạp được giữ cho mục tiêu. Chuyển giữa hai tài khoản là thao tác riêng trong Giao
+            dịch.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Kỳ ngân sách">
               {(p) => (
-                <NativeSelect {...p} value={periodStart} onChange={(e) => { setPeriodStart(e.target.value); setPreview(null); }}>
-                  {periods.map((o) => <option key={o.start} value={o.start}>{o.label}</option>)}
+                <NativeSelect
+                  {...p}
+                  value={periodStart}
+                  onChange={(e) => {
+                    setPeriodStart(e.target.value);
+                    setPreview(null);
+                  }}
+                >
+                  {periods.map((o) => (
+                    <option key={o.start} value={o.start}>
+                      {o.label}
+                    </option>
+                  ))}
                 </NativeSelect>
               )}
             </Field>
             {isHold ? (
               <Field label="Nguồn tiền" error={firstError(all, "fromCategoryId")}>
                 {(p) => (
-                  <NativeSelect {...p} value={source} onChange={(e) => { setSource(e.target.value); setPreview(null); }}>
+                  <NativeSelect
+                    {...p}
+                    value={source}
+                    onChange={(e) => {
+                      setSource(e.target.value);
+                      setPreview(null);
+                    }}
+                  >
                     <option value="">Chưa phân bổ</option>
-                    {categories.filter((c) => !c.archived && c.kind === "expense").map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
+                    {categories
+                      .filter((c) => !c.archived && c.kind === "expense")
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
                   </NativeSelect>
                 )}
               </Field>
@@ -236,29 +317,86 @@ export function GoalMovementPanel({
             )}
           </div>
           <Field label="Số tiền (JPY)" error={firstError(all, "amount")}>
-            {(p) => <MoneyInput {...p} value={amount} onValueChange={(v) => { setAmount(v); setPreview(null); }} />}
+            {(p) => (
+              <MoneyInput
+                {...p}
+                value={amount}
+                onValueChange={(v) => {
+                  setAmount(v);
+                  setPreview(null);
+                }}
+              />
+            )}
           </Field>
           <Field label="Lý do" error={firstError(all, "reason")}>
-            {(p) => <Input {...p} value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />}
+            {(p) => (
+              <Input
+                {...p}
+                value={reason}
+                maxLength={200}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            )}
           </Field>
           {preview ? (
-            <dl className="rounded-lg border border-border px-3 py-2" data-testid="goal-movement-preview">
-              <BeforeAfter label="Quỹ trước / sau" before={preview.heldBefore} after={preview.heldAfter} />
-              <BeforeAfter label="Còn tiêu được trước / sau" before={preview.availableBefore} after={preview.availableAfter} />
+            <dl
+              className="rounded-lg border border-border px-3 py-2"
+              data-testid="goal-movement-preview"
+            >
+              <BeforeAfter
+                label="Quỹ trước / sau"
+                before={preview.heldBefore}
+                after={preview.heldAfter}
+              />
+              <BeforeAfter
+                label="Còn tiêu được trước / sau"
+                before={preview.availableBefore}
+                after={preview.availableAfter}
+              />
             </dl>
           ) : null}
           {preview && preview.availableAfter < 0 ? (
-            <Notice tone="negative" title={`Sau khi nạp, số còn tiêu được là ${formatYen(preview.availableAfter)}.`} action={<a href="/dong-tien#cau-thanh" className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">Xem cách tính</a>} />
+            <Notice
+              tone="negative"
+              title={`Sau khi nạp, số còn tiêu được là ${formatYen(preview.availableAfter)}.`}
+              action={
+                <a
+                  href="/dong-tien#cau-thanh"
+                  className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  Xem cách tính
+                </a>
+              }
+            />
           ) : null}
           <FormError message={form.formError} />
           <div className="sticky bottom-0 flex gap-2 border-t border-border bg-popover pt-3">
-            <Button type="button" variant="outline" className="hidden sm:inline-flex" onClick={() => onOpenChange(false)}>Hủy</Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="hidden sm:inline-flex"
+              onClick={() => onOpenChange(false)}
+            >
+              Hủy
+            </Button>
             {preview ? (
-              <Button type="button" className="flex-1 sm:ml-auto sm:flex-none" onClick={() => setConfirm(true)} data-testid="goal-movement-next">
-                {preview.availableAfter < 0 ? `Vẫn nạp ${formatYen(readYen(amount) ?? 0)}` : `Xác nhận ${verb.toLowerCase()}`}
+              <Button
+                type="button"
+                className="flex-1 sm:ml-auto sm:flex-none"
+                onClick={() => setConfirm(true)}
+                data-testid="goal-movement-next"
+              >
+                {preview.availableAfter < 0
+                  ? `Vẫn nạp ${formatYen(readYen(amount) ?? 0)}`
+                  : `Xác nhận ${verb.toLowerCase()}`}
               </Button>
             ) : (
-              <Button type="submit" disabled={form.pending} className="flex-1 sm:ml-auto sm:flex-none" data-testid="goal-movement-preview-btn">
+              <Button
+                type="submit"
+                disabled={form.pending}
+                className="flex-1 sm:ml-auto sm:flex-none"
+                data-testid="goal-movement-preview-btn"
+              >
                 {form.pending ? "Đang tính dự báo…" : "Xem trước"}
               </Button>
             )}
@@ -268,7 +406,11 @@ export function GoalMovementPanel({
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}
-        title={isHold ? `Nạp ${formatYen(readYen(amount) ?? 0)} vào ${goal.name}?` : `Rút ${formatYen(readYen(amount) ?? 0)} khỏi ${goal.name}?`}
+        title={
+          isHold
+            ? `Nạp ${formatYen(readYen(amount) ?? 0)} vào ${goal.name}?`
+            : `Rút ${formatYen(readYen(amount) ?? 0)} khỏi ${goal.name}?`
+        }
         cancelLabel="Quay lại"
         confirmLabel={`${verb} quỹ`}
         pending={form.pending}
@@ -277,7 +419,9 @@ export function GoalMovementPanel({
         onConfirm={commit}
       >
         {isHold ? (
-          <p className="num">Nguồn: {sourceName}. Quỹ sẽ giữ {formatYen(preview?.heldAfter ?? 0)}.</p>
+          <p className="num">
+            Nguồn: {sourceName}. Quỹ sẽ giữ {formatYen(preview?.heldAfter ?? 0)}.
+          </p>
         ) : (
           <p className="num">Khoản này sẽ về Chưa phân bổ của kỳ {periodLabel}.</p>
         )}
@@ -326,10 +470,16 @@ export function ArchiveGoalDialog({
       onConfirm={run}
     >
       <p>Lịch sử quỹ vẫn xem được.</p>
-      {goal.held > 0 ? <p className="num font-medium text-warning">Quỹ còn giữ {formatYen(goal.held)}. Rút hoặc xử lý số tiền đó trước.</p> : null}
+      {goal.held > 0 ? (
+        <p className="num font-medium text-warning">
+          Quỹ còn giữ {formatYen(goal.held)}. Rút hoặc xử lý số tiền đó trước.
+        </p>
+      ) : null}
       {rolloverSources.length > 0 ? (
         <p className="font-medium text-warning">
-          {rolloverSources.length} danh mục còn chuyển dư vào quỹ này ({rolloverSources.map((c) => c.name).join(", ")}). Chọn đích mới ở Cài đặt trước khi lưu trữ.
+          {rolloverSources.length} danh mục còn chuyển dư vào quỹ này (
+          {rolloverSources.map((c) => c.name).join(", ")}). Chọn đích mới ở Cài đặt trước khi lưu
+          trữ.
         </p>
       ) : null}
     </ConfirmDialog>

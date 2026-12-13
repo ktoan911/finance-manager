@@ -16,7 +16,12 @@ import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { SidePanel, StatusPill } from "@/components/cashflow/w2-ui";
-import { firstError, focusFirstInvalid, useActionForm, type FieldErrors } from "@/hooks/use-action-form";
+import {
+  firstError,
+  focusFirstInvalid,
+  useActionForm,
+  type FieldErrors,
+} from "@/hooks/use-action-form";
 import { fmtDate } from "@/lib/ui/format";
 import { ACCOUNT_TYPE_UI } from "@/lib/ui/labels";
 import { occurrenceStatus } from "./labels";
@@ -48,7 +53,9 @@ export function OccurrencePanel({
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState<string>(occurrence.date);
   const [amount, setAmount] = useState(String(occurrence.amount));
-  const [accountId, setAccountId] = useState(occurrence.account.archived ? "" : occurrence.account.id);
+  const [accountId, setAccountId] = useState(
+    occurrence.account.archived ? "" : occurrence.account.id,
+  );
   const [note, setNote] = useState("");
   const [confirmed, setConfirmed] = useState(occurrence.confirmed);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -90,7 +97,10 @@ export function OccurrencePanel({
     setConfirmPending(true);
     setConfirmError(null);
     try {
-      const r = confirm === "skip" ? await actions.skipOccurrence(ref) : await actions.restoreOccurrence(ref);
+      const r =
+        confirm === "skip"
+          ? await actions.skipOccurrence(ref)
+          : await actions.restoreOccurrence(ref);
       if (r.ok) {
         toast.success(
           confirm === "skip"
@@ -110,14 +120,21 @@ export function OccurrencePanel({
 
   return (
     <>
-      <SidePanel open={open} onOpenChange={onOpenChange} title={`${rule.name} · ${fmtDate(occurrence.date, today)}`} testId="occurrence-panel">
+      <SidePanel
+        open={open}
+        onOpenChange={onOpenChange}
+        title={`${rule.name} · ${fmtDate(occurrence.date, today)}`}
+        testId="occurrence-panel"
+      >
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
           <dt className="text-muted-foreground">Nguồn</dt>
           <dd>Từ lịch {rule.name}</dd>
           <dt className="text-muted-foreground">Ngày</dt>
           <dd className="num">
             {fmtDate(occurrence.date, today)}
-            {occurrence.date !== occurrence.originalDate ? ` (gốc ${fmtDate(occurrence.originalDate, today)})` : ""}
+            {occurrence.date !== occurrence.originalDate
+              ? ` (gốc ${fmtDate(occurrence.originalDate, today)})`
+              : ""}
           </dd>
           <dt className="text-muted-foreground">Số tiền</dt>
           <dd className="num font-semibold">
@@ -130,32 +147,56 @@ export function OccurrencePanel({
           <dt className="text-muted-foreground">Trạng thái</dt>
           <dd className="flex flex-wrap gap-1">
             {occurrenceStatus(occurrence, rule, today).map((s) => (
-              <StatusPill key={s.text} tone={s.tone}>{s.text}</StatusPill>
+              <StatusPill key={s.text} tone={s.tone}>
+                {s.text}
+              </StatusPill>
             ))}
-            {occurrenceStatus(occurrence, rule, today).length === 0 ? <StatusPill>Theo lịch</StatusPill> : null}
+            {occurrenceStatus(occurrence, rule, today).length === 0 ? (
+              <StatusPill>Theo lịch</StatusPill>
+            ) : null}
           </dd>
         </dl>
         {occurrence.account.archived ? (
-          <Notice tone="warning" title={`Tài khoản ${occurrence.account.name} đã lưu trữ. Chọn tài khoản đang dùng để tiếp tục.`} />
+          <Notice
+            tone="warning"
+            title={`Tài khoản ${occurrence.account.name} đã lưu trữ. Chọn tài khoản đang dùng để tiếp tục.`}
+          />
         ) : null}
         {rule.direction === "in" && !occurrence.confirmed ? (
           <p className="text-sm text-muted-foreground">
-            Khoản thu chưa xác nhận sẽ xuất hiện trong Kế hoạch. Sau khi xác nhận, khoản này được cộng vào dự báo.
+            Khoản thu chưa xác nhận sẽ xuất hiện trong Kế hoạch. Sau khi xác nhận, khoản này được
+            cộng vào dự báo.
           </p>
         ) : null}
 
         {canChange ? (
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant={editing ? "secondary" : "outline"} aria-expanded={editing} onClick={() => setEditing((v) => !v)} data-testid="occ-edit">
+            <Button
+              type="button"
+              variant={editing ? "secondary" : "outline"}
+              aria-expanded={editing}
+              onClick={() => setEditing((v) => !v)}
+              data-testid="occ-edit"
+            >
               Sửa lần này
             </Button>
             {occurrence.status !== "skipped" ? (
-              <Button type="button" variant="outline" onClick={() => setConfirm("skip")} data-testid="occ-skip">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirm("skip")}
+                data-testid="occ-skip"
+              >
                 Bỏ qua lần này
               </Button>
             ) : null}
             {occurrence.status === "modified" || occurrence.status === "skipped" ? (
-              <Button type="button" variant="outline" onClick={() => setConfirm("restore")} data-testid="occ-restore">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirm("restore")}
+                data-testid="occ-restore"
+              >
                 Dùng lại lịch gốc
               </Button>
             ) : null}
@@ -168,7 +209,13 @@ export function OccurrencePanel({
         )}
 
         {editing ? (
-          <form ref={formRef} noValidate onSubmit={save} className="flex flex-col gap-3 rounded-lg border border-border p-3" aria-label="Sửa lần này">
+          <form
+            ref={formRef}
+            noValidate
+            onSubmit={save}
+            className="flex flex-col gap-3 rounded-lg border border-border p-3"
+            aria-label="Sửa lần này"
+          >
             <div className="grid grid-cols-2 gap-3">
               <Field label="Ngày" error={firstError(all, "date")}>
                 {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
@@ -179,22 +226,40 @@ export function OccurrencePanel({
             </div>
             <Field label="Tài khoản" error={firstError(all, "accountId")}>
               {(p) => (
-                <NativeSelect {...p} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+                <NativeSelect
+                  {...p}
+                  value={accountId}
+                  onChange={(e) => setAccountId(e.target.value)}
+                >
                   <option value="">Chọn tài khoản</option>
-                  {accounts.filter((a) => !a.archived && a.type !== "credit_card").map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} · {ACCOUNT_TYPE_UI[a.type].label}
-                    </option>
-                  ))}
+                  {accounts
+                    .filter((a) => !a.archived && a.type !== "credit_card")
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} · {ACCOUNT_TYPE_UI[a.type].label}
+                      </option>
+                    ))}
                 </NativeSelect>
               )}
             </Field>
             <Field label="Ghi chú (không bắt buộc)">
-              {(p) => <Textarea {...p} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}
+              {(p) => (
+                <Textarea
+                  {...p}
+                  value={note}
+                  maxLength={500}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              )}
             </Field>
             {rule.direction === "in" ? (
               <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-                <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="size-4 accent-[var(--primary)]" />
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(e) => setConfirmed(e.target.checked)}
+                  className="size-4 accent-[var(--primary)]"
+                />
                 Đã xác nhận
               </label>
             ) : null}
@@ -251,7 +316,10 @@ export function RuleLifecycleDialog({
   action: "pause" | "resume" | "end" | null;
   onOpenChange: (o: boolean) => void;
   today: LocalDate;
-  actions: Pick<RecurringActions, "pauseRecurringRule" | "resumeRecurringRule" | "endRecurringRule">;
+  actions: Pick<
+    RecurringActions,
+    "pauseRecurringRule" | "resumeRecurringRule" | "endRecurringRule"
+  >;
 }) {
   const router = useRouter();
   const form = useActionForm();
@@ -299,7 +367,13 @@ export function RuleLifecycleDialog({
           : actions.endRecurringRule({ ruleId: rule.id, endDate: date }),
     );
     if (r?.ok) {
-      toast.success(action === "pause" ? "Đã tạm dừng lịch." : action === "resume" ? "Đã tiếp tục lịch." : "Đã kết thúc lịch.");
+      toast.success(
+        action === "pause"
+          ? "Đã tạm dừng lịch."
+          : action === "resume"
+            ? "Đã tiếp tục lịch."
+            : "Đã kết thúc lịch.",
+      );
       onOpenChange(false);
       router.refresh();
     } else if (r && !r.ok && r.error.code === "CONFLICT") {
@@ -319,7 +393,11 @@ export function RuleLifecycleDialog({
       <Field label="Ngày hiệu lực" error={dateError}>
         {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
       </Field>
-      <section aria-live="polite" aria-busy={loading} className="rounded-lg border border-border p-3 text-sm">
+      <section
+        aria-live="polite"
+        aria-busy={loading}
+        className="rounded-lg border border-border p-3 text-sm"
+      >
         {loading ? (
           <p>Đang tính dự báo…</p>
         ) : action === "pause" ? (
@@ -339,15 +417,29 @@ export function RuleLifecycleDialog({
           </ul>
         ) : null}
         {preview && preview.keptMatched.length > 0 ? (
-          <p className="num mt-1">{preview.keptMatched.length} lần đã khớp vẫn giữ trong lịch sử.</p>
+          <p className="num mt-1">
+            {preview.keptMatched.length} lần đã khớp vẫn giữ trong lịch sử.
+          </p>
         ) : null}
       </section>
       <FormError message={form.formError} />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button type="button" variant="outline" data-cancel onClick={() => onOpenChange(false)} disabled={form.pending}>
+        <Button
+          type="button"
+          variant="outline"
+          data-cancel
+          onClick={() => onOpenChange(false)}
+          disabled={form.pending}
+        >
           Hủy
         </Button>
-        <Button type="button" variant={action === "end" ? "destructive" : "default"} onClick={submit} disabled={form.pending} data-testid="lifecycle-confirm">
+        <Button
+          type="button"
+          variant={action === "end" ? "destructive" : "default"}
+          onClick={submit}
+          disabled={form.pending}
+          data-testid="lifecycle-confirm"
+        >
           {form.pending ? "Đang lưu…" : action === "end" ? "Kết thúc lịch" : "Xác nhận"}
         </Button>
       </div>
