@@ -6,6 +6,7 @@ import { rangeContains } from "@/domain/dates";
 import { BudgetBarList, BudgetBarTable } from "@/components/charts/budget-bars";
 import { ChartFrame, LegendSwatch } from "@/components/charts/chart-frame";
 import { BalanceChartCard } from "@/components/cashflow/balance-chart-card";
+import { AlertsBanner } from "@/components/alerts/alerts-banner";
 import { AdvanceSummaryLine } from "@/components/budget/budget-panels";
 import { KpiCard } from "@/components/common/kpi-card";
 import { TextLink } from "@/components/common/text-link";
@@ -66,6 +67,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
         nav={vm.filter.nav}
       />
       <DataCoverageNotice nav={vm.filter.nav} today={today} />
+      <AlertsBanner context="overview" />
 
       {vm.isEmpty ? (
         <EmptyState

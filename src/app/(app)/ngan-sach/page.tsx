@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AlertsBanner } from "@/components/alerts/alerts-banner";
 import { BudgetView } from "@/components/budget/budget-view";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
 import { getPageContext, resolvePageFilter, type PageSearchParams } from "@/lib/ui/page-context";
@@ -43,15 +44,18 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
         resolveReviewFlag,
       }}
       filter={
-        <TimeFilterBar
-          filter={filter}
-          range={{ start: vm.period.start, endExclusive: vm.period.endExclusive }}
-          nav={vm.nav}
-          today={ctx.today}
-          payDay={ctx.payDay}
-          kinds={[ctx.defaultKind]}
-          key={range.start}
-        />
+        <>
+          <TimeFilterBar
+            filter={filter}
+            range={{ start: vm.period.start, endExclusive: vm.period.endExclusive }}
+            nav={vm.nav}
+            today={ctx.today}
+            payDay={ctx.payDay}
+            kinds={[ctx.defaultKind]}
+            key={range.start}
+          />
+          <AlertsBanner context="budget" />
+        </>
       }
     />
   );
