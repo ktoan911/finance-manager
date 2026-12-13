@@ -1,0 +1,168 @@
+# Triển khai: Vercel + Turso
+
+Tài liệu này chỉ **chuẩn bị**. Người triển khai là chủ dự án; các bước cần tài khoản của chủ dự án được đánh dấu **[CẦN TÀI KHOẢN]**. Không bước nào trong repo tự deploy hay tạo tài nguyên cloud.
+
+Quy tắc chung: không dán secret vào chat, issue, commit hay log. Secret chỉ nằm ở Vercel Environment Variables và trình quản lý mật khẩu của chủ dự án.
+
+## 1. Cơ sở dữ liệu Turso
+
+Cần hai DB tách biệt để dữ liệu preview/dev không bao giờ chạm production.
+
+**[CẦN TÀI KHOẢN]** Cài CLI và đăng nhập: `curl -sSfL https://get.tur.so/install.sh | bash` rồi `turso auth login`.
+
+```bash
+# DB production (chọn vùng gần Tokyo, ví dụ nrt)
+turso db create so-tien-prod --location nrt
+# DB riêng cho Preview + Development
+turso db create so-tien-dev --location nrt
+
+turso db show so-tien-prod --url     # libsql://so-tien-prod-<org>.turso.io
+turso db show so-tien-dev --url
+```
+
+### Token (quyền tối thiểu, có hạn)
+
+Dùng **token theo DB**, mỗi DB một token riêng, không dùng token cấp nhóm hay token toàn tổ chức:
+
+```bash
+turso db tokens create so-tien-prod --expiration 90d          # đọc/ghi, hết hạn sau 90 ngày
+turso db tokens create so-tien-dev  --expiration 90d
+# Chỉ để xem dữ liệu (ví dụ công cụ đọc/backup đọc): thêm --read-only
+turso db tokens create so-tien-prod --read-only --expiration 30d
+```
+
+- Ghi lịch gia hạn token (trước ngày hết hạn tạo token mới, cập nhật Vercel, redeploy, rồi `turso db tokens invalidate <db>` để thu hồi token cũ).
+- Nghi lộ token: tạo token mới ngay, cập nhật Vercel, redeploy, rồi `turso db tokens invalidate so-tien-prod`.
+- Token production chỉ được đặt ở scope **Production** trên Vercel (mục 2).
+
+## 2. Biến môi trường trên Vercel
+
+**[CẦN TÀI KHOẢN]** Vercel → Project → Settings → Environment Variables. Đặt từng biến cho đúng môi trường. Đánh dấu **Sensitive** cho biến bí mật. Không biến nào có tiền tố `NEXT_PUBLIC_`.
+
+| Biến                                        | Production                                         | Preview                       | Development                                |
+| ------------------------------------------- | -------------------------------------------------- | ----------------------------- | ------------------------------------------ |
+| `TURSO_DATABASE_URL`                        | URL `so-tien-prod`                                 | URL `so-tien-dev`             | `file:./.data/dev.db` (hoặc `so-tien-dev`) |
+| `TURSO_AUTH_TOKEN`                          | token `so-tien-prod`                               | token `so-tien-dev`           | để trống nếu dùng file                     |
+| `BETTER_AUTH_SECRET`                        | chuỗi riêng ≥ 32 ký tự (`openssl rand -base64 32`) | chuỗi **khác**                | tuỳ ý                                      |
+| `BETTER_AUTH_URL`                           | `https://<domain-production>`                      | xem ghi chú Preview           | `http://localhost:3000`                    |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | OAuth client production                            | cùng client hoặc client riêng | client dev                                 |
+| `OWNER_EMAIL`                               | email Google của chủ sở hữu                        | cùng email                    | cùng email                                 |
+| `AUTH_DEV_LOGIN`                            | **không đặt** (hoặc `0`)                           | không đặt                     | `1` nếu cần                                |
+| `APP_FIXED_NOW`                             | **không đặt** (bị cấm ở production)                | không đặt                     | tuỳ ý                                      |
+
+Lưu ý:
+
+- Ứng dụng **từ chối khởi động** nếu `AUTH_DEV_LOGIN=1` hoặc `APP_FIXED_NOW` có mặt khi `NODE_ENV=production`. Vercel đặt `NODE_ENV=production` cho cả Production lẫn Preview, nên **không đặt `AUTH_DEV_LOGIN=1` ở Preview**.
+- Preview: URL thay đổi theo từng deployment nên đăng nhập Google trên Preview cần redirect URI cố định. Cách đơn giản: bỏ Google ở Preview, chỉ dùng Preview để xem build; hoặc gán domain preview cố định (Vercel → Domains → gán nhánh) và đặt `BETTER_AUTH_URL` theo domain đó. Preview luôn dùng DB `so-tien-dev`, không bao giờ dùng DB production.
+- Sau khi đổi biến, phải redeploy mới có hiệu lực.
+
+## 3. Google OAuth cho production
+
+**[CẦN TÀI KHOẢN]** Google Cloud Console → APIs & Services → Credentials → OAuth client (Web application). Xem thêm mục "Xác thực" trong `README.md`.
+
+- Authorized redirect URI production: `https://<domain-production>/api/auth/callback/google`
+- Local: `http://localhost:3000/api/auth/callback/google`
+- Nếu dùng domain preview cố định, thêm `https://<domain-preview>/api/auth/callback/google`.
+- Authorized JavaScript origins: `https://<domain-production>`.
+- OAuth consent screen: để Testing và thêm email chủ sở hữu vào Test users, hoặc Publish. Dù cấu hình thế nào, ứng dụng vẫn chỉ cho đúng `OWNER_EMAIL` đã xác minh vào.
+
+## 4. Migration
+
+Migration nằm ở `drizzle/` và được commit. Áp dụng **thủ công từ máy chủ dự án, trước khi promote** bản mới lên production (Vercel không tự chạy migration).
+
+Thứ tự an toàn cho mỗi lần phát hành:
+
+1. Nhánh đã qua `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
+2. **Backup trước** (mục 5): tạo branch/điểm khôi phục hoặc `.dump`.
+3. Thử migration trên DB dev: `TURSO_DATABASE_URL=<url so-tien-dev> TURSO_AUTH_TOKEN=<token dev> pnpm db:migrate`.
+4. Deploy bản mới ở dạng **không promote** (Vercel: tắt auto-assign production domain hoặc dùng Preview deployment trỏ DB dev). Chạy `pnpm smoke` vào URL đó.
+5. Chạy migration production: `TURSO_DATABASE_URL=<url so-tien-prod> TURSO_AUTH_TOKEN=<token prod> pnpm db:migrate` (đặt biến ngay trong lệnh hoặc `export` tạm, không ghi vào file).
+6. Promote deployment lên Production (Vercel → Deployments → Promote to Production).
+7. Chạy smoke test (mục 6).
+
+Nguyên tắc: migration phải **tương thích ngược một bản** (bản code cũ vẫn chạy được trên schema mới) để rollback code không cần rollback schema. Thêm cột/bảng thì an toàn; xoá/đổi tên cột phải làm qua hai bản phát hành (thêm mới + chuyển dữ liệu, rồi mới xoá).
+
+### Migration lỗi
+
+- Không promote. Production vẫn chạy bản cũ trên schema cũ hoặc đã migrate một phần.
+- Đọc lỗi (`pnpm db:migrate` in tên bảng, không in giá trị). Kiểm tra trạng thái: `turso db shell so-tien-prod "SELECT * FROM __drizzle_migrations"` và `.schema`.
+- Lỗi **trước** khi có thay đổi nào áp dụng: sửa file migration (nhánh mới), thử lại trên dev rồi chạy lại.
+- Lỗi **giữa chừng** (một số câu lệnh đã chạy): không chạy lại mù quáng. Khôi phục từ điểm backup bước 2 (mục 5) vào DB mới, kiểm tra, rồi chuyển `TURSO_DATABASE_URL` sang DB đã khôi phục, hoặc viết migration sửa tay đã thử trên bản khôi phục dev.
+- Ghi lại sự cố và nguyên nhân vào `docs/` hoặc issue.
+
+## 5. Backup và khôi phục
+
+**[CẦN TÀI KHOẢN]** Mọi lệnh `turso` cần đăng nhập tài khoản chủ dự án.
+
+### Mức 1: Point-in-time recovery (PITR) của Turso
+
+Turso giữ lịch sử để khôi phục DB về một thời điểm (thời gian lưu phụ thuộc gói, kiểm tra trong bảng giá/tài liệu Turso hiện hành). Khôi phục bằng cách tạo DB mới từ một thời điểm, không ghi đè DB cũ:
+
+```bash
+turso db create so-tien-restore-$(date +%Y%m%d) --from-db so-tien-prod --timestamp 2026-12-13T03:00:00Z
+```
+
+Trước mỗi lần migration production: tạo bản sao ngay lúc đó để có điểm quay lại đã đặt tên (`--from-db so-tien-prod` không kèm `--timestamp` lấy trạng thái hiện tại), xoá sau khi phát hành ổn định.
+
+### Mức 2: `.dump` định kỳ ra file
+
+Lịch gợi ý: hàng tuần và trước mỗi migration production. Lưu file ở nơi **mã hoá**, ngoài repo (file dump chứa dữ liệu tài chính thật; `.gitignore` đã chặn `.data/` và `*.db`, và `pnpm check:secrets` sẽ báo nếu bị commit).
+
+```bash
+umask 077
+turso db shell so-tien-prod .dump > so-tien-prod-$(date +%Y%m%d-%H%M).sql
+sha256sum so-tien-prod-*.sql > SHA256SUMS      # lưu cùng nơi để kiểm tra toàn vẹn
+```
+
+### Khôi phục thử (làm ít nhất mỗi quý, và trước lần dùng đầu tiên)
+
+Luôn thử vào DB tạm, không bao giờ vào production:
+
+```bash
+turso db create so-tien-restore-test --location nrt
+turso db shell so-tien-restore-test < so-tien-prod-YYYYMMDD-HHMM.sql
+turso db shell so-tien-restore-test "SELECT count(*) FROM transactions"     # so với số liệu gốc
+turso db shell so-tien-restore-test "PRAGMA integrity_check"
+turso db destroy so-tien-restore-test
+```
+
+Khôi phục thật: tạo DB mới từ dump (hoặc PITR), kiểm tra như trên, rồi đổi `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` production sang DB mới và redeploy. Giữ DB cũ đến khi chắc chắn rồi mới xoá.
+
+## 6. Smoke test sau deploy
+
+Chạy từ máy bất kỳ, không cần cookie, chỉ đọc:
+
+```bash
+pnpm smoke -- --url https://<domain-production>
+```
+
+Kiểm tra: `/` chuyển về `/login`; `/login` 200; `/api/*` (trừ auth) 401 kèm `Cache-Control: ...no-store`; header bảo mật (CSP, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, HSTS); `/api/auth/dev-login` 404; `get-session` không cookie không trả session. Thoát mã 1 nếu có kiểm tra hỏng.
+
+Kiểm tra tay (một lần mỗi phát hành, cần trình duyệt):
+
+1. Mở domain production ở cửa sổ ẩn danh → thấy `/login`.
+2. Đăng nhập bằng Google của `OWNER_EMAIL` → vào dashboard, có dữ liệu.
+3. Đăng nhập bằng một tài khoản Google khác → thấy "Tài khoản này không có quyền truy cập Sổ Tiền." và không có dữ liệu.
+4. Thêm rồi xoá một giao dịch thử (ngày hôm nay), số dư cập nhật đúng.
+
+Trước khi phát hành, ở máy dev: `pnpm build && pnpm check:secrets` (quét repo, lịch sử git, `.next/static`).
+
+## 7. Checklist rollback
+
+1. **Code**: Vercel → Deployments → chọn deployment ổn định gần nhất → _Promote to Production_ (hoặc _Instant Rollback_). Chạy lại smoke test.
+2. **Schema**: nếu migration tương thích ngược (mục 4) thì không cần làm gì. Nếu không: khôi phục DB từ điểm backup bước 2 (mục 5) sang DB mới, đổi biến env, redeploy.
+3. **Secret nghi lộ**: xoay `BETTER_AUTH_SECRET` (mọi session hiện có mất hiệu lực, chấp nhận được), `GOOGLE_CLIENT_SECRET`, và token Turso; redeploy.
+4. **Dữ liệu sai do lỗi code**: khôi phục PITR vào DB mới, so sánh, sửa dữ liệu có chọn lọc, không ghi đè mù.
+5. Ghi lại: thời điểm, nguyên nhân, người thực hiện, bài học.
+
+## 8. Bước cần tài khoản của chủ dự án (tóm tắt)
+
+- Tạo/đăng nhập Turso, tạo hai DB và token (mục 1, 5).
+- Tạo project Vercel, nối repo, đặt biến môi trường, gán domain (mục 2).
+- Tạo OAuth client trong Google Cloud, đặt redirect URI (mục 3).
+- Chạy migration production và promote (mục 4).
+
+## 9. Rủi ro còn lại
+
+- CSP dùng `'unsafe-inline'` cho script và style (Next inline bootstrap, Recharts/Radix style). Nâng cấp lên nonce qua proxy là bước làm cứng thêm; ranh giới bảo mật chính vẫn là `requireOwner*` trên mọi điểm vào server.
+- Chưa có CI trong repo: khi thêm `.github/workflows/ci.yml`, thêm bước `pnpm check:secrets` sau `pnpm build` (cần `fetch-depth: 0` ở `actions/checkout` để quét đủ lịch sử git).
