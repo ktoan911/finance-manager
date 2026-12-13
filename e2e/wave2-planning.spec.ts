@@ -137,10 +137,8 @@ test("Giao dịch → Khớp với kế hoạch", async ({ page }) => {
 test("D20: khớp với giao dịch khác số tiền bắt buộc chọn phần còn lại", async ({ page }) => {
   reseed();
   await page.goto("/dong-tien?tab=ke-hoach");
-  await page
-    .getByRole("button", { name: /^Thao tác với / })
-    .first()
-    .click();
+  // Kế hoạch chi trên ngân hàng: có giao dịch chi khác số tiền trong ±31 ngày.
+  await page.getByRole("button", { name: "Thao tác với Tiền điện" }).first().click();
   await page.getByRole("menuitem", { name: "Khớp với giao dịch" }).click();
   const panel = page.getByTestId("match-panel");
   await panel.getByRole("button", { name: "Tìm giao dịch", exact: true }).click();
