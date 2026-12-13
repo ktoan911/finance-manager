@@ -62,7 +62,7 @@ const date = (name: string) => text(name).$type<LocalDate>();
 
 /**
  * Luật lặp. Sinh `planned_items` qua `recurring_occurrences` (khóa (rule, ngày gốc) UNIQUE).
- * "Sửa cả chuỗi từ một mốc" = kết thúc luật cũ (`until_exclusive` = mốc) và tạo luật mới có
+ * "Sửa cả chuỗi từ một mốc" = kết thúc luật cũ (`end_date` = mốc − 1) và tạo luật mới có
  * `supersedes_rule_id` trỏ về luật cũ, `start_date` = mốc. Lần đã khớp/đã qua giữ nguyên.
  */
 export const recurringRules = sqliteTable(
@@ -79,7 +79,7 @@ export const recurringRules = sqliteTable(
       .references(() => accounts.id, { onDelete: "restrict" }),
     categoryId: text("category_id").references(() => categories.id, { onDelete: "restrict" }),
     frequency: text("frequency", { enum: RECURRENCE_FREQUENCIES }).notNull(),
-    /** Mỗi K tuần/tháng/năm (1 = mọi lần). `payday` luôn 1. */
+    /** Mỗi K tuần (1–52) / tháng (1–120); yearly và payday luôn 1. */
     interval: integer("interval").notNull().default(1),
     /** monthly/yearly: ngày 1–31 (29–31 dời về cuối tháng ngắn). */
     dayOfMonth: integer("day_of_month"),
@@ -88,8 +88,8 @@ export const recurringRules = sqliteTable(
     /** weekly: thứ ISO 1 = thứ Hai … 7 = Chủ nhật. */
     weekday: integer("weekday"),
     startDate: date("start_date").notNull(),
-    /** Mốc kết thúc nửa mở; NULL = không có ngày kết thúc. UI "ngày kết thúc bao gồm" = until − 1. */
-    untilExclusive: date("until_exclusive"),
+    /** Ngày kết thúc BAO GỒM (như `RecurrenceRule.endDate` của domain); NULL = không kết thúc. */
+    endDate: date("end_date"),
     /** Chỉ khoản thu: mỗi lần sinh ra được đánh dấu "Đã xác nhận" sẵn (D7). */
     autoConfirm: integer("auto_confirm", { mode: "boolean" }).notNull().default(false),
     note: text("note"),
@@ -114,7 +114,11 @@ export const recurringRules = sqliteTable(
     check("recurring_rules_name", textCheck(t.name, 80)),
     check("recurring_rules_amount", positiveYenCheck(t.amount)),
     check("recurring_rules_frequency", enumCheck(t.frequency, RECURRENCE_FREQUENCIES)),
-    check("recurring_rules_interval", intRangeCheck(t.interval, 1, 24)),
+    check("recurring_rules_interval", intRangeCheck(t.interval, 1, 120)),
+    check(
+      "recurring_rules_interval_by_frequency",
+      sql`(${t.frequency} = 'weekly' AND ${t.interval} <= 52) OR ${t.frequency} = 'monthly' OR ${t.interval} = 1`,
+    ),
     check("recurring_rules_day_of_month", intRangeCheck(t.dayOfMonth, 1, 31)),
     check("recurring_rules_month_of_year", intRangeCheck(t.monthOfYear, 1, 12)),
     check("recurring_rules_weekday", intRangeCheck(t.weekday, 1, 7)),
@@ -126,10 +130,10 @@ export const recurringRules = sqliteTable(
         OR (${t.frequency} = 'payday' AND ${t.dayOfMonth} IS NULL AND ${t.monthOfYear} IS NULL AND ${t.weekday} IS NULL AND ${t.interval} = 1)`,
     ),
     check("recurring_rules_start_date", realDateCheck(t.startDate)),
-    check("recurring_rules_until", realDateCheck(t.untilExclusive)),
+    check("recurring_rules_end_date", realDateCheck(t.endDate)),
     check(
-      "recurring_rules_until_after_start",
-      sql`${t.untilExclusive} IS NULL OR ${t.untilExclusive} > ${t.startDate}`,
+      "recurring_rules_end_after_start",
+      sql`${t.endDate} IS NULL OR ${t.endDate} >= ${t.startDate}`,
     ),
     check(
       "recurring_rules_auto_confirm",
@@ -143,7 +147,7 @@ export const recurringRules = sqliteTable(
   ],
 );
 
-/** Khoảng tạm dừng `[from_date, until_exclusive)`; NULL = dừng tới khi "Tiếp tục lịch". */
+/** Khoảng tạm dừng `[start, end_exclusive)` (= `RecurrencePause`); NULL = dừng tới khi "Tiếp tục lịch". */
 export const recurringRulePauses = sqliteTable(
   "recurring_rule_pauses",
   {
@@ -151,24 +155,24 @@ export const recurringRulePauses = sqliteTable(
     ruleId: text("rule_id")
       .notNull()
       .references(() => recurringRules.id, { onDelete: "cascade" }),
-    fromDate: date("from_date").notNull(),
-    untilExclusive: date("until_exclusive"),
+    start: date("start").notNull(),
+    endExclusive: date("end_exclusive"),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
   },
   (t) => [
-    check("recurring_rule_pauses_from", realDateCheck(t.fromDate)),
-    check("recurring_rule_pauses_until", realDateCheck(t.untilExclusive)),
+    check("recurring_rule_pauses_start", realDateCheck(t.start)),
+    check("recurring_rule_pauses_end", realDateCheck(t.endExclusive)),
     check(
       "recurring_rule_pauses_order",
-      sql`${t.untilExclusive} IS NULL OR ${t.untilExclusive} > ${t.fromDate}`,
+      sql`${t.endExclusive} IS NULL OR ${t.endExclusive} > ${t.start}`,
     ),
-    unique("recurring_rule_pauses_rule_from").on(t.ruleId, t.fromDate),
+    unique("recurring_rule_pauses_rule_start").on(t.ruleId, t.start),
   ],
 );
 
 /**
- * Ngoại lệ một lần, định danh bằng (luật, ngày gốc theo lịch). `override` lưu giá trị thay thế
+ * Ngoại lệ một lần (= `RecurrenceException`), định danh bằng (luật, ngày gốc). `modify` lưu giá trị thay thế
  * (NULL = giữ theo luật). Xóa ngoại lệ = "Dùng lại lịch gốc".
  */
 export const recurrenceExceptions = sqliteTable(
@@ -201,7 +205,7 @@ export const recurrenceExceptions = sqliteTable(
     ),
     check(
       "recurrence_exceptions_skip_has_no_override",
-      sql`${t.action} = 'override' OR (${t.overrideDate} IS NULL AND ${t.overrideAmount} IS NULL
+      sql`${t.action} = 'modify' OR (${t.overrideDate} IS NULL AND ${t.overrideAmount} IS NULL
         AND ${t.overrideAccountId} IS NULL AND ${t.overrideNote} IS NULL AND ${t.overrideConfirmed} IS NULL)`,
     ),
     unique("recurrence_exceptions_rule_occurrence").on(t.ruleId, t.occurrenceDate),

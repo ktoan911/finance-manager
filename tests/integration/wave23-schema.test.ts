@@ -118,9 +118,7 @@ describe("recurring rules", () => {
     await rejects(t.db.insert(plan.recurringRules).values({ ...rule, direction: "in" }));
     await rejects(t.db.insert(plan.recurringRules).values({ ...rule, autoConfirm: true }));
     await rejects(t.db.insert(plan.recurringRules).values({ ...rule, dayOfMonth: 32 }));
-    await rejects(
-      t.db.insert(plan.recurringRules).values({ ...rule, untilExclusive: "2026-12-01" }),
-    );
+    await rejects(t.db.insert(plan.recurringRules).values({ ...rule, endDate: "2026-11-30" }));
     await t.db.insert(plan.recurringRules).values({
       ...rule,
       id: "salary",
@@ -185,29 +183,25 @@ describe("recurring rules", () => {
       .insert(plan.recurrenceExceptions)
       .values({ ruleId: "r1", occurrenceDate: "2027-01-31", action: "skip" });
     await rejects(
-      t.db
-        .insert(plan.recurrenceExceptions)
-        .values({
-          ruleId: "r1",
-          occurrenceDate: "2027-01-31",
-          action: "override",
-          overrideAmount: 7_000,
-        }),
+      t.db.insert(plan.recurrenceExceptions).values({
+        ruleId: "r1",
+        occurrenceDate: "2027-01-31",
+        action: "modify",
+        overrideAmount: 7_000,
+      }),
     );
     await rejects(
-      t.db
-        .insert(plan.recurrenceExceptions)
-        .values({
-          ruleId: "r1",
-          occurrenceDate: "2027-02-28",
-          action: "skip",
-          overrideAmount: 7_000,
-        }),
+      t.db.insert(plan.recurrenceExceptions).values({
+        ruleId: "r1",
+        occurrenceDate: "2027-02-28",
+        action: "skip",
+        overrideAmount: 7_000,
+      }),
     );
     await t.db.insert(plan.recurrenceExceptions).values({
       ruleId: "r1",
       occurrenceDate: "2027-02-28",
-      action: "override",
+      action: "modify",
       overrideDate: "2027-03-01",
       overrideAmount: 7_200,
     });
@@ -392,19 +386,16 @@ describe("budget methods, template applications, kakeibo", () => {
 
 describe("CSV import (D13.5)", () => {
   it("profiles, batches and rows enforce idempotency and row shapes", async () => {
-    await t.db
-      .insert(imp.importProfiles)
-      .values({
-        id: "prof",
-        accountId: "bank",
-        name: "Sao kê ngân hàng",
-        encoding: "shift_jis",
-        mapping: '{"version":1}',
-      });
+    await t.db.insert(imp.importProfiles).values({
+      id: "prof",
+      accountId: "bank",
+      name: "Sao kê ngân hàng",
+      mapping: '{"version":1}',
+    });
     await rejects(
       t.db
         .insert(imp.importProfiles)
-        .values({ accountId: "bank", name: "Sao kê ngân hàng", encoding: "utf-8", mapping: "{}" }),
+        .values({ accountId: "bank", name: "Sao kê ngân hàng", mapping: "{}" }),
     );
     const batch = {
       id: "b1",
@@ -415,9 +406,16 @@ describe("CSV import (D13.5)", () => {
       fileSha256: SHA,
       fileSize: 100,
       encoding: "shift_jis" as const,
+      delimiter: "," as const,
       mapping: '{"version":1}',
     };
     await t.db.insert(imp.importBatches).values(batch);
+    await rejects(
+      t.exec(
+        "INSERT INTO import_batches (id, account_id, idempotency_key, file_name, file_sha256, file_size, encoding, delimiter, mapping, status, row_count, imported_count, skipped_count, error_count, duplicate_count, created_at) VALUES ('bx', 'bank', 'kx', 'f.csv', ?, 1, 'latin1', ',', '{}', 'draft', 0, 0, 0, 0, 0, 0)",
+        [SHA],
+      ),
+    );
     await rejects(t.db.insert(imp.importBatches).values({ ...batch, id: "b2" }));
     await rejects(
       t.db
@@ -432,41 +430,33 @@ describe("CSV import (D13.5)", () => {
 
     const row = {
       batchId: "b1",
-      lineNumber: 2,
+      line: 2,
       raw: '["2026/12/01","-6000","Quán cơm A"]',
       date: "2026-12-01" as const,
       signedAmount: -6_000,
-      status: "valid" as const,
+      status: "new" as const,
     };
     await t.db.insert(imp.importRows).values(row);
     await rejects(t.db.insert(imp.importRows).values(row));
-    await rejects(t.db.insert(imp.importRows).values({ ...row, lineNumber: 3, status: "error" }));
-    await t.db
-      .insert(imp.importRows)
-      .values({
-        ...row,
-        lineNumber: 3,
-        status: "error",
-        date: null,
-        signedAmount: null,
-        errors: '[{"column":"date","code":"invalid_date","message":"Ngày không hợp lệ"}]',
-      });
-    await rejects(t.db.insert(imp.importRows).values({ ...row, lineNumber: 4, signedAmount: 0 }));
-    await rejects(
-      t.db.insert(imp.importRows).values({ ...row, lineNumber: 5, decision: "keep_both" }),
-    );
-    await t.db
-      .insert(imp.importRows)
-      .values({
-        ...row,
-        lineNumber: 6,
-        status: "duplicate_suspect",
-        decision: "keep_both",
-        transactionId: "meal",
-      });
-    await rejects(
-      t.db.insert(imp.importRows).values({ ...row, lineNumber: 7, transactionId: "meal" }),
-    );
+    await rejects(t.db.insert(imp.importRows).values({ ...row, line: 3, status: "error" }));
+    await t.db.insert(imp.importRows).values({
+      ...row,
+      line: 3,
+      status: "error",
+      date: null,
+      signedAmount: null,
+      errors: '[{"column":"date","code":"invalid_date","message":"Ngày không hợp lệ"}]',
+    });
+    await rejects(t.db.insert(imp.importRows).values({ ...row, line: 4, signedAmount: 0 }));
+    await rejects(t.db.insert(imp.importRows).values({ ...row, line: 5, decision: "keep_both" }));
+    await t.db.insert(imp.importRows).values({
+      ...row,
+      line: 6,
+      status: "possible_duplicate",
+      decision: "keep_both",
+      transactionId: "meal",
+    });
+    await rejects(t.db.insert(imp.importRows).values({ ...row, line: 7, transactionId: "meal" }));
   });
 });
 
@@ -481,21 +471,19 @@ describe("rules, thresholds, sharing, refunds, reconciliation, restore", () => {
     };
     await t.db.insert(imp.categoryRules).values(r);
     await rejects(
-      t.db.insert(imp.categoryRules).values({ ...r, matchType: "regex", pattern: "a".repeat(101) }),
+      t.db.insert(imp.categoryRules).values({ ...r, matchType: "regex", pattern: "a".repeat(81) }),
     );
     await rejects(t.db.insert(imp.categoryRules).values({ ...r, pattern: "   " }));
   });
 
   it("alert thresholds: scope/category consistency and value ranges", async () => {
-    await t.db
-      .insert(imp.alertThresholds)
-      .values({
-        id: "th1",
-        scope: "category",
-        categoryId: "dining",
-        thresholdType: "percent",
-        value: 80,
-      });
+    await t.db.insert(imp.alertThresholds).values({
+      id: "th1",
+      scope: "category",
+      categoryId: "dining",
+      thresholdType: "percent",
+      value: 80,
+    });
     await rejects(
       t.db
         .insert(imp.alertThresholds)
@@ -514,26 +502,22 @@ describe("rules, thresholds, sharing, refunds, reconciliation, restore", () => {
     await t.db
       .insert(imp.alertThresholds)
       .values({ scope: "total", thresholdType: "amount", value: 150_000 });
-    await t.db
-      .insert(imp.alertEvents)
-      .values({
+    await t.db.insert(imp.alertEvents).values({
+      thresholdId: "th1",
+      periodId: "A",
+      level: "reached",
+      spentAtTrigger: 24_000,
+      limitAtTrigger: 30_000,
+      firstReachedAt: 1,
+    });
+    await rejects(
+      t.db.insert(imp.alertEvents).values({
         thresholdId: "th1",
         periodId: "A",
-        level: "reached",
-        spentAtTrigger: 24_000,
-        limitAtTrigger: 30_000,
-        firstReachedAt: 1,
-      });
-    await rejects(
-      t.db
-        .insert(imp.alertEvents)
-        .values({
-          thresholdId: "th1",
-          periodId: "A",
-          level: "exceeded",
-          spentAtTrigger: 31_000,
-          firstReachedAt: 2,
-        }),
+        level: "exceeded",
+        spentAtTrigger: 31_000,
+        firstReachedAt: 2,
+      }),
     );
   });
 
@@ -542,26 +526,22 @@ describe("rules, thresholds, sharing, refunds, reconciliation, restore", () => {
       { id: "an", name: "An" },
       { id: "binh", name: "Bình" },
     ]);
-    await t.db
-      .insert(imp.costShares)
-      .values({
-        id: "cs1",
+    await t.db.insert(imp.costShares).values({
+      id: "cs1",
+      kind: "split",
+      transactionId: "meal",
+      splitId: "meal_1",
+      totalAmount: 6_000,
+      myShare: 3_000,
+    });
+    await rejects(
+      t.db.insert(imp.costShares).values({
         kind: "split",
         transactionId: "meal",
         splitId: "meal_1",
         totalAmount: 6_000,
         myShare: 3_000,
-      });
-    await rejects(
-      t.db
-        .insert(imp.costShares)
-        .values({
-          kind: "split",
-          transactionId: "meal",
-          splitId: "meal_1",
-          totalAmount: 6_000,
-          myShare: 3_000,
-        }),
+      }),
     );
     await t.db.insert(imp.costShareParticipants).values([
       { id: "cp1", costShareId: "cs1", personId: "an", amount: 1_500 },
@@ -583,23 +563,19 @@ describe("rules, thresholds, sharing, refunds, reconciliation, restore", () => {
   });
 
   it("refund links: partial refunds per original line", async () => {
-    await t.db
-      .insert(imp.refundLinks)
-      .values({
+    await t.db.insert(imp.refundLinks).values({
+      refundTransactionId: "ref",
+      originalTransactionId: "meal",
+      originalSplitId: "meal_1",
+      amount: 1_000,
+    });
+    await rejects(
+      t.db.insert(imp.refundLinks).values({
         refundTransactionId: "ref",
         originalTransactionId: "meal",
         originalSplitId: "meal_1",
-        amount: 1_000,
-      });
-    await rejects(
-      t.db
-        .insert(imp.refundLinks)
-        .values({
-          refundTransactionId: "ref",
-          originalTransactionId: "meal",
-          originalSplitId: "meal_1",
-          amount: 1,
-        }),
+        amount: 1,
+      }),
     );
     await rejects(
       t.db
@@ -645,5 +621,28 @@ describe("rules, thresholds, sharing, refunds, reconciliation, restore", () => {
     await rejects(
       t.db.insert(imp.restoreRuns).values({ ...run, idempotencyKey: "k2", fileSchemaVersion: 2 }),
     );
+  });
+});
+
+describe("enum CHECKs stay in sync with contracts", () => {
+  it("every CSV_DELIMITERS / IMPORT_ENCODINGS value is accepted by import_batches", async () => {
+    const { CSV_DELIMITERS, IMPORT_ENCODINGS } = await import("@/contracts/wave3/enums");
+    let i = 0;
+    for (const delimiter of CSV_DELIMITERS) {
+      for (const encoding of IMPORT_ENCODINGS) {
+        i += 1;
+        await t.db.insert(imp.importBatches).values({
+          accountId: "bank",
+          idempotencyKey: `k-enum-${i}`,
+          fileName: "f.csv",
+          fileSha256: SHA,
+          fileSize: 1,
+          encoding,
+          delimiter,
+          mapping: '{"version":1}',
+        });
+      }
+    }
+    expect(i).toBe(CSV_DELIMITERS.length * IMPORT_ENCODINGS.length);
   });
 });

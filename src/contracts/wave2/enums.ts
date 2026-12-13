@@ -5,14 +5,16 @@ export const RECURRING_KINDS = ["bill", "salary", "other_expense", "other_income
 export type RecurringKind = (typeof RECURRING_KINDS)[number];
 
 /**
- * Tần suất. `payday` = theo ngày nhận lương trong Cài đặt (đọc lịch lương đang hiệu lực).
- * `interval` (mỗi K tuần/tháng/năm) áp cho weekly/monthly/yearly.
+ * Tần suất. weekly/monthly/yearly trùng `RecurrenceFrequency.kind` của src/domain/planning/recurrence.ts.
+ * `payday` = theo ngày nhận lương trong Cài đặt: backend đổi thành `{ kind: "monthly", dayOfMonth:
+ * payDay }` lúc mở rộng (domain không đọc Cài đặt), nên đổi ngày lương thì lịch tự theo.
  */
 export const RECURRENCE_FREQUENCIES = ["weekly", "monthly", "payday", "yearly"] as const;
 export type RecurrenceFrequency = (typeof RECURRENCE_FREQUENCIES)[number];
 
 /** Ngoại lệ một lần: bỏ qua lần đó, hoặc sửa ngày/số tiền/tài khoản/ghi chú/xác nhận. */
-export const RECURRENCE_EXCEPTION_ACTIONS = ["skip", "override"] as const;
+/** Trùng `RecurrenceException.kind` của domain/planning. */
+export const RECURRENCE_EXCEPTION_ACTIONS = ["skip", "modify"] as const;
 export type RecurrenceExceptionAction = (typeof RECURRENCE_EXCEPTION_ACTIONS)[number];
 
 /** Ngày trích nợ thẻ cùng tháng với ngày chốt hay tháng sau. */

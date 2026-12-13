@@ -1,9 +1,11 @@
 /** Enum Đợt 3 (phân tích, nhập liệu, sao lưu): nguồn duy nhất cho CHECK của `src/db/import-schema.ts` và Zod. */
 
-export const IMPORT_ENCODINGS = ["utf-8", "shift_jis"] as const;
+/** Trùng `CsvEncoding` của src/domain/import/encoding.ts. */
+export const IMPORT_ENCODINGS = ["utf-8", "utf-8-bom", "shift_jis"] as const;
 export type ImportEncoding = (typeof IMPORT_ENCODINGS)[number];
 
-export const CSV_DELIMITERS = ["comma", "semicolon", "tab"] as const;
+/** Trùng `Delimiter` của src/domain/import/csv.ts (ký tự thật). */
+export const CSV_DELIMITERS = [",", ";", "\t"] as const;
 export type CsvDelimiter = (typeof CSV_DELIMITERS)[number];
 
 /** `draft` = đã đọc/xem trước, chưa ghi giao dịch; `committed` = đã nhập; `abandoned` = bỏ. */
@@ -11,19 +13,19 @@ export const IMPORT_BATCH_STATUSES = ["draft", "committed", "abandoned"] as cons
 export type ImportBatchStatus = (typeof IMPORT_BATCH_STATUSES)[number];
 
 /**
- * Trạng thái kiểm của một dòng:
- * - `valid`: hợp lệ, chưa thấy trùng.
- * - `error`: lỗi dữ liệu (xem `errors`).
- * - `duplicate_exact`: trùng mã ngoài và chi tiết khớp ("Đã có").
- * - `duplicate_conflict`: trùng mã ngoài nhưng dữ liệu khác (khóa, cần xem đối chiếu).
- * - `duplicate_suspect`: chỉ trùng fingerprint (gợi ý, D13.5).
+ * Trạng thái kiểm của một dòng = `DuplicateVerdict` của src/domain/import/dedupe.ts + `error`:
+ * - `new`: hợp lệ, chưa thấy trùng.
+ * - `error`: lỗi dữ liệu (xem `errors`, dạng `RowIssue`).
+ * - `already_exists`: trùng mã ngoài và chi tiết khớp ("Đã có").
+ * - `external_id_conflict`: trùng mã ngoài nhưng dữ liệu khác (khóa, cần xem đối chiếu).
+ * - `possible_duplicate`: chỉ trùng fingerprint (gợi ý, D13.5) → được "Giữ cả hai".
  */
 export const IMPORT_ROW_STATUSES = [
-  "valid",
+  "new",
   "error",
-  "duplicate_exact",
-  "duplicate_conflict",
-  "duplicate_suspect",
+  "already_exists",
+  "external_id_conflict",
+  "possible_duplicate",
 ] as const;
 export type ImportRowStatus = (typeof IMPORT_ROW_STATUSES)[number];
 
@@ -31,7 +33,8 @@ export type ImportRowStatus = (typeof IMPORT_ROW_STATUSES)[number];
 export const IMPORT_ROW_DECISIONS = ["import", "skip", "keep_both"] as const;
 export type ImportRowDecision = (typeof IMPORT_ROW_DECISIONS)[number];
 
-export const CATEGORY_RULE_MATCH_TYPES = ["contains", "exact", "starts_with", "regex"] as const;
+/** Trùng `RuleMatchType` của src/domain/import/category-rules.ts. */
+export const CATEGORY_RULE_MATCH_TYPES = ["contains", "startsWith", "exact", "regex"] as const;
 export type CategoryRuleMatchType = (typeof CATEGORY_RULE_MATCH_TYPES)[number];
 
 export const ALERT_SCOPES = ["category", "total"] as const;

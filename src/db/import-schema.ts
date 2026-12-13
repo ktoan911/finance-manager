@@ -66,9 +66,7 @@ export const importProfiles = sqliteTable(
       .notNull()
       .references(() => accounts.id, { onDelete: "restrict" }),
     name: text("name").notNull(),
-    encoding: text("encoding", { enum: IMPORT_ENCODINGS }).notNull(),
-    delimiter: text("delimiter", { enum: CSV_DELIMITERS }).notNull().default("comma"),
-    hasHeader: integer("has_header", { mode: "boolean" }).notNull().default(true),
+    /** `ImportMapping` (version 1) của src/domain/import/mapping.ts, gồm hasHeader/encoding/delimiter. */
     mapping: text("mapping").notNull(),
     archivedAt: integer("archived_at"),
     createdAt: createdAtColumn(),
@@ -76,9 +74,6 @@ export const importProfiles = sqliteTable(
   },
   (t) => [
     check("import_profiles_name", textCheck(t.name, 60)),
-    check("import_profiles_encoding", enumCheck(t.encoding, IMPORT_ENCODINGS)),
-    check("import_profiles_delimiter", enumCheck(t.delimiter, CSV_DELIMITERS)),
-    check("import_profiles_has_header", boolCheck(t.hasHeader)),
     check(
       "import_profiles_mapping",
       sql`json_valid(${t.mapping}) AND json_type(${t.mapping}) = 'object'`,
@@ -104,8 +99,9 @@ export const importBatches = sqliteTable(
     fileName: text("file_name").notNull(),
     fileSha256: text("file_sha256").notNull(),
     fileSize: integer("file_size").notNull(),
+    /** Mã hóa thực dùng (kết quả `decodeCsvBytes`; `utf-8-bom` = có BOM). */
     encoding: text("encoding", { enum: IMPORT_ENCODINGS }).notNull(),
-    hadBom: integer("had_bom", { mode: "boolean" }).notNull().default(false),
+    delimiter: text("delimiter", { enum: CSV_DELIMITERS }).notNull(),
     /** Ảnh chụp mapping dùng cho lô (hồ sơ có thể đổi sau). */
     mapping: text("mapping").notNull(),
     status: text("status", { enum: IMPORT_BATCH_STATUSES }).notNull().default("draft"),
@@ -125,7 +121,8 @@ export const importBatches = sqliteTable(
     check("import_batches_sha", sha256Check(t.fileSha256)),
     check("import_batches_file_size", intRangeCheck(t.fileSize, 0, 50_000_000)),
     check("import_batches_encoding", enumCheck(t.encoding, IMPORT_ENCODINGS)),
-    check("import_batches_bom", boolCheck(t.hadBom)),
+    // `;` và tab viết bằng char(): drizzle-kit cắt chuỗi CHECK tại dấu `;`.
+    check("import_batches_delimiter", sql`${t.delimiter} IN (',', char(59), char(9))`),
     check(
       "import_batches_mapping",
       sql`json_valid(${t.mapping}) AND json_type(${t.mapping}) = 'object'`,
@@ -158,16 +155,19 @@ export const importRows = sqliteTable(
     batchId: text("batch_id")
       .notNull()
       .references(() => importBatches.id, { onDelete: "cascade" }),
-    /** Số dòng trong file (1 = dòng đầu, kể cả tiêu đề) để báo lỗi khớp với trình soạn thảo. */
-    lineNumber: integer("line_number").notNull(),
+    /** Dòng vật lý nơi bản ghi bắt đầu (`CsvRecord.line`, 1 = dòng đầu kể cả tiêu đề). */
+    line: integer("line").notNull(),
     raw: text("raw").notNull(),
     date: date("date"),
     /** Có dấu theo tác động lên tài khoản: âm = tiền ra, dương = tiền vào. */
     signedAmount: integer("signed_amount"),
     description: text("description"),
     externalId: text("external_id"),
-    /** Số dư theo sao kê sau dòng này (nếu file có cột số dư) — dùng cho đối soát. */
-    statementBalance: integer("statement_balance"),
+    note: text("note"),
+    /** Chữ danh mục trong tệp (`ImportedRow.categoryName`), backend tự ánh xạ sang category_id. */
+    categoryName: text("category_name"),
+    /** Số dư theo sao kê sau dòng này (`ImportedRow.balance`) — dùng cho đối soát. */
+    balance: integer("balance"),
     fingerprint: text("fingerprint"),
     suggestedCategoryId: text("suggested_category_id").references(() => categories.id, {
       onDelete: "set null",
@@ -177,27 +177,32 @@ export const importRows = sqliteTable(
     }),
     categoryId: text("category_id").references(() => categories.id, { onDelete: "restrict" }),
     status: text("status", { enum: IMPORT_ROW_STATUSES }).notNull(),
-    /** JSON mảng `{ column, code, message }`. */
+    /** JSON mảng `RowIssue` (`{ line, column, field, code, value, message }`). */
     errors: text("errors").notNull().default("[]"),
     /** Giao dịch đã có bị nghi/khớp trùng. */
     duplicateOfTransactionId: text("duplicate_of_transaction_id").references(
       () => transactions.id,
       { onDelete: "set null" },
     ),
-    /** Dòng khác trong cùng file có cùng fingerprint. */
-    duplicateOfLineNumber: integer("duplicate_of_line_number"),
+    /** Dòng khác trong cùng file bị trùng (`DuplicateMatch` nguồn `file`). */
+    duplicateOfLine: integer("duplicate_of_line"),
     decision: text("decision", { enum: IMPORT_ROW_DECISIONS }),
     transactionId: text("transaction_id")
       .unique()
       .references(() => transactions.id, { onDelete: "set null" }),
   },
   (t) => [
-    check("import_rows_line", intRangeCheck(t.lineNumber, 1, 10_000_000)),
+    check("import_rows_line", intRangeCheck(t.line, 1, 10_000_000)),
     check("import_rows_raw", sql`json_valid(${t.raw}) AND json_type(${t.raw}) = 'array'`),
     check("import_rows_date", realDateCheck(t.date)),
     check("import_rows_amount", yenCheck(t.signedAmount)),
     check("import_rows_amount_nonzero", sql`${t.signedAmount} IS NULL OR ${t.signedAmount} <> 0`),
-    check("import_rows_statement_balance", yenCheck(t.statementBalance)),
+    check("import_rows_balance", yenCheck(t.balance)),
+    check("import_rows_note", sql`${t.note} IS NULL OR length(${t.note}) <= 500`),
+    check(
+      "import_rows_category_name",
+      sql`${t.categoryName} IS NULL OR length(${t.categoryName}) <= 100`,
+    ),
     check(
       "import_rows_description",
       sql`${t.description} IS NULL OR length(${t.description}) <= 500`,
@@ -223,10 +228,10 @@ export const importRows = sqliteTable(
     ),
     check(
       "import_rows_keep_both_only_for_suspects",
-      sql`${t.decision} IS NOT 'keep_both' OR ${t.status} = 'duplicate_suspect'`,
+      sql`${t.decision} IS NOT 'keep_both' OR ${t.status} = 'possible_duplicate'`,
     ),
-    check("import_rows_dup_line", isIntegerCheck(t.duplicateOfLineNumber)),
-    unique("import_rows_batch_line").on(t.batchId, t.lineNumber),
+    check("import_rows_dup_line", isIntegerCheck(t.duplicateOfLine)),
+    unique("import_rows_batch_line").on(t.batchId, t.line),
     index("import_rows_fingerprint_idx").on(t.fingerprint),
   ],
 );
@@ -238,7 +243,7 @@ export const importRows = sqliteTable(
 /**
  * Quy tắc theo tên giao dịch, ưu tiên `priority` nhỏ trước (trên xuống). So sau khi chuẩn hóa
  * NFKC + bỏ khoảng trắng thừa + không phân biệt hoa thường, giữ dấu tiếng Việt.
- * `regex` giới hạn độ dài mẫu (chống ReDoS kiểm ở domain/import).
+ * `regex` ≤ 80 ký tự (`MAX_PATTERN_LENGTH`); mẫu nguy hiểm bị `validateRegexPattern` của domain/import chặn.
  */
 export const categoryRules = sqliteTable(
   "category_rules",
@@ -263,7 +268,7 @@ export const categoryRules = sqliteTable(
     check("category_rules_pattern", textCheck(t.pattern, 200)),
     check(
       "category_rules_regex_length",
-      sql`${t.matchType} <> 'regex' OR length(${t.pattern}) <= 100`,
+      sql`${t.matchType} <> 'regex' OR length(${t.pattern}) <= 80`,
     ),
     check("category_rules_priority", intRangeCheck(t.priority, 0, 100_000)),
     check("category_rules_enabled", boolCheck(t.enabled)),
