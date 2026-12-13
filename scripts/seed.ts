@@ -14,6 +14,7 @@ import * as schema from "../src/db/schema";
 import { fixedClock, todayInTokyo } from "../src/domain/dates";
 import { buildFixture } from "../src/fixtures/build-fixture";
 import { insertFixture } from "../src/fixtures/insert-fixture";
+import { insertWave3bSample } from "../src/fixtures/seed-wave3b";
 import { parseDatabaseEnv } from "../src/server/env-schema";
 import { loadProjectEnv } from "./lib/load-env";
 import { checkSeedTarget, redactUrl } from "./lib/seed-guard";
@@ -45,6 +46,7 @@ async function main() {
       return;
     }
     await insertFixture(db, fx, { reset: guard.reset });
+    await insertWave3bSample(db, fx); // chia tiền / nhận lại / hoàn tiền liên kết (D16.3)
     console.log(
       `[seed] today=${today}${guard.reset ? " (reset)" : ""}: ${fx.accounts.length} tài khoản, ` +
         `${fx.categories.length} danh mục, ${fx.transactions.length} giao dịch, ` +

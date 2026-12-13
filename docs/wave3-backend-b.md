@@ -21,7 +21,7 @@ Phần này ghi các quyết định thực hiện không có sẵn trong hợp 
 
 - `GET /api/export/transactions.csv?range&anchor|from&to&account&category&type&q&enc` (cùng tham số với trang Giao dịch, `enc=utf-8|utf-8-bom`, mặc định có BOM). Toàn bộ kết quả, không phân trang.
 - `GET /api/backup`: JSON `so-tien-backup` v1, đọc trong một transaction. Hàng được xuất bằng SQL thô theo khóa chính, nên hai lần xuất cho cùng nội dung (trừ `exportedAt`). `settings.id` (số) xuất dạng chuỗi để mọi bản ghi có `id` chuỗi (yêu cầu của `parseBackup`).
-- Khôi phục: `previewRestore` → `confirmRestore` (hai bước). **Server không lưu tệp giữa hai bước** (serverless), nên `confirmRestoreInputSchema` có thêm `content?` (client gửi lại tệp; server băm lại và đối chiếu `fileSha256`). Không gửi thì dùng bản đệm 15 phút của bước xem trước, hết hạn → `CONFLICT`.
+- Khôi phục: `previewRestore` → `confirmRestore` (hai bước). **Server không lưu tệp giữa hai bước** (serverless, D16.1): `confirmRestore` bắt buộc `content` + `previewHash`, server băm lại và so khớp, lệch → `CONFLICT`. Không còn bộ nhớ đệm.
 - `previewToken` = băm(`fileSha256` + trạng thái hiện tại): dữ liệu đổi sau xem trước → `CONFLICT`.
 - Ghi đè trong **một** `withWriteTransaction`: mở `ledger_reset_guard`, xóa theo thứ tự con → cha (bóc lá của khóa ngoại tự tham chiếu: phí chuyển, reversal, chuỗi luật định kỳ), chèn cha → con, đóng guard, ghi `restore_runs`. Lỗi bất kỳ ⇒ rollback toàn bộ.
 - Bảng, cột và tham chiếu chéo lấy từ schema Drizzle (hằng) nên không có SQL do người dùng điều khiển; giá trị luôn là tham số.

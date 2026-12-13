@@ -44,6 +44,7 @@ vi.mock("@/server/auth/require-owner", () => {
 import { GET as backupRoute } from "@/app/api/backup/route";
 import { GET as csvRoute } from "@/app/api/export/transactions.csv/route";
 import * as backupActions from "@/server/actions/backup";
+import * as transactionsActions from "@/server/actions/transactions";
 import * as sharingActions from "@/server/actions/sharing";
 import * as reportQueries from "@/server/queries/reports";
 import * as sharingQueries from "@/server/queries/sharing";
@@ -362,6 +363,129 @@ describe("chi hộ / chia tiền", () => {
 });
 
 // ---------------------------------------------------------------------------
+// D16.2: sửa giao dịch giữ id dòng tách
+// ---------------------------------------------------------------------------
+
+describe("updateTransaction giữ id dòng tách (D16.2)", () => {
+  const edit = (
+    dinner: Awaited<ReturnType<typeof sharedDinner>>["dinner"],
+    splits: unknown[],
+    amount: number,
+    extra = {},
+  ) =>
+    transactionsActions.updateTransaction({
+      id: dinner.transaction.id,
+      type: "expense",
+      date: "2026-12-10",
+      accountId: FX.accounts.bank,
+      amount,
+      merchant: MERCHANT,
+      splits,
+      ...extra,
+    } as never);
+
+  it("sửa số tiền một dòng: chia tiền còn nguyên, phần của tôi hấp thụ chênh lệch", async () => {
+    const { dinner, splitId } = await sharedDinner();
+    const res = await edit(
+      dinner,
+      [{ id: splitId, categoryId: FX.categories.dining, amount: 7000 }],
+      7000,
+    );
+    expect(res).toMatchObject({ ok: true });
+    const share = await sharingQueries.getCostShare({ transactionId: dinner.transaction.id });
+    expect(share.splitId).toBe(splitId);
+    expect(share.total).toBe(7000);
+    expect(share.myShare).toBe(4000);
+    expect(await count("cost_shares")).toBe(1);
+  });
+
+  it("giảm dưới phần đã chia cho người khác → CONFLICT, không đổi gì", async () => {
+    const { dinner, splitId } = await sharedDinner();
+    const res = await edit(
+      dinner,
+      [{ id: splitId, categoryId: FX.categories.dining, amount: 2000 }],
+      2000,
+    );
+    expect(res).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    const [row] = await t.db.$client
+      .execute(`SELECT amount FROM transaction_splits WHERE id = '${splitId}'`)
+      .then((r) => r.rows);
+    expect(Number(row!.amount)).toBe(6000);
+  });
+
+  it("bỏ dòng có chia tiền → CONFLICT kèm danh sách; confirmDetach gỡ", async () => {
+    const { dinner, splitId } = await sharedDinner();
+    const next = [{ categoryId: FX.categories.dining, amount: 6000 }]; // không id = dòng mới, dòng cũ bị bỏ
+    const res = await edit(dinner, next, 6000);
+    expect(res).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    if (!res.ok) expect(res.error.fieldErrors?.detach?.[0]).toContain(splitId);
+    expect(await count("cost_shares")).toBe(1);
+    const done = await edit(dinner, next, 6000, { confirmDetach: true });
+    expect(done).toMatchObject({ ok: true });
+    expect(await count("cost_shares")).toBe(0);
+    expect(await count("cost_share_participants")).toBe(0);
+  });
+
+  it("bỏ dòng có hoàn tiền liên kết → CONFLICT; confirmDetach gỡ liên kết", async () => {
+    const dinner = await addTx({
+      type: "expense",
+      date: "2026-12-10",
+      amount: 4000,
+      accountId: FX.accounts.bank,
+      merchant: MERCHANT,
+      splits: [{ categoryId: FX.categories.dining, amount: 4000 }],
+      idempotencyKey: key(),
+    });
+    const splitId = dinner.splits[0]!.id;
+    const refund = await addTx({
+      type: "refund",
+      date: "2026-12-12",
+      amount: 500,
+      accountId: FX.accounts.bank,
+      splits: [{ categoryId: FX.categories.dining, amount: 500 }],
+      idempotencyKey: key(),
+    });
+    await sharingActions.linkRefund({
+      refundTransactionId: refund.transaction.id,
+      originalTransactionId: dinner.transaction.id,
+      originalSplitId: splitId,
+      amount: 500,
+    });
+    const next = [{ categoryId: FX.categories.groceries, amount: 4000 }];
+    const res = await edit(dinner as never, next, 4000);
+    expect(res).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    expect(await count("refund_links")).toBe(1);
+    expect(await edit(dinner as never, next, 4000, { confirmDetach: true })).toMatchObject({
+      ok: true,
+    });
+    expect(await count("refund_links")).toBe(0);
+  });
+
+  it("id lạ → VALIDATION; thêm dòng mới giữ dòng cũ", async () => {
+    const { dinner, splitId } = await sharedDinner();
+    const bad = await edit(
+      dinner,
+      [{ id: "khong-ton-tai", categoryId: FX.categories.dining, amount: 6000 }],
+      6000,
+    );
+    expect(bad).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+    const ok2 = await edit(
+      dinner,
+      [
+        { id: splitId, categoryId: FX.categories.dining, amount: 6000 },
+        { categoryId: FX.categories.groceries, amount: 500 },
+      ],
+      6500,
+    );
+    expect(ok2).toMatchObject({ ok: true });
+    expect(await count("cost_shares")).toBe(1);
+    expect(
+      await count("transaction_splits WHERE transaction_id = '" + dinner.transaction.id + "'"),
+    ).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Báo cáo so sánh
 // ---------------------------------------------------------------------------
 
@@ -606,7 +730,7 @@ async function restoreInto(db: Db, content: string, idempotencyKey = key()) {
     const confirm = await backupActions.confirmRestore({
       idempotencyKey,
       previewHash: preview.data.previewHash,
-      content: original,
+      content,
       previewToken: preview.data.previewToken,
       confirmReplaceAll: true,
     });
@@ -862,9 +986,25 @@ describe("khôi phục", () => {
       content,
       previewToken: res.data.previewToken,
       confirmReplaceAll: true,
-      content,
     });
     expect(confirm).toMatchObject({ ok: false });
+  });
+
+  it("previewHash lệch so với content → CONFLICT, không ghi", async () => {
+    const original = await downloadBackup();
+    const preview = await backupActions.previewRestore({ fileName: "b.json", content: original });
+    if (!preview.ok) throw new Error("preview");
+    const tampered = original.replace('"appVersion": "0.1.0"', '"appVersion": "0.1.1"');
+    const before = await count("transactions");
+    const res = await backupActions.confirmRestore({
+      idempotencyKey: key(),
+      previewHash: preview.data.previewHash,
+      previewToken: preview.data.previewToken,
+      confirmReplaceAll: true,
+      content: tampered,
+    });
+    expect(res).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    expect(await count("transactions")).toBe(before);
   });
 
   it("tệp quá lớn bị từ chối", async () => {
@@ -941,5 +1081,23 @@ describe("D8: chưa đăng nhập bị chặn trước khi chạm DB", () => {
     state.getDbCalls = 0;
     await expect(call()).rejects.toThrow(/NEXT_REDIRECT/);
     expect(state.getDbCalls).toBe(0);
+  });
+});
+
+describe("seed Đợt 3B và reset dùng chung (D16.3)", () => {
+  it("nạp mẫu, tính đúng, rồi reset xóa sạch mọi bảng Đợt 3 và nạp lại được", async () => {
+    const { insertWave3bSample } = await import("@/fixtures/seed-wave3b");
+    const fx = buildFixture(TODAY);
+    await insertWave3bSample(t.db, fx);
+    const [comp] = computeAllShares(await loadSharingState(t.db));
+    expect(comp!.result.myShareNet).toBe(3000 - 250); // hoàn 500 chia theo tỷ lệ 3000/2000/1000
+    expect(sharingInvariantHolds(comp!.result)).toBe(true);
+    // reset + nạp lại (cả mẫu 3B) khi đã có dữ liệu Đợt 3 và reversal
+    await insertFixture(t.db, fx, { reset: true });
+    expect(await count("people")).toBe(0);
+    expect(await count("cost_shares")).toBe(0);
+    expect(await count("refund_links")).toBe(0);
+    await insertWave3bSample(t.db, fx);
+    expect(await count("people")).toBe(2);
   });
 });
