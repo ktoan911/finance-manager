@@ -45,7 +45,7 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pag
     : "du-bao";
   const { filter, range } = resolvePageFilter(params, ctx);
   const [vm, options, recurring] = await Promise.all([
-    getCashflow({ time: filter }),
+    getCashflow({ time: filter, accountIds: one(params.xem) ? [one(params.xem)!] : undefined }),
     getFormOptions(),
     getRecurringList({ time: filter }),
   ]);

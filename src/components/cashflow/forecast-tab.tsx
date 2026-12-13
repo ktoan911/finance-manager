@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Field, NativeSelect } from "@/components/forms/field";
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { AvailableComponentVM, CashflowVM, PlannedItemRef } from "@/contracts";
@@ -48,6 +50,15 @@ export function ForecastTab({
   onAddPlanned: () => void;
 }) {
   const today = vm.today;
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const scopeName = vm.accountScope?.length
+    ? vm.liquidAccounts
+        .filter((a) => vm.accountScope!.includes(a.id))
+        .map((a) => a.name)
+        .join(", ")
+    : null;
   const rows: ForecastRow[] = useMemo(() => {
     const base = buildBalanceRows(vm.series, {
       today,
@@ -124,7 +135,8 @@ export function ForecastTab({
           value={formatYen(vm.currentBalance)}
           caption={
             <span className="num">
-              Tính đến {fmtDate(today, today)} · {vm.liquidAccounts.length} tài khoản thanh khoản
+              Tính đến {fmtDate(today, today)} ·{" "}
+              {scopeName ?? `${vm.liquidAccounts.length} tài khoản thanh khoản`}
             </span>
           }
           action={
@@ -222,6 +234,37 @@ export function ForecastTab({
           ))}
         </Notice>
       ) : null}
+
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Tài khoản đang xem" className="w-full sm:w-72">
+          {(p) => (
+            <NativeSelect
+              {...p}
+              value={vm.accountScope?.[0] ?? ""}
+              onChange={(e) => {
+                const params = new URLSearchParams(searchParams.toString());
+                if (e.target.value) params.set("xem", e.target.value);
+                else params.delete("xem");
+                router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+              }}
+              data-testid="account-scope"
+            >
+              <option value="">Tất cả tài khoản thanh khoản</option>
+              {vm.liquidAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        </Field>
+        {scopeName ? (
+          <p className="pb-3 text-sm text-muted-foreground">
+            Số dư, biểu đồ và ngày thấp nhất chỉ tính {scopeName}. Còn tiêu được vẫn tính toàn bộ
+            thanh khoản.
+          </p>
+        ) : null}
+      </div>
 
       <p
         className="num flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground"
