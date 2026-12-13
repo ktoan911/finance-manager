@@ -196,7 +196,10 @@ export interface RestoreOutcome {
  */
 export async function confirmRestoreFromContent(
   db: Db,
-  input: ConfirmRestoreInput & { idempotencyKey: string },
+  input: Omit<ConfirmRestoreInput, "content" | "contentGzipBase64"> & {
+    idempotencyKey: string;
+    content: string;
+  },
   today: LocalDate,
   now: number = Date.now(),
 ): Promise<RestoreOutcome> {

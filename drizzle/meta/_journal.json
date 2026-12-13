@@ -64,6 +64,13 @@
       "when": 1797168857076,
       "tag": "0008_alert_cashflow_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797170344356,
+      "tag": "0009_rule_kind_transfer",
+      "breakpoints": true
     }
   ]
 }
