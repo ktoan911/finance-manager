@@ -267,7 +267,12 @@ export function parseYenInput(input: string, options: ParseYenOptions = {}): Par
  * Kết quả vượt giới hạn D3 → `YenRangeError`.
  */
 export function convertHalfEven(amount: Yen | number, rateNum: number, rateDen: number): Yen {
-  if (!Number.isSafeInteger(rateNum) || rateNum <= 0 || !Number.isSafeInteger(rateDen) || rateDen <= 0)
+  if (
+    !Number.isSafeInteger(rateNum) ||
+    rateNum <= 0 ||
+    !Number.isSafeInteger(rateDen) ||
+    rateDen <= 0
+  )
     throw new RangeError(`Tỷ giá phải là phân số nguyên dương: ${rateNum}/${rateDen}`);
   const a = BigInt(yen(amount));
   const num = a * BigInt(rateNum);
@@ -284,19 +289,21 @@ export function convertHalfEven(amount: Yen | number, rateNum: number, rateDen: 
 }
 
 /**
- * Quy đổi một nhóm số tiền mà tổng phải giữ bằng `convertHalfEven(tổng gốc)`: mỗi phần tử làm
- * tròn half-even, phần chênh do làm tròn dồn vào **phần tử cuối** (D18, giống D3).
+ * Quy đổi một nhóm số tiền mà tổng phải giữ bằng `target` (mặc định `convertHalfEven(tổng gốc)`):
+ * mỗi phần tử làm tròn half-even, phần chênh do làm tròn dồn vào **phần tử cuối** (D18, giống D3).
+ * `target` dùng khi tổng mới đã được chốt ở chỗ khác (ví dụ chia tiền theo dòng tách đã quy đổi).
  */
 export function convertGroupHalfEven(
   parts: readonly (Yen | number)[],
   rateNum: number,
   rateDen: number,
+  target?: Yen | number,
 ): Yen[] {
   if (parts.length === 0) return [];
   const total = parts.reduce<number>((acc, x) => acc + x, 0);
-  const target = convertHalfEven(total, rateNum, rateDen);
+  const goal = target ?? convertHalfEven(total, rateNum, rateDen);
   const converted = parts.map((x) => convertHalfEven(x, rateNum, rateDen) as number);
-  const diff = target - converted.reduce((acc, x) => acc + x, 0);
+  const diff = goal - converted.reduce((acc, x) => acc + x, 0);
   converted[converted.length - 1] = converted[converted.length - 1]! + diff;
   return converted.map((x) => yen(x));
 }

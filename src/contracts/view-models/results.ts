@@ -1,6 +1,7 @@
 /** Dữ liệu trả về trong `Result<T>` của các action. */
 import type { LocalDate } from "@/domain/dates";
-import type { Yen } from "@/domain/money";
+import type { Currency, Yen } from "@/domain/money";
+import type { CurrencyChangeMode } from "../enums";
 import type { AccountVM } from "./accounts";
 import type { BudgetMovementVM, BudgetLineAmounts } from "./budget";
 import type { PlannedItemRef } from "./common";
@@ -19,6 +20,24 @@ export interface UpdateSettingsResult {
   settings: SettingsVM["settings"];
   /** Khi đổi payDay/budgetMode: lịch mới áp dụng từ ngày này (D4); null nếu không đổi lịch. */
   scheduleEffectiveFrom: LocalDate | null;
+}
+
+/** D18: kết quả (hoặc xem trước khi `dryRun`) của "Đổi đơn vị tiền". */
+export interface ChangeCurrencyResult {
+  dryRun: boolean;
+  from: Currency;
+  to: Currency;
+  mode: CurrencyChangeMode;
+  rateNum: number | null;
+  rateDen: number | null;
+  /** Số bản ghi có số tiền bị đổi theo bảng (relabel: chỉ `settings`). */
+  affected: Record<string, number>;
+  affectedTotal: number;
+  /** Số kỳ đã chốt nhận cờ xem lại (0 khi `dryRun` hoặc relabel). */
+  flaggedPeriods: number;
+  /** null khi `dryRun`. */
+  changeId: string | null;
+  settings: SettingsVM["settings"];
 }
 
 export interface AccountResult {

@@ -124,7 +124,11 @@ export const changeCurrencyInputSchema = z
       ctx.addIssue({ code: "custom", path: ["rateNum"], message: "Nhập tỷ giá quy đổi" });
     }
     if (v.mode === "relabel" && (v.rateNum !== undefined || v.rateDen !== undefined)) {
-      ctx.addIssue({ code: "custom", path: ["rateNum"], message: "Chỉ đổi ký hiệu không dùng tỷ giá" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["rateNum"],
+        message: "Chỉ đổi ký hiệu không dùng tỷ giá",
+      });
     }
   });
 export type ChangeCurrencyInput = z.input<typeof changeCurrencyInputSchema>;

@@ -324,7 +324,10 @@ describe("sinking funds", () => {
     ];
     const next = (p: DateRange) =>
       stored.find((x) => x.start === p.endExclusive) ??
-      makeRange(p.endExclusive, `2027-${String(Number(p.endExclusive.slice(5, 7)) + 1).padStart(2, "0")}-10` as never);
+      makeRange(
+        p.endExclusive,
+        `2027-${String(Number(p.endExclusive.slice(5, 7)) + 1).padStart(2, "0")}-10` as never,
+      );
     const list = budgetPeriodsUntil(stored[0]!, "2027-03-24", next);
     expect(list.map((r) => r.start)).toEqual([
       "2026-11-25",

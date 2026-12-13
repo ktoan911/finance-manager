@@ -129,9 +129,16 @@ describe("D8: chưa đăng nhập bị chặn trước khi chạm DB", () => {
 
 describe("quỹ mục tiêu", () => {
   it("W2-5: lịch góp đếm kỳ theo D4c (kỳ đã lưu + lịch mới có kỳ chuyển tiếp), không theo payDay mới", async () => {
-    must(await goalsActions.updateGoal({ id: GOAL, targetAmount: 50_000, targetDate: "2027-03-24" }));
+    must(
+      await goalsActions.updateGoal({ id: GOAL, targetAmount: 50_000, targetDate: "2027-03-24" }),
+    );
     const before = (await goalsQueries.getGoalDetail({ goalId: GOAL })).goal.contributionPlan;
-    expect(before.map((x) => x.period.start)).toEqual([A, "2026-12-25", "2027-01-25", "2027-02-25"]);
+    expect(before.map((x) => x.period.start)).toEqual([
+      A,
+      "2026-12-25",
+      "2027-01-25",
+      "2027-02-25",
+    ]);
     must(await settingsActions.updateSettings({ payDay: 10 }));
     const after = (await goalsQueries.getGoalDetail({ goalId: GOAL })).goal.contributionPlan;
     // A, B đã lưu giữ mốc; kỳ chuyển tiếp 25/01–09/02; rồi theo ngày 10.
@@ -147,7 +154,14 @@ describe("quỹ mục tiêu", () => {
   });
 
   it("W2-4: sửa khoản chi nhỏ hơn số đã liên kết → quỹ chỉ bị trừ số thực chi; xóa → trả lại", async () => {
-    must(await goalsActions.holdToGoal({ idempotencyKey: key(), goalId: GOAL, periodStart: A, amount: 20_000 }));
+    must(
+      await goalsActions.holdToGoal({
+        idempotencyKey: key(),
+        goalId: GOAL,
+        periodStart: A,
+        amount: 20_000,
+      }),
+    );
     const tx = must(
       await txActions.createTransaction({
         type: "expense",
@@ -158,7 +172,9 @@ describe("quỹ mục tiêu", () => {
         splits: [{ categoryId: FX.categories.shopping, amount: 5_000 }],
       }),
     ).transaction;
-    must(await goalsActions.linkGoalSpending({ goalId: GOAL, transactionId: tx.id, amount: 5_000 }));
+    must(
+      await goalsActions.linkGoalSpending({ goalId: GOAL, transactionId: tx.id, amount: 5_000 }),
+    );
     expect(await held()).toBe(15_000);
     must(
       await txActions.updateTransaction({
