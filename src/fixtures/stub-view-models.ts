@@ -9,12 +9,14 @@ import type {
   AccountRef,
   AccountsVM,
   AccountVM,
+  AdvanceSummaryVM,
   AvailableComponentVM,
   BalancePointVM,
   BudgetLineAmounts,
   BudgetLineVM,
   BudgetMovementSideVM,
   BudgetMovementVM,
+  BudgetPeriodRefVM,
   BudgetPeriodVM,
   CashflowMilestoneVM,
   CashflowVM,
@@ -29,11 +31,19 @@ import type {
   PeriodRefVM,
   PlannedItemRef,
   SettingsVM,
+  TimeFilter,
   TransactionListQueryData,
   TransactionListVM,
   TransactionRowVM,
 } from "@/contracts";
-import { AppError, defaultTimeFilter, resolveTimeFilter, toDateRangeVM, yearOf } from "@/contracts";
+import {
+  AppError,
+  defaultTimeFilter,
+  resolveTimeFilter,
+  shiftTimeFilter,
+  toDateRangeVM,
+  yearOf,
+} from "@/contracts";
 import {
   addDays,
   diffDays,
@@ -41,6 +51,7 @@ import {
   maxDate,
   minDate,
   payPeriodContaining,
+  periodContaining,
   rangeContains,
   type DateRange,
   type LocalDate,
@@ -391,8 +402,20 @@ function cashflowPlanned(fx: Fixture, endExclusive: LocalDate) {
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id)));
 }
 
-function buildCashflow(fx: Fixture): CashflowVM {
+/** Bộ lọc mặc định theo budgetMode (D4a); `elapsed` = phần ≤ hôm nay (rỗng nếu ở tương lai). */
+function resolveStubFilter(fx: Fixture, time?: TimeFilter) {
+  const ctx = { payDay: fx.settings.payDay };
+  const filterTime = time ?? defaultTimeFilter(fx.today, fx.settings.budgetMode);
+  const range = resolveTimeFilter(filterTime, ctx);
+  const end = minDate(range.endExclusive, addDays(fx.today, 1));
+  const elapsed = { start: range.start, endExclusive: end > range.start ? end : range.start };
+  const anchor = filterTime.kind === "custom" ? filterTime.start : filterTime.anchor;
+  return { time: filterTime, range, elapsed, anchor };
+}
+
+function buildCashflow(fx: Fixture, time?: TimeFilter): CashflowVM {
   const today = fx.today;
+  const filter = resolveStubFilter(fx, time);
   const nextPayday = payPeriodContaining(today, fx.settings.payDay).endExclusive;
   const horizonEndExclusive = addDays(nextPayday, fx.settings.forecastExtraDays);
   const currentBalance = liquidBalanceAt(fx, today);
@@ -433,12 +456,8 @@ function buildCashflow(fx: Fixture): CashflowVM {
   }
   const availableUntilPayday = sumYen(components.map((c) => c.amount));
 
-  // Chuỗi thực tế: từ đầu kỳ hiện tại đến hôm nay.
-  const periodStart = payPeriodContaining(today, fx.settings.payDay).start;
-  const series: BalancePointVM[] = eachDayOfRange({
-    start: periodStart,
-    endExclusive: addDays(today, 1),
-  }).map((date) => {
+  // Chuỗi thực tế: khoảng lọc, cắt tại hết hôm nay (bộ lọc chỉ áp vào phần lịch sử).
+  const series: BalancePointVM[] = eachDayOfRange(filter.elapsed).map((date) => {
     const dayTx = liveTx(fx).filter((t) => t.date === date);
     const liquid = liquidAccounts(fx);
     let inflow = 0;
@@ -530,6 +549,7 @@ function buildCashflow(fx: Fixture): CashflowVM {
 
   return {
     today,
+    historyRange: toDateRangeVM(filter.elapsed, yearOf(today)),
     nextPayday,
     daysUntilPayday: diffDays(today, nextPayday),
     horizonEndExclusive,
@@ -550,24 +570,102 @@ function buildCashflow(fx: Fixture): CashflowVM {
   };
 }
 
+/** Tóm tắt ứng từ kỳ kế vào kỳ `row` (advance chưa bị đảo). */
+function advanceSummaryFor(fx: Fixture, row: BudgetPeriodRow | undefined): AdvanceSummaryVM | null {
+  if (!row) return null;
+  const nextRange = payPeriodContaining(row.endExclusive, fx.settings.payDay);
+  const nextRow = fx.budgetPeriods.find((p) => p.start === row.endExclusive);
+  if (!nextRow) return null;
+  const advances = fx.budgetMovements.filter(
+    (m) =>
+      m.kind === "advance" &&
+      m.toPeriodId === row.id &&
+      m.fromPeriodId === nextRow.id &&
+      !fx.budgetMovements.some((r) => r.reversesMovementId === m.id),
+  );
+  if (advances.length === 0) return null;
+  const nextBudget = computeStubBudget(fx, nextRow);
+  const L = lookup(fx);
+  const perCategory = new Map<string, number>();
+  for (const m of advances) {
+    const key = m.fromCategoryId ?? "";
+    perCategory.set(key, (perCategory.get(key) ?? 0) + m.amount);
+  }
+  const items = [...perCategory].map(([key, amount]) => {
+    const line = nextBudget.get(key);
+    return {
+      category: key ? categoryRef(L.category(key)) : null,
+      amount: yen(amount),
+      nextPeriodBase: line?.base ?? yen(0),
+      nextPeriodRemaining: line?.remaining ?? yen(0),
+    };
+  });
+  return {
+    nextPeriod: {
+      ...toDateRangeVM(
+        { start: nextRow.start, endExclusive: nextRow.endExclusive ?? nextRange.endExclusive },
+        yearOf(fx.today),
+      ),
+      periodId: nextRow.id,
+    },
+    owedToNextPeriod: sumYen(items.map((i) => i.amount)),
+    nextPeriodRemaining: sumYen(items.map((i) => i.nextPeriodRemaining)),
+    items,
+  };
+}
+
+/** Kỳ ngân sách chứa `anchor`: bản ghi đã lưu, hoặc kỳ ảo (id "") để xem trước theo mặc định. */
+function budgetPeriodAt(
+  fx: Fixture,
+  anchor: LocalDate,
+): { row: BudgetPeriodRow | undefined; period: BudgetPeriodRow } {
+  const row = periodRowContaining(fx, anchor);
+  if (row) return { row, period: row };
+  const range =
+    fx.settings.budgetMode === "calendar_month"
+      ? periodContaining("month", anchor, { payDay: fx.settings.payDay })
+      : payPeriodContaining(anchor, fx.settings.payDay);
+  return {
+    row: undefined,
+    period: {
+      id: "",
+      start: range.start,
+      endExclusive: range.endExclusive,
+      mode: fx.settings.budgetMode,
+      isTransition: false,
+      status: "open",
+      closedAt: null,
+      createdAt: 0,
+    },
+  };
+}
+
+function budgetPeriodRefFor(fx: Fixture, at: ReturnType<typeof budgetPeriodAt>): BudgetPeriodRefVM {
+  return { ...periodRef(fx, at.period, at.row), status: at.row?.status ?? "not_created" };
+}
+
 // ---------------------------------------------------------------------------
 // View-model công khai
 // ---------------------------------------------------------------------------
 
-export function fixtureCashflowVM(fx: Fixture): CashflowVM {
-  return buildCashflow(fx);
+export function fixtureCashflowVM(fx: Fixture, time?: TimeFilter): CashflowVM {
+  return buildCashflow(fx, time);
 }
 
-export function fixtureOverviewVM(fx: Fixture): OverviewVM {
-  const { current, previous, next } = fx.periods;
-  const cashflow = buildCashflow(fx);
-  const elapsed = diffDays(current.start, fx.today) + 1;
-  const thisRange = { start: current.start, endExclusive: addDays(fx.today, 1) };
+export function fixtureOverviewVM(fx: Fixture, time?: TimeFilter): OverviewVM {
+  const { current } = fx.periods;
+  const ctx = { payDay: fx.settings.payDay };
+  const filter = resolveStubFilter(fx, time);
+  const cashflow = buildCashflow(fx, filter.time);
+
+  // Chi tiêu: phần đã trôi qua của khoảng lọc, so với cùng mốc kỳ trước cùng loại.
+  const elapsedDays = diffDays(filter.elapsed.start, filter.elapsed.endExclusive);
+  const prevFull = resolveTimeFilter(shiftTimeFilter(filter.time, -1, ctx), ctx);
   const prevRange = {
-    start: previous.start,
-    endExclusive: minDate(addDays(previous.start, elapsed), previous.endExclusive),
+    start: prevFull.start,
+    endExclusive: minDate(addDays(prevFull.start, Math.max(elapsedDays, 0)), prevFull.endExclusive),
   };
-  const spentNow = spentByCategory(fx, thisRange);
+  const spentNow = spentByCategory(fx, filter.elapsed);
   const spentPrev = spentByCategory(fx, prevRange);
   const byCategory: CategorySpendComparisonVM[] = fx.categories
     .filter((c) => c.kind === "expense")
@@ -578,53 +676,21 @@ export function fixtureOverviewVM(fx: Fixture): OverviewVM {
     .filter((c) => c.current !== 0 || c.previous !== 0)
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
 
-  const currentRow = periodRowContaining(fx, fx.today);
-  const { lines } = currentRow ? budgetLines(fx, currentRow) : { lines: [] };
+  // Ngân sách + advanceSummary: kỳ đã lưu chứa ngày neo của bộ lọc (D4a).
+  const at = budgetPeriodAt(fx, filter.anchor);
+  const { lines } = budgetLines(fx, at.period);
   const totals = sumLines(lines);
-
-  const nextRow = fx.budgetPeriods.find((p) => p.start === next.start);
-  const advances =
-    currentRow && nextRow
-      ? fx.budgetMovements.filter(
-          (m) =>
-            m.kind === "advance" &&
-            m.toPeriodId === currentRow.id &&
-            m.fromPeriodId === nextRow.id &&
-            !fx.budgetMovements.some((r) => r.reversesMovementId === m.id),
-        )
-      : [];
-  let advanceSummary: OverviewVM["advanceSummary"] = null;
-  if (nextRow && advances.length > 0) {
-    const nextBudget = computeStubBudget(fx, nextRow);
-    const L = lookup(fx);
-    const perCategory = new Map<string, number>();
-    for (const m of advances)
-      perCategory.set(
-        m.fromCategoryId ?? "",
-        (perCategory.get(m.fromCategoryId ?? "") ?? 0) + m.amount,
-      );
-    const items = [...perCategory].map(([key, amount]) => {
-      const line = nextBudget.get(key);
-      return {
-        category: key ? categoryRef(L.category(key)) : null,
-        amount: yen(amount),
-        nextPeriodBase: line?.base ?? yen(0),
-        nextPeriodRemaining: line?.remaining ?? yen(0),
-      };
-    });
-    advanceSummary = {
-      nextPeriod: { ...toDateRangeVM(next, yearOf(fx.today)), periodId: nextRow.id },
-      owedToNextPeriod: sumYen(items.map((i) => i.amount)),
-      nextPeriodRemaining: sumYen(items.map((i) => i.nextPeriodRemaining)),
-      items,
-    };
-  }
 
   return {
     today: fx.today,
-    period: periodRef(fx, current, currentRow),
+    period: periodRef(fx, current, periodRowContaining(fx, fx.today)),
     nextPayday: cashflow.nextPayday,
     daysUntilPayday: cashflow.daysUntilPayday,
+    filter: {
+      time: filter.time,
+      range: toDateRangeVM(filter.range, yearOf(fx.today)),
+      anchor: filter.anchor,
+    },
     headline: {
       availableUntilPayday: cashflow.availableUntilPayday,
       currentBalance: cashflow.currentBalance,
@@ -632,13 +698,16 @@ export function fixtureOverviewVM(fx: Fixture): OverviewVM {
     },
     shortfall: cashflow.shortfall,
     spending: {
+      range: toDateRangeVM(filter.elapsed, yearOf(fx.today)),
       thisPeriod: compare(totalSpent(spentNow), totalSpent(spentPrev)),
       previousPeriod: toDateRangeVM(prevRange, yearOf(fx.today)),
       byCategory,
     },
-    incomeThisPeriod: incomeIn(fx, thisRange),
+    incomeInRange: incomeIn(fx, filter.elapsed),
     cashflowSeries: cashflow.series,
     budget: {
+      period: budgetPeriodRefFor(fx, at),
+      isPreview: at.row === undefined,
       lines,
       totals: {
         adjustedLimit: totals.adjustedLimit,
@@ -647,7 +716,7 @@ export function fixtureOverviewVM(fx: Fixture): OverviewVM {
       },
       overspentCount: lines.filter((l) => l.status === "over").length,
     },
-    advanceSummary,
+    advanceSummary: advanceSummaryFor(fx, at.row),
     upcoming: cashflow.plannedItems.filter((p) => p.date < cashflow.nextPayday),
     isEmpty: fx.transactions.length === 0,
   };
@@ -811,6 +880,9 @@ export function fixtureAccountsVM(fx: Fixture): AccountsVM {
         archivedAt: a.archivedAt,
         hasHistory: txs.length > 0 || fx.plannedItems.some((p) => p.accountId === a.id),
         transactionCount: txs.length,
+        pendingPlannedCount: fx.plannedItems.filter(
+          (p) => p.accountId === a.id && p.status === "planned",
+        ).length,
         lastActivityDate: last,
       };
     });
@@ -884,6 +956,7 @@ export function fixtureBudgetPeriodVM(fx: Fixture, anchor: LocalDate = fx.today)
     unassigned,
     totals: sumLines(lines),
     movements,
+    advanceSummary: advanceSummaryFor(fx, row),
     warnings: [
       ...lines
         .filter((l) => l.remaining < 0)

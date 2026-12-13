@@ -114,6 +114,28 @@ export interface PeriodClosingVM {
   overspent: { category: CategoryRef; remaining: Yen }[];
 }
 
+/** Kỳ ngân sách kèm trạng thái (`not_created` = chỉ tính theo lịch, chưa có bản ghi). */
+export type BudgetPeriodRefVM = PeriodRefVM & { status: PeriodStatus | "not_created" };
+
+/**
+ * "Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000": các khoản kỳ đang xem đã ứng từ kỳ KẾ TIẾP
+ * (advance chưa bị đảo, to = kỳ này, from = kỳ kế). Dùng ở Tổng quan và trang Ngân sách.
+ */
+export interface AdvanceSummaryVM {
+  nextPeriod: DateRangeVM & { periodId: string | null };
+  /** Tổng phải bù cho kỳ sau (Σ advance từ kỳ kế vào kỳ này). */
+  owedToNextPeriod: Yen;
+  /** Σ remaining của kỳ sau trên các danh mục bị ứng, trước các khoản chi mới. */
+  nextPeriodRemaining: Yen;
+  items: {
+    /** null = Chưa phân bổ. */
+    category: CategoryRef | null;
+    amount: Yen;
+    nextPeriodBase: Yen;
+    nextPeriodRemaining: Yen;
+  }[];
+}
+
 /**
  * D6a: kỳ chưa có bản ghi → trang hiện "chưa có ngân sách" + xem trước hạn mức lấy từ
  * `default_limit`; nút "Thiết lập ngân sách" gọi `setupBudgetPeriod`.
@@ -130,7 +152,7 @@ export interface BudgetSetupVM {
 export interface BudgetPeriodVM {
   today: LocalDate;
   /** `status = 'not_created'`: kỳ chỉ tính theo lịch, chưa có bản ghi (periodId = null). */
-  period: PeriodRefVM & { status: PeriodStatus | "not_created" };
+  period: BudgetPeriodRefVM;
   /**
    * true khi kỳ chưa tạo: `lines` là bản dự kiến với `base` = hạn mức mặc định,
    * nhãn UI "Dự kiến theo hạn mức mặc định".
@@ -146,6 +168,8 @@ export interface BudgetPeriodVM {
   totals: BudgetLineAmounts;
   /** Lịch sử movement chạm vào kỳ này, mới nhất trước. */
   movements: BudgetMovementVM[];
+  /** Như ở Tổng quan; null nếu kỳ này không ứng từ kỳ kế. */
+  advanceSummary: AdvanceSummaryVM | null;
   warnings: BudgetWarningVM[];
   reviewFlags: ReviewFlagVM[];
   closing: PeriodClosingVM;

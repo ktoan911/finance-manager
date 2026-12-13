@@ -1,6 +1,6 @@
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
-import type { AccountRef, PlannedItemRef } from "./common";
+import type { AccountRef, DateRangeVM, PlannedItemRef } from "./common";
 
 /**
  * Một dòng cấu thành con số "Còn tiêu được đến kỳ lương" (D7). `amount` có dấu:
@@ -55,9 +55,14 @@ export interface CashflowMilestoneVM {
   plannedItemId: string | null;
 }
 
-/** Màn Dòng tiền (và nguồn số cho Tổng quan). */
+/**
+ * Màn Dòng tiền (và nguồn số cho Tổng quan). Gọi `getCashflow({ time })`: bộ lọc CHỈ áp vào phần
+ * lịch sử (`historyRange`, các điểm `actual`); mọi con số còn lại luôn tính từ hôm nay.
+ */
 export interface CashflowVM {
   today: LocalDate;
+  /** Phần thực tế của `series`: khoảng lọc cắt tại hết hôm nay. */
+  historyRange: DateRangeVM;
   nextPayday: LocalDate;
   daysUntilPayday: number;
   /** Mốc cuối (nửa mở) của đường dự báo = ngày lương kế + tầm nhìn cấu hình. */

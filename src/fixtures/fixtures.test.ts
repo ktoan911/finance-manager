@@ -90,6 +90,41 @@ describe.each(TODAYS)("buildFixture(%s)", (today) => {
     expect(vm.headline.lowestProjected.date >= today).toBe(true);
   });
 
+  it("overview time filter: spending follows the filter, budget follows the anchor (D4a)", () => {
+    const month = fixtureOverviewVM(fx, { kind: "month", anchor: today });
+    expect(month.filter.time.kind).toBe("month");
+    expect(month.spending.range.start).toBe(today.slice(0, 8) + "01");
+    expect(month.budget.period.start).toBe(fx.periods.current.start);
+    expect(month.headline).toEqual(fixtureOverviewVM(fx).headline);
+    const far = fixtureOverviewVM(fx, {
+      kind: "payPeriod",
+      anchor: addDays(fx.periods.next.endExclusive, 40),
+    });
+    expect(far.budget.isPreview).toBe(true);
+    expect(far.budget.period.status).toBe("not_created");
+    expect(far.advanceSummary).toBeNull();
+  });
+
+  it("budget page carries the same advance summary; accounts count pending plans", () => {
+    const vm = fixtureBudgetPeriodVM(fx);
+    expect(vm.advanceSummary?.owedToNextPeriod).toBe(4_000);
+    expect(vm.advanceSummary?.nextPeriodRemaining).toBe(26_000);
+    const bank = fixtureAccountsVM(fx).accounts.find((a) => a.id === FX.accounts.bank)!;
+    expect(bank.pendingPlannedCount).toBe(
+      fx.plannedItems.filter((p) => p.accountId === FX.accounts.bank && p.status === "planned")
+        .length,
+    );
+    expect(bank.pendingPlannedCount).toBeGreaterThan(0);
+  });
+
+  it("cashflow history follows the filter only", () => {
+    const cf = fixtureCashflowVM(fx, { kind: "week", anchor: today });
+    const actual = cf.series.filter((p) => p.kind === "actual");
+    expect(actual[0]?.date).toBe(cf.historyRange.start);
+    expect(actual.at(-1)?.date).toBe(today);
+    expect(cf.availableUntilPayday).toBe(fixtureCashflowVM(fx).availableUntilPayday);
+  });
+
   it("cashflow components add up and exclude the next payday (half-open)", () => {
     const cf = fixtureCashflowVM(fx);
     expect(cf.components.reduce((a, c) => a + c.amount, 0)).toBe(cf.availableUntilPayday);

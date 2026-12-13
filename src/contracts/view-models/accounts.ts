@@ -17,6 +17,8 @@ export interface AccountVM {
   /** Có giao dịch/kế hoạch → chỉ lưu trữ được, không xóa (D5). */
   hasHistory: boolean;
   transactionCount: number;
+  /** Số khoản kế hoạch `planned` đang dùng tài khoản này (hộp thoại lưu trữ). */
+  pendingPlannedCount: number;
   /** Ngày giao dịch gần nhất. */
   lastActivityDate: LocalDate | null;
 }

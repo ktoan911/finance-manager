@@ -126,6 +126,7 @@ export function stubAccount(data: CreateAccountData, id: string): AccountVM {
     archivedAt: null,
     hasHistory: false,
     transactionCount: 0,
+    pendingPlannedCount: 0,
     lastActivityDate: null,
   };
 }
