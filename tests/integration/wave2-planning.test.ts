@@ -277,3 +277,186 @@ describe("recurring rules", () => {
     expect(list.generatedUntil >= "2027-04-12").toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Thẻ tín dụng
+// ---------------------------------------------------------------------------
+
+import * as cardActions from "@/server/actions/cards";
+import * as cardQueries from "@/server/queries/cards";
+
+const schedule = (extra: Record<string, unknown> = {}) => ({
+  cardAccountId: FX.accounts.card,
+  closingDay: 24,
+  paymentDay: 10,
+  paymentMonth: "next_month" as const,
+  paymentAccountId: FX.accounts.bank,
+  effectiveFrom: "2026-10-01",
+  ...extra,
+});
+
+async function cardStatements() {
+  return t.db
+    .select()
+    .from(p.cardStatements)
+    .where(eq(p.cardStatements.cardAccountId, FX.accounts.card))
+    .orderBy(p.cardStatements.statementCloseDate);
+}
+
+describe("card schedules and statements (D13.1, D13.3)", () => {
+  it("computes statements and one payment plan per unpaid statement, idempotently", async () => {
+    const vm = okData(await cardActions.setCardSchedule(schedule()));
+    expect(vm.schedule).toMatchObject({ closingDay: 24, paymentDay: 10 });
+    const current = vm.statements.find((x) => x.closeDate === "2026-12-24")!;
+    const cardCharges = await t.db
+      .select()
+      .from(s.transactions)
+      .where(eq(s.transactions.accountId, FX.accounts.card));
+    const inA = cardCharges
+      .filter((x) => x.date >= "2026-11-25" && x.date < "2026-12-25")
+      .reduce(
+        (sum, x) => sum + (x.type === "expense" ? x.amount : x.type === "refund" ? -x.amount : 0),
+        0,
+      );
+    expect(current).toMatchObject({ due: inA, closed: false, paymentDate: "2027-01-10" });
+    expect(current.plannedItem).toMatchObject({ date: "2027-01-10", amount: current.outstanding });
+
+    // Dư nợ hiện tại = −số dư thẻ.
+    const ledger = await cardQueries.getCardOverview({ accountId: FX.accounts.card });
+    const balance =
+      -18_400 +
+      cardCharges.reduce(
+        (sum, x) => sum + (x.type === "refund" ? x.amount : x.type === "expense" ? -x.amount : 0),
+        0,
+      ) +
+      (
+        await t.db
+          .select()
+          .from(s.transactions)
+          .where(eq(s.transactions.toAccountId, FX.accounts.card))
+      ).reduce((sum, x) => sum + x.amount, 0);
+    expect(ledger.totalDebt).toBe(-balance);
+
+    const plannedCount = async () => (await t.db.select().from(s.plannedItems)).length;
+    const before = await plannedCount();
+    okData(await cardActions.setCardSchedule(schedule()));
+    expect(await plannedCount()).toBe(before);
+    expect((await cardStatements()).length).toBe(vm.statements.filter((x) => x.closeDate).length);
+  });
+
+  it("schedule change regenerates only future unmatched plans; due date override round-trips", async () => {
+    okData(await cardActions.setCardSchedule(schedule()));
+    okData(
+      await cardActions.setCardSchedule(schedule({ effectiveFrom: "2027-01-01", paymentDay: 27 })),
+    );
+    const vm = await cardQueries.getCardOverview({ accountId: FX.accounts.card });
+    expect(vm.scheduleHistory).toHaveLength(2);
+    expect(vm.statements.find((x) => x.closeDate === "2026-12-24")!.paymentDate).toBe("2027-01-10");
+    const jan = await cardQueries.getCardStatement({
+      accountId: FX.accounts.card,
+      closeDate: "2027-01-24",
+    });
+    expect(jan.paymentDate).toBe("2027-02-27");
+
+    const dec = (await cardStatements()).find((x) => x.statementCloseDate === "2026-12-24")!;
+    okData(
+      await cardActions.overrideStatementDueDate({
+        statementId: dec.id,
+        paymentDueDate: "2027-01-12",
+      }),
+    );
+    let item = await t.db
+      .select()
+      .from(s.plannedItems)
+      .where(eq(s.plannedItems.id, dec.plannedItemId!))
+      .get();
+    expect(item!.date).toBe("2027-01-12");
+    okData(
+      await cardActions.overrideStatementDueDate({ statementId: dec.id, paymentDueDate: null }),
+    );
+    item = await t.db
+      .select()
+      .from(s.plannedItems)
+      .where(eq(s.plannedItems.id, dec.plannedItemId!))
+      .get();
+    expect(item!.date).toBe("2027-01-10");
+  });
+
+  it("links an existing manual plan instead of a second forecast line", async () => {
+    okData(await cardActions.setCardSchedule(schedule()));
+    const dec = (await cardStatements()).find((x) => x.statementCloseDate === "2026-12-24")!;
+    const generated = dec.plannedItemId!;
+    const vm = okData(
+      await cardActions.linkStatementPlannedItem({
+        statementId: dec.id,
+        plannedItemId: "plan_card_B",
+      }),
+    );
+    const st = vm.statements.find((x) => x.closeDate === "2026-12-24")!;
+    expect(st.plannedItem!.id).toBe("plan_card_B");
+    expect(st.plannedItem!.amount).toBe(st.outstanding);
+    const old = await t.db
+      .select()
+      .from(s.plannedItems)
+      .where(eq(s.plannedItems.id, generated))
+      .get();
+    expect(old!.status).toBe("cancelled");
+    const twice = await cardActions.linkStatementPlannedItem({
+      statementId: (await cardStatements()).find((x) => x.statementCloseDate === "2027-01-24")!.id,
+      plannedItemId: "plan_card_B",
+    });
+    expect(!twice.ok && twice.error.code).toBe("CONFLICT");
+  });
+
+  it("manual allocation beats FIFO and is validated", async () => {
+    okData(await cardActions.setCardSchedule(schedule()));
+    await t.db.insert(s.transactions).values({
+      id: "pay_extra",
+      type: "transfer",
+      date: TODAY,
+      amount: 3_000,
+      accountId: FX.accounts.bank,
+      toAccountId: FX.accounts.card,
+    });
+    const dec = (await cardStatements()).find((x) => x.statementCloseDate === "2026-12-24")!;
+    const vm = okData(
+      await cardActions.setManualPaymentAllocations({
+        paymentTransactionId: "pay_extra",
+        allocations: [{ statementId: dec.id, amount: 3_000 }],
+      }),
+    );
+    const st = vm.statements.find((x) => x.closeDate === "2026-12-24")!;
+    expect(st.allocations).toContainEqual({
+      paymentId: "pay_extra",
+      date: TODAY,
+      amount: 3_000,
+      manual: true,
+    });
+    const tooMuch = await cardActions.setManualPaymentAllocations({
+      paymentTransactionId: "pay_extra",
+      allocations: [{ statementId: dec.id, amount: 3_001 }],
+    });
+    expect(!tooMuch.ok && tooMuch.error.code).toBe("VALIDATION");
+    const notTransfer = await cardActions.setManualPaymentAllocations({
+      paymentTransactionId: "tx_0001",
+      allocations: [],
+    });
+    expect(!notTransfer.ok && notTransfer.error.code).toBe("VALIDATION");
+  });
+
+  it("rejects non-card accounts, invalid schedules and unauthenticated calls", async () => {
+    const bank = await cardActions.setCardSchedule(schedule({ cardAccountId: FX.accounts.bank }));
+    expect(!bank.ok && bank.error.code).toBe("VALIDATION");
+    const sameMonth = await cardActions.setCardSchedule(
+      schedule({ paymentMonth: "same_month", closingDay: 28, paymentDay: 31 }),
+    );
+    expect(!sameMonth.ok && sameMonth.error.code).toBe("VALIDATION");
+    state.authorized = false;
+    const denied = await cardActions.setCardSchedule(schedule());
+    expect(!denied.ok && denied.error.code).toBe("UNAUTHORIZED");
+    await expect(cardQueries.getCardOverview({ accountId: FX.accounts.card })).rejects.toThrow(
+      /login/,
+    );
+    expect(await t.db.select().from(p.cardSchedules)).toHaveLength(0);
+  });
+});
