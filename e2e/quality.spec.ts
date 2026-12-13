@@ -121,7 +121,8 @@ test.describe("thao tác ghi đổi dữ liệu thật", () => {
     await sheet.getByLabel("Tài khoản").selectOption({ index: 1 });
     await sheet.getByRole("button", { name: "Lưu kế hoạch" }).click();
     await expect(sheet).toBeHidden();
-    await page.reload();
+    // Đợt 2: danh sách kế hoạch nằm ở tab Kế hoạch.
+    await page.goto("/dong-tien?tab=ke-hoach");
     await expect(page.getByTestId("planned-table")).toContainText("Phí kiểm thử");
     await expect(page.getByTestId("planned-table")).toContainText("−¥4.321");
   });
