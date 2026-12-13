@@ -7,7 +7,12 @@
  *   → trả trong `issues`, kèm câu tiếng Việt hiển thị được ngay.
  */
 
-export type SavingsIssueCode = "term_exceeds_horizon" | "target_unreachable" | "out_of_range";
+export type SavingsIssueCode =
+  | "term_exceeds_horizon"
+  | "ordinary_rate_missing"
+  | "early_rate_missing"
+  | "target_unreachable"
+  | "out_of_range";
 
 export interface SavingsIssue {
   code: SavingsIssueCode;

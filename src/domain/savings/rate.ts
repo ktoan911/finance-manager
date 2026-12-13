@@ -23,15 +23,15 @@ const DENOMINATOR = BigInt(DAYS_PER_YEAR * RATE_SCALE);
 /** `true` nếu là số nguyên trong `[0, MAX_RATE_PPM]`. */
 export function isRatePpm(value: unknown): value is RatePpm {
   return (
-    typeof value === "number" &&
-    Number.isSafeInteger(value) &&
-    value >= 0 &&
-    value <= MAX_RATE_PPM
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MAX_RATE_PPM
   );
 }
 
 export function assertRatePpm(value: unknown, field = "ratePpm"): asserts value is RatePpm {
-  ensure(isRatePpm(value), `${field} phải là số nguyên trong [0, ${MAX_RATE_PPM}]: ${String(value)}`);
+  ensure(
+    isRatePpm(value),
+    `${field} phải là số nguyên trong [0, ${MAX_RATE_PPM}]: ${String(value)}`,
+  );
 }
 
 /**
@@ -59,7 +59,10 @@ export function interestForPeriod(
   toDate: LocalDate,
 ): Yen {
   ensure(isYen(principal) && principal >= 0, `principal phải là Yen ≥ 0: ${String(principal)}`);
-  ensure(isLocalDate(fromDate) && isLocalDate(toDate), `Ngày không hợp lệ: ${fromDate} → ${toDate}`);
+  ensure(
+    isLocalDate(fromDate) && isLocalDate(toDate),
+    `Ngày không hợp lệ: ${fromDate} → ${toDate}`,
+  );
   const days = diffDays(fromDate, toDate);
   ensure(days >= 0, `toDate phải ≥ fromDate: ${fromDate} → ${toDate}`);
   return interestForYenDays(BigInt(principal) * BigInt(days), ratePpm);
