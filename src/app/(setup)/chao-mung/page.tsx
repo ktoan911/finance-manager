@@ -1,0 +1,14 @@
+import type { Metadata } from "next";
+import { SetupWizard } from "@/components/onboarding/setup-wizard";
+import { completeOnboarding } from "@/server/actions/settings";
+import { requireOwner } from "@/server/auth/require-owner";
+import { getAppStatus } from "@/server/queries/settings";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Chào mừng" };
+
+export default async function WelcomePage() {
+  await requireOwner();
+  const status = await getAppStatus();
+  return <SetupWizard today={status.today} alreadyCompleted={status.onboardingCompleted} completeOnboarding={completeOnboarding} />;
+}

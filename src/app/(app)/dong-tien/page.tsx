@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Dòng tiền" };
 export default async function CashflowPage({ searchParams }: { searchParams: PageSearchParams }) {
   await requireOwner();
   const [params, ctx] = await Promise.all([searchParams, getPageContext()]);
-  const { filter } = resolvePageFilter(params, ctx);
+  const { filter, range } = resolvePageFilter(params, ctx);
   const [vm, options, recent] = await Promise.all([
     getCashflow({ time: filter }),
     getFormOptions(),
@@ -33,7 +33,7 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pag
       options={options}
       candidates={recent.items}
       actions={{ createPlannedItem, updatePlannedItem, cancelPlannedItem, matchPlannedItem }}
-      filter={<TimeFilterBar filter={filter} range={vm.historyRange} today={ctx.today} payDay={ctx.payDay} />}
+      filter={<TimeFilterBar filter={filter} range={range} today={ctx.today} payDay={ctx.payDay} />}
     />
   );
 }
