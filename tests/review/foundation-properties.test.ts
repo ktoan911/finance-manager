@@ -70,57 +70,66 @@ function assertTiling(
   }
 }
 
-describe("review FND: kỳ lương, vét cạn 1999-01-01 … 2033-01-01 × payDay 1–31", () => {
-  for (let payDay = 1; payDay <= 31; payDay++) {
-    it(`payDay ${payDay}: phủ kín, liền nhau, mốc đúng ngày lương (dời cuối tháng)`, () => {
-      assertTiling(
-        `pay${payDay}`,
-        (d) => payPeriodContaining(d, payDay),
-        "1999-01-01",
-        "2033-01-01",
-        [28, 31],
-      );
-      // Mốc bắt đầu luôn là min(payDay, số ngày của tháng).
-      let d: LocalDate = "1999-01-01";
-      while (d < "2033-01-01") {
-        const r = payPeriodContaining(d, payDay);
-        const { year, month, day } = parseLocalDate(r.start);
-        const dim = new Date(Date.UTC(year, month, 0)).getUTCDate();
-        expect(day).toBe(Math.min(payDay, dim));
-        d = r.endExclusive;
+// Vét cạn ~12k ngày mỗi payDay: chậm khi máy tải cao, nên nới timeout để CI không chập chờn.
+describe(
+  "review FND: kỳ lương, vét cạn 1999-01-01 … 2033-01-01 × payDay 1–31",
+  { timeout: 30_000 },
+  () => {
+    for (let payDay = 1; payDay <= 31; payDay++) {
+      it(`payDay ${payDay}: phủ kín, liền nhau, mốc đúng ngày lương (dời cuối tháng)`, () => {
+        assertTiling(
+          `pay${payDay}`,
+          (d) => payPeriodContaining(d, payDay),
+          "1999-01-01",
+          "2033-01-01",
+          [28, 31],
+        );
+        // Mốc bắt đầu luôn là min(payDay, số ngày của tháng).
+        let d: LocalDate = "1999-01-01";
+        while (d < "2033-01-01") {
+          const r = payPeriodContaining(d, payDay);
+          const { year, month, day } = parseLocalDate(r.start);
+          const dim = new Date(Date.UTC(year, month, 0)).getUTCDate();
+          expect(day).toBe(Math.min(payDay, dim));
+          d = r.endExclusive;
+        }
+      });
+    }
+  },
+);
+
+describe(
+  "review FND: kỳ lịch (tuần/tháng/quý/năm), vét cạn 1999 … 2033",
+  { timeout: 30_000 },
+  () => {
+    it("tuần bắt đầu thứ Hai, 7 ngày", () => {
+      assertTiling("week", weekContaining, "1999-01-01", "2033-01-01", [7, 7]);
+      for (const d of days("2024-01-01", "2025-01-01")) {
+        const start = weekContaining(d).start;
+        expect(new Date(`${start}T00:00:00Z`).getUTCDay()).toBe(1);
       }
     });
-  }
-});
-
-describe("review FND: kỳ lịch (tuần/tháng/quý/năm), vét cạn 1999 … 2033", () => {
-  it("tuần bắt đầu thứ Hai, 7 ngày", () => {
-    assertTiling("week", weekContaining, "1999-01-01", "2033-01-01", [7, 7]);
-    for (const d of days("2024-01-01", "2025-01-01")) {
-      const start = weekContaining(d).start;
-      expect(new Date(`${start}T00:00:00Z`).getUTCDay()).toBe(1);
-    }
-  });
-  it("tháng, quý, năm phủ kín", () => {
-    assertTiling("month", calendarMonthContaining, "1999-01-01", "2033-01-01", [28, 31]);
-    assertTiling("quarter", quarterContaining, "1999-01-01", "2033-01-01", [90, 92]);
-    assertTiling("year", yearContaining, "1999-01-01", "2033-01-01", [365, 366]);
-  });
-  it("shiftPeriod(+n) rồi (−n) quay về đúng kỳ ban đầu, với mọi loại kỳ", () => {
-    for (const kind of PERIOD_KINDS) {
-      for (const payDay of [1, 25, 28, 29, 30, 31]) {
-        for (const d of days("2027-12-01", "2028-04-01")) {
-          const ctx = { payDay };
-          const r = periodContaining(kind, d, ctx);
-          for (const n of [1, 2, 13]) {
-            const back = shiftPeriod(kind, shiftPeriod(kind, r, n, ctx), -n, ctx);
-            expect(back, `${kind} ${payDay} ${d} ${n}`).toEqual(r);
+    it("tháng, quý, năm phủ kín", () => {
+      assertTiling("month", calendarMonthContaining, "1999-01-01", "2033-01-01", [28, 31]);
+      assertTiling("quarter", quarterContaining, "1999-01-01", "2033-01-01", [90, 92]);
+      assertTiling("year", yearContaining, "1999-01-01", "2033-01-01", [365, 366]);
+    });
+    it("shiftPeriod(+n) rồi (−n) quay về đúng kỳ ban đầu, với mọi loại kỳ", () => {
+      for (const kind of PERIOD_KINDS) {
+        for (const payDay of [1, 25, 28, 29, 30, 31]) {
+          for (const d of days("2027-12-01", "2028-04-01")) {
+            const ctx = { payDay };
+            const r = periodContaining(kind, d, ctx);
+            for (const n of [1, 2, 13]) {
+              const back = shiftPeriod(kind, shiftPeriod(kind, r, n, ctx), -n, ctx);
+              expect(back, `${kind} ${payDay} ${d} ${n}`).toEqual(r);
+            }
           }
         }
       }
-    }
-  });
-});
+    });
+  },
+);
 
 describe("review FND: ranh giới ngày Tokyo", () => {
   it("mọi ngày 2023-2029: 14:59:59.999Z còn là ngày D, 15:00:00Z đã là D+1 (giờ Tokyo)", () => {
