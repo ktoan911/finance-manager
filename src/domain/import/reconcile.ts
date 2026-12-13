@@ -81,6 +81,29 @@ export interface ReconcileResult {
   reconciled: boolean;
 }
 
+/**
+ * Thứ tự dòng của sao kê: `asc` (cũ trước, mặc định) hoặc `desc` (mới nhất trước, nhiều ngân hàng Nhật xuất
+ * như vậy). Nhận dạng bằng chuỗi số dư giữa các dòng liền nhau (số dư sau dòng i+1 = số dư sau dòng i + số tiền
+ * dòng i+1 nếu xuôi, ngược lại nếu đảo); không đủ số dư thì dựa vào ngày đầu/cuối tệp.
+ */
+export function detectStatementOrder(statement: readonly StatementEntry[]): "asc" | "desc" {
+  const rows = [...statement].sort((a, b) => a.line - b.line);
+  let asc = 0;
+  let desc = 0;
+  for (let i = 0; i + 1 < rows.length; i++) {
+    const a = rows[i] as StatementEntry;
+    const b = rows[i + 1] as StatementEntry;
+    if (a.balance == null || b.balance == null) continue;
+    if (b.balance === a.balance + b.signedAmount) asc++;
+    if (a.balance === b.balance + a.signedAmount) desc++;
+  }
+  if (asc !== desc) return desc > asc ? "desc" : "asc";
+  const first = rows[0];
+  const last = rows[rows.length - 1];
+  if (first && last && first.date !== last.date) return first.date > last.date ? "desc" : "asc";
+  return "asc";
+}
+
 function emptyLineDiff(): LineDiff {
   return { missingInLedger: [], onlyInLedger: [], amountDiffers: [] };
 }
@@ -126,6 +149,7 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
     list.push(l);
     byDateLedger.set(l.date, list);
   }
+  const order = detectStatementOrder(input.statement);
   const byDateStatement = new Map<LocalDate, StatementEntry[]>();
   for (const s of input.statement) {
     if (compareDates(s.date, input.from) < 0 || compareDates(s.date, input.to) > 0) continue;
@@ -155,7 +179,11 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
 
     // Số dư sao kê của ngày = số dư của dòng cuối trong ngày có cột số dư (theo thứ tự dòng trong tệp).
     let stmtBalance: number | null = null;
-    for (const s of [...statement].sort((a, b) => a.line - b.line)) {
+    // Dòng sau cùng THEO THỜI GIAN trong ngày: cuối tệp nếu tệp cũ-trước, đầu tệp nếu mới-nhất-trước.
+    const chronological = [...statement].sort((a, b) =>
+      order === "asc" ? a.line - b.line : b.line - a.line,
+    );
+    for (const s of chronological) {
       if (s.balance !== undefined && s.balance !== null) stmtBalance = s.balance;
     }
     let carried = false;
