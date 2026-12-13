@@ -117,6 +117,8 @@ test("Nếu mua món này?: xem trước không ghi, đóng giữ nguyên dữ l
 test("Kế hoạch: lần định kỳ ảo (D19) hiện trong danh sách, khớp sẽ ghi lần đó rồi mở ngăn khớp", async ({
   page,
 }) => {
+  // Thao tác bỏ qua ở test trước đồng bộ cả luật; nạp lại seed để có lần ảo (D19).
+  reseed();
   await page.goto("/dong-tien?tab=ke-hoach");
   await expect(page.getByTestId("plan-tab")).toBeVisible();
   const virtual = page.getByTestId("virtual-list");
