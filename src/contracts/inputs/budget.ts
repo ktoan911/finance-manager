@@ -7,6 +7,7 @@ import {
   nonZeroYenSchema,
   positiveYenSchema,
   reasonSchema,
+  yenSchema,
 } from "../primitives";
 
 /**
@@ -70,6 +71,12 @@ export const transferBudgetInputSchema = z
     amount: positiveYenSchema,
     reason: reasonSchema,
     dryRun: dryRunSchema,
+    /**
+     * UI-12: "còn lại" của phía nguồn mà người dùng đã thấy ở bản xem trước. Có giá trị mà số còn
+     * lại lúc ghi khác → CONFLICT (kèm `details.currentSourceRemaining`), không ghi gì. Bỏ qua khi
+     * gửi lại cùng `idempotencyKey` đã ghi.
+     */
+    expectedSourceRemaining: yenSchema.optional(),
   })
   .superRefine((v, ctx) => {
     if (v.fromCategoryId === v.toCategoryId) {
@@ -98,6 +105,12 @@ export const advanceBudgetInputSchema = z
     amount: positiveYenSchema,
     reason: reasonSchema,
     dryRun: dryRunSchema,
+    /**
+     * UI-12: "còn lại" của phía nguồn mà người dùng đã thấy ở bản xem trước. Có giá trị mà số còn
+     * lại lúc ghi khác → CONFLICT (kèm `details.currentSourceRemaining`), không ghi gì. Bỏ qua khi
+     * gửi lại cùng `idempotencyKey` đã ghi.
+     */
+    expectedSourceRemaining: yenSchema.optional(),
   })
   .superRefine((v, ctx) => {
     if (v.fromPeriodStart <= v.toPeriodStart) {
