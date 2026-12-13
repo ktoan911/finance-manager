@@ -205,5 +205,12 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
   - **Occurrence định kỳ** được tính *ảo* từ luật cho mọi tầm nhìn khi đọc (dự báo, danh sách kế hoạch, Còn tiêu được). Chỉ ghi thành `planned_items` khi người dùng thao tác trên một lần cụ thể (sửa, bỏ qua, khớp, xác nhận). Lần đã ghi thay thế lần ảo cùng `occurrenceKey`.
   - **Nghĩa vụ trả thẻ** theo kỳ sao kê (D13.1) được tính khi đọc từ giao dịch thật của thẻ, gồm cả **dư nợ đầu** (đưa vào kỳ sao kê đầu tiên). Chỉ ghi khi người dùng ghi đè ngày trích, phân bổ tay, hoặc liên kết kế hoạch nhập tay.
   - Nguyên tắc chung giữ nguyên: query không ghi DB.
+- 2026-12-13 · **D20 – Khớp kế hoạch khác số tiền** (UI2 high). Đặc tả: "loại phần dự kiến **tương ứng** khỏi dự báo".
+  - Số thực tế ≥ số dự kiến: kế hoạch được khớp đủ và rời dự báo. Phần vượt hiển thị như chênh lệch thông tin.
+  - Số thực tế < số dự kiến: UI bắt buộc người dùng chọn (không có mặc định ngầm):
+    (a) **"Còn lại {chênh} vẫn dự kiến"**: kế hoạch khớp một phần; phần còn lại vẫn ở dự báo cùng ngày, hoặc ngày người dùng chọn.
+    (b) **"Đã xong, bỏ phần còn lại"**: kế hoạch đóng.
+    Backend: input `matchPlannedItem` thêm `remainder?: 'keep' | 'close'`. Khi số tiền lệch mà thiếu trường này thì trả `VALIDATION`. `keep` tạo khoản kế hoạch còn lại (liên kết với kế hoạch gốc) trong cùng transaction, idempotent theo khóa.
+  - Gợi ý khớp xếp theo độ lệch số tiền và ngày. Lệch số tiền > 20% thì hiện cảnh báo trước khi khớp.
 - 2026-12-13 · Chạy song song: điều phối merge phần nền móng đã commit (e69e7ec) vào `develop`, rồi khởi động backend/auth/frontend trước khi hợp đồng xong. Mỗi worker làm phần không phụ thuộc trước, rồi `git merge develop` khi được báo.
 - 2026-12-13 · Migration: trước khi có DB production, điều phối được phép xóa và sinh lại `drizzle/` từ schema đã gộp khi tích hợp các nhánh song song, để tránh xung đột số thứ tự/snapshot.
