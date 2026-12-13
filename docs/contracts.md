@@ -38,7 +38,13 @@ type Result<T> =
   | { ok: true; data: T; warnings?: Warning[]; replayed?: boolean }
   | {
       ok: false;
-      error: { code: ErrorCode; message: string; fieldErrors?: Record<string, string[]> };
+      error: {
+        code: ErrorCode;
+        message: string;
+        fieldErrors?: Record<string, string[]>;
+        /** Dữ liệu máy đọc được kèm lỗi (bổ sung UI-12). */
+        details?: Record<string, string | number | boolean | null>;
+      };
     };
 ```
 
@@ -204,3 +210,16 @@ Kết nối: `getDb()` (`src/db/client.ts`, server-only) bật `PRAGMA foreign_k
 
 - `updateTransaction`: mỗi dòng trong `splits` có thêm `id?` (cập nhật tại chỗ; không `id` = dòng mới; dòng hiện có vắng mặt = xóa) và có `confirmDetach?: boolean` ở cấp giao dịch. Dòng bị bỏ (hoặc giao dịch đổi sang loại không phải chi) đang có chia tiền / liên kết hoàn tiền → `CONFLICT` với `fieldErrors.detach` là danh sách; gửi lại với `confirmDetach: true` để gỡ. Dòng giữ lại đổi số tiền thì phần của chủ sở hữu trong bộ chia hấp thụ chênh lệch; nếu không đủ (nhỏ hơn phần đã chia người khác hoặc số đã hoàn liên kết) → `CONFLICT`.
 - `confirmRestore`: bắt buộc `content` (tệp đã xem trước) và `previewHash` (= `RestorePreviewVM.previewHash`); server băm lại `content`, lệch → `CONFLICT`. Không còn `fileSha256` trong input.
+
+## Bổ sung UI-12 (dạng thêm vào, tương thích ngược): chặn race khi ứng kỳ sau / chuyển ngân sách
+
+- `transferBudget` và `advanceBudget` nhận thêm `expectedSourceRemaining?: number`: số "còn lại" của phía nguồn mà người dùng đã thấy ở bản xem trước (`effects[].remainingBefore` của lần `dryRun`). Phía nguồn là (kỳ, `fromCategoryId`) với chuyển ngân sách, và (kỳ `fromPeriodStart`, `fromCategoryId`) với ứng kỳ sau. `null` nghĩa là Chưa phân bổ.
+- Server đọc lại số còn lại của nguồn **trong cùng transaction ghi**, ngay trước khi ghi. Nếu khác `expectedSourceRemaining` thì trả `CONFLICT` và không ghi gì. Lỗi kèm:
+  - `error.details = { expectedSourceRemaining, currentSourceRemaining }` để UI hiện số mới;
+  - `fieldErrors.expectedSourceRemaining = ["Hiện còn ¥…"]`.
+  
+  UI nên xem trước lại rồi hỏi xác nhận.
+- Vì các transaction ghi được xếp hàng, khi hai yêu cầu song song cùng gửi một số đã xem, yêu cầu ghi sau sẽ thấy số đã đổi và nhận `CONFLICT`.
+- Gửi lại một `idempotencyKey` đã ghi thì không kiểm, và vẫn trả `replayed: true`. Không gửi trường này thì hành vi giữ như cũ.
+- `AppErrorShape` có thêm `details?` (cùng kiểu với `Warning.details`). `AppError`/`DomainError` nhận `details` ở tham số thứ tư.
+

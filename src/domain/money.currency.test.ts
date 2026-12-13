@@ -6,6 +6,7 @@ import {
   defaultSavingsTaxProfile,
   formatMoney,
   formatYen,
+  GroupConversionError,
   isCurrency,
   NBSP,
   parseMoneyInput,
@@ -100,13 +101,27 @@ describe("convertGroupHalfEven", () => {
     const out = convertGroupHalfEven(parts, 1, 3);
     expect(out.reduce((a, b) => a + b, 0)).toBe(convertHalfEven(1000, 1, 3));
     expect(out).toEqual([111, 111, 111]);
-    const odd = convertGroupHalfEven([1, 1, 1], 1, 2); // each 0.5 → 0, total 1.5 → 2
-    expect(odd).toEqual([0, 0, 2]);
+    const odd = convertGroupHalfEven([1, 1, 1], 1, 2); // each 0.5, total 1.5 → 2 (largest remainder)
+    expect(odd).toEqual([1, 1, 0]);
   });
 
   it("accepts an explicit target", () => {
     expect(convertGroupHalfEven([500, 500], 1, 3, 334)).toEqual([167, 167]);
     expect(convertGroupHalfEven([], 1, 3)).toEqual([]);
+  });
+
+  it("R6-1: never pushes an item below 0 (largest remainder)", () => {
+    expect(convertGroupHalfEven([2_000_000, 1_500_000, 85_000, 0], 1, 170)).toEqual([
+      11765, 8823, 500, 0,
+    ]);
+    expect(convertGroupHalfEven([0, 0, 1], 1, 3)).toEqual([0, 0, 0]);
+    expect(convertGroupHalfEven([-5, -5], 1, 2)).toEqual([-3, -2]);
+  });
+
+  it("explicit target below the floors subtracts from the smallest remainders, never below 0", () => {
+    expect(convertGroupHalfEven([300, 300, 0], 1, 3, 199)).toEqual([99, 100, 0]);
+    expect(() => convertGroupHalfEven([3, 0], 1, 1, -1)).toThrow(GroupConversionError);
+    expect(() => convertGroupHalfEven([3, -1], 1, 1)).toThrow(GroupConversionError);
   });
 
   it("property: Σ output = target for many random groups", () => {
@@ -116,11 +131,18 @@ describe("convertGroupHalfEven", () => {
       return seed % n;
     };
     for (let i = 0; i < 300; i++) {
-      const parts = Array.from({ length: 1 + rand(6) }, () => 1 + rand(100_000));
+      const parts = Array.from({ length: 1 + rand(6) }, () =>
+        rand(4) === 0 ? 0 : 1 + rand(100_000),
+      );
       const [num, den] = [1 + rand(300), 1 + rand(300)];
       const out = convertGroupHalfEven(parts, num, den);
       const total = parts.reduce((a, b) => a + b, 0);
       expect(out.reduce((a, b) => a + b, 0)).toBe(convertHalfEven(total, num, den));
+      expect(out.every((x) => x >= 0)).toBe(true);
+      // Mỗi phần tử lệch tối đa 1 so với giá trị chính xác.
+      for (const [k, x] of out.entries()) {
+        expect(Math.abs(x - (parts[k]! * num) / den)).toBeLessThan(1);
+      }
     }
   });
 });

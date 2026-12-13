@@ -265,6 +265,11 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
             Xem giao dịch
           </Link>
         </DropdownMenuItem>
+        {a.type === "credit_card" ? (
+          <DropdownMenuItem asChild className="min-h-11">
+            <Link href={`/tai-khoan/${encodeURIComponent(a.id)}/the`}>Kỳ sao kê</Link>
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem asChild className="min-h-11">
           <Link href={`/tai-khoan/${encodeURIComponent(a.id)}/doi-soat`}>Đối soát</Link>
         </DropdownMenuItem>

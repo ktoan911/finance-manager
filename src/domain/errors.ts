@@ -12,11 +12,17 @@ export type FieldErrors = Record<string, string[]>;
 export class DomainError extends AppError {
   declare readonly code: DomainErrorCode;
 
-  constructor(code: DomainErrorCode, message: string, fieldErrors?: FieldErrors) {
+  constructor(
+    code: DomainErrorCode,
+    message: string,
+    fieldErrors?: FieldErrors,
+    details?: Record<string, string | number | boolean | null>,
+  ) {
     super(
       code,
       message,
       fieldErrors && Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined,
+      details,
     );
     this.name = "DomainError";
   }

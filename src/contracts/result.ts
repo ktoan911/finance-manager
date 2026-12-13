@@ -53,6 +53,11 @@ export interface AppErrorShape {
   message: string;
   /** Lỗi theo trường, khóa là đường dẫn trường (`"splits.0.amount"`), giá trị là các câu lỗi. */
   fieldErrors?: Record<string, string[]>;
+  /**
+   * Dữ liệu máy đọc được kèm lỗi (ví dụ CONFLICT do `expectedSourceRemaining` lệch:
+   * `{ currentSourceRemaining, expectedSourceRemaining }`).
+   */
+  details?: Record<string, string | number | boolean | null>;
 }
 
 export type Ok<T> = {
@@ -83,18 +88,26 @@ export function err(code: ErrorCode, message: string, fieldErrors?: Record<strin
 export class AppError extends Error {
   readonly code: ErrorCode;
   readonly fieldErrors?: Record<string, string[]>;
+  readonly details?: Record<string, string | number | boolean | null>;
 
-  constructor(code: ErrorCode, message: string, fieldErrors?: Record<string, string[]>) {
+  constructor(
+    code: ErrorCode,
+    message: string,
+    fieldErrors?: Record<string, string[]>,
+    details?: Record<string, string | number | boolean | null>,
+  ) {
     super(message);
     this.name = "AppError";
     this.code = code;
     if (fieldErrors) this.fieldErrors = fieldErrors;
+    if (details) this.details = details;
   }
 
   toShape(): AppErrorShape {
-    return this.fieldErrors
-      ? { code: this.code, message: this.message, fieldErrors: this.fieldErrors }
-      : { code: this.code, message: this.message };
+    const shape: AppErrorShape = { code: this.code, message: this.message };
+    if (this.fieldErrors) shape.fieldErrors = this.fieldErrors;
+    if (this.details) shape.details = this.details;
+    return shape;
   }
 }
 

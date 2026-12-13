@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ArrowRight, Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Ellipsis, Link2, Pencil, Plus, Trash2 } from "lucide-react";
 import type {
   DeleteTransactionInput,
   DeleteTransactionResult,
@@ -37,9 +37,14 @@ import { fmtDate, fmtDateFull } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 import { TransactionFilters } from "./transaction-filters";
 import { TransactionSheet } from "./transaction-sheet";
+import type { MatchActions } from "@/components/matching/match-panel";
+import { TransactionMatchPanel } from "@/components/matching/transaction-match-panel";
 import type { TransactionActions } from "./transaction-form";
 
-export interface TransactionListActions extends TransactionActions {
+export interface TransactionListActions
+  extends
+    TransactionActions,
+    Partial<Pick<MatchActions, "findMatchCandidates" | "matchPlannedItem">> {
   deleteTransaction: (input: DeleteTransactionInput) => Promise<Result<DeleteTransactionResult>>;
 }
 
@@ -84,11 +89,19 @@ function RowMenu({
   t,
   onEdit,
   onDelete,
+  onMatch,
 }: {
   t: TransactionRowVM;
   onEdit: () => void;
   onDelete: () => void;
+  /** Đợt 2: "Khớp với kế hoạch" (chỉ thu/chi/chuyển chưa khớp). */
+  onMatch?: () => void;
 }) {
+  const canMatch =
+    onMatch &&
+    !t.matchedPlannedItemId &&
+    !t.feeOfTransactionId &&
+    ["expense", "income", "transfer"].includes(t.type);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -105,6 +118,20 @@ function RowMenu({
           <Pencil aria-hidden="true" />
           Sửa giao dịch
         </DropdownMenuItem>
+        {canMatch ? (
+          <DropdownMenuItem onSelect={onMatch} className="min-h-11">
+            <Link2 aria-hidden="true" />
+            Khớp với kế hoạch
+          </DropdownMenuItem>
+        ) : null}
+        {t.matchedPlannedItemId ? (
+          <DropdownMenuItem asChild className="min-h-11">
+            <Link href="/dong-tien?tab=ke-hoach#ngoai">
+              <Link2 aria-hidden="true" />
+              Xem kế hoạch đã khớp
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onSelect={onDelete} variant="destructive" className="min-h-11">
           <Trash2 aria-hidden="true" />
           Xóa giao dịch
@@ -135,6 +162,7 @@ export function TransactionList({
   const { openQuickAdd } = useQuickAdd();
   const [editing, setEditing] = useState<TransactionRowVM | null>(null);
   const [viewing, setViewing] = useState<TransactionRowVM | null>(null);
+  const [matching, setMatching] = useState<TransactionRowVM | null>(null);
   const [deleting, setDeleting] = useState<TransactionRowVM | null>(null);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -275,7 +303,12 @@ export function TransactionList({
                       <AmountCell t={t} filteredByAccount={filteredByAccount} />
                     </td>
                     <td className="px-2 py-1 text-right">
-                      <RowMenu t={t} onEdit={() => setEditing(t)} onDelete={() => setDeleting(t)} />
+                      <RowMenu
+                        t={t}
+                        onEdit={() => setEditing(t)}
+                        onDelete={() => setDeleting(t)}
+                        onMatch={actions.findMatchCandidates ? () => setMatching(t) : undefined}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -306,7 +339,12 @@ export function TransactionList({
                           {accountText(t)} · {categoryText(t)}
                         </span>
                       </button>
-                      <RowMenu t={t} onEdit={() => setEditing(t)} onDelete={() => setDeleting(t)} />
+                      <RowMenu
+                        t={t}
+                        onEdit={() => setEditing(t)}
+                        onDelete={() => setDeleting(t)}
+                        onMatch={actions.findMatchCandidates ? () => setMatching(t) : undefined}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -475,6 +513,19 @@ export function TransactionList({
           </>
         ) : null}
       </ConfirmDialog>
+      {matching && actions.findMatchCandidates && actions.matchPlannedItem ? (
+        <TransactionMatchPanel
+          key={matching.id}
+          open
+          onOpenChange={(o) => !o && setMatching(null)}
+          transaction={matching}
+          today={today}
+          actions={{
+            findMatchCandidates: actions.findMatchCandidates,
+            matchPlannedItem: actions.matchPlannedItem,
+          }}
+        />
+      ) : null}
     </div>
   );
 }

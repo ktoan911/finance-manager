@@ -24,7 +24,7 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   { href: "/giao-dich", label: "Giao dịch", icon: ListOrdered },
   { href: "/ngan-sach", label: "Ngân sách", icon: Layers },
   { href: "/dong-tien", label: "Dòng tiền", icon: ChartNoAxesCombined },
-  { href: "/quy-muc-tieu", label: "Quỹ mục tiêu", icon: Target, soon: true },
+  { href: "/quy-muc-tieu", label: "Quỹ mục tiêu", icon: Target },
   { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn },
 ];
 
