@@ -19,7 +19,9 @@ import type { LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { LegendSwatch } from "@/components/charts/chart-frame";
-import { LowestLabel, axisYen } from "@/components/charts/balance-chart";
+import { LowestLabel } from "@/components/charts/balance-chart";
+import { axisMoney } from "@/lib/ui/money";
+import { useMoney } from "@/components/providers/currency-provider";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { fmtDate } from "@/lib/ui/format";
 import type { BalanceRow } from "@/lib/ui/balance-series";
@@ -163,6 +165,7 @@ export function ForecastChart({
 }) {
   const paydayInData = rows.some((r) => r.date === nextPayday);
   const isMobile = useMediaQuery("(max-width: 767px)");
+  const { currency } = useMoney();
   return (
     <div
       className={cn("h-60 w-full lg:h-80", className)}
@@ -186,7 +189,7 @@ export function ForecastChart({
             interval="preserveStartEnd"
           />
           <YAxis
-            tickFormatter={(v: number) => axisYen(v, isMobile)}
+            tickFormatter={(v: number) => axisMoney(v, isMobile, currency)}
             tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
             tickLine={false}
             axisLine={false}
