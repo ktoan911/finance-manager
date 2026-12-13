@@ -6,12 +6,15 @@ import {
   createCategoryRuleInputSchema,
   deleteAlertThresholdInputSchema,
   deleteCategoryRuleInputSchema,
+  dismissAlertInputSchema,
+  restoreAlertInputSchema,
   reorderCategoryRulesInputSchema,
   testCategoryRulesInputSchema,
   updateAlertThresholdInputSchema,
   updateCategoryRuleInputSchema,
   type AlertThresholdInput,
   type AlertThresholdVM,
+  type AlertVM,
   type CategoryRuleVM,
   type CreateCategoryRuleInput,
   type ReorderCategoryRulesInput,
@@ -23,6 +26,7 @@ import { getDb } from "@/db/client";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
 import { revalidateFinancialPages } from "@/server/action-support";
+import { getClock, getToday } from "@/server/clock";
 import { withWriteTransaction } from "@/server/repo";
 import * as alertsRepo from "@/server/repo/alerts";
 import * as rulesRepo from "@/server/repo/rules";
@@ -165,6 +169,49 @@ export async function deleteAlertThreshold(
     );
     revalidateFinancialPages();
     return ok({ id: parsed.data.id });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/**
+ * Ẩn cảnh báo đã xem (kỳ hiện hành, đúng mức hiện tại; mức đổi → hiện lại). Ghi `alert_events` trong
+ * transaction ghi, idempotent theo khóa tự nhiên (ngưỡng, kỳ): gửi lại trả `replayed`.
+ */
+export async function dismissAlert(
+  input: z.input<typeof dismissAlertInputSchema>,
+): Promise<Result<AlertVM>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(dismissAlertInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const now = getClock().now().getTime();
+    const res = await withWriteTransaction(await getDb(), (tx) =>
+      alertsRepo.dismissAlertWrite(tx, parsed.data.alertKey, getToday(), now),
+    );
+    if (!res.replayed) revalidateFinancialPages();
+    return ok(res.alert, { replayed: res.replayed });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Hiện lại cảnh báo đã ẩn. Gửi lại hoặc chưa ẩn → `replayed`. */
+export async function restoreAlert(
+  input: z.input<typeof restoreAlertInputSchema>,
+): Promise<Result<AlertVM>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(restoreAlertInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const now = getClock().now().getTime();
+    const res = await withWriteTransaction(await getDb(), (tx) =>
+      alertsRepo.restoreAlertWrite(tx, parsed.data.alertKey, getToday(), now),
+    );
+    if (!res.replayed) revalidateFinancialPages();
+    return ok(res.alert, { replayed: res.replayed });
   } catch (error) {
     return toErr(error);
   }

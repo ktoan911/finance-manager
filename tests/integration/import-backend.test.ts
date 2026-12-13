@@ -109,7 +109,7 @@ describe("D8: cổng chủ sở hữu", () => {
   const queries = fns({ importQueries, rulesQueries, reconQueries });
 
   it("có đủ export", () => {
-    expect(actions.length).toBe(4 + 8 + 1);
+    expect(actions.length).toBe(4 + 10 + 1);
     expect(queries.length).toBe(1 + 3 + 1);
   });
   it.each(actions)("%s: chưa đăng nhập → UNAUTHORIZED, không đọc DB", async (_n, fn) => {

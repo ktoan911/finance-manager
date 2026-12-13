@@ -297,6 +297,11 @@ export const alertThresholds = sqliteTable(
       sql`(${t.scope} = 'category') = (${t.categoryId} IS NOT NULL)`,
     ),
     check("alert_thresholds_type", enumCheck(t.thresholdType, ALERT_THRESHOLD_TYPES)),
+    // Ngưỡng dòng tiền là số dư tối thiểu (yên), không có dạng %.
+    check(
+      "alert_thresholds_cashflow_amount",
+      sql`${t.scope} <> 'cashflow' OR ${t.thresholdType} = 'amount'`,
+    ),
     check(
       "alert_thresholds_value",
       sql`(${t.thresholdType} = 'percent' AND typeof(${t.value}) = 'integer' AND ${t.value} BETWEEN 1 AND 1000)
@@ -307,7 +312,7 @@ export const alertThresholds = sqliteTable(
       .on(t.categoryId, t.thresholdType, t.value)
       .where(sql`${t.categoryId} IS NOT NULL`),
     uniqueIndex("alert_thresholds_unique_total")
-      .on(t.thresholdType, t.value)
+      .on(t.scope, t.thresholdType, t.value)
       .where(sql`${t.categoryId} IS NULL`),
   ],
 );
