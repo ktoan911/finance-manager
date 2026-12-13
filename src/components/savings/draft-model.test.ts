@@ -97,8 +97,8 @@ describe("parseDraft", () => {
             rateLabel: "",
             compounding: "none",
             compoundingLabel: "",
-            interimPayoutMonths: null,
-            onMaturity: "to_ordinary",
+            interimPayoutMonths: 1,
+            onMaturity: "rollover_principal",
             onMaturityLabel: "",
           },
           {
@@ -122,7 +122,15 @@ describe("parseDraft", () => {
       termMonths: "12",
       rate: "0,4",
       ordinaryRate: "0,1",
-      termRates: [{ termMonths: 3, ratePpm: 300 }],
+      termRates: [
+        {
+          termMonths: 3,
+          ratePpm: 300,
+          compounding: "none",
+          interimPayoutMonths: 1,
+          onMaturity: "rollover_principal",
+        },
+      ],
     });
     const input = parseDraft(d).input!;
     expect(parseDraft(draftFromInput(input, defaultDraft(today))).input).toEqual(input);

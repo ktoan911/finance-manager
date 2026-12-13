@@ -312,6 +312,46 @@ describe("(a) mở từng sổ: tái tục, khoản còn khóa, hai cách địn
     expect(off.books.filter((b) => b.status === "locked")).toHaveLength(11);
   });
 
+  it("autoFitTerm: trả lãi giữa kỳ về không kỳ hạn và dùng nhịp tính kép của sổ tái tục", () => {
+    const r = simulateStrategy(
+      "lump_sum",
+      input({
+        horizonMonths: 9,
+        autoFitTerm: true,
+        tax: TAX_EXEMPT_PROFILE,
+        product: product({
+          termMonths: 24,
+          termRates: [
+            {
+              termMonths: 6,
+              ratePpm: 10_000,
+              compounding: "none",
+              interimPayoutMonths: 3,
+              onMaturity: "rollover_principal",
+            },
+            {
+              termMonths: 3,
+              ratePpm: 8_000,
+              compounding: "monthly",
+              interimPayoutMonths: null,
+              onMaturity: "to_ordinary",
+            },
+          ],
+        }),
+      }),
+    );
+    expect(r.books).toMatchObject([
+      { termMonths: 6, rolledOver: 1_000_000, toOrdinary: 24_931 },
+      { termMonths: 3, principal: 1_000_000, grossInterest: 20_298 },
+    ]);
+    expect(r.payments).toMatchObject([
+      { date: "2027-04-01", gross: 24_657 },
+      { date: "2027-07-01", gross: 24_931 },
+      { date: "2027-10-01", gross: 20_298 },
+    ]);
+    expect(r.ordinaryFinalBalance).toBe(49_588);
+  });
+
   it("chỉ tái tục gốc: lãi ròng về không kỳ hạn và vẫn tính vào tổng cuối", () => {
     const r = simulateStrategy(
       "lump_sum",

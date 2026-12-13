@@ -204,7 +204,7 @@ it.fails("FIN-3: xóa giao dịch khớp một phần chỉ trả 6.800 yên v�
   expect(remaining.reduce((sum, planned) => sum + planned.amount, 0)).toBe(6_800);
 });
 
-it.fails("FIN-4: tự chọn dòng 6 tháng phải dùng cách xử lý đáo hạn của dòng đó", async () => {
+it("FIN-4: tự chọn dòng 6 tháng phải dùng cách xử lý đáo hạn của dòng đó", async () => {
   const table = must(
     await upsertSavingsRateTable({
       institution: "Ngân hàng thử nghiệm",
@@ -237,7 +237,7 @@ it.fails("FIN-4: tự chọn dòng 6 tháng phải dùng cách xử lý đáo h�
   }).toEqual({ bookTerms: [6], finalTotal: 1_049_589 });
 });
 
-it.fails("FIN-5: không lưu lại số đã tính theo JPY với nhãn VND", async () => {
+it("FIN-5: không lưu lại số đã tính theo JPY với nhãn VND", async () => {
   const calc = {
     startDate: "2027-01-01",
     horizonMonths: 12,
@@ -251,13 +251,24 @@ it.fails("FIN-5: không lưu lại số đã tính theo JPY với nhãn VND", as
   await convertToVnd();
 
   const idempotencyKey = crypto.randomUUID();
-  await saveSavingsScenario({ idempotencyKey, name: "Kịch bản từ tab cũ", calc });
+  const input = { idempotencyKey, name: "Kịch bản từ tab cũ", calc };
+  const result = await saveSavingsScenario({ ...input, computedCurrency: preview.currency });
+  expect(result).toMatchObject({
+    ok: false,
+    error: { code: "CONFLICT", details: { reason: "currency_changed" } },
+  });
   const saved = await t.db
     .select()
     .from(savingsScenarios)
     .where(eq(savingsScenarios.idempotencyKey, idempotencyKey))
     .get();
-  expect(saved?.currency ?? preview.currency).toBe(preview.currency);
+  expect(saved).toBeUndefined();
+
+  const recalculated = must(await calculateSavings(calc));
+  const fresh = must(
+    await saveSavingsScenario({ ...input, computedCurrency: recalculated.currency }),
+  );
+  expect(fresh.replayed).toBe(false);
 });
 
 it.fails("FIN-6: sửa tiền điện từ 5.000 xuống 1.000 không để dự báo còn thiếu 1.800", async () => {

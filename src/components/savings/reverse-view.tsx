@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { addMonths, formatDateFullVi, isBusinessDate, type LocalDate } from "@/domain/dates";
 import { MoneyInput } from "@/components/forms/money-input";
 import { parseMoneyInput } from "@/domain/money";
-import { Collapsible, IntInput, SuggestionList } from "./bits";
+import { Collapsible, IntInput, moneyFor, SuggestionList } from "./bits";
 import { inputKey, parseDraft, type DraftErrors, type SavingsDraft } from "./draft-model";
 import { SaveScenarioDialog, type SaveScenarioAction } from "./save-scenario-dialog";
 import { useSavings, type SavingsCalcActions } from "./savings-context";
@@ -55,6 +55,7 @@ export function ReverseView({
   const [goalBasis, setGoalBasis] = useState<"full" | "remaining">("full");
   const [maxMonths, setMaxMonths] = useState("240");
   const [vm, setVm] = useState<SavingsSolveVM | null>(null);
+  const resultMoney = moneyFor(vm?.currency ?? currency);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -399,7 +400,7 @@ export function ReverseView({
           ) : null}
           {vm.reachedAtStart ? (
             <Notice tone="info" title="Đã đạt ở ngày bắt đầu">
-              Đã đủ ngay ngày bắt đầu. Mức góp ¥0.
+              Đã đủ ngay ngày bắt đầu. Mức góp {resultMoney(0)}.
             </Notice>
           ) : null}
           <SuggestionList suggestions={vm.suggestions} title="Cảnh báo" />
@@ -420,15 +421,15 @@ export function ReverseView({
                   <>
                     <p className="num text-lg font-semibold">
                       {mode === "monthly"
-                        ? `Cần ${formatYen(r.monthlyDeposit ?? 0)}/tháng với ${r.depositCount ?? 0} lần góp.`
+                        ? `Cần ${resultMoney(r.monthlyDeposit ?? 0)}/tháng với ${r.depositCount ?? 0} lần góp.`
                         : `Đạt mục tiêu sau ${r.months ?? 0} tháng · ${r.reachDate ? formatDateFullVi(r.reachDate) : ""}`}
                     </p>
                     <p className="text-sm text-muted-foreground">
                       {r.reachDate
-                        ? `Đạt ${formatYen(vm.target)} vào ${formatDateFullVi(r.reachDate)}. `
+                        ? `Đạt ${resultMoney(vm.target)} vào ${formatDateFullVi(r.reachDate)}. `
                         : ""}
                       {r.finalTotal !== null
-                        ? `Tổng dự kiến khi đạt: ${formatYen(r.finalTotal)}.`
+                        ? `Tổng dự kiến khi đạt: ${resultMoney(r.finalTotal)}.`
                         : ""}
                     </p>
                     {r.finalTotalBelow !== null && r.monthlyDeposit !== null ? (
@@ -437,9 +438,9 @@ export function ReverseView({
                           Xem cách kiểm lại
                         </summary>
                         <p className="text-muted-foreground">
-                          Góp {formatYen(r.monthlyDeposit - 1)}/tháng chỉ đạt{" "}
-                          {formatYen(r.finalTotalBelow)}, thấp hơn mục tiêu. Vì vậy{" "}
-                          {formatYen(r.monthlyDeposit)} là mức nhỏ nhất theo mô phỏng số nguyên.
+                          Góp {resultMoney(r.monthlyDeposit - 1)}/tháng chỉ đạt{" "}
+                          {resultMoney(r.finalTotalBelow)}, thấp hơn mục tiêu. Vì vậy{" "}
+                          {resultMoney(r.monthlyDeposit)} là mức nhỏ nhất theo mô phỏng số nguyên.
                         </p>
                       </details>
                     ) : null}
@@ -471,10 +472,11 @@ export function ReverseView({
                 open={saveOpen}
                 onOpenChange={setSaveOpen}
                 calc={saveInput}
+                computedCurrency={vm.currency}
                 goals={overview.goals}
                 defaultGoalId={draft.goalId}
                 save={actions.save}
-                summary={`${STRATEGY_LABEL[bestRow!.key]} · ${formatYen(bestRow!.monthlyDeposit ?? 0)}/tháng · mục tiêu ${formatYen(vm.target)}`}
+                summary={`${STRATEGY_LABEL[bestRow!.key]} · ${resultMoney(bestRow!.monthlyDeposit ?? 0)}/tháng · mục tiêu ${resultMoney(vm.target)}`}
               />
             </div>
           ) : null}

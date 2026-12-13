@@ -461,12 +461,20 @@ export function CompareView({
             tone="warning"
             title="Cần tính lại"
             action={
-              <Button type="button" size="sm" onClick={() => recalc()} disabled={pending}>
-                Tính lại
-              </Button>
+              vm.currency !== currency ? (
+                <Button asChild size="sm">
+                  <Link href="/tiet-kiem">Về Máy tính để tính lại</Link>
+                </Button>
+              ) : (
+                <Button type="button" size="sm" onClick={() => recalc()} disabled={pending}>
+                  Tính lại
+                </Button>
+              )
             }
           >
-            Đầu vào đã thay đổi. Tính lại để xem kết quả mới.
+            {vm.currency !== currency
+              ? `Đơn vị tiền của sổ vừa thay đổi. Kiểm tra số tiền theo ${currency} và tính lại.`
+              : "Đầu vào đã thay đổi. Tính lại để xem kết quả mới."}
           </Notice>
         ) : null}
         {error ? (
@@ -610,6 +618,7 @@ export function CompareView({
           open={saveOpen}
           onOpenChange={setSaveOpen}
           calc={parsedNow}
+          computedCurrency={vm.currency}
           goals={overview.goals}
           defaultGoalId={draft.goalId}
           save={actions.save}

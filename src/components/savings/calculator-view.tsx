@@ -172,7 +172,9 @@ export function CalculatorView({
       <div className="flex min-w-0 flex-col gap-4">
         {result && stale ? (
           <Notice tone="warning" title="Cần tính lại">
-            Đầu vào đã thay đổi. Tính lại để xem kết quả mới.
+            {result.currency !== currency
+              ? `Đơn vị tiền của sổ vừa thay đổi. Kiểm tra số tiền theo ${currency} và tính lại.`
+              : "Đầu vào đã thay đổi. Tính lại để xem kết quả mới."}
           </Notice>
         ) : null}
         <section

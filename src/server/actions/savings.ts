@@ -132,6 +132,14 @@ export async function saveSavingsScenario(
     const db = await getDb();
     const res = await withWriteTransaction(db, async (tx) => {
       const currency = await currencyOf(tx);
+      if (d.computedCurrency !== currency) {
+        throw new DomainError(
+          "CONFLICT",
+          `Đơn vị tiền của sổ vừa thay đổi. Tải lại trang để nhập theo ${currency}.`,
+          undefined,
+          { reason: "currency_changed" },
+        );
+      }
       const vm = buildCalcVM(d.calc, today, currency);
       if (vm.noDeposits) {
         throw new DomainError(

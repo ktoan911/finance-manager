@@ -35,6 +35,15 @@ export const MATURITY_ACTIONS: readonly MaturityAction[] = [
 export interface TermRate {
   termMonths: number;
   ratePpm: RatePpm;
+  /** Các bản tính cũ chỉ lưu kỳ hạn và lãi suất, dùng điều khoản của kỳ chính. */
+  compounding?: Compounding;
+  interimPayoutMonths?: number | null;
+  onMaturity?: MaturityAction;
+}
+
+export interface DepositTerm extends TermRate {
+  compounding: Compounding;
+  onMaturity: MaturityAction;
 }
 
 /**
@@ -46,7 +55,7 @@ export interface TermRate {
  *   `interimPayoutMonths` (中間利払い) chỉ dùng với `compounding = none`: cứ N tháng trả lãi một lần,
  *   khấu trừ thuế, tiền lãi ròng về không kỳ hạn.
  */
-export interface DepositProduct {
+export interface DepositProduct extends DepositTerm {
   /** Kỳ hạn người dùng chọn, 1–120 tháng. */
   termMonths: number;
   ratePpm: RatePpm;
@@ -135,6 +144,38 @@ export interface SavingsInput {
 export const MAX_HORIZON_MONTHS = 600;
 export const MAX_TERM_MONTHS = 120;
 
+export function resolveTerm(product: DepositTerm, rate: TermRate): DepositTerm {
+  return {
+    termMonths: rate.termMonths,
+    ratePpm: rate.ratePpm,
+    compounding: rate.compounding ?? product.compounding,
+    interimPayoutMonths:
+      rate.interimPayoutMonths === undefined
+        ? product.interimPayoutMonths
+        : rate.interimPayoutMonths,
+    onMaturity: rate.onMaturity ?? product.onMaturity,
+  };
+}
+
+function assertTermConditions(term: DepositTerm): void {
+  ensure(
+    term.compounding in COMPOUNDING_MONTHS,
+    `compounding không hợp lệ: ${String(term.compounding)}`,
+  );
+  ensure(
+    MATURITY_ACTIONS.includes(term.onMaturity),
+    `onMaturity không hợp lệ: ${String(term.onMaturity)}`,
+  );
+  const interim = term.interimPayoutMonths ?? null;
+  if (interim !== null) {
+    ensure(isIntIn(interim, 1, MAX_TERM_MONTHS), "interimPayoutMonths phải trong [1, 120]");
+    ensure(
+      term.compounding === "none",
+      "Trả lãi giữa kỳ chỉ dùng với lãi đơn (compounding = none)",
+    );
+  }
+}
+
 export function assertProduct(p: DepositProduct): void {
   ensure(p !== null && typeof p === "object", "product phải là object");
   ensure(
@@ -142,19 +183,10 @@ export function assertProduct(p: DepositProduct): void {
     `termMonths phải trong [1, ${MAX_TERM_MONTHS}]`,
   );
   assertRatePpm(p.ratePpm, "product.ratePpm");
-  ensure(p.compounding in COMPOUNDING_MONTHS, `compounding không hợp lệ: ${String(p.compounding)}`);
-  ensure(
-    MATURITY_ACTIONS.includes(p.onMaturity),
-    `onMaturity không hợp lệ: ${String(p.onMaturity)}`,
-  );
+  assertTermConditions(p);
   if (p.ordinaryRatePpm !== null) assertRatePpm(p.ordinaryRatePpm, "product.ordinaryRatePpm");
   if (p.earlyWithdrawalRatePpm !== undefined && p.earlyWithdrawalRatePpm !== null) {
     assertRatePpm(p.earlyWithdrawalRatePpm, "product.earlyWithdrawalRatePpm");
-  }
-  const interim = p.interimPayoutMonths ?? null;
-  if (interim !== null) {
-    ensure(isIntIn(interim, 1, MAX_TERM_MONTHS), "interimPayoutMonths phải trong [1, 120]");
-    ensure(p.compounding === "none", "Trả lãi giữa kỳ chỉ dùng với lãi đơn (compounding = none)");
   }
   ensure(
     p.interestBaseUnit === undefined || isIntIn(p.interestBaseUnit, 1, 1_000_000),
@@ -167,6 +199,7 @@ export function assertProduct(p: DepositProduct): void {
       `termRates.termMonths không hợp lệ: ${t.termMonths}`,
     );
     assertRatePpm(t.ratePpm, "termRates.ratePpm");
+    assertTermConditions(resolveTerm(p, t));
     ensure(!terms.has(t.termMonths), `Kỳ hạn ${t.termMonths} tháng bị trùng trong bảng`);
     terms.add(t.termMonths);
   }
