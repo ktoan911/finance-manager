@@ -161,53 +161,66 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
               : undefined
           }
         />
-        <ChartFrame
-          title="Ngân sách theo danh mục"
-          className="lg:col-span-4"
-          summary={
-            <span className="num">
-              Kỳ {fmtRange(vm.budget.period, today)}
-              {vm.budget.overspentCount > 0 ? ` · ${vm.budget.overspentCount} danh mục vượt` : ""}
-            </span>
-          }
-          legend={
-            <>
-              <LegendSwatch label="Đã chi" color="var(--chart-1)" shape="bar" />
-              <LegendSwatch label="Vượt" color="var(--over-budget)" shape="bar" />
-            </>
-          }
-          table={<BudgetBarTable lines={budgetLines} />}
-        >
-          {vm.budget.isPreview ? (
-            <EmptyState
-              className="p-4"
-              title={`Chưa có ngân sách cho ${fmtRange(vm.budget.period, today)}.`}
-              action={
+        <div className="flex flex-col gap-4 lg:col-span-4 desk:gap-6">
+          <ChartFrame
+            title="Ngân sách theo danh mục"
+            summary={
+              <span className="num">
+                Kỳ {fmtRange(vm.budget.period, today)}
+                {vm.budget.overspentCount > 0 ? ` · ${vm.budget.overspentCount} danh mục vượt` : ""}
+              </span>
+            }
+            legend={
+              <>
+                <LegendSwatch label="Đã chi" color="var(--chart-1)" shape="bar" />
+                <LegendSwatch label="Vượt" color="var(--over-budget)" shape="bar" />
+              </>
+            }
+            table={<BudgetBarTable lines={budgetLines} />}
+          >
+            {vm.budget.isPreview ? (
+              <EmptyState
+                className="p-4"
+                title={`Chưa có ngân sách cho ${fmtRange(vm.budget.period, today)}.`}
+                action={
+                  <TextLink
+                    href={pageHref("/ngan-sach", {
+                      kind: ctx.defaultKind,
+                      anchor: vm.budget.period.start,
+                    })}
+                  >
+                    Thiết lập ngân sách
+                  </TextLink>
+                }
+              />
+            ) : (
+              <>
+                {/* UI-4: chỉ 4 danh mục cần chú ý nhất (vượt/sắp hết lên đầu); bảng số liệu vẫn đủ. */}
+                <BudgetBarList
+                  lines={budgetLines.slice(0, 4)}
+                  spentHref={(id) => transactionsHref({ time: budgetTime, categoryId: id, back })}
+                />
                 <TextLink
                   href={pageHref("/ngan-sach", {
                     kind: ctx.defaultKind,
                     anchor: vm.budget.period.start,
                   })}
                 >
-                  Thiết lập ngân sách
+                  Xem toàn bộ ngân sách
+                  {budgetLines.length > 4 ? ` (${budgetLines.length} danh mục)` : ""}
                 </TextLink>
-              }
+              </>
+            )}
+          </ChartFrame>
+          {vm.advanceSummary ? (
+            <AdvanceSummaryLine
+              summary={vm.advanceSummary}
+              today={today}
+              historyHref={`${pageHref("/ngan-sach", { kind: ctx.defaultKind, anchor: vm.budget.period.start })}&lich-su=1`}
             />
-          ) : (
-            <BudgetBarList
-              lines={budgetLines}
-              spentHref={(id) => transactionsHref({ time: budgetTime, categoryId: id, back })}
-            />
-          )}
-        </ChartFrame>
+          ) : null}
+        </div>
       </div>
-
-      {vm.advanceSummary ? (
-        <AdvanceSummaryLine
-          summary={vm.advanceSummary}
-          historyHref={`${pageHref("/ngan-sach", { kind: ctx.defaultKind, anchor: vm.budget.period.start })}&lich-su=1`}
-        />
-      ) : null}
 
       {vm.shortfall ? (
         <Notice
@@ -247,6 +260,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           thisRange={vm.spending.range}
           prevRange={vm.spending.previousPeriod}
           back={back}
+          today={today}
         />
       </div>
     </div>

@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import { PageHeader } from "@/components/shell/page-header";
@@ -164,13 +165,7 @@ function AccountForm({
       <div className="grid grid-cols-2 gap-3">
         <Field label="Ngày số dư" error={firstError(all, "openingDate")}>
           {(p) => (
-            <Input
-              {...p}
-              type="date"
-              className="num"
-              value={openingDate}
-              onChange={(e) => setOpeningDate(e.target.value)}
-            />
+            <DateInput {...p} className="num" value={openingDate} onValueChange={setOpeningDate} />
           )}
         </Field>
         <Field
@@ -199,7 +194,7 @@ function AccountForm({
         </span>
       </label>
       <FormError message={form.formError} />
-      <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-border bg-popover pt-3">
+      <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-border bg-popover pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <Button
           type="button"
           variant="outline"

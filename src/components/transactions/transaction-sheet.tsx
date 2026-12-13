@@ -88,7 +88,7 @@ export function TransactionSheet({
       >
         <SheetContent
           side="right"
-          className="w-full gap-0 overflow-y-auto sm:max-w-[540px] data-[side=right]:w-full data-[side=right]:sm:max-w-[540px]"
+          className="w-full gap-0 overflow-hidden sm:max-w-[540px] data-[side=right]:w-full data-[side=right]:sm:max-w-[540px]"
           onEscapeKeyDown={(e) => {
             if (dirtyRef.current) {
               e.preventDefault();
@@ -109,7 +109,7 @@ export function TransactionSheet({
               Nhập số tiền, ngày, tài khoản và danh mục.
             </SheetDescription>
           </SheetHeader>
-          <div className="flex flex-1 flex-col p-4">
+          <div className="flex min-h-0 flex-1 flex-col">
             {open ? (
               <TransactionForm
                 key={formKey}
