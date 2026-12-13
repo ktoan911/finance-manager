@@ -2,6 +2,7 @@ import { addMonths, diffDays, type LocalDate } from "../dates";
 import { formatYen, yen, type Yen } from "../money";
 import type { SavingsIssue } from "./errors";
 import { interestForYenDays, type RatePpm } from "./rate";
+import { contributionDates, savingsEndDate } from "./schedule";
 import { taxInterest, type TaxProfile } from "./tax";
 import {
   assertSavingsInput,
@@ -34,17 +35,17 @@ export function horizonEndDate(startDate: LocalDate, horizonMonths: number): Loc
   return addMonths(startDate, horizonMonths);
 }
 
-/**
- * Lịch góp (D15a-B): tháng k = `addMonths(start, k)`, k = 0..H−1, neo theo ngày gốc
- * (31/01 → 28/02 → 31/03). Ngày đầu gộp tiền ban đầu + khoản góp thứ nhất. Bỏ khoản 0.
- */
+/** Tiền gửi ban đầu và các lần góp; gộp hai khoản khi cùng ngày. */
 export function depositSchedule(
-  input: Pick<SavingsInput, "startDate" | "horizonMonths" | "initialDeposit" | "monthlyDeposit">,
+  input: Parameters<typeof contributionDates>[0] &
+    Pick<SavingsInput, "initialDeposit" | "monthlyDeposit">,
 ): { date: LocalDate; amount: Yen }[] {
-  const out: { date: LocalDate; amount: Yen }[] = [];
-  for (let k = 0; k < input.horizonMonths; k++) {
-    const amount = (k === 0 ? input.initialDeposit : 0) + input.monthlyDeposit;
-    if (amount > 0) out.push({ date: addMonths(input.startDate, k), amount: yen(amount) });
+  const dates = input.monthlyDeposit > 0 ? contributionDates(input) : [];
+  const out = dates.map((date) => ({ date, amount: input.monthlyDeposit }));
+  if (input.initialDeposit > 0) {
+    if (out[0]?.date === input.startDate)
+      out[0].amount = yen(input.initialDeposit + input.monthlyDeposit);
+    else out.unshift({ date: input.startDate, amount: input.initialDeposit });
   }
   return out;
 }
@@ -415,7 +416,7 @@ function runSingleBookCommonEnd(sim: Sim, deposits: Flow[]): void {
  */
 export function simulateStrategy(strategy: StrategyKey, input: SavingsInput): StrategyResult {
   assertSavingsInput(input);
-  const end = horizonEndDate(input.startDate, input.horizonMonths);
+  const end = savingsEndDate(input);
   const sim: Sim = {
     input,
     end,
@@ -634,7 +635,9 @@ export function withdrawableOn(result: StrategyResult, date: LocalDate): Yen {
 
 function buildMonthRows(result: StrategyResult, input: SavingsInput): MonthRow[] {
   const H = input.horizonMonths;
-  const checkpoints = Array.from({ length: H + 1 }, (_, m) => addMonths(input.startDate, m));
+  const checkpoints = Array.from({ length: H + 1 }, (_, m) =>
+    m === H ? result.endDate : addMonths(input.startDate, m),
+  );
   const rowOf = (date: LocalDate) => {
     let lo = 0;
     let hi = H;

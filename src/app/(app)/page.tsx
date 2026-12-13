@@ -5,7 +5,7 @@ import { formatMoney } from "@/domain/money";
 import { rangeContains } from "@/domain/dates";
 import { BudgetBarList, BudgetBarTable } from "@/components/charts/budget-bars";
 import { ChartFrame, LegendSwatch } from "@/components/charts/chart-frame";
-import { BalanceChartCard } from "@/components/cashflow/balance-chart-card";
+import { OverviewBalanceChart } from "@/components/overview/balance-chart-card";
 import { AlertsBanner } from "@/components/alerts/alerts-banner";
 import { AdvanceSummaryLine } from "@/components/budget/budget-panels";
 import { KpiCard } from "@/components/common/kpi-card";
@@ -41,6 +41,13 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
   const back = pageHref("/", filter);
   const viewingPast = !rangeContains(vm.filter.range, today);
   const available = vm.headline.availableUntilPayday;
+  const wideKpis =
+    currency === "VND" ||
+    [vm.headline.currentBalance, vm.spending.thisPeriod.current].some(
+      (amount) => fmtMoney(amount).length > 9,
+    );
+  const secondaryKpi = cn("lg:col-span-3", wideKpis ? "col-span-2 sm:col-span-1" : "col-span-1");
+  const moneyValue = "whitespace-nowrap max-sm:text-[clamp(1.125rem,6vw,1.5rem)]";
   const spendTime = {
     kind: "custom" as const,
     start: vm.spending.range.start,
@@ -98,7 +105,14 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           className="col-span-2 lg:col-span-6"
           label="Còn tiêu được đến kỳ lương"
           value={
-            <span className={cn(available < 0 && "text-negative")}>{fmtMoney(available)}</span>
+            <span
+              className={cn(
+                "whitespace-nowrap max-sm:text-[clamp(1.125rem,8.5vw,2.25rem)]",
+                available < 0 && "text-negative",
+              )}
+            >
+              {fmtMoney(available)}
+            </span>
           }
           status={
             vm.shortfall ? (
@@ -129,9 +143,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
         />
         <KpiCard
           testId="kpi-balance"
-          className="col-span-1 lg:col-span-3"
+          className={secondaryKpi}
           label="Số dư hiện tại"
-          value={fmtMoney(vm.headline.currentBalance)}
+          value={<span className={moneyValue}>{fmtMoney(vm.headline.currentBalance)}</span>}
           caption={
             <span className="num">
               Tính đến {fmtDate(today, today)}
@@ -145,7 +159,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
         />
         <KpiCard
           testId="kpi-spent"
-          className="col-span-1 lg:col-span-3"
+          className={secondaryKpi}
           label="Đã chi trong kỳ"
           value={
             noSpend ? (
@@ -153,7 +167,10 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
             ) : (
               <Link
                 href={transactionsHref({ time: spendTime, back })}
-                className="underline-offset-4 hover:underline focus-visible:underline"
+                className={cn(
+                  moneyValue,
+                  "underline-offset-4 hover:underline focus-visible:underline",
+                )}
               >
                 {fmtMoney(vm.spending.thisPeriod.current)}
               </Link>
@@ -198,8 +215,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-12 desk:gap-6">
-        <BalanceChartCard
-          className="lg:col-span-8"
+        <OverviewBalanceChart
+          currency={currency}
           series={chartSeries}
           today={today}
           nextPayday={vm.nextPayday}

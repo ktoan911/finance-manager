@@ -35,8 +35,14 @@ export interface ChangeCurrencyResult {
   affectedTotal: number;
   /** Tối đa 5 bản ghi thực khi xem trước; rỗng khi ghi hoặc phát lại. */
   examples: CurrencyChangeExampleVM[];
-  /** Số kỳ đã chốt nhận cờ xem lại (0 khi `dryRun` hoặc relabel). */
+  /** Số bản ghi tiền đổi cách hiển thị, theo bảng. Kịch bản đã lưu giữ đơn vị gốc. */
+  displayAffected: Record<string, number>;
+  isEmpty: boolean;
+  /** Dấu vân tay của dữ liệu đã xem, dùng khi gửi xác nhận. */
+  previewFingerprint: string | null;
+  /** Số kỳ đã chốt cần xem lại và ngày bắt đầu để mở đúng kỳ. */
   flaggedPeriods: number;
+  flaggedPeriodStarts: LocalDate[];
   /** null khi `dryRun`. */
   changeId: string | null;
   settings: SettingsVM["settings"];

@@ -4,8 +4,10 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
+import type { ChangeCurrencyInput } from "@/contracts";
 import type { Db } from "@/db/create-client";
 import * as s from "@/db/schema";
+import { savingsScenarios } from "@/db/savings-schema";
 import { buildFixture, FX } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { createTestDb, type TestDb } from "../support/test-db";
@@ -29,6 +31,7 @@ vi.mock("@/server/auth/require-owner", () => {
 import * as budgetActions from "@/server/actions/budget";
 import * as methodsActions from "@/server/actions/budget-methods";
 import * as goalsActions from "@/server/actions/goals";
+import { saveSavingsScenario } from "@/server/actions/savings";
 import * as settingsActions from "@/server/actions/settings";
 import * as txActions from "@/server/actions/transactions";
 import * as goalsRepo from "@/server/repo/goals";
@@ -61,6 +64,16 @@ type R<T> =
 function must<T>(r: R<T>): T {
   if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
   return r.data;
+}
+
+async function confirmFresh(input: ChangeCurrencyInput) {
+  const preview = await settingsActions.changeCurrency({ ...input, dryRun: true });
+  return preview.ok
+    ? settingsActions.changeCurrency({
+        ...input,
+        previewFingerprint: preview.data.previewFingerprint!,
+      })
+    : preview;
 }
 
 const MONEY_TABLES = [
@@ -149,12 +162,78 @@ describe("D18: đổi đơn vị tiền", () => {
       sql`SELECT amount FROM budget_allocations WHERE id = ${allocation!.recordId}`,
     );
     expect(before!.amount).toBe(allocation!.before);
-    const saved = must(await settingsActions.changeCurrency(input));
+    const saved = must(
+      await settingsActions.changeCurrency({
+        ...input,
+        previewFingerprint: preview.previewFingerprint!,
+      }),
+    );
     expect(saved.examples).toEqual([]);
     const [after] = await t.db.all<{ amount: number }>(
       sql`SELECT amount FROM budget_allocations WHERE id = ${allocation!.recordId}`,
     );
     expect(after!.amount).toBe(allocation!.after);
+  });
+
+  it.each(["edit", "insert"])(
+    "trả CONFLICT và giữ nguyên sổ khi bản xem trước cũ (%s)",
+    async (change) => {
+      const input = {
+        idempotencyKey: key(),
+        to: "VND",
+        mode: "convert",
+        rateNum: 180,
+        rateDen: 1,
+      } as const;
+      const preview = must(await settingsActions.changeCurrency({ ...input, dryRun: true }));
+      const confirm = { ...input, previewFingerprint: preview.previewFingerprint! };
+      if (change === "edit") {
+        await t.db.run(
+          sql`UPDATE accounts SET opening_balance = opening_balance + 1 WHERE id = ${FX.accounts.bank}`,
+        );
+      } else {
+        must(
+          await txActions.createTransaction({
+            type: "expense",
+            idempotencyKey: key(),
+            date: TODAY,
+            accountId: FX.accounts.bank,
+            amount: 123,
+            splits: [{ categoryId: FX.categories.dining, amount: 123 }],
+          }),
+        );
+      }
+      const fresh = must(await settingsActions.changeCurrency({ ...input, dryRun: true }));
+      expect(fresh.previewFingerprint).not.toBe(preview.previewFingerprint);
+      if (change === "edit") expect(fresh.affectedTotal).toBe(preview.affectedTotal);
+      const before = await dump();
+      const count = Object.values(fresh.displayAffected).reduce((sum, n) => sum + n, 0);
+      expect(await settingsActions.changeCurrency(confirm)).toMatchObject({
+        ok: false,
+        error: { code: "CONFLICT", details: { currentRecordCount: count } },
+      });
+      expect(await dump()).toEqual(before);
+      expect(await t.db.select().from(s.currencyChanges)).toEqual([]);
+      expect((await settingsQueries.getAppStatus()).currency).toBe("JPY");
+      expect(
+        must(
+          await settingsActions.changeCurrency({
+            ...confirm,
+            previewFingerprint: fresh.previewFingerprint!,
+          }),
+        ).settings.currency,
+      ).toBe("VND");
+    },
+  );
+
+  it("xác nhận thiếu dấu vân tay không ghi gì", async () => {
+    const result = await settingsActions.changeCurrency({
+      idempotencyKey: key(),
+      to: "VND",
+      mode: "relabel",
+    });
+    expect(result).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+    expect(await t.db.select().from(s.currencyChanges)).toEqual([]);
   });
 
   it("xem trước trên sổ trống không tạo cài đặt hay lịch sử", async () => {
@@ -170,12 +249,93 @@ describe("D18: đổi đơn vị tiền", () => {
         }),
       );
       expect(preview.examples).toEqual([]);
+      expect(preview.isEmpty).toBe(true);
       expect(preview.settings.currency).toBe("JPY");
       expect(await empty.db.select().from(s.settings)).toEqual([]);
       expect((await settingsQueries.getSettings()).currencyChanges).toEqual([]);
     } finally {
       await empty.cleanup();
     }
+  });
+
+  it("chỉ có số dư đầu vẫn cần xem trước", async () => {
+    const empty = await createTestDb();
+    state.db = empty.db;
+    try {
+      await empty.db.insert(s.accounts).values({
+        name: "Ví tiền",
+        type: "cash",
+        openingBalance: -1000,
+        openingDate: TODAY,
+        includeInCashflow: true,
+      });
+      const preview = must(
+        await settingsActions.changeCurrency({
+          idempotencyKey: key(),
+          to: "VND",
+          mode: "relabel",
+          dryRun: true,
+        }),
+      );
+      expect(preview).toMatchObject({
+        isEmpty: false,
+        displayAffected: { accounts: 1 },
+        examples: [{ before: -1000, after: -1000 }],
+      });
+    } finally {
+      await empty.cleanup();
+    }
+  });
+
+  it("chỉ có kịch bản tiết kiệm vẫn cần xem trước và giữ đơn vị lúc lưu", async () => {
+    const empty = await createTestDb();
+    state.db = empty.db;
+    try {
+      must(
+        await saveSavingsScenario({
+          idempotencyKey: key(),
+          name: "Tiết kiệm",
+          calc: {
+            startDate: TODAY,
+            horizonMonths: 12,
+            initialDeposit: 100_000,
+            monthlyDeposit: 0,
+            product: { termMonths: 12, ratePpm: 300, ordinaryRatePpm: 100 },
+            tax: { kind: "japan" },
+          },
+        }),
+      );
+      const input = { idempotencyKey: key(), to: "VND", mode: "relabel" } as const;
+      const preview = must(await settingsActions.changeCurrency({ ...input, dryRun: true }));
+      expect(preview).toMatchObject({ isEmpty: false, displayAffected: {} });
+      must(
+        await settingsActions.changeCurrency({
+          ...input,
+          previewFingerprint: preview.previewFingerprint!,
+        }),
+      );
+      expect(await empty.db.select().from(savingsScenarios)).toMatchObject([{ currency: "JPY" }]);
+    } finally {
+      await empty.cleanup();
+    }
+  });
+
+  it("hai cách đổi đều xem trước số kỳ đã chốt và chỉ thêm cờ khi ghi", async () => {
+    must(await budgetActions.closePeriod({ periodStart: P }));
+    const flagsBefore = await t.db.select().from(s.periodReviewFlags);
+    for (const mode of ["relabel", "convert"] as const) {
+      const input = {
+        idempotencyKey: key(),
+        to: "VND",
+        mode,
+        ...(mode === "convert" ? { rateNum: 180, rateDen: 1 } : {}),
+      } as const;
+      const preview = must(await settingsActions.changeCurrency({ ...input, dryRun: true }));
+      expect(preview).toMatchObject({ flaggedPeriods: 1, flaggedPeriodStarts: [P] });
+    }
+    expect(await t.db.select().from(s.periodReviewFlags)).toEqual(flagsBefore);
+    must(await confirmFresh({ idempotencyKey: key(), to: "VND", mode: "relabel" }));
+    expect(await t.db.select().from(s.periodReviewFlags)).toHaveLength(flagsBefore.length + 1);
   });
 
   it("chỉ đổi ký hiệu: số giữ nguyên, settings + AppStatus theo đơn vị mới", async () => {
@@ -188,24 +348,23 @@ describe("D18: đổi đơn vị tiền", () => {
         dryRun: true,
       }),
     );
+    expect(Object.values(preview.displayAffected).some((n) => n > 1)).toBe(true);
     expect(preview.examples.length).toBeGreaterThan(0);
     expect(preview.examples.every((example) => example.before === example.after)).toBe(true);
-    const res = must(
-      await settingsActions.changeCurrency({ idempotencyKey: key(), to: "VND", mode: "relabel" }),
-    );
+    const res = must(await confirmFresh({ idempotencyKey: key(), to: "VND", mode: "relabel" }));
     expect(res).toMatchObject({ mode: "relabel", affected: { settings: 1 }, rateNum: null });
     expect(res.settings.currency).toBe("VND");
     expect(await dump()).toEqual(before);
     expect((await settingsQueries.getAppStatus()).currency).toBe("VND");
     expect((await settingsQueries.getSettings()).settings.currency).toBe("VND");
-    expect(
-      await settingsActions.changeCurrency({ idempotencyKey: key(), to: "VND", mode: "relabel" }),
-    ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+    expect(await confirmFresh({ idempotencyKey: key(), to: "VND", mode: "relabel" })).toMatchObject(
+      { ok: false, error: { code: "VALIDATION" } },
+    );
   });
 
   it("SettingsVM trả lịch sử mới nhất trước, giữ chiều và phân số tỷ giá", async () => {
     const relabel = must(
-      await settingsActions.changeCurrency({
+      await confirmFresh({
         idempotencyKey: key(),
         to: "VND",
         mode: "relabel",
@@ -216,7 +375,7 @@ describe("D18: đổi đơn vị tiền", () => {
       sql`UPDATE currency_changes SET created_at = ${earlier} WHERE id = ${relabel.changeId}`,
     );
     const convert = must(
-      await settingsActions.changeCurrency({
+      await confirmFresh({
         idempotencyKey: key(),
         to: "JPY",
         mode: "convert",
@@ -254,7 +413,7 @@ describe("D18: đổi đơn vị tiền", () => {
     const flagsBefore = (await t.db.select().from(s.periodReviewFlags)).length;
 
     const toVnd = must(
-      await settingsActions.changeCurrency({
+      await confirmFresh({
         idempotencyKey: key(),
         to: "VND",
         mode: "convert",
@@ -277,7 +436,7 @@ describe("D18: đổi đơn vị tiền", () => {
 
     // Tỷ giá lẻ (không chia hết) vẫn giữ bất biến.
     must(
-      await settingsActions.changeCurrency({
+      await confirmFresh({
         idempotencyKey: key(),
         to: "JPY",
         mode: "convert",
@@ -289,7 +448,7 @@ describe("D18: đổi đơn vị tiền", () => {
     await assertInvariants();
 
     must(
-      await settingsActions.changeCurrency({
+      await confirmFresh({
         idempotencyKey: key(),
         to: "VND",
         mode: "convert",
@@ -313,14 +472,19 @@ describe("D18: đổi đơn vị tiền", () => {
       rateNum: 100,
       rateDen: 1,
     };
+    const preview = must(await settingsActions.changeCurrency({ ...input, dryRun: true }));
+    const confirm = { ...input, previewFingerprint: preview.previewFingerprint! };
     const [a, b] = await Promise.all([
-      settingsActions.changeCurrency(input),
-      settingsActions.changeCurrency(input),
+      settingsActions.changeCurrency(confirm),
+      settingsActions.changeCurrency(confirm),
     ]);
     must(a);
     must(b);
     expect([a, b].filter((r) => r.ok && r.replayed)).toHaveLength(1);
-    expect(await settingsActions.changeCurrency(input)).toMatchObject({ ok: true, replayed: true });
+    expect(await settingsActions.changeCurrency(confirm)).toMatchObject({
+      ok: true,
+      replayed: true,
+    });
     expect((await settingsQueries.getSettings()).settings.reserveAmount).toBe(3_000_000);
     expect(await t.db.select().from(s.currencyChanges)).toHaveLength(1);
     expect(await settingsActions.changeCurrency({ ...input, rateNum: 200 })).toMatchObject({
@@ -355,7 +519,7 @@ describe("D18: đổi đơn vị tiền", () => {
       }),
     );
     must(
-      await settingsActions.changeCurrency({
+      await confirmFresh({
         idempotencyKey: key(),
         to: "VND",
         mode: "convert",
@@ -370,9 +534,7 @@ describe("D18: đổi đơn vị tiền", () => {
   });
 
   it("R6-1: dòng tách nhỏ không bị đẩy về 0/âm (phần dư lớn nhất); R6-2: số giữ mọi quỹ = quy đổi số cũ", async () => {
-    must(
-      await settingsActions.changeCurrency({ idempotencyKey: key(), to: "VND", mode: "relabel" }),
-    );
+    must(await confirmFresh({ idempotencyKey: key(), to: "VND", mode: "relabel" }));
     const tx = must(
       await txActions.createTransaction({
         type: "expense",
@@ -418,7 +580,7 @@ describe("D18: đổi đơn vị tiền", () => {
     expect(heldBefore).toBe(1_085 + 2_255 + 935 - 1_275 - 1_000);
 
     must(
-      await settingsActions.changeCurrency({
+      await confirmFresh({
         idempotencyKey: key(),
         to: "JPY",
         mode: "convert",

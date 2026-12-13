@@ -1,3 +1,4 @@
+import { contributionDates, savingsEndDate } from "@/domain/savings/schedule";
 /**
  * Dựng view-model máy tính tiết kiệm từ domain thuần `@/domain/savings` (D15, D15a).
  * Không IO: nhận dữ liệu đã kiểm bằng Zod và "hôm nay", trả VM JSON được.
@@ -48,21 +49,13 @@ import type {
   SavingsScenarioRow,
 } from "@/db/savings-schema";
 import { DomainError } from "@/domain/errors";
+import { formatMoney, NBSP, yen, YenRangeError, type Currency, type Yen } from "@/domain/money";
 import {
-  formatMoney,
-  isYen,
-  NBSP,
-  yen,
-  YenRangeError,
-  type Currency,
-  type Yen,
-} from "@/domain/money";
-import {
+  assertSavingsInput,
   compareStrategies,
   customTaxProfile,
   depositSchedule,
   evaluateSavingsRules,
-  horizonEndDate,
   JAPAN_TAX_PROFILE,
   monthsToReach,
   requiredMonthlyDeposit,
@@ -104,6 +97,9 @@ function toDomainBase(d: BaseData): Omit<SavingsInput, "monthlyDeposit" | "horiz
   const p = d.product;
   return {
     startDate: d.startDate,
+    endDate: d.endDate,
+    firstContributionDate: d.firstContributionDate,
+    contributionDay: d.contributionDay,
     initialDeposit: d.initialDeposit,
     product: {
       termMonths: p.termMonths,
@@ -486,10 +482,20 @@ function buildCalcVMUnsafe(
   today: LocalDate,
   currency: Currency,
 ): SavingsCalcVM {
-  const end = horizonEndDate(d.startDate, d.horizonMonths);
+  const input = toDomainInput(d);
+  assertSavingsInput(input);
+  const end = savingsEndDate(input);
+  if (
+    input.monthlyDeposit > 0 &&
+    input.firstContributionDate &&
+    input.firstContributionDate > end
+  ) {
+    throw new DomainError("VALIDATION", "Ngày góp lần đầu phải nằm trong khoảng mô phỏng.", {
+      firstContributionDate: ["Chọn ngày không sau ngày kết thúc."],
+    });
+  }
   checkDateInHorizon(d.need?.date, d.startDate, end, "need.date");
   checkDateInHorizon(d.earlyWithdrawalDate, d.startDate, end, "earlyWithdrawalDate");
-  const input = toDomainInput(d);
   const deposits = depositSchedule(input);
   const totalPrincipal = yen(deposits.reduce((s, x) => s + x.amount, 0));
   const base: SavingsCalcVM = {
@@ -499,7 +505,7 @@ function buildCalcVMUnsafe(
     startDate: d.startDate,
     endDate: end,
     horizonMonths: d.horizonMonths,
-    depositCount: deposits.length,
+    depositCount: input.monthlyDeposit > 0 ? contributionDates(input).length : deposits.length,
     firstDepositDate: deposits[0]?.date ?? null,
     lastDepositDate: deposits.at(-1)?.date ?? null,
     totalPrincipal,
@@ -576,6 +582,7 @@ function buildCalcVMUnsafe(
     return {
       ...base,
       best: comparison.best,
+      liquidityStrategy: selectedKey,
       strategies,
       suggestions: suggestions.map((s) =>
         explain(
@@ -630,18 +637,13 @@ export function buildSolveVM(
           statusLabel: SOLVE_STATUS_LABEL[r.status] ?? r.status,
           monthlyDeposit: monthly,
           months: d.horizonMonths,
-          reachDate: horizonEndDate(d.base.startDate, d.horizonMonths),
+          reachDate: savingsEndDate({ ...base, horizonMonths: d.horizonMonths }),
           finalTotal: r.finalTotal,
           finalTotalBelow: r.finalTotalBelow,
-          depositCount: key === "lump_sum" ? 1 : d.horizonMonths,
-          totalPrincipal:
-            monthly === null
-              ? null
-              : key === "lump_sum"
-                ? d.base.initialDeposit
-                : isYen(d.base.initialDeposit + monthly * d.horizonMonths)
-                  ? yen(d.base.initialDeposit + monthly * d.horizonMonths)
-                  : null,
+          depositCount: monthly
+            ? contributionDates({ ...base, horizonMonths: d.horizonMonths }).length
+            : 0,
+          totalPrincipal: r.result?.totalPrincipal ?? null,
           message: r.issues[0] ? localizeMoneyText(r.issues[0].message, currency) : null,
         });
         if (r.status === "out_of_range" && key !== "lump_sum" && suggestions.length === 0) {

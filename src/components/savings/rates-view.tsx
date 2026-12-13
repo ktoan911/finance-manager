@@ -480,12 +480,18 @@ export function RatesView({
                   {r.termLabel} · {r.rateLabel}
                 </p>
                 <p className="text-muted-foreground">
-                  {r.compoundingLabel} · {r.onMaturityLabel}
+                  {r.compoundingLabel}
+                  {r.interimPayoutMonths
+                    ? ` · Trả lãi mỗi ${formatTerm(r.interimPayoutMonths)}`
+                    : ""}
+                  {" · "}
+                  {r.onMaturityLabel}
                 </p>
               </li>
             ))}
             <li className="rounded-lg border border-border p-3 text-sm">
               <p className="font-semibold">Không kỳ hạn · {table.ordinaryRateLabel}</p>
+              <p className="text-muted-foreground">Trả lãi mỗi 6 tháng</p>
             </li>
           </ul>
           <Collapsible title="Chính sách rút sớm">

@@ -18,7 +18,7 @@ import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { formatDateFullVi } from "@/domain/dates";
 import { cn } from "@/lib/utils";
-import { moneyFor, SuggestionList } from "./bits";
+import { moneyFor, SuggestionCard, SuggestionList } from "./bits";
 import { draftFromInput, inputKey, parseDraft } from "./draft-model";
 import { SaveScenarioDialog, type SaveScenarioAction } from "./save-scenario-dialog";
 import { useSavings, type SavingsCalcActions } from "./savings-context";
@@ -103,12 +103,14 @@ function StrategyDetails({
   );
 }
 
+function liquidityAmount(s: SavingsStrategyVM, vm: SavingsCalcVM) {
+  return vm.needDate ? s.withdrawableAtNeed : s.withdrawableAtEnd;
+}
+
 function StrategyRows({ vm, scenarioId }: { vm: SavingsCalcVM; scenarioId: string | null }) {
   const [open, setOpen] = useState<string | null>(null);
   const fmt = moneyFor(vm.currency);
-  const needLabel = vm.needDate
-    ? `Rút được ${formatDateFullVi(vm.needDate)}`
-    : `Rút được ${formatDateFullVi(vm.endDate)}`;
+  const needLabel = `Rút được không mất lãi · ${formatDateFullVi(vm.needDate ?? vm.endDate)}`;
   return (
     <>
       <div
@@ -154,6 +156,7 @@ function StrategyRows({ vm, scenarioId }: { vm: SavingsCalcVM; scenarioId: strin
             {vm.strategies.map((s) => {
               const v = s.valuation;
               const expanded = open === s.key;
+              const withdrawable = liquidityAmount(s, vm);
               return (
                 <FragmentRow key={s.key}>
                   <tr
@@ -162,6 +165,8 @@ function StrategyRows({ vm, scenarioId }: { vm: SavingsCalcVM; scenarioId: strin
                       s.status !== "ranked" && "text-muted-foreground",
                     )}
                     data-testid={`row-${s.key}`}
+                    id={`so-sanh-${s.key}`}
+                    tabIndex={-1}
                   >
                     <th scope="row" className="p-3 text-left font-semibold">
                       {s.label}
@@ -184,7 +189,7 @@ function StrategyRows({ vm, scenarioId }: { vm: SavingsCalcVM; scenarioId: strin
                       {v ? fmt(v.finalTotal) : "Chưa tính được"}
                     </td>
                     <td className="num p-3 text-right">
-                      {fmt(vm.needDate ? (s.withdrawableAtNeed ?? 0) : s.withdrawableAtEnd)}
+                      {withdrawable == null ? "Chưa tính được" : fmt(withdrawable)}
                     </td>
                     <td className="num p-3 text-right">{yieldText(v?.yieldPpm)}</td>
                     <td className="p-3">
@@ -218,8 +223,14 @@ function StrategyRows({ vm, scenarioId }: { vm: SavingsCalcVM; scenarioId: strin
         {vm.strategies.map((s) => {
           const v = s.valuation;
           const expanded = open === s.key;
+          const withdrawable = liquidityAmount(s, vm);
           return (
-            <li key={s.key} className="rounded-xl border border-border bg-card">
+            <li
+              key={s.key}
+              id={`the-${s.key}`}
+              tabIndex={-1}
+              className="rounded-xl border border-border bg-card"
+            >
               <button
                 type="button"
                 aria-expanded={expanded}
@@ -247,7 +258,7 @@ function StrategyRows({ vm, scenarioId }: { vm: SavingsCalcVM; scenarioId: strin
                 <dd className="num text-right">{v ? fmt(v.netInterest) : "—"}</dd>
                 <dt className="text-muted-foreground">{needLabel}</dt>
                 <dd className="num text-right">
-                  {fmt(vm.needDate ? (s.withdrawableAtNeed ?? 0) : s.withdrawableAtEnd)}
+                  {withdrawable == null ? "Chưa tính được" : fmt(withdrawable)}
                 </dd>
               </dl>
               {expanded ? (
@@ -354,6 +365,20 @@ export function CompareView({
   const ordinary = ranked.find((s) => s.key === "ordinary_only");
   const parsedNow = parseDraft(draft, currency).input;
   const kpiDate = vm.needDate ?? vm.endDate;
+  const liquidityStrategy =
+    vm.strategies.find((s) => s.key === (vm.liquidityStrategy ?? saved?.input.selected)) ?? best;
+  const withdrawable = liquidityStrategy ? liquidityAmount(liquidityStrategy, vm) : null;
+  const liquidityWarning = vm.suggestions.find((s) => s.code === "G03");
+  const needAmount = vm.needAmount;
+  const alternative =
+    needAmount === null
+      ? undefined
+      : ranked.find(
+          (s) =>
+            s !== liquidityStrategy &&
+            s.withdrawableAtNeed !== null &&
+            s.withdrawableAtNeed >= needAmount,
+        );
 
   return (
     <div className="flex flex-col gap-4" aria-busy={pending}>
@@ -483,20 +508,43 @@ export function CompareView({
               : "Chưa đủ hai phương án có cùng dòng tiền để xếp hạng."
           }
         />
-        <KpiCard
-          testId="kpi-withdrawable"
-          label={`Rút được vào ${formatDateFullVi(kpiDate)}`}
-          value={
-            best ? (
-              <span className="num">
-                {fmt(vm.needDate ? (best.withdrawableAtNeed ?? 0) : best.withdrawableAtEnd)}
-              </span>
-            ) : (
-              "—"
-            )
-          }
-          caption={vm.needAmount ? `Cần ${fmt(vm.needAmount)}` : "Rút được không mất lãi"}
-        />
+        <div id="so-rut-duoc" className="flex min-w-0 flex-col gap-2">
+          <KpiCard
+            testId="kpi-withdrawable"
+            label={`Rút được không mất lãi vào ${formatDateFullVi(kpiDate)}`}
+            value={withdrawable == null ? "Chưa tính được" : fmt(withdrawable)}
+            caption={
+              liquidityStrategy
+                ? `${liquidityStrategy.label}${needAmount === null ? "" : ` · Cần ${fmt(needAmount)}`}`
+                : undefined
+            }
+          />
+          {liquidityWarning ? (
+            <ul aria-label="Cảnh báo về nhu cầu rút tiền">
+              <SuggestionCard
+                s={liquidityWarning}
+                action={
+                  alternative && needAmount !== null ? (
+                    <div>
+                      <a
+                        className="hidden min-h-11 items-center font-medium text-primary underline md:inline-flex"
+                        href={`#so-sanh-${alternative.key}`}
+                      >
+                        Xem phương án đủ {fmt(needAmount)}
+                      </a>
+                      <a
+                        className="inline-flex min-h-11 items-center font-medium text-primary underline md:hidden"
+                        href={`#the-${alternative.key}`}
+                      >
+                        Xem phương án đủ {fmt(needAmount)}
+                      </a>
+                    </div>
+                  ) : undefined
+                }
+              />
+            </ul>
+          ) : null}
+        </div>
         <KpiCard
           testId="kpi-diff"
           label="Chênh lệch"
@@ -517,7 +565,7 @@ export function CompareView({
         />
       </div>
 
-      <SuggestionList suggestions={vm.suggestions} />
+      <SuggestionList suggestions={vm.suggestions.filter((s) => s.code !== "G03")} />
 
       <section aria-label="Bảng so sánh" className="flex flex-col gap-2">
         <h2 className="text-block font-[650]">Bảng so sánh</h2>
