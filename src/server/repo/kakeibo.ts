@@ -55,7 +55,7 @@ export async function reflectionVM(
   today: LocalDate,
 ): Promise<KakeiboReflectionVM> {
   // BE-3: chỉ nạp giao dịch của kỳ đang xem (và kỳ kế).
-  const ds = await loadDataSet(ex, today, (c) => budgetSpan(c, anchor));
+  const ds = await loadDataSet(ex, today, (c) => budgetSpan(c, anchor), { planning: false });
   const period = resolvePeriod(ds, anchor);
   const range = { start: period.shape.start, endExclusive: period.shape.endExclusive };
   const comp = computeBudget(ds, period);

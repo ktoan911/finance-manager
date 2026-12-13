@@ -30,8 +30,8 @@ import type { Executor } from "./executor";
 /** Phiên bản ứng dụng ghi vào bản sao lưu (chỉ để tham khảo; so khớp dựa vào `schemaVersion`). */
 export const APP_VERSION = "0.1.0";
 
-/** Giới hạn kích thước tệp khôi phục (byte, UTF-8). */
-export const MAX_RESTORE_BYTES = 10 * 1024 * 1024;
+/** Giới hạn kích thước tệp khôi phục sau giải nén (byte, UTF-8; D17). */
+export const MAX_RESTORE_BYTES = 50 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------
 // Mô tả bảng (suy ra từ schema Drizzle)

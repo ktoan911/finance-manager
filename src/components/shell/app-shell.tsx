@@ -40,20 +40,28 @@ export function AppShell({
   return (
     <QuickAddProvider>
       <SkipLink />
-      <div className="flex min-h-dvh">
+      {/*
+        UI-3: dưới 1024 px khung là một cột cao đúng màn hình; chỉ vùng nội dung cuộn, còn dải nút
+        "Thêm giao dịch" và thanh dưới nằm trong luồng ở đáy, nên nội dung kết thúc phía trên chúng
+        (không bị đè). Từ 1024 px cuộn cả trang như cũ, có sidebar.
+      */}
+      <div className="flex h-dvh flex-col lg:h-auto lg:min-h-dvh lg:flex-row">
         <AppSidebar />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div
+          data-scroll-root
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto scroll-pt-4 scroll-pb-4 lg:overflow-visible"
+        >
           <main
             id="noi-dung"
             tabIndex={-1}
-            className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-4 pb-[calc(9rem+env(safe-area-inset-bottom))] outline-none md:px-6 lg:pt-8 lg:pb-12 desk:px-8"
+            className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-4 pb-6 outline-none md:px-6 lg:pt-8 lg:pb-12 desk:px-8"
           >
             {children}
           </main>
         </div>
+        <AddTransactionFab />
+        <MobileNav />
       </div>
-      <MobileNav />
-      <AddTransactionFab />
       <QuickAddSheet today={today} accounts={accounts} categories={categories} actions={actions} />
     </QuickAddProvider>
   );

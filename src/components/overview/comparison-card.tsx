@@ -18,8 +18,10 @@ export function ComparisonCard({
   back,
   today,
   className,
+  previousMissing = false,
 }: {
   today: LocalDate;
+  previousMissing?: boolean;
   items: CategorySpendComparisonVM[];
   thisRange: DateRangeVM;
   prevRange: DateRangeVM;
@@ -31,7 +33,9 @@ export function ComparisonCard({
     start: r.start,
     endExclusive: r.endExclusive,
   });
-  const noPrevious = items.length > 0 && items.every((c) => c.previous === 0);
+  // CP-4: "thiếu dữ liệu" chỉ khi nguồn xác nhận thiếu; kỳ trước đủ dữ liệu mà chi ròng ¥0 thì nói đúng là ¥0.
+  const noPrevious = previousMissing;
+  const previousZero = !previousMissing && items.length > 0 && items.every((c) => c.previous === 0);
   return (
     <ChartFrame
       title="Chi theo danh mục · So với kỳ trước"
@@ -57,6 +61,8 @@ export function ComparisonCard({
             <p className="text-sm text-muted-foreground">
               Chưa có dữ liệu kỳ trước cho {fmtRange(prevRange, today)}.
             </p>
+          ) : previousZero ? (
+            <p className="text-sm text-muted-foreground">Chi ròng kỳ trước là ¥0.</p>
           ) : null}
           <CategoryComparisonBars
             items={items}

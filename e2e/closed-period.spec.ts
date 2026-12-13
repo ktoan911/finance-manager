@@ -41,7 +41,7 @@ test("Ngân sách: chốt kỳ, Số liệu khi chốt và cờ xem lại sau th
 
   await page.goto(PREV);
   await expect(page.getByText("Kỳ đã chốt có thay đổi cần xem lại")).toBeVisible();
-  await expect(panel).toContainText("Hiện tại");
+  await expect(panel).toContainText("Số liệu sau thay đổi");
   await expect(panel.getByRole("row", { name: /Ăn ngoài/ })).toContainText("Có thay đổi");
   await expectNoSeriousA11yViolations(page);
 });

@@ -65,10 +65,12 @@ export function cashflowCore(ds: DataSet, today: LocalDate): CashflowCore {
     today,
   };
   const current = computeCurrentBalance(input.accounts, input.transactions, today);
+  // D7/D14.1: tiền giữ quỹ đã trừ goal_spendings và đã gồm rollover to_goal — không trừ lại.
   const available = computeAvailableUntilPayday({
     ...input,
     nextPayday,
     reserve: yen(ds.settings.reserveAmount),
+    goalReserve: ds.goalReserve.total,
   });
   const forecast = computeForecast({
     ...input,
@@ -88,6 +90,7 @@ export function cashflowCore(ds: DataSet, today: LocalDate): CashflowCore {
 }
 
 const plannedIdOf = (item: CashflowItem) => (item.source === "planned" ? item.id : null);
+const occurrenceKeyOf = (item: CashflowItem) => (item.source === "recurring" ? item.id : null);
 
 export function shortfallVM(core: CashflowCore): ShortfallVM | null {
   const sf = core.available.shortfall;
@@ -152,6 +155,8 @@ export function forecastSeries(core: CashflowCore): BalancePointVM[] {
       amount: i.amount,
       plannedItemId: plannedIdOf(i),
       overdue: i.overdue,
+      source: i.source,
+      occurrenceKey: occurrenceKeyOf(i),
     })),
   }));
 }
@@ -163,26 +168,40 @@ export function components(core: CashflowCore): AvailableComponentVM[] {
         ? "current_balance"
         : l.kind === "reserve"
           ? "reserve"
-          : l.kind === "income"
-            ? "confirmed_income"
-            : "planned_expense";
+          : l.kind === "goal_hold"
+            ? "goal_hold"
+            : l.kind === "income"
+              ? "confirmed_income"
+              : "planned_expense";
     const planned =
-      l.source === "planned" ? core.input.planned.find((p) => p.id === l.refId) : undefined;
+      l.source && l.source !== "transaction"
+        ? core.input.planned.find((p) => p.id === l.refId)
+        : undefined;
     return {
       kind,
       label: l.label,
       date: l.date,
       amount: l.amount,
       overdue: l.overdue ?? false,
-      plannedItemId: planned?.id ?? null,
+      plannedItemId: l.source === "planned" ? (planned?.id ?? null) : null,
       accountId: planned?.accountId ?? null,
+      ...(l.source ? { source: l.source } : {}),
+      ...(l.source === "recurring" ? { occurrenceKey: l.refId ?? null } : {}),
     };
   });
 }
 
-export function upcomingPlanned(ds: CoreData, today: LocalDate, endExclusive: LocalDate) {
+export function upcomingPlanned(
+  ds: CoreData & { plannedAmountOverrides?: ReadonlyMap<string, Yen> },
+  today: LocalDate,
+  endExclusive: LocalDate,
+) {
+  // D19: kế hoạch trả thẻ hiện số còn phải trả tính khi đọc; đã trả đủ thì không còn trong danh sách.
+  const override = ds.plannedAmountOverrides ?? new Map<string, Yen>();
   return ds.plannedRows
     .filter((p) => p.status === "planned" && p.date < endExclusive)
+    .filter((p) => override.get(p.id) !== 0)
+    .map((p) => (override.has(p.id) ? { ...p, amount: override.get(p.id)! } : p))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt))
     .map((p) => plannedRef(ds, p, today));
 }
@@ -270,5 +289,49 @@ export async function buildCashflowVM(
     milestones,
     plannedItems,
     overdueCount: plannedItems.filter((p) => p.overdue).length,
+    goalReserve: {
+      total: ds.goalReserve.total,
+      byGoal: [...ds.goalReserve.byGoal]
+        .filter(([, amount]) => amount > 0)
+        .map(([goalId, amount]) => {
+          const g = ds.goalById.get(goalId);
+          return { goal: { id: goalId, name: g?.name ?? goalId }, amount };
+        }),
+    },
+    cardPayments: ds.cardPayments.map((c) => ({
+      card: accountRef(ds.accountById.get(c.cardAccountId)!),
+      statementKey: c.statementKey,
+      statementRange: rangeVM(
+        ds,
+        { start: c.statementStart, endExclusive: c.statementEndExclusive },
+        today,
+      ),
+      closeDate: c.closeDate,
+      dueDate: c.dueDate,
+      paymentAccount: ds.accountById.get(c.paymentAccountId)
+        ? accountRef(ds.accountById.get(c.paymentAccountId)!)
+        : null,
+      due: c.due,
+      paid: c.paid,
+      outstanding: c.outstanding,
+      closed: c.closed,
+      overdue: c.overdue,
+      settlement: c.settlement,
+      plannedItemId: c.plannedItemId,
+      virtual: c.virtual,
+    })),
+    virtualOccurrences: ds.virtualOccurrences
+      .filter((v) => ds.accountById.has(v.accountId))
+      .map((v) => ({
+        occurrenceKey: v.occurrenceKey,
+        ruleId: v.ruleId,
+        label: v.ruleName,
+        date: v.date,
+        originalDate: v.originalDate,
+        direction: v.direction,
+        amount: v.amount,
+        account: accountRef(ds.accountById.get(v.accountId)!),
+        confirmed: v.confirmed,
+      })),
   };
 }

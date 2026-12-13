@@ -46,7 +46,7 @@ function Remaining({
         {formatYen(line.remaining)}
       </span>
       {line.remaining < 0 || status.tone === "muted" ? (
-        <span className={cn("text-caption font-semibold whitespace-nowrap", TONE[status.tone])}>
+        <span className={cn("type-caption font-semibold whitespace-nowrap", TONE[status.tone])}>
           {status.text}
         </span>
       ) : null}
@@ -313,21 +313,25 @@ export function BudgetTable({
                       <div className="my-2">
                         <BudgetBar line={line} />
                       </div>
-                      <p className="num text-sm">
-                        Đã chi{" "}
-                        <Link
-                          href={spentHref(categoryId)}
-                          className="inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
-                        >
-                          {formatYen(line.spent)}
-                        </Link>{" "}
-                        / {formatYen(line.adjustedLimit)}
+                      {/* UI-5: cả cụm "Đã chi … / …" là vùng bấm cao 44 px, rộng hết thẻ. */}
+                      <Link
+                        href={spentHref(categoryId)}
+                        className="-mx-1 flex min-h-11 flex-wrap items-center gap-x-2 rounded-md px-1 text-sm hover:bg-muted/60 [&:focus-visible_.amt]:underline [&:hover_.amt]:underline"
+                      >
+                        <span className="num">
+                          Đã chi{" "}
+                          <span className="amt font-semibold underline-offset-4">
+                            {formatYen(line.spent)}
+                          </span>{" "}
+                          / {formatYen(line.adjustedLimit)}
+                        </span>
                         {line.remaining < 0 ? (
-                          <span className="ml-2 font-semibold text-over-budget">
+                          <span className="font-semibold whitespace-nowrap text-over-budget">
                             Vượt {formatYen(-line.remaining)}
                           </span>
                         ) : null}
-                      </p>
+                        <span className="sr-only">, xem giao dịch {name}</span>
+                      </Link>
                     </>
                   ) : null}
                 </div>
@@ -348,7 +352,7 @@ export function BudgetTable({
                 aria-controls={detailsId}
                 onClick={() => setOpen((o) => ({ ...o, [key]: !expanded }))}
               >
-                Xem phân bổ
+                Xem phân bổ<span className="sr-only"> của {name}</span>
                 {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
               </Button>
               <dl

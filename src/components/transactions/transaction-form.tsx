@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import type {
   AccountRef,
@@ -14,11 +14,12 @@ import type {
   UpdateTransactionInput,
   UpdateTransferInput,
 } from "@/contracts";
-import type { LocalDate } from "@/domain/dates";
+import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateInput } from "@/components/forms/date-input";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import {
@@ -39,6 +40,8 @@ export interface TransactionActions {
 
 interface SplitLine {
   key: number;
+  /** Id dòng tách đã lưu (khi sửa): giữ để backend không coi là bỏ dòng (D16.2). */
+  id?: string;
   categoryId: string;
   amount: string;
 }
@@ -76,6 +79,7 @@ function initialState(initial: TransactionRowVM | undefined, today: LocalDate) {
       initial.splits.length > 0
         ? initial.splits.map((s, i) => ({
             key: i,
+            id: s.id,
             categoryId: s.category.id,
             amount: String(s.amount),
           }))
@@ -117,6 +121,8 @@ export function TransactionForm({
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
   const nextKey = useRef(state.splits.length);
   const formRef = useRef<HTMLFormElement>(null);
+  const splitsErrorId = useId();
+  const [detachItems, setDetachItems] = useState<string[] | null>(null);
   const form = useActionForm();
 
   const activeAccounts = accounts.filter(
@@ -198,7 +204,7 @@ export function TransactionForm({
   function validate(): FieldErrors {
     const e: FieldErrors = {};
     const add = (k: string, m: string) => (e[k] ??= []).push(m);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(state.date)) add("date", "Nhập ngày hợp lệ, ví dụ 13/12/2026.");
+    if (!isLocalDate(state.date)) add("date", "Nhập ngày hợp lệ, ví dụ 13/12/2026.");
     if (state.type === "adjustment") {
       const m = moneyError(state.amount);
       if (m) add("amount", m);
@@ -242,6 +248,10 @@ export function TransactionForm({
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
+    await submit(false);
+  }
+
+  async function submit(confirmDetach: boolean) {
     if (form.pending) return;
     const v = validate();
     setClientErrors(v);
@@ -289,9 +299,14 @@ export function TransactionForm({
             })
           : actions.createTransaction({ idempotencyKey, ...base });
       }
+      const keepId = (l: SplitLine) => (initial && l.id ? { id: l.id } : {});
       const splits = multi
-        ? state.splits.map((l) => ({ categoryId: l.categoryId, amount: readYen(l.amount) ?? 0 }))
-        : [{ categoryId: state.splits[0]!.categoryId, amount }];
+        ? state.splits.map((l) => ({
+            ...keepId(l),
+            categoryId: l.categoryId,
+            amount: readYen(l.amount) ?? 0,
+          }))
+        : [{ ...keepId(state.splits[0]!), categoryId: state.splits[0]!.categoryId, amount }];
       const base = {
         type: state.type as CategorizedType,
         date,
@@ -306,12 +321,33 @@ export function TransactionForm({
             id: initial.id,
             expectedUpdatedAt: initial.updatedAt,
             ...base,
+            ...(confirmDetach ? { confirmDetach: true } : {}),
           })
         : actions.createTransaction({ idempotencyKey, ...base });
     });
     if (!result) return;
-    if (result.ok) onSaved(result.data, mode);
-    else focusFirstInvalid(formRef.current);
+    if (result.ok) {
+      setDetachItems(null);
+      onSaved(result.data, mode);
+      return;
+    }
+    // D16.2: dòng bị bỏ đang có chia tiền/hoàn tiền liên kết → hỏi trước khi gỡ.
+    const detach = result.error.fieldErrors?.detach;
+    if (result.error.code === "CONFLICT" && detach && detach.length > 0 && !confirmDetach) {
+      form.setFieldErrors({});
+      setDetachItems(detach.map(describeDetach));
+      return;
+    }
+    focusFirstInvalid(formRef.current);
+  }
+
+  /** Thay id kỹ thuật trong thông báo của máy chủ bằng tên danh mục của dòng. */
+  function describeDetach(raw: string): string {
+    let text = raw;
+    for (const sp of initial?.splits ?? []) {
+      text = text.split(sp.id).join(`dòng ${sp.category.name} (${formatYen(sp.amount)})`);
+    }
+    return text.replace(/^Hoàn tiền \S+ liên kết /, "Khoản hoàn tiền liên kết với ");
   }
 
   const accountOptions = (placeholder: string) => (
@@ -438,10 +474,15 @@ export function TransactionForm({
               </Field>
             </div>
 
-            <fieldset className="flex flex-col gap-3 rounded-xl border border-border p-3">
+            <fieldset
+              className="flex flex-col gap-3 rounded-xl border border-border p-3"
+              aria-describedby={err("splits") ? splitsErrorId : undefined}
+              aria-invalid={err("splits") ? true : undefined}
+              tabIndex={err("splits") ? -1 : undefined}
+            >
               <legend className="px-1 text-sm font-medium">Danh mục</legend>
               {state.type === "refund" ? (
-                <p className="text-caption font-medium text-muted-foreground">
+                <p className="type-caption font-medium text-muted-foreground">
                   Giảm tiền đã chi của danh mục trong kỳ nhận lại.
                 </p>
               ) : null}
@@ -528,7 +569,9 @@ export function TransactionForm({
                 ) : null}
               </div>
               {err("splits") ? (
-                <p className="text-sm font-medium text-negative">{err("splits")}</p>
+                <p id={splitsErrorId} role="alert" className="text-sm font-medium text-negative">
+                  {err("splits")}
+                </p>
               ) : null}
             </fieldset>
           </>
@@ -646,7 +689,7 @@ export function TransactionForm({
                   </label>
                 ))}
               </div>
-              <p className="mt-1.5 text-caption font-medium text-muted-foreground">
+              <p className="mt-1.5 type-caption font-medium text-muted-foreground">
                 Số tiền sẽ cập nhật số dư tài khoản. Báo cáo chi tiêu giữ theo giao dịch thu, chi và
                 hoàn tiền.
               </p>
@@ -688,6 +731,26 @@ export function TransactionForm({
           {form.pending ? "Đang lưu…" : "Lưu giao dịch"}
         </Button>
       </div>
+      <ConfirmDialog
+        open={detachItems !== null}
+        onOpenChange={(o) => !o && setDetachItems(null)}
+        title="Gỡ liên kết khi lưu?"
+        cancelLabel="Quay lại chỉnh sửa"
+        confirmLabel="Gỡ liên kết và lưu"
+        pending={form.pending}
+        destructive
+        onConfirm={() => void submit(true)}
+        error={form.formError}
+      >
+        <p>
+          Các dòng bị bỏ hoặc đổi loại đang có liên kết sau. Lưu thay đổi sẽ gỡ các liên kết này:
+        </p>
+        <ul className="list-disc pl-5" data-testid="detach-list">
+          {(detachItems ?? []).map((d) => (
+            <li key={d}>{d}</li>
+          ))}
+        </ul>
+      </ConfirmDialog>
     </form>
   );
 }

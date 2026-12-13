@@ -35,7 +35,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
@@ -233,7 +232,7 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
     try {
       const r = await actions.archiveAccount({ id: a.id, archived });
       if (r.ok) {
-        toast.success(archived ? `Đã lưu trữ ${a.name}.` : `Đã khôi phục ${a.name}.`);
+        toast.success(archived ? `Đã lưu trữ ${a.name}.` : `Đã đưa ${a.name} vào sử dụng lại.`);
         setArchiving(null);
         router.refresh();
       } else toast.error(r.error.message);
@@ -273,7 +272,7 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
         </DropdownMenuItem>
         {a.archived ? (
           <DropdownMenuItem className="min-h-11" onSelect={() => archive(a, false)}>
-            Khôi phục
+            Đưa vào sử dụng lại
           </DropdownMenuItem>
         ) : (
           <DropdownMenuItem className="min-h-11" onSelect={() => setArchiving(a)}>
@@ -290,7 +289,7 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
         {formatYen(a.balance)}
       </span>
       {a.type === "credit_card" && a.balance < 0 ? (
-        <span className="num text-caption font-medium text-muted-foreground">
+        <span className="num type-caption font-medium text-muted-foreground">
           Dư nợ {formatYen(-a.balance)}
         </span>
       ) : null}
@@ -310,28 +309,46 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
       />
       <dl className="grid grid-cols-3 gap-3 rounded-xl border border-border bg-card p-4 text-sm">
         <div>
-          <dt className="text-muted-foreground">Tính vào dòng tiền</dt>
-          <dd className="num text-kpi-2 font-[650]">{formatYen(vm.totals.liquid)}</dd>
+          <dt className="text-muted-foreground">Số dư tính vào dòng tiền</dt>
+          <dd className="num type-kpi-2 font-[650]">{formatYen(vm.totals.liquid)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Dư nợ thẻ</dt>
-          <dd className="num text-kpi-2 font-[650]">{formatYen(vm.totals.creditCardDebt)}</dd>
+          <dd className="num type-kpi-2 font-[650]">{formatYen(vm.totals.creditCardDebt)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Tổng số dư</dt>
-          <dd className="num text-kpi-2 font-[650]">{formatYen(vm.totals.net)}</dd>
+          <dd className="num type-kpi-2 font-[650]">{formatYen(vm.totals.net)}</dd>
         </div>
       </dl>
-      <Tabs value={tab} onValueChange={(v) => setTab(v as "active" | "archived")}>
-        <TabsList>
-          <TabsTrigger value="active" className="min-h-10 px-4">
-            Đang dùng
-          </TabsTrigger>
-          <TabsTrigger value="archived" className="min-h-10 px-4">
-            Đã lưu trữ
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+      {/* FE-3: bộ lọc danh sách là nhóm nút bật/tắt (không phải tab thiếu tabpanel). */}
+      <div
+        role="group"
+        aria-label="Lọc tài khoản"
+        className="inline-flex w-fit rounded-lg bg-muted p-1"
+      >
+        {(
+          [
+            ["active", "Đang dùng"],
+            ["archived", "Đã lưu trữ"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={tab === value}
+            onClick={() => setTab(value)}
+            className={cn(
+              "min-h-11 rounded-md px-4 text-sm font-medium",
+              tab === value
+                ? "bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       {list.length === 0 ? (
         tab === "active" ? (
@@ -401,7 +418,7 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
                 >
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{a.name}</span>
-                    <span className="text-caption font-medium text-muted-foreground">
+                    <span className="type-caption font-medium text-muted-foreground">
                       {ACCOUNT_TYPE_UI[a.type].label}
                       {a.includeInCashflow ? " · Tính vào dòng tiền" : ""}
                     </span>
@@ -423,7 +440,7 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
           {detail ? (
             <>
               <SheetHeader className="border-b border-border pr-14">
-                <SheetTitle className="text-block font-[650]">{detail.name}</SheetTitle>
+                <SheetTitle className="type-block font-[650]">{detail.name}</SheetTitle>
                 <SheetDescription>
                   {ACCOUNT_TYPE_UI[detail.type].label}
                   {detail.archived ? " · Đã lưu trữ" : ""}
@@ -480,7 +497,7 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
           className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]"
         >
           <SheetHeader className="border-b border-border pr-14">
-            <SheetTitle className="text-block font-[650]">
+            <SheetTitle className="type-block font-[650]">
               {editing === "new" ? "Thêm tài khoản" : "Sửa tài khoản"}
             </SheetTitle>
             <SheetDescription className="sr-only">
