@@ -35,7 +35,8 @@ import { getDb } from "@/db/client";
 import * as s from "@/db/schema";
 import { lineFor, type BudgetMovement } from "@/domain/budget";
 import { formatRangeVi, type LocalDate } from "@/domain/dates";
-import { yen } from "@/domain/money";
+import { DomainError } from "@/domain/errors";
+import { formatYen, yen } from "@/domain/money";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
 import {
@@ -138,6 +139,40 @@ function flaggedWarnings(ctx: budgetRepo.BudgetContext, periodIds: readonly stri
     .map((id) => ctx.periods.get(id))
     .filter((p): p is NonNullable<typeof p> => p !== undefined);
   return closedPeriodWarnings(rows);
+}
+
+/**
+ * UI-12: chặn race ở server. `expected` = "còn lại" của phía nguồn người dùng đã xem trước. Nếu số
+ * hiện tại (đọc trong cùng transaction ghi) khác → CONFLICT kèm số mới, không ghi gì. Gửi lại một
+ * khóa đã ghi thì bỏ qua (số còn lại đã đổi chính vì lần ghi đó).
+ */
+async function assertSourceUnchanged(
+  ex: Executor,
+  idempotencyKey: string,
+  expected: number | undefined,
+  source: {
+    period: Parameters<typeof budgetRepo.computePeriodBudget>[1];
+    categoryId: string | null;
+  },
+) {
+  if (expected === undefined) return;
+  const current = lineFor(
+    await budgetRepo.computePeriodBudget(ex, source.period),
+    source.categoryId,
+  ).remaining;
+  if (expected === current) return;
+  const used = await ex
+    .select({ id: s.budgetMovements.id })
+    .from(s.budgetMovements)
+    .where(eq(s.budgetMovements.idempotencyKey, idempotencyKey))
+    .get();
+  if (used) return;
+  throw new DomainError(
+    "CONFLICT",
+    `Số còn lại của nguồn vừa đổi: ${formatYen(expected)} → ${formatYen(current)}. Xem trước lại trước khi ghi.`,
+    { expectedSourceRemaining: [`Hiện còn ${formatYen(current)}`] },
+    { expectedSourceRemaining: expected, currentSourceRemaining: current },
+  );
 }
 
 interface MovementOutcome {
@@ -267,6 +302,10 @@ export async function transferBudget(
     const d = parsed.data;
     const out = await runMaybeDry(d.dryRun, async (tx) => {
       const period = await storedPeriod(tx, d.periodStart);
+      await assertSourceUnchanged(tx, d.idempotencyKey, d.expectedSourceRemaining, {
+        period,
+        categoryId: d.fromCategoryId,
+      });
       const res = await budgetRepo.createBudgetTransfer(tx, {
         periodId: period.id,
         period,
@@ -305,6 +344,10 @@ export async function advanceBudget(
       const toPeriod = await storedPeriod(tx, d.toPeriodStart);
       // Kỳ nguồn chưa có thì được tạo (kèm hạn mức mặc định, D6a/D6b) trong cùng transaction.
       const ensured = await periodsRepo.ensurePeriodContaining(tx, d.fromPeriodStart);
+      await assertSourceUnchanged(tx, d.idempotencyKey, d.expectedSourceRemaining, {
+        period: ensured.period,
+        categoryId: d.fromCategoryId,
+      });
       const res = await budgetRepo.createAdvance(tx, {
         toPeriodId: toPeriod.id,
         toCategoryId: d.toCategoryId,

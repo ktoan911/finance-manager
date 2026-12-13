@@ -56,39 +56,36 @@ const vndToJpy = () =>
   });
 
 describe("R6-1: dồn phần chênh làm tròn vào phần tử cuối có thể làm phần tử đó âm", () => {
-  it("đo ở hàm thuần: [2.000.000, 1.500.000, 85.000, 0] ₫ ÷ 170 → phần tử cuối = −1", () => {
+  it("đo ở hàm thuần: [2.000.000, 1.500.000, 85.000, 0] ₫ ÷ 170 → không phần tử nào âm (đã sửa)", () => {
     expect(convertGroupHalfEven([2_000_000, 1_500_000, 85_000, 0], 1, 170)).toEqual([
-      11765, 8824, 500, -1,
+      11765, 8823, 500, 0,
     ]);
   });
 
-  it.fails(
-    "R6-1: hạn mức cơ bản có một danh mục 0 ₫ vẫn quy đổi được, không mục nào âm",
-    async () => {
-      await relabelToVnd();
-      okData(
-        await budgetActions.setBaseAllocations({
-          periodStart: A,
-          items: [
-            { categoryId: FX.categories.rent, amount: 2_000_000 },
-            { categoryId: FX.categories.dining, amount: 1_500_000 },
-            { categoryId: FX.categories.groceries, amount: 85_000 },
-            { categoryId: FX.categories.train, amount: 0 },
-            { categoryId: FX.categories.shopping, amount: 0 },
-            { categoryId: FX.categories.utilities, amount: 0 },
-          ],
-        }),
-      );
-      const res = await vndToJpy();
-      expect(res.ok ? "ok" : res.error).toBe("ok");
-      const allocs = await t.db.select().from(s.budgetAllocations);
-      expect(allocs.every((a) => a.amount >= 0)).toBe(true);
-    },
-  );
+  it("R6-1: hạn mức cơ bản có một danh mục 0 ₫ vẫn quy đổi được, không mục nào âm", async () => {
+    await relabelToVnd();
+    okData(
+      await budgetActions.setBaseAllocations({
+        periodStart: A,
+        items: [
+          { categoryId: FX.categories.rent, amount: 2_000_000 },
+          { categoryId: FX.categories.dining, amount: 1_500_000 },
+          { categoryId: FX.categories.groceries, amount: 85_000 },
+          { categoryId: FX.categories.train, amount: 0 },
+          { categoryId: FX.categories.shopping, amount: 0 },
+          { categoryId: FX.categories.utilities, amount: 0 },
+        ],
+      }),
+    );
+    const res = await vndToJpy();
+    expect(res.ok ? "ok" : res.error).toBe("ok");
+    const allocs = await t.db.select().from(s.budgetAllocations);
+    expect(allocs.every((a) => a.amount >= 0)).toBe(true);
+  });
 });
 
 describe("R6-2: quy đổi làm số giữ của quỹ âm", () => {
-  it.fails("R6-2: nạp 1.000 ₫, chi bằng quỹ 3×255 + 235 ₫ → sau ÷170 số giữ không âm", async () => {
+  it("R6-2: nạp 1.000 ₫, chi bằng quỹ 3×255 + 235 ₫ → sau ÷170 số giữ không âm", async () => {
     await relabelToVnd();
     const GOAL = FX.goals.travel;
     okData(
