@@ -195,7 +195,7 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
   - Hiển thị: JPY `¥36.000`, `−¥4.000`; VND `36.000 ₫`, `−4.000 ₫` (khoảng trắng không ngắt trước ₫). Ô nhập nhận "36.000", "36000", "36.000 ₫", "36.000đ" và chữ số full-width. Mọi định dạng tiền đi qua `formatMoney(amount, currency)`; `formatYen` chỉ còn là wrapper cho JPY. UI lấy currency từ settings (server) và `CurrencyProvider`/`useMoney()` (client).
   - **Đổi đơn vị khi đã có dữ liệu**: hiện màn xem trước, cho chọn một trong hai cách:
     (1) **Chỉ đổi ký hiệu**: giữ nguyên các con số, dùng khi trước đó nhập nhầm đơn vị;
-    (2) **Quy đổi theo tỷ giá do người dùng nhập**: tỷ giá lưu dạng phân số nguyên `rateNum/rateDen`, mỗi số tiền làm tròn gần nhất (half-even); tổng dòng tách và tổng phân bổ được giữ bất biến bằng cách dồn phần dư làm tròn vào dòng cuối.
+    (2) **Quy đổi theo tỷ giá do người dùng nhập**: tỷ giá lưu dạng phân số nguyên `rateNum/rateDen`, mỗi số tiền làm tròn gần nhất (half-even); tổng dòng tách và tổng phân bổ được giữ bất biến bằng phương pháp phần dư lớn nhất (largest remainder / Hamilton): mọi phần tử ≥ 0, tổng nhóm bằng quy đổi của tổng cũ. Nhóm không thể quy đổi được thì trả VALIDATION (R6-1). Số giữ của mỗi quỹ được cân lại = quy đổi của số giữ cũ (R6-2).
     Cả hai chạy trong **một** transaction, idempotent theo khóa, có số bản ghi bị ảnh hưởng. Khuyên tải backup trước; kỳ đã chốt nhận cờ xem lại. Ghi lịch sử `currency_changes` (thời điểm, kiểu, tỷ giá).
   - Mặc định gắn theo đơn vị (chỉ là gợi ý, người dùng sửa được):
     - hồ sơ thuế lãi tiết kiệm: JPY → Nhật 20,315 %; VND → "Không chịu thuế" (lãi tiền gửi ở Việt Nam hiện không chịu thuế TNCN), kèm nhãn giải thích;
@@ -212,5 +212,6 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
     (b) **"Đã xong, bỏ phần còn lại"**: kế hoạch đóng.
     Backend: input `matchPlannedItem` thêm `remainder?: 'keep' | 'close'`. Khi số tiền lệch mà thiếu trường này thì trả `VALIDATION`. `keep` tạo khoản kế hoạch còn lại (liên kết với kế hoạch gốc) trong cùng transaction, idempotent theo khóa.
   - Gợi ý khớp xếp theo độ lệch số tiền và ngày. Lệch số tiền > 20% thì hiện cảnh báo trước khi khớp.
+- 2026-12-13 · **Giữ chỗ số migration**: 0011 = ledger guard columns (2B, đã merge). 0012 dành cho máy tính tiết kiệm. 0013 dành cho D20 (khớp một phần) nếu cần. Nhánh nào cần thêm thì hỏi điều phối.
 - 2026-12-13 · Chạy song song: điều phối merge phần nền móng đã commit (e69e7ec) vào `develop`, rồi khởi động backend/auth/frontend trước khi hợp đồng xong. Mỗi worker làm phần không phụ thuộc trước, rồi `git merge develop` khi được báo.
 - 2026-12-13 · Migration: trước khi có DB production, điều phối được phép xóa và sinh lại `drizzle/` từ schema đã gộp khi tích hợp các nhánh song song, để tránh xung đột số thứ tự/snapshot.
