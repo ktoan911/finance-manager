@@ -247,7 +247,7 @@ export async function buildBudgetPeriodVM(
   anchor: LocalDate,
   today: LocalDate,
 ): Promise<BudgetPeriodVM> {
-  const ds = await loadDataSet(ex, today, (c) => budgetSpan(c, anchor));
+  const ds = await loadDataSet(ex, today, (c) => budgetSpan(c, anchor), { planning: false });
   const period = resolvePeriod(ds, anchor);
   const previous = resolvePreviousPeriod(ds, period);
   const next = resolveNextPeriod(ds, period);

@@ -70,8 +70,11 @@ export async function savePlannedPurchase(
       method: d.method,
     };
     const res = await withWriteTransaction(await getDb(), async (tx) => {
+      // BE-7: kết quả dựng TRONG transaction ghi.
+      const resultOf = async (id: string) =>
+        plannedItemResult(await loadCore(tx, today), id, today);
       const replay = await findPlannedByKey(tx, d.idempotencyKey);
-      if (replay) return { id: replay, replayed: true };
+      if (replay) return { replayed: true, plannedItem: await resultOf(replay) };
       const run = await runSimulation(
         tx,
         await loadSimulationData(tx, today, draft.date),
@@ -87,14 +90,10 @@ export async function savePlannedPurchase(
         note: d.note,
       });
       if (saved.cardId) await syncCardStatements(tx, saved.cardId, today);
-      return saved;
+      return { replayed: saved.replayed, plannedItem: await resultOf(saved.id) };
     });
     revalidateFinancialPages();
-    const db = await getDb();
-    return ok(
-      { plannedItem: plannedItemResult(await loadCore(db, today), res.id, today) },
-      { replayed: res.replayed },
-    );
+    return ok({ plannedItem: res.plannedItem }, { replayed: res.replayed });
   } catch (error) {
     return toErr(error);
   }

@@ -15,11 +15,7 @@ import type {
 import { REPORT_ROW_ID_LIMIT } from "@/contracts/wave3/reports";
 import { SPENDING_GROUPS, type SpendingGroup } from "@/contracts/enums";
 import { SPENDING_GROUP_LABELS } from "@/contracts/defaults";
-import {
-  normalizeTimeFilter,
-  resolveTimeFilter,
-  type TimeFilter,
-} from "@/contracts/time-filter";
+import { normalizeTimeFilter, resolveTimeFilter, type TimeFilter } from "@/contracts/time-filter";
 import { toDateRangeVM } from "@/contracts/time-filter";
 import { isLiquid } from "@/domain/cashflow";
 import {
