@@ -173,6 +173,9 @@ export function TransferBudgetDialog({
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [step, setStep] = useState<"form" | "confirm">("form");
+  // UI-12: "còn lại" của nguồn mà người dùng đang xác nhận (cập nhật theo số mới khi CONFLICT).
+  const [seenSource, setSeenSource] = useState<number | null>(null);
+  const [changed, setChanged] = useState(false);
   const all = { ...form.fieldErrors, ...errors };
   const value = money.read(amount) ?? 0;
   const src = from ? lineOf(vm, decode(from)) : null;
@@ -195,6 +198,7 @@ export function TransferBudgetDialog({
   };
 
   const submit = async () => {
+    const expected = seenSource ?? src?.remaining;
     const result = await form.run((idempotencyKey) =>
       actions.transferBudget({
         idempotencyKey,
@@ -203,13 +207,27 @@ export function TransferBudgetDialog({
         toCategoryId: decode(to),
         amount: value,
         reason: reason.trim(),
+        ...(expected !== undefined ? { expectedSourceRemaining: expected } : {}),
       }),
     );
     if (result?.ok) {
       toast.success(`Đã chuyển ${money.format(value)} sang ${dst?.name ?? ""}.`);
       close();
       refresh();
-    } else if (result && !result.ok) setStep("form");
+      return;
+    }
+    if (!result) return;
+    const current = result.error.details?.currentSourceRemaining;
+    if (result.error.code === "CONFLICT" && typeof current === "number") {
+      // Không ghi gì: hiện số mới và bắt buộc xác nhận lại.
+      form.setFieldErrors({});
+      form.setFormError(null);
+      setSeenSource(current);
+      setChanged(true);
+      refresh();
+      return;
+    }
+    setStep("form");
   };
 
   return (
@@ -234,6 +252,8 @@ export function TransferBudgetDialog({
             const v = validate();
             setErrors(v);
             if (Object.keys(v).length) return focusFirstInvalid(formRef.current);
+            setSeenSource(src?.remaining ?? null);
+            setChanged(false);
             setStep("confirm");
           }}
         >
@@ -279,9 +299,20 @@ export function TransferBudgetDialog({
         </form>
       ) : (
         <div className="flex flex-col gap-3 text-sm">
+          {changed ? (
+            <p
+              role="alert"
+              data-testid="transfer-changed"
+              className="rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 font-medium text-warning"
+            >
+              Số liệu vừa thay đổi. Xem lại số mới trước khi tiếp tục. {src?.name} hiện còn{" "}
+              {money.format(seenSource ?? 0)}.
+            </p>
+          ) : null}
           <p className="num">
-            {src?.name} còn <strong>{money.format((src?.remaining ?? 0) - value)}</strong>. {dst?.name}{" "}
-            còn <strong>{money.format((dst?.remaining ?? 0) + value)}</strong>.
+            {src?.name} còn{" "}
+            <strong>{money.format((seenSource ?? src?.remaining ?? 0) - value)}</strong>.{" "}
+            {dst?.name} còn <strong>{money.format((dst?.remaining ?? 0) + value)}</strong>.
           </p>
           <p className="text-muted-foreground">
             Số dư tài khoản giữ nguyên vì đây là chuyển phân bổ.
@@ -363,7 +394,7 @@ export function AdvanceBudgetDialog({
     setPreview(null);
   };
 
-  const input = (idempotencyKey: string, dryRun: boolean) => ({
+  const input = (idempotencyKey: string, dryRun: boolean, expected?: number) => ({
     idempotencyKey,
     toPeriodStart: vm.period.start,
     toCategoryId: decode(toCat),
@@ -372,6 +403,7 @@ export function AdvanceBudgetDialog({
     amount: value,
     reason: reason.trim(),
     dryRun,
+    ...(expected !== undefined ? { expectedSourceRemaining: expected } : {}),
   });
 
   /** Xem trước bằng `dryRun`: số kỳ nguồn còn lại trước/sau (D6, D6a). */
@@ -409,28 +441,26 @@ export function AdvanceBudgetDialog({
   };
 
   const submit = async (fromShortage: boolean) => {
-    // UI-12: kiểm lại bằng dryRun ngay trước khi ghi; số kỳ nguồn khác bản đã xem → giữ hộp thoại,
-    // cập nhật cảnh báo và yêu cầu xác nhận lại theo số mới.
-    const before = preview;
-    const fresh = await runPreview();
-    if (!fresh) return;
-    if (
-      !before ||
-      fresh.remainingBefore !== before.remainingBefore ||
-      fresh.remainingAfter !== before.remainingAfter
-    ) {
-      setChanged(true);
-      setStep(fresh.remainingAfter < 0 ? "shortage" : "confirm");
-      return;
-    }
-    if (fresh.remainingAfter < 0 && !fromShortage) {
-      setChanged(true);
+    // UI-12: gửi kèm "còn lại" của kỳ nguồn người dùng đã xem; server kiểm trong cùng transaction
+    // ghi. Lệch → CONFLICT, không ghi gì: giữ hộp thoại, tải số mới và bắt buộc xác nhận lại.
+    if (!preview) return;
+    if (preview.remainingAfter < 0 && !fromShortage) {
       setStep("shortage");
       return;
     }
-    const result = await form.run((key) => actions.advanceBudget(input(key, false)));
+    const result = await form.run((key) =>
+      actions.advanceBudget(input(key, false, preview.remainingBefore)),
+    );
     if (!result) return;
     if (!result.ok) {
+      if (result.error.code === "CONFLICT" && result.error.fieldErrors?.expectedSourceRemaining) {
+        form.setFieldErrors({});
+        form.setFormError(null);
+        const fresh = await runPreview();
+        setChanged(true);
+        if (fresh) setStep(fresh.remainingAfter < 0 ? "shortage" : "confirm");
+        return;
+      }
       setStep("form");
       return;
     }
@@ -583,8 +613,8 @@ export function AdvanceBudgetDialog({
             />
           ) : null}
           <p className="num">
-            {srcName} còn <strong>{money.format(remainingAfter)}</strong> sau khi ứng. {dstName} kỳ này
-            nhận thêm <strong>{money.format(value)}</strong>.
+            {srcName} còn <strong>{money.format(remainingAfter)}</strong> sau khi ứng. {dstName} kỳ
+            này nhận thêm <strong>{money.format(value)}</strong>.
           </p>
           <FormError message={form.formError} />
           <DialogButtons
@@ -616,8 +646,8 @@ export function AdvanceBudgetDialog({
           >
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span className="num">
-              {srcName} kỳ {sourceLabel} sẽ thiếu <strong>{money.format(-remainingAfter)}</strong> sau
-              khi ứng <strong>{money.format(value)}</strong>.
+              {srcName} kỳ {sourceLabel} sẽ thiếu <strong>{money.format(-remainingAfter)}</strong>{" "}
+              sau khi ứng <strong>{money.format(value)}</strong>.
             </span>
           </p>
           {preview ? (

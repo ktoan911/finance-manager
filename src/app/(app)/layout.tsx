@@ -21,14 +21,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const options = await getFormOptions();
   return (
     <CurrencyProvider currency={status.currency}>
-    <AppShell
-      today={status.today}
-      accounts={options.accounts}
-      categories={options.categories}
-      actions={{ createTransaction, createTransfer, updateTransaction, updateTransfer }}
-    >
-      {children}
-    </AppShell>
+      <AppShell
+        today={status.today}
+        accounts={options.accounts}
+        categories={options.categories}
+        actions={{ createTransaction, createTransfer, updateTransaction, updateTransfer }}
+      >
+        {children}
+      </AppShell>
     </CurrencyProvider>
   );
 }

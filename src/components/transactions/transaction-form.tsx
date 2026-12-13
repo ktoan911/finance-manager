@@ -648,7 +648,8 @@ export function TransactionForm({
             </div>
             {total !== null ? (
               <p className="num rounded-lg bg-muted px-3 py-2 text-sm" aria-live="polite">
-                Tổng tiền rời tài khoản nguồn <strong>{money.format(total + (feeValue ?? 0))}</strong>
+                Tổng tiền rời tài khoản nguồn{" "}
+                <strong>{money.format(total + (feeValue ?? 0))}</strong>
               </p>
             ) : null}
           </>

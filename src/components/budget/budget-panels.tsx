@@ -234,7 +234,8 @@ export function HistoryDialog({
         {reversing ? (
           <>
             <p className="num">
-              Sổ Tiền sẽ ghi khoản đảo {money.format(reversing.amount)} và giữ khoản gốc trong lịch sử.
+              Sổ Tiền sẽ ghi khoản đảo {money.format(reversing.amount)} và giữ khoản gốc trong lịch
+              sử.
             </p>
             {reversing.touchesClosedPeriod ? (
               <p className="font-semibold">Kỳ đã chốt bị ảnh hưởng sẽ cần xem lại.</p>

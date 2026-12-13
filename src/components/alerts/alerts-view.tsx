@@ -259,7 +259,8 @@ export function AlertsView({
       >
         {deleting ? (
           <p>
-            Cảnh báo ngưỡng {thresholdLabel(deleting, money.currency)} sẽ thôi hiển thị cho {scopeLabel(deleting)}.
+            Cảnh báo ngưỡng {thresholdLabel(deleting, money.currency)} sẽ thôi hiển thị cho{" "}
+            {scopeLabel(deleting)}.
           </p>
         ) : null}
       </ConfirmDialog>

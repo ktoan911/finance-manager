@@ -229,7 +229,9 @@ export function ReportView({
         </p>
         <p className="num text-muted-foreground" data-testid="report-compare-caption">
           Số liệu kỳ này đến hết {fmtDateFull(lastDataDay)}. {compareCaption}
-          {isAvg && sampleCount > 0 ? ` Số tiền trung bình được làm tròn đến ${money.unitWord}.` : ""}
+          {isAvg && sampleCount > 0
+            ? ` Số tiền trung bình được làm tròn đến ${money.unitWord}.`
+            : ""}
         </p>
       </div>
 
@@ -340,7 +342,9 @@ export function ReportView({
           }
           status={
             comparison === null || noCurrentData ? null : (
-              <span className="num text-muted-foreground">{deltaText(t.current, comparison, money.currency)}</span>
+              <span className="num text-muted-foreground">
+                {deltaText(t.current, comparison, money.currency)}
+              </span>
             )
           }
           caption={
@@ -756,7 +760,8 @@ function GroupsCard({
         })}
       </ul>
       <p className="num text-caption font-medium text-muted-foreground">
-        Tổng các nhóm {money.format(total)}. Dòng chưa gán nhóm nằm ở Chưa phân nhóm để tổng không hụt.
+        Tổng các nhóm {money.format(total)}. Dòng chưa gán nhóm nằm ở Chưa phân nhóm để tổng không
+        hụt.
       </p>
     </section>
   );
@@ -898,7 +903,9 @@ function BreakdownTable({
                       </td>
                       <td className="num px-4 py-1 text-right text-muted-foreground">
                         {cmp === null ? "—" : money.format(cmp)}
-                        <span className="block text-caption">{deltaText(r.total, cmp, money.currency)}</span>
+                        <span className="block text-caption">
+                          {deltaText(r.total, cmp, money.currency)}
+                        </span>
                       </td>
                       <td className="px-4 py-1 text-right">
                         {href ? (

@@ -161,7 +161,13 @@ export function TransactionSharing({
                     <th scope="row" className="px-4 py-2 text-left font-medium">
                       {p.person.name}
                       <span className="block text-caption font-medium text-muted-foreground">
-                        {personStatus(p.amount, p.received, p.outstanding, p.person.name, money.currency)}
+                        {personStatus(
+                          p.amount,
+                          p.received,
+                          p.outstanding,
+                          p.person.name,
+                          money.currency,
+                        )}
                       </span>
                     </th>
                     <td className="num px-4 py-2 text-right">{money.format(p.amount)}</td>
@@ -194,8 +200,8 @@ export function TransactionSharing({
               <li key={l.splitId ?? i} className="flex flex-wrap justify-between gap-2 px-4 py-2">
                 <span className="font-medium">{l.category?.name ?? "Dòng chi"}</span>
                 <span className="num text-muted-foreground">
-                  Gốc {money.format(l.original)} · Đã hoàn {money.format(l.refunded)} · Còn có thể hoàn{" "}
-                  {money.format(l.refundable)}
+                  Gốc {money.format(l.original)} · Đã hoàn {money.format(l.refunded)} · Còn có thể
+                  hoàn {money.format(l.refundable)}
                 </span>
               </li>
             ))}
@@ -378,8 +384,8 @@ function CostShareForm({
     return (
       <div className="flex flex-col gap-3" data-testid="cost-share-preview">
         <p className="font-semibold">
-          Lưu cách chia {money.format(lineTotal)}? Phần bạn chịu là {money.format(mine)}, còn chờ nhận{" "}
-          {money.format(othersTotal)}.
+          Lưu cách chia {money.format(lineTotal)}? Phần bạn chịu là {money.format(mine)}, còn chờ
+          nhận {money.format(othersTotal)}.
         </p>
         <ul className="flex flex-col gap-1 text-sm">
           {parts.map((p, i) => (
@@ -846,7 +852,9 @@ function ReimburseForm({
           <li key={p.id} className="grid grid-cols-[1fr_9rem] items-end gap-2">
             <div className="text-sm">
               <p className="font-medium">{p.person.name}</p>
-              <p className="num text-muted-foreground">Còn cần nhận {money.format(p.outstanding)}</p>
+              <p className="num text-muted-foreground">
+                Còn cần nhận {money.format(p.outstanding)}
+              </p>
               {unlinking === p.id ? (
                 <div
                   role="alert"

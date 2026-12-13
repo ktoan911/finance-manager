@@ -95,7 +95,9 @@ function AccountForm({
     const m = money.error(opening, { allowZero: true });
     if (m)
       v.openingBalance = [
-        isCard ? "Nhập dư nợ từ 0 trở lên." : `Nhập số dư đầu bằng số nguyên ${money.unitWord}, kể cả 0.`,
+        isCard
+          ? "Nhập dư nợ từ 0 trở lên."
+          : `Nhập số dư đầu bằng số nguyên ${money.unitWord}, kể cả 0.`,
       ];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);

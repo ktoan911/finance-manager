@@ -221,7 +221,8 @@ export function TransactionList({
 
       <p className="text-sm text-muted-foreground" aria-live="polite">
         <span className="num">{vm.pagination.totalItems}</span> giao dịch · Thu{" "}
-        <span className="num font-medium text-foreground">{money.format(vm.totals.income)}</span> · Chi{" "}
+        <span className="num font-medium text-foreground">{money.format(vm.totals.income)}</span> ·
+        Chi{" "}
         <span className="num font-medium text-foreground">{money.format(vm.totals.spending)}</span>
       </p>
 

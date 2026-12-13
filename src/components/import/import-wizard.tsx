@@ -566,8 +566,8 @@ export function ImportWizard({
           </div>
           <MappingTable preview={preview} roles={roles} onChange={setRoles} />
           <p className="text-caption font-medium text-muted-foreground">
-            Tài khoản lấy theo Tài khoản mặc định. Số tiền được chuẩn hóa thành nguyên {money.unitWord}; tiền ra
-            là chi, tiền vào là thu hoặc hoàn tiền.
+            Tài khoản lấy theo Tài khoản mặc định. Số tiền được chuẩn hóa thành nguyên{" "}
+            {money.unitWord}; tiền ra là chi, tiền vào là thu hoặc hoàn tiền.
           </p>
           <FormError message={mappingError ?? error} />
           <div className="flex flex-wrap justify-between gap-2">

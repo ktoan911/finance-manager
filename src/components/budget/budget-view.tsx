@@ -94,12 +94,17 @@ export function BudgetView({
         actions={
           <>
             <Button asChild variant="outline">
-              <Link href={`/ngan-sach/phuong-phap?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`} data-testid="open-budget-methods">
+              <Link
+                href={`/ngan-sach/phuong-phap?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`}
+                data-testid="open-budget-methods"
+              >
                 Mẫu ngân sách
               </Link>
             </Button>
             <Button asChild variant="ghost">
-              <Link href={`/ngan-sach/kakeibo?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`}>
+              <Link
+                href={`/ngan-sach/kakeibo?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`}
+              >
                 Kakeibo
               </Link>
             </Button>

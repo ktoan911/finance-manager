@@ -99,7 +99,9 @@ export function BalanceTooltipBody({ row, today }: { row: BalanceRow; today: Loc
         {row.forecast !== null ? (
           <>
             <dt className="text-forecast">Dự kiến cuối ngày</dt>
-            <dd className="num text-right font-medium text-forecast">{money.format(row.forecast)}</dd>
+            <dd className="num text-right font-medium text-forecast">
+              {money.format(row.forecast)}
+            </dd>
           </>
         ) : null}
         {row.events.map((e, i) => (
@@ -206,7 +208,10 @@ export function BalanceChart({
               stroke="var(--foreground)"
               strokeWidth={1.5}
               label={(props: { viewBox?: { x?: number; y?: number } }) => (
-                <PaydayLabel viewBox={props.viewBox} text={`Ngày lương · ${fmtDate(nextPayday, today)}`} />
+                <PaydayLabel
+                  viewBox={props.viewBox}
+                  text={`Ngày lương · ${fmtDate(nextPayday, today)}`}
+                />
               )}
             />
           ) : null}

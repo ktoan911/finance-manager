@@ -9,10 +9,7 @@ import { cn } from "@/lib/utils";
 const rowLink =
   "-mx-1 grid min-h-11 grid-cols-[4.5rem_1fr_auto] items-center gap-x-2 rounded-md px-1 hover:bg-muted/60 [&:hover_.amt]:underline [&:focus-visible_.amt]:underline";
 
-function deltaText(
-  c: CategorySpendComparisonVM,
-  money: { format: (n: number) => string },
-): string {
+function deltaText(c: CategorySpendComparisonVM, money: { format: (n: number) => string }): string {
   if (c.delta === 0) return "Bằng kỳ trước";
   const verb = c.delta > 0 ? "Tăng" : "Giảm";
   const pct = c.deltaPct === null ? "" : ` (${Math.abs(c.deltaPct).toLocaleString("vi-VN")}%)`;
@@ -77,7 +74,9 @@ export function CategoryComparisonBars({
             <Link href={hrefThis(c.category.id)} className={rowLink}>
               <span className="text-muted-foreground">Kỳ này</span>
               {bar(c.current, "this")}
-              <span className="amt num text-right underline-offset-4">{money.format(c.current)}</span>
+              <span className="amt num text-right underline-offset-4">
+                {money.format(c.current)}
+              </span>
               <span className="sr-only"> · {c.category.name}, xem giao dịch</span>
             </Link>
             <Link href={hrefPrev(c.category.id)} className={rowLink}>

@@ -21,7 +21,8 @@ export function budgetStatusText(
     };
   if (line.adjustedLimit === 0 && line.spent === 0)
     return { text: "Chưa có hạn mức", tone: "muted" };
-  if (line.remaining < 0) return { text: `Vượt ${formatMoney(-line.remaining, currency)}`, tone: "over" };
+  if (line.remaining < 0)
+    return { text: `Vượt ${formatMoney(-line.remaining, currency)}`, tone: "over" };
   if (line.adjustedLimit > 0 && line.remaining <= line.adjustedLimit * 0.1) {
     return { text: `Còn ${formatMoney(line.remaining, currency)}`, tone: "warn" };
   }

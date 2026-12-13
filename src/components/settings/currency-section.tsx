@@ -6,12 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Download, TriangleAlert } from "lucide-react";
 import type { ChangeCurrencyInput, ChangeCurrencyResult, Result } from "@/contracts";
-import {
-  convertHalfEven,
-  CURRENCIES,
-  formatMoney,
-  type Currency,
-} from "@/domain/money";
+import { convertHalfEven, CURRENCIES, formatMoney, type Currency } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
@@ -191,9 +186,7 @@ export function CurrencySection({
       return "Vượt giới hạn";
     }
   };
-  const groups = preview
-    ? Object.entries(preview.affected).filter(([, n]) => n > 0)
-    : [];
+  const groups = preview ? Object.entries(preview.affected).filter(([, n]) => n > 0) : [];
 
   return (
     <div className="flex flex-col gap-2" data-testid="currency-section">
@@ -397,15 +390,23 @@ export function CurrencySection({
                 <caption className="pb-1 text-left font-medium">Ví dụ đổi đơn vị</caption>
                 <thead>
                   <tr className="border-b border-border text-muted-foreground">
-                    <th scope="col" className="py-1 text-left font-medium">Khoản</th>
-                    <th scope="col" className="py-1 text-right font-medium">Trước</th>
-                    <th scope="col" className="py-1 text-right font-medium">Sau</th>
+                    <th scope="col" className="py-1 text-left font-medium">
+                      Khoản
+                    </th>
+                    <th scope="col" className="py-1 text-right font-medium">
+                      Trước
+                    </th>
+                    <th scope="col" className="py-1 text-right font-medium">
+                      Sau
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {samples.map((s) => (
                     <tr key={s.label} className="border-b border-border last:border-0">
-                      <th scope="row" className="py-1 text-left font-medium">{s.label}</th>
+                      <th scope="row" className="py-1 text-left font-medium">
+                        {s.label}
+                      </th>
                       <td className="num py-1 text-right">{formatMoney(s.amount, currency)}</td>
                       <td className="num py-1 text-right font-semibold">{after(s.amount)}</td>
                     </tr>
@@ -512,7 +513,10 @@ function formatRate(num: number, den: number, from: Currency, to: Currency): str
   if (den === 1) return `1 ${from} bằng ${num.toLocaleString("vi-VN")} ${to}`;
   const dec = num / den;
   const decText = dec.toLocaleString("vi-VN", { maximumFractionDigits: 10 });
-  if (Number.isFinite(dec) && Math.abs(Number(decText.replace(/\./g, "").replace(",", ".")) - dec) < 1e-12) {
+  if (
+    Number.isFinite(dec) &&
+    Math.abs(Number(decText.replace(/\./g, "").replace(",", ".")) - dec) < 1e-12
+  ) {
     return `1 ${from} bằng ${decText} ${to}`;
   }
   return `${num.toLocaleString("vi-VN")} ${to} = ${den.toLocaleString("vi-VN")} ${from}`;

@@ -165,7 +165,9 @@ function SetupWizardSteps({
         if (!c.enabled) return;
         if (!c.name.trim()) e[`categories.${i}.name`] = ["Nhập tên danh mục."];
         if (c.kind === "expense" && c.limit.trim() && money.error(c.limit, { allowZero: true })) {
-          e[`categories.${i}.defaultLimit`] = [`Nhập hạn mức là số nguyên ${money.unitWord} từ 0 trở lên.`];
+          e[`categories.${i}.defaultLimit`] = [
+            `Nhập hạn mức là số nguyên ${money.unitWord} từ 0 trở lên.`,
+          ];
         }
       });
     }

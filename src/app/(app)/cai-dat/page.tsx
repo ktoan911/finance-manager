@@ -16,7 +16,13 @@ export default async function SettingsPage() {
     <div className="flex flex-col gap-5">
       <SettingsView
         vm={vm}
-        actions={{ updateSettings, createCategory, updateCategory, archiveCategory, changeCurrency }}
+        actions={{
+          updateSettings,
+          createCategory,
+          updateCategory,
+          archiveCategory,
+          changeCurrency,
+        }}
       />
       <SettingsWave3Links />
     </div>

@@ -23,11 +23,11 @@ export type BudgetRowAction = "base" | "adjust" | "transfer" | "advance";
 function Pair({ a, b }: { a: number; b: number }) {
   const money = useMoney();
   return (
-  <span className="num whitespace-nowrap">
-    {money.format(a, { sign: a > 0 ? "always" : "auto" })}
-    <span className="text-muted-foreground"> / </span>
-    {money.format(b > 0 ? -b : 0)}
-  </span>
+    <span className="num whitespace-nowrap">
+      {money.format(a, { sign: a > 0 ? "always" : "auto" })}
+      <span className="text-muted-foreground"> / </span>
+      {money.format(b > 0 ? -b : 0)}
+    </span>
   );
 }
 
@@ -194,9 +194,15 @@ export function BudgetTable({
                 <td className={td}>
                   {money.format(l.adjustments, { sign: l.adjustments > 0 ? "always" : "auto" })}
                 </td>
-                <td className={td}><Pair a={l.transferIn} b={l.transferOut} /></td>
-                <td className={td}><Pair a={l.advanceIn} b={l.advanceOut} /></td>
-                <td className={td}><Pair a={l.rolloverIn} b={l.rolloverOut} /></td>
+                <td className={td}>
+                  <Pair a={l.transferIn} b={l.transferOut} />
+                </td>
+                <td className={td}>
+                  <Pair a={l.advanceIn} b={l.advanceOut} />
+                </td>
+                <td className={td}>
+                  <Pair a={l.rolloverIn} b={l.rolloverOut} />
+                </td>
                 <td className={cn(td, "font-semibold")}>{money.format(l.adjustedLimit)}</td>
                 <td className={td}>
                   <Link
@@ -231,9 +237,15 @@ export function BudgetTable({
                   sign: unassigned.adjustments > 0 ? "always" : "auto",
                 })}
               </td>
-              <td className={td}><Pair a={unassigned.transferIn} b={unassigned.transferOut} /></td>
-              <td className={td}><Pair a={unassigned.advanceIn} b={unassigned.advanceOut} /></td>
-              <td className={td}><Pair a={unassigned.rolloverIn} b={unassigned.rolloverOut} /></td>
+              <td className={td}>
+                <Pair a={unassigned.transferIn} b={unassigned.transferOut} />
+              </td>
+              <td className={td}>
+                <Pair a={unassigned.advanceIn} b={unassigned.advanceOut} />
+              </td>
+              <td className={td}>
+                <Pair a={unassigned.rolloverIn} b={unassigned.rolloverOut} />
+              </td>
               <td className={cn(td, "font-semibold")}>{money.format(unassigned.adjustedLimit)}</td>
               <td className={cn(td, "text-muted-foreground")}>—</td>
               <td
@@ -258,9 +270,15 @@ export function BudgetTable({
               </th>
               <td className={td}>{money.format(totals.base)}</td>
               <td className={td}>{money.format(totals.adjustments)}</td>
-              <td className={td}><Pair a={totals.transferIn} b={totals.transferOut} /></td>
-              <td className={td}><Pair a={totals.advanceIn} b={totals.advanceOut} /></td>
-              <td className={td}><Pair a={totals.rolloverIn} b={totals.rolloverOut} /></td>
+              <td className={td}>
+                <Pair a={totals.transferIn} b={totals.transferOut} />
+              </td>
+              <td className={td}>
+                <Pair a={totals.advanceIn} b={totals.advanceOut} />
+              </td>
+              <td className={td}>
+                <Pair a={totals.rolloverIn} b={totals.rolloverOut} />
+              </td>
               <td className={td}>{money.format(totals.adjustedLimit)}</td>
               <td className={td}>{money.format(totals.spent)}</td>
               <td className={cn(td, totals.remaining < 0 && "text-over-budget")}>
@@ -371,11 +389,17 @@ export function BudgetTable({
                 <dt className="text-muted-foreground">Điều chỉnh / Ngoại lệ</dt>
                 <dd className="num text-right">{money.format(line.adjustments)}</dd>
                 <dt className="text-muted-foreground">Chuyển vào / ra</dt>
-                <dd className="text-right"><Pair a={line.transferIn} b={line.transferOut} /></dd>
+                <dd className="text-right">
+                  <Pair a={line.transferIn} b={line.transferOut} />
+                </dd>
                 <dt className="text-muted-foreground">Ứng / Phải bù</dt>
-                <dd className="text-right"><Pair a={line.advanceIn} b={line.advanceOut} /></dd>
+                <dd className="text-right">
+                  <Pair a={line.advanceIn} b={line.advanceOut} />
+                </dd>
                 <dt className="text-muted-foreground">Chuyển dư vào / ra</dt>
-                <dd className="text-right"><Pair a={line.rolloverIn} b={line.rolloverOut} /></dd>
+                <dd className="text-right">
+                  <Pair a={line.rolloverIn} b={line.rolloverOut} />
+                </dd>
                 <dt className="font-medium">Hạn mức sau điều chỉnh</dt>
                 <dd className="num text-right font-semibold">{money.format(line.adjustedLimit)}</dd>
               </dl>

@@ -19,14 +19,25 @@ export const MoneyInput = forwardRef<
     allowNegative?: boolean;
   }
 >(function MoneyInput(
-  { value, onValueChange, allowNegative = false, className, onBlur, onFocus, placeholder, ...props },
+  {
+    value,
+    onValueChange,
+    allowNegative = false,
+    className,
+    onBlur,
+    onFocus,
+    placeholder,
+    ...props
+  },
   ref,
 ) {
   const money = useMoney();
   // Văn bản hiển thị luôn là chuỗi đã định dạng ("1.200") khi hợp lệ; không đổi chữ lúc focus để
   // không mất vùng chọn. `parseYenInput` đọc được cả "1.200" lẫn "1200".
   const parsed = parseMoneyInput(value, money.currency, { allowNegative });
-  const formatted = parsed.ok ? formatMoney(parsed.value, money.currency, { symbol: false }) : value;
+  const formatted = parsed.ok
+    ? formatMoney(parsed.value, money.currency, { symbol: false })
+    : value;
   const suffix = money.symbolPosition === "suffix";
   const [focused, setFocused] = useState(false);
   const display = focused ? value : formatted;
