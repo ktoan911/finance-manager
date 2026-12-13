@@ -1,0 +1,63 @@
+/**
+ * Giá trị enum dùng chung cho schema DB (CHECK), Zod và view-model.
+ * Đây là nguồn duy nhất: thêm giá trị mới ở đây rồi sinh migration.
+ */
+
+/** D5. `include_in_cashflow` mặc định bật với cash/bank/ewallet, tắt với credit_card. */
+export const ACCOUNT_TYPES = ["cash", "bank", "ewallet", "credit_card"] as const;
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
+
+/** D5. */
+export const TRANSACTION_TYPES = ["income", "expense", "transfer", "refund", "adjustment"] as const;
+export type TransactionType = (typeof TRANSACTION_TYPES)[number];
+
+/** Loại giao dịch có dòng tách theo danh mục (D5). */
+export const CATEGORIZED_TRANSACTION_TYPES = ["income", "expense", "refund"] as const;
+export type CategorizedTransactionType = (typeof CATEGORIZED_TRANSACTION_TYPES)[number];
+
+export const CATEGORY_KINDS = ["expense", "income"] as const;
+export type CategoryKind = (typeof CATEGORY_KINDS)[number];
+
+/** Nhóm chi tiêu (báo cáo Đợt 3: cố định / thiết yếu / linh hoạt / một lần). Chỉ áp dụng cho danh mục chi. */
+export const SPENDING_GROUPS = ["fixed", "essential", "flexible", "one_off"] as const;
+export type SpendingGroup = (typeof SPENDING_GROUPS)[number];
+
+/** D6: cách xử lý phần dư khi chốt kỳ. */
+export const ROLLOVER_POLICIES = ["carry", "return_unassigned", "to_goal"] as const;
+export type RolloverPolicy = (typeof ROLLOVER_POLICIES)[number];
+
+/** D4: ngân sách theo kỳ lương hoặc tháng dương lịch. */
+export const BUDGET_MODES = ["pay_period", "calendar_month"] as const;
+export type BudgetMode = (typeof BUDGET_MODES)[number];
+
+export const PERIOD_STATUSES = ["open", "closed"] as const;
+export type PeriodStatus = (typeof PERIOD_STATUSES)[number];
+
+/** D7. */
+export const PLANNED_DIRECTIONS = ["in", "out"] as const;
+export type PlannedDirection = (typeof PLANNED_DIRECTIONS)[number];
+
+/** D7: chỉ `planned` vào dự báo. */
+export const PLANNED_STATUSES = ["planned", "matched", "cancelled"] as const;
+export type PlannedStatus = (typeof PLANNED_STATUSES)[number];
+
+/** D6: sổ cái ngân sách, chỉ thêm. */
+export const MOVEMENT_KINDS = [
+  "adjustment",
+  "transfer",
+  "advance",
+  "rollover",
+  "reversal",
+] as const;
+export type MovementKind = (typeof MOVEMENT_KINDS)[number];
+
+/** D6: lý do tạo cờ xem lại cho kỳ đã chốt. */
+export const REVIEW_FLAG_REASONS = [
+  "transaction_created",
+  "transaction_updated",
+  "transaction_deleted",
+  "movement_created",
+  "movement_reversed",
+  "allocation_changed",
+] as const;
+export type ReviewFlagReason = (typeof REVIEW_FLAG_REASONS)[number];
