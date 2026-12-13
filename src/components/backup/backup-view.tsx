@@ -48,6 +48,20 @@ const GROUPS: { label: string; match: (t: string) => boolean }[] = [
 ];
 
 const groupOf = (t: string) => GROUPS.find((g) => g.match(t))!.label;
+
+/**
+ * Bảng chính của nhóm: số hiển thị là số bản ghi của bảng này (UI3-9: "Giao dịch · 69" ở cả xem trước, hộp xác
+ * nhận và kết quả); các bản ghi liên quan (dòng tách, phân bổ…) ghi riêng dưới tên nhóm.
+ */
+const PRIMARY: Record<string, { table: string; unit: string }> = {
+  "Tài khoản": { table: "accounts", unit: "tài khoản" },
+  "Giao dịch": { table: "transactions", unit: "giao dịch" },
+  "Kỳ và phân bổ": { table: "budget_periods", unit: "kỳ" },
+  Quỹ: { table: "goals", unit: "quỹ" },
+  "Kế hoạch": { table: "planned_items", unit: "khoản kế hoạch" },
+  "Chi hộ và hoàn tiền": { table: "cost_shares", unit: "khoản chia" },
+  "Nhập và đối soát": { table: "reconciliations", unit: "lần đối soát" },
+};
 type Payload = { content: string } | { contentGzipBase64: string };
 
 function toBase64(bytes: Uint8Array): string {
@@ -374,22 +388,35 @@ export function BackupView({ actions }: { actions: BackupActions }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {groups.map(([label, g]) => (
-                      <tr key={label} className="border-t border-border">
-                        <th scope="row" className="px-3 py-2 text-left font-medium">
-                          {label}
-                          <span className="block text-caption font-medium text-muted-foreground">
-                            {g.incoming > g.current
-                              ? "Sẽ thêm"
-                              : g.incoming < g.current
-                                ? "Có bản ghi không còn sau khôi phục"
-                                : "Sẽ thay thế"}
-                          </span>
-                        </th>
-                        <td className="num px-3 py-2 text-right">{g.current}</td>
-                        <td className="num px-3 py-2 text-right font-semibold">{g.incoming}</td>
-                      </tr>
-                    ))}
+                    {groups.map(([label, g]) => {
+                      const primary = PRIMARY[label];
+                      const main = primary
+                        ? g.tables.find((t) => t.table === primary.table)
+                        : undefined;
+                      const cur = main ? main.current : g.current;
+                      const inc = main ? main.incoming : g.incoming;
+                      return (
+                        <tr key={label} className="border-t border-border">
+                          <th scope="row" className="px-3 py-2 text-left font-medium">
+                            {label}
+                            {main && g.incoming !== main.incoming ? (
+                              <span className="num block text-caption font-medium text-muted-foreground">
+                                {g.incoming} bản ghi, gồm {main.incoming} {primary!.unit}
+                              </span>
+                            ) : null}
+                            <span className="block text-caption font-medium text-muted-foreground">
+                              {g.incoming > g.current
+                                ? "Sẽ thêm"
+                                : g.incoming < g.current
+                                  ? "Có bản ghi không còn sau khôi phục"
+                                  : "Sẽ thay thế"}
+                            </span>
+                          </th>
+                          <td className="num px-3 py-2 text-right">{cur}</td>
+                          <td className="num px-3 py-2 text-right font-semibold">{inc}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -454,8 +481,11 @@ export function BackupView({ actions }: { actions: BackupActions }) {
         error={restore.formError}
       >
         <p className="num">
-          Bản sao {file?.name} chứa {file?.txCount ?? "?"} giao dịch, tạo ngày {exportedDate}. Xem
-          danh sách thay đổi trước khi tiếp tục.
+          Bản sao {file?.name} chứa{" "}
+          {preview?.tables.find((t) => t.table === "transactions")?.incoming ??
+            file?.txCount ??
+            "?"}{" "}
+          giao dịch, tạo ngày {exportedDate}. Xem danh sách thay đổi trước khi tiếp tục.
         </p>
         <p className="font-semibold">
           Toàn bộ dữ liệu tài chính hiện tại sẽ được thay bằng nội dung tệp.

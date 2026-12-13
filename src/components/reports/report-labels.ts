@@ -23,11 +23,13 @@ export const MEASURE_HINTS = {
 export function deltaText(
   current: number,
   comparison: number | null,
+  /** Câu khi bằng nhau: "Bằng kỳ trước" (so cùng mốc) hoặc "Bằng trung bình {n} kỳ" (UI3-10). */
+  equalText = "Bằng kỳ trước",
   currency: Currency = "JPY",
 ): string {
   if (comparison === null) return "—";
   const delta = current - comparison;
-  if (delta === 0) return "Bằng kỳ trước";
+  if (delta === 0) return equalText;
   const verb = delta > 0 ? "Tăng" : "Giảm";
   const pct =
     comparison === 0

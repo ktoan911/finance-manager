@@ -78,7 +78,9 @@ export function TransactionSharing({
     setFormKey((k) => k + 1);
     setDialog(d);
   };
-  const outstanding = share?.participants.reduce((s, p) => s + p.outstanding, 0) ?? 0;
+  // UI3-6: tách số còn cần nhận (dương) khỏi số cần trả lại (người đã trả dư sau hoàn tiền).
+  const outstanding = share?.participants.reduce((s, p) => s + Math.max(0, p.outstanding), 0) ?? 0;
+  const payBack = share?.participants.reduce((s, p) => s + Math.max(0, -p.outstanding), 0) ?? 0;
 
   return (
     <div className="flex flex-col gap-5" data-testid="transaction-sharing">
@@ -136,7 +138,12 @@ export function TransactionSharing({
           <h2 id="participants-heading" className="text-block font-[650] lg:text-block-lg">
             {share.kind === "split" ? "Chia tiền" : "Chi hộ"} · {share.category.name}
           </h2>
-          <div className="overflow-x-auto rounded-xl border border-border bg-card">
+          <div
+            className="overflow-x-auto rounded-xl border border-border bg-card"
+            tabIndex={0}
+            role="region"
+            aria-label="Bảng phần của từng người"
+          >
             <table className="w-full text-sm" data-testid="participants-table">
               <caption className="sr-only">Phần của từng người</caption>
               <thead className="bg-muted">
@@ -145,7 +152,7 @@ export function TransactionSharing({
                     Người
                   </th>
                   <th scope="col" className="px-4 py-3 text-right font-semibold">
-                    Phải trả
+                    Phải trả sau hoàn
                   </th>
                   <th scope="col" className="px-4 py-3 text-right font-semibold">
                     Đã nhận
@@ -170,10 +177,27 @@ export function TransactionSharing({
                         )}
                       </span>
                     </th>
-                    <td className="num px-4 py-2 text-right">{money.format(p.amount)}</td>
+                    <td className="num px-4 py-2 text-right">
+                      {money.format(p.received + p.outstanding)}
+                      {p.received + p.outstanding !== p.amount ? (
+                        <span className="block text-caption font-medium text-muted-foreground">
+                          Gốc {money.format(p.amount)}, hoàn{" "}
+                          {money.format(p.amount - p.received - p.outstanding)}
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="num px-4 py-2 text-right">{money.format(p.received)}</td>
                     <td className="num px-4 py-2 text-right font-semibold">
-                      {money.format(p.outstanding)}
+                      {p.outstanding < 0 ? (
+                        <>
+                          {money.format(0)}
+                          <span className="block text-caption font-medium text-warning">
+                            Cần trả lại {money.format(-p.outstanding)}
+                          </span>
+                        </>
+                      ) : (
+                        money.format(p.outstanding)
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -182,7 +206,15 @@ export function TransactionSharing({
           </div>
           <p className="text-caption font-medium text-muted-foreground">
             Khoản nhận lại làm giảm số đang chờ nhận của người đó. Còn cần nhận tổng{" "}
-            {money.format(outstanding)}.
+            {money.format(outstanding)}
+            {payBack > 0 ? (
+              <>
+                {" "}
+                · Cần trả lại {money.format(payBack)} · Chênh lệch thu trừ trả{" "}
+                {money.format(outstanding - payBack)}
+              </>
+            ) : null}
+            .
           </p>
         </section>
       ) : null}

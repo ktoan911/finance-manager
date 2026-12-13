@@ -88,7 +88,7 @@ export function PeopleView({ vm, actions }: { vm: PeopleBalancesVM; actions: Peo
         </span>
         <span className="num text-sm font-semibold md:text-right">
           <span className="font-normal text-muted-foreground md:sr-only">Còn cần nhận </span>
-          {money.format(p.outstanding)}
+          {money.format(Math.max(0, p.outstanding))}
           <span className="block text-caption font-medium text-muted-foreground">{status}</span>
         </span>
         <Button
@@ -110,8 +110,13 @@ export function PeopleView({ vm, actions }: { vm: PeopleBalancesVM; actions: Peo
         <KpiCard
           testId="people-outstanding"
           label="Còn cần nhận"
-          value={money.format(vm.totalOutstanding)}
-          caption="Tổng các phần người khác còn phải trả lại bạn."
+          value={money.format(vm.people.reduce((a, p) => a + Math.max(0, p.outstanding), 0))}
+          caption={(() => {
+            const back = vm.people.reduce((a, p) => a + Math.max(0, -p.outstanding), 0);
+            return back > 0
+              ? `Tổng các phần người khác còn phải trả bạn. Cần trả lại ${money.format(back)} cho người đã trả dư sau hoàn tiền.`
+              : "Tổng các phần người khác còn phải trả bạn.";
+          })()}
         />
         <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 text-sm lg:col-span-2">
           <h2 className="font-semibold">Ghi chi hộ hoặc chia tiền</h2>
