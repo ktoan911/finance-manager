@@ -146,6 +146,8 @@ Thông báo khác: **Đã thêm giao dịch.** · **Đã lưu thay đổi giao d
 
 ## Sắp có và nội dung khung mở rộng
 
+Nội dung chi tiết khi mở các tính năng nằm ở [Nội dung tiếng Việt Đợt 2](copy-vi-wave2.md) và [Nội dung tiếng Việt Đợt 3](copy-vi-wave3.md).
+
 | Điểm vào Đợt 1 | Nội dung hiển thị |
 | --- | --- |
 | Quỹ mục tiêu | **Quỹ mục tiêu · Sắp có** · Ở Đợt 2, bạn có thể đặt mục tiêu và giữ tiền theo từng kỳ. · Xem ngân sách |

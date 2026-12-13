@@ -434,6 +434,8 @@ Danh sách mặc định hiện các khoản kế hoạch trong phạm vi ngày 
 
 ## Vị trí mở rộng Đợt 2–3
 
+Luồng đầy đủ và bản vẽ desktop/mobile nằm ở [Đặc tả Đợt 2](wave2-spec.md) và [Đặc tả Đợt 3](wave3-spec.md).
+
 | Đợt | Điểm vào và bố cục | Luồng chính |
 | --- | --- | --- |
 | 2 · Quỹ mục tiêu | Mục **Quỹ mục tiêu** đã có trong điều hướng. Danh sách theo tiến độ, cạnh nút **Tạo quỹ**. Chi tiết có số đã giữ, đích, mốc và phần còn góp mỗi kỳ. | Tạo mục tiêu → xem số góp từng kỳ → xác nhận giữ tiền → xem lịch sử quỹ. Phần làm tròn dồn vào kỳ cuối. Cách xử lý phần dư của danh mục có thêm đích quỹ. Tiền giữ xuất hiện một lần trong phần cấu thành. |
