@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -26,13 +27,12 @@ import type {
   SetCardScheduleInput,
 } from "@/contracts/wave2";
 import { diffDays, isLocalDate, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { KpiCard } from "@/components/common/kpi-card";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
 import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { describeTransaction } from "@/components/transactions/transaction-list";
@@ -82,6 +82,7 @@ export function CardView({
   today: LocalDate;
   actions: CardActions;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const card = overview.card;
   const base = `/tai-khoan/${encodeURIComponent(card.id)}/the`;
@@ -166,7 +167,7 @@ export function CardView({
         <>
           <KpiCard
             label={debt < 0 ? "Số dư có" : "Dư nợ hiện tại"}
-            value={formatYen(Math.abs(debt))}
+            value={money.format(Math.abs(debt))}
             testId="card-debt"
           />
           <EmptyState
@@ -241,7 +242,7 @@ export function CardView({
               primary
               value={
                 <span className={cn(st.overdue && "text-negative")}>
-                  {formatYen(st.outstanding)}
+                  {money.format(st.outstanding)}
                 </span>
               }
               status={
@@ -255,7 +256,7 @@ export function CardView({
                 <span className="num">
                   {st.closed ? "Đã chốt" : "Dự kiến"} · Chốt{" "}
                   {st.closeDate ? fmtDate(st.closeDate, today) : "—"}
-                  {st.paid > 0 ? ` · Đã trả ${formatYen(st.paid)}` : ""}
+                  {st.paid > 0 ? ` · Đã trả ${money.format(st.paid)}` : ""}
                 </span>
               }
               action={
@@ -275,14 +276,14 @@ export function CardView({
             />
             <KpiCard
               label={debt < 0 ? "Số dư có" : "Dư nợ hiện tại"}
-              value={formatYen(Math.abs(debt))}
+              value={money.format(Math.abs(debt))}
               caption="Toàn thẻ, gồm mọi kỳ."
               testId="card-debt"
               className="hidden sm:flex"
             />
             <KpiCard
               label="Số phải trả kỳ sao kê"
-              value={formatYen(st.due)}
+              value={money.format(st.due)}
               caption={st.closed ? "Đã chốt" : "Dự kiến"}
               testId="card-due"
               className="hidden sm:flex"
@@ -292,13 +293,13 @@ export function CardView({
                 <dt className="text-muted-foreground">
                   {debt < 0 ? "Số dư có" : "Dư nợ hiện tại"}
                 </dt>
-                <dd className="font-semibold">{formatYen(Math.abs(debt))}</dd>
+                <dd className="font-semibold">{money.format(Math.abs(debt))}</dd>
               </div>
               <div className="flex justify-between gap-2">
                 <dt className="text-muted-foreground">
                   Số phải trả kỳ sao kê · {st.closed ? "Đã chốt" : "Dự kiến"}
                 </dt>
-                <dd className="font-semibold">{formatYen(st.due)}</dd>
+                <dd className="font-semibold">{money.format(st.due)}</dd>
               </div>
             </dl>
           </div>
@@ -306,16 +307,16 @@ export function CardView({
           {st.closed && st.changedSinceClose ? (
             <Notice
               tone="warning"
-              title={`Phát sinh sau chốt ${formatYen(st.changedSinceClose, { sign: "always" })}`}
+              title={`Phát sinh sau chốt ${money.format(st.changedSinceClose, { sign: "always" })}`}
             >
-              Số đã chốt {formatYen(st.closedObligation ?? 0)}. Đối chiếu các giao dịch thay đổi sau
-              ngày chốt.
+              Số đã chốt {money.format(st.closedObligation ?? 0)}. Đối chiếu các giao dịch thay đổi
+              sau ngày chốt.
             </Notice>
           ) : null}
           {st.overdue && st.paymentDate ? (
             <Notice
               tone="negative"
-              title={`Quá hạn từ ${fmtDate(st.paymentDate, today)}. Còn phải trả ${formatYen(st.outstanding)}.`}
+              title={`Quá hạn từ ${fmtDate(st.paymentDate, today)}. Còn phải trả ${money.format(st.outstanding)}.`}
               action={
                 <Link href={`/dong-tien?ngay=${today}`} className={linkClass}>
                   Xem dòng tiền ngày này
@@ -351,10 +352,10 @@ export function CardView({
           <section aria-labelledby="charges-title" className="flex flex-col gap-2">
             <SectionHeader id="charges-title" title="Giao dịch mua và hoàn" />
             <p className="num text-sm text-muted-foreground">
-              Mua {formatYen(st.purchases)} · Hoàn {formatYen(st.refunds)} · Ròng{" "}
-              {formatYen(st.net)}
+              Mua {money.format(st.purchases)} · Hoàn {money.format(st.refunds)} · Ròng{" "}
+              {money.format(st.net)}
               {overview.unassignedCharges.count > 0
-                ? ` · Chưa phân kỳ ${overview.unassignedCharges.count} khoản (${formatYen(overview.unassignedCharges.amount)})`
+                ? ` · Chưa phân kỳ ${overview.unassignedCharges.count} khoản (${money.format(overview.unassignedCharges.amount)})`
                 : ""}
             </p>
             {charges.length === 0 ? (
@@ -374,7 +375,7 @@ export function CardView({
                       {describeTransaction(t)}
                     </span>
                     <span className="num font-semibold">
-                      {formatYen(t.type === "refund" ? t.amount : -t.amount, {
+                      {money.format(t.type === "refund" ? t.amount : -t.amount, {
                         sign: t.type === "refund" ? "always" : "auto",
                       })}
                     </span>
@@ -421,14 +422,14 @@ export function CardView({
                       {a.paymentId.startsWith("credit:") ? "Hoàn vượt chi kỳ trước" : "Trả thẻ"}
                       {a.manual ? " · phân tay" : ""}
                     </span>
-                    <span className="num font-semibold">{formatYen(a.amount)}</span>
+                    <span className="num font-semibold">{money.format(a.amount)}</span>
                   </li>
                 ))}
               </ul>
             )}
             {opening && opening.outstanding > 0 ? (
               <p className="num text-sm text-muted-foreground">
-                Dư nợ đầu còn {formatYen(opening.outstanding)}.
+                Dư nợ đầu còn {money.format(opening.outstanding)}.
               </p>
             ) : null}
           </section>
@@ -500,6 +501,7 @@ function CardPaymentDialog({
   today: LocalDate;
   createTransfer: CardActions["createTransfer"];
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const [from, setFrom] = useState(paymentAccountId);
@@ -507,10 +509,10 @@ function CardPaymentDialog({
   const [date, setDate] = useState<string>(today);
   const [error, setError] = useState<string | undefined>();
   const submit = async () => {
-    const m = moneyError(amount);
-    setError(m ? "Nhập số tiền nguyên yên lớn hơn 0." : undefined);
+    const m = money.error(amount);
+    setError(m);
     if (m || !isLocalDate(date)) return;
-    const amt = readYen(amount) ?? 0;
+    const amt = money.read(amount) ?? 0;
     const r = await form.run((key) =>
       createTransfer({
         idempotencyKey: key,
@@ -523,10 +525,10 @@ function CardPaymentDialog({
     );
     if (r?.ok) {
       const left = Math.max(0, statement.outstanding - amt);
-      toast.success(`Đã ghi trả thẻ ${formatYen(amt)}.`, {
+      toast.success(`Đã ghi trả thẻ ${money.format(amt)}.`, {
         description:
           left > 0 && statement.paymentDate
-            ? `Còn phải trả ${formatYen(left)} vào ${fmtDate(statement.paymentDate, today)}.`
+            ? `Còn phải trả ${money.format(left)} vào ${fmtDate(statement.paymentDate, today)}.`
             : undefined,
       });
       onOpenChange(false);
@@ -555,7 +557,7 @@ function CardPaymentDialog({
         )}
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Số tiền (JPY)" error={error ?? form.fieldErrors.amount?.[0]}>
+        <Field label={money.label("Số tiền")} error={error ?? form.fieldErrors.amount?.[0]}>
           {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
         </Field>
         <Field label="Ngày" error={form.fieldErrors.date?.[0]}>

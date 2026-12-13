@@ -30,7 +30,13 @@ const COLOR_FORECAST = "var(--forecast)";
  * UI-13: nhãn "Ngày lương" có nền `--card` và được vẽ sau đường chọn ngày, nên đường đứt của ngày
  * đang chọn không cắt qua chữ. Đặt sát bên trái đường ngày lương, ở mép trên vùng vẽ.
  */
-function PaydayLabel({ viewBox, text }: { viewBox?: { x?: number; y?: number }; text: string }) {
+export function PaydayLabel({
+  viewBox,
+  text,
+}: {
+  viewBox?: { x?: number; y?: number };
+  text: string;
+}) {
   if (!viewBox || viewBox.x === undefined || viewBox.y === undefined) return null;
   const w = text.length * 6.4 + 12;
   const x = viewBox.x - w - 4;

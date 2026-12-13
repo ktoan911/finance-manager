@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -19,14 +20,13 @@ import type {
   UpdateRecurringSeriesInput,
 } from "@/contracts/wave2";
 import { addDays, daysInMonth, isLocalDate, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { previewOccurrences, type RecurrenceFrequency } from "@/domain/planning";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { ChipGroup, SidePanel } from "@/components/cashflow/w2-ui";
 import {
   firstError,
@@ -83,6 +83,7 @@ export function RecurringRulePanel({
   categories: CategoryRef[];
   createRecurringRule: RecurringActions["createRecurringRule"];
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const formRef = useRef<HTMLFormElement>(null);
@@ -149,8 +150,8 @@ export function RecurringRulePanel({
     e.preventDefault();
     const v: FieldErrors = {};
     if (!name.trim()) v.name = ["Nhập tên lịch."];
-    const m = moneyError(amount);
-    if (m) v.amount = ["Nhập số tiền nguyên yên lớn hơn 0."];
+    const m = money.error(amount);
+    if (m) v.amount = [m];
     if (!accountId) v.accountId = ["Chọn tài khoản đang dùng."];
     if (!frequency) v["frequency.dayOfMonth"] = ["Chọn một ngày từ 1 đến 31."];
     if (!isLocalDate(startDate)) v.startDate = ["Chọn tần suất và ngày đến hạn."];
@@ -167,7 +168,7 @@ export function RecurringRulePanel({
         idempotencyKey: key,
         kind,
         name: name.trim(),
-        amount: readYen(amount) ?? 0,
+        amount: money.read(amount) ?? 0,
         accountId,
         categoryId: categoryId || null,
         frequency: frequency!,
@@ -227,7 +228,7 @@ export function RecurringRulePanel({
             )}
           </Field>
           <Field
-            label={isIncome ? "Lương thực nhận (JPY)" : "Số tiền (JPY)"}
+            label={money.label(isIncome ? "Lương thực nhận" : "Số tiền")}
             hint={isIncome ? "Nhập số tiền về tài khoản sau các khoản khấu trừ." : undefined}
             error={firstError(all, "amount")}
           >
@@ -488,6 +489,7 @@ export function SeriesEditPanel({
   today: LocalDate;
   actions: Pick<RecurringActions, "previewSeriesChange" | "updateRecurringSeries">;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const fromDate: LocalDate =
@@ -501,8 +503,8 @@ export function SeriesEditPanel({
   const [conflict, setConflict] = useState(false);
 
   const runPreview = async () => {
-    const m = moneyError(amount);
-    setAmountError(m ? "Nhập số tiền nguyên yên lớn hơn 0." : undefined);
+    const m = money.error(amount);
+    setAmountError(m);
     if (m) return;
     setPreviewing(true);
     form.setFormError(null);
@@ -511,7 +513,7 @@ export function SeriesEditPanel({
         ruleId: rule.id,
         fromOriginalDate: fromDate,
         mode,
-        changes: { amount: readYen(amount) ?? undefined },
+        changes: { amount: money.read(amount) ?? undefined },
         keepModified,
       });
       if (r.ok) {
@@ -533,7 +535,7 @@ export function SeriesEditPanel({
         ruleId: rule.id,
         fromOriginalDate: fromDate,
         mode,
-        changes: { amount: readYen(amount) ?? undefined },
+        changes: { amount: money.read(amount) ?? undefined },
         keepModified,
         previewToken: preview.previewToken,
       }),
@@ -611,7 +613,7 @@ export function SeriesEditPanel({
           </label>
         ))}
       </fieldset>
-      <Field label="Số tiền (JPY)" error={amountError}>
+      <Field label={money.label("Số tiền")} error={amountError}>
         {(p) => (
           <MoneyInput
             {...p}
@@ -679,9 +681,9 @@ export function SeriesEditPanel({
                   <th scope="row" className="num py-1 text-left font-medium">
                     {fmtDate(b.date, today)}
                   </th>
-                  <td className="num py-1 text-right">{formatYen(b.amount)}</td>
+                  <td className="num py-1 text-right">{money.format(b.amount)}</td>
                   <td className="num py-1 text-right">
-                    {preview.after[i] ? formatYen(preview.after[i]!.amount) : "—"}
+                    {preview.after[i] ? money.format(preview.after[i]!.amount) : "—"}
                   </td>
                 </tr>
               ))}

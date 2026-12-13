@@ -1,11 +1,11 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { useState } from "react";
 import { Ellipsis, TriangleAlert } from "lucide-react";
 import type { CashflowVM, PlannedItemRef } from "@/contracts";
 import { addDays, rangeContains, type DateRange, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,11 +38,6 @@ function plannedStatus(p: PlannedItemRef, today: LocalDate) {
   return { text: "Sắp đến hạn", tone: "muted" as const };
 }
 
-const signedAmount = (p: PlannedItemRef) =>
-  formatYen(p.direction === "out" ? -p.amount : p.amount, {
-    sign: p.direction === "in" ? "always" : "auto",
-  });
-
 /** Tab "Kế hoạch": khoản nhập tay + sinh từ lịch định kỳ/lịch thẻ, lọc theo nguồn, khớp/bỏ khớp. */
 export function PlanTab({
   vm,
@@ -69,6 +64,11 @@ export function PlanTab({
   virtualPending: string | null;
   onAdd: () => void;
 }) {
+  const money = useMoney();
+  const signedAmount = (p: PlannedItemRef) =>
+    money.format(p.direction === "out" ? -p.amount : p.amount, {
+      sign: p.direction === "in" ? "always" : "auto",
+    });
   const today = vm.today;
   const [source, setSourceState] = useState<PlanSourceFilter>(initialSource);
   const setSource = (v: PlanSourceFilter) => {
@@ -355,7 +355,7 @@ export function PlanTab({
                     </span>
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="num font-semibold">
-                        {formatYen(v.direction === "out" ? -v.amount : v.amount, {
+                        {money.format(v.direction === "out" ? -v.amount : v.amount, {
                           sign: v.direction === "in" ? "always" : "auto",
                         })}
                       </span>
@@ -392,7 +392,7 @@ export function PlanTab({
                       ) : null}
                     </span>
                     <span className="flex items-center gap-2">
-                      <span className="num font-semibold">{formatYen(-c.outstanding)}</span>
+                      <span className="num font-semibold">{money.format(-c.outstanding)}</span>
                       <Link href={cardHref(c.card.id, c.statementKey)} className={linkClass}>
                         Xem kỳ sao kê
                       </Link>
@@ -446,7 +446,7 @@ export function PlanTab({
                 <StatusPill tone="positive">Đã khớp</StatusPill>
               </span>
               <span className="flex flex-wrap items-center gap-2">
-                <span className="num font-semibold">{formatYen(-m.amount)}</span>
+                <span className="num font-semibold">{money.format(-m.amount)}</span>
                 {m.href ? (
                   <Link href={m.href} className={linkClass}>
                     Xem giao dịch đã khớp
@@ -488,7 +488,7 @@ export function PlanTab({
                   </StatusPill>
                 </span>
                 <span className="flex items-center gap-2">
-                  <span className="num">{formatYen(o.amount)}</span>
+                  <span className="num">{money.format(o.amount)}</span>
                   <Link href={occurrenceHref(o.key)} className={linkClass}>
                     Chi tiết
                   </Link>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -19,11 +20,10 @@ import type {
   TemplatePreviewVM,
 } from "@/contracts/wave2";
 import { BUDGET_METHODS } from "@/contracts/wave2";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { FormError } from "@/components/forms/field";
-import { MoneyInput, readYen } from "@/components/forms/money-input";
+import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { BeforeAfter, SectionHeader, StatusPill, linkClass } from "@/components/cashflow/w2-ui";
 import { useActionForm } from "@/hooks/use-action-form";
@@ -88,6 +88,7 @@ export function BudgetMethodsView({
   filter: React.ReactNode;
   actions: BudgetMethodActions;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const [selected, setSelected] = useState<BudgetMethod[]>(() =>
     configs.filter((c) => c.enabled).map((c) => c.method),
@@ -230,7 +231,7 @@ export function BudgetMethodsView({
             className="size-4 accent-[var(--primary)]"
           />
           <span className="num">
-            {METHOD_LABEL[c.method]} · {formatYen(c.amount)} ({SOURCE_LABEL[c.source]})
+            {METHOD_LABEL[c.method]} · {money.format(c.amount)} ({SOURCE_LABEL[c.source]})
           </span>
         </label>
       ))}
@@ -259,7 +260,7 @@ export function BudgetMethodsView({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
         <p className="num text-sm" data-testid="unassigned-kpi">
           Còn lại ở danh mục Chưa phân bổ{" "}
-          <span className="ml-2 type-kpi-2 font-[650]">{formatYen(unassigned)}</span>
+          <span className="ml-2 type-kpi-2 font-[650]">{money.format(unassigned)}</span>
         </p>
         <IncomeBreakdown income={income} />
       </div>
@@ -572,12 +573,12 @@ export function BudgetMethodsView({
                               {g.label}
                             </th>
                             <td className="num px-3 py-1 text-right">{g.ratio}</td>
-                            <td className="num px-3 py-1 text-right">{formatYen(g.amount)}</td>
+                            <td className="num px-3 py-1 text-right">{money.format(g.amount)}</td>
                             <td className="num px-3 py-1 text-right">
-                              {formatYen(g.currentAllocated)}
+                              {money.format(g.currentAllocated)}
                             </td>
                             <td className="num px-3 py-1 text-right">
-                              {formatYen(g.gap, { sign: "always" })}
+                              {money.format(g.gap, { sign: "always" })}
                             </td>
                           </tr>
                         ))}
@@ -652,12 +653,12 @@ export function BudgetMethodsView({
                               resolutionControls(r)
                             )}
                           </td>
-                          <td className="num px-3 py-2 text-right">{formatYen(r.before)}</td>
+                          <td className="num px-3 py-2 text-right">{money.format(r.before)}</td>
                           <td className="num px-3 py-2 text-right font-semibold">
-                            {formatYen(r.after)}
+                            {money.format(r.after)}
                           </td>
                           <td className="num px-3 py-2 text-right">
-                            {formatYen(r.delta, { sign: "always" })}
+                            {money.format(r.delta, { sign: "always" })}
                           </td>
                         </tr>
                       ))}
@@ -697,16 +698,16 @@ export function BudgetMethodsView({
                       <dl className="grid grid-cols-3 gap-2">
                         <div>
                           <dt className="type-caption text-muted-foreground">Trước</dt>
-                          <dd className="num text-right">{formatYen(r.before)}</dd>
+                          <dd className="num text-right">{money.format(r.before)}</dd>
                         </div>
                         <div>
                           <dt className="type-caption text-muted-foreground">Sau</dt>
-                          <dd className="num text-right font-semibold">{formatYen(r.after)}</dd>
+                          <dd className="num text-right font-semibold">{money.format(r.after)}</dd>
                         </div>
                         <div>
                           <dt className="type-caption text-muted-foreground">Chênh lệch</dt>
                           <dd className="num text-right">
-                            {formatYen(r.delta, { sign: "always" })}
+                            {money.format(r.delta, { sign: "always" })}
                           </dd>
                         </div>
                       </dl>
@@ -722,7 +723,7 @@ export function BudgetMethodsView({
                 title={
                   applied.changedCount === 0
                     ? "Không có thay đổi để áp dụng."
-                    : `Đã áp dụng mẫu. Tiền chưa phân bổ còn ${formatYen(applied.unassignedAfter)}.`
+                    : `Đã áp dụng mẫu. Tiền chưa phân bổ còn ${money.format(applied.unassignedAfter)}.`
                 }
                 action={
                   <Link href={budgetHref} className={linkClass}>
@@ -764,7 +765,7 @@ export function BudgetMethodsView({
         {preview ? (
           <p className="num">
             Sẽ cập nhật {preview.changedCount} danh mục hoặc quỹ. Tiền chưa phân bổ còn{" "}
-            {formatYen(preview.unassignedAfter)}.
+            {money.format(preview.unassignedAfter)}.
           </p>
         ) : null}
       </ConfirmDialog>
@@ -773,6 +774,7 @@ export function BudgetMethodsView({
 }
 
 function CustomAmount({ onPick, label }: { onPick: (amount: number) => void; label: string }) {
+  const money = useMoney();
   const [v, setV] = useState("");
   return (
     <div className="mt-1 flex items-center gap-2">
@@ -788,7 +790,7 @@ function CustomAmount({ onPick, label }: { onPick: (amount: number) => void; lab
         variant="outline"
         size="sm"
         onClick={() => {
-          const n = readYen(v);
+          const n = money.read(v);
           if (n !== null && n >= 0) onPick(n);
         }}
       >
@@ -800,16 +802,17 @@ function CustomAmount({ onPick, label }: { onPick: (amount: number) => void; lab
 
 /** UI2-6: nguồn thu dùng để xem trước, tách phần đã nhận và phần dự kiến. */
 function IncomeBreakdown({ income }: { income: IncomeBasisVM }) {
+  const money = useMoney();
   return (
     <div className="num flex flex-col gap-0.5 text-sm" data-testid="income-breakdown">
       <p>
         Nguồn thu dùng để xem trước{" "}
-        <span className="font-semibold">{formatYen(income.amount)}</span>
+        <span className="font-semibold">{money.format(income.amount)}</span>
       </p>
       {income.received !== undefined && income.expected !== undefined ? (
         <p className="text-muted-foreground">
-          Đã nhận {formatYen(income.received)} · Dự kiến từ lương chưa nhận{" "}
-          {formatYen(income.expected)}
+          Đã nhận {money.format(income.received)} · Dự kiến từ lương chưa nhận{" "}
+          {money.format(income.expected)}
         </p>
       ) : (
         <p className="text-muted-foreground">{income.label}</p>

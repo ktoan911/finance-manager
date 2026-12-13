@@ -16,12 +16,11 @@ import {
 import type { DotItemDotProps } from "recharts/types/util/types";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { LegendSwatch } from "@/components/charts/chart-frame";
-import { LowestLabel } from "@/components/charts/balance-chart";
+import { LowestLabel, PaydayLabel } from "@/components/charts/balance-chart";
 import { axisMoney } from "@/lib/ui/money";
-import { useMoney } from "@/components/providers/currency-provider";
+import { useMoney, type MoneyApi } from "@/components/providers/currency-provider";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { fmtDate } from "@/lib/ui/format";
 import type { BalanceRow } from "@/lib/ui/balance-series";
@@ -45,15 +44,14 @@ export type ForecastRow = BalanceRow & {
   cardPayments?: CardPaymentMarker[];
 };
 
-export function rowMarks(r: ForecastRow): string[] {
+function rowMarks(r: ForecastRow, format: MoneyApi["format"]): string[] {
   return [
     r.isToday ? "Hôm nay" : null,
     r.isLowest ? "Thấp nhất" : null,
     r.isPayday ? "Ngày lương" : null,
-    ...(r.cardPayments ?? []).map((c) => `Trả thẻ ${formatYen(-Math.abs(c.amount))}`),
+    ...(r.cardPayments ?? []).map((c) => `Trả thẻ ${format(-Math.abs(c.amount))}`),
     ...r.events.map(
-      (e) =>
-        `${e.label} ${formatYen(e.amount, { sign: "always" })}${e.overdue ? " · Quá hạn" : ""}`,
+      (e) => `${e.label} ${format(e.amount, { sign: "always" })}${e.overdue ? " · Quá hạn" : ""}`,
     ),
   ].filter((x): x is string => Boolean(x));
 }
@@ -67,6 +65,7 @@ function TooltipBody({
   today: LocalDate;
   compare: boolean;
 }) {
+  const money = useMoney();
   return (
     <div className="min-w-52 rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-md">
       <p className="num mb-1 font-semibold">{fmtDate(row.date, today)}</p>
@@ -74,25 +73,27 @@ function TooltipBody({
         {row.actual !== null ? (
           <>
             <dt>{row.isToday ? "Số dư hiện tại" : "Thực tế"}</dt>
-            <dd className="num text-right font-medium">{formatYen(row.actual)}</dd>
+            <dd className="num text-right font-medium">{money.format(row.actual)}</dd>
           </>
         ) : null}
         {row.forecast !== null ? (
           <>
             <dt className="text-forecast">{compare ? "Dự báo gốc" : "Dự kiến cuối ngày"}</dt>
-            <dd className="num text-right font-medium text-forecast">{formatYen(row.forecast)}</dd>
+            <dd className="num text-right font-medium text-forecast">
+              {money.format(row.forecast)}
+            </dd>
           </>
         ) : null}
         {compare && row.after != null ? (
           <>
             <dt>Sau khi mua</dt>
-            <dd className="num text-right font-medium">{formatYen(row.after)}</dd>
+            <dd className="num text-right font-medium">{money.format(row.after)}</dd>
           </>
         ) : null}
         {(row.cardPayments ?? []).map((c, i) => (
           <div key={`c${i}`} className="contents">
             <dt className="text-muted-foreground">{c.label}</dt>
-            <dd className="num text-right">{formatYen(-Math.abs(c.amount))}</dd>
+            <dd className="num text-right">{money.format(-Math.abs(c.amount))}</dd>
           </div>
         ))}
         {row.events.map((e, i) => (
@@ -101,7 +102,7 @@ function TooltipBody({
               {e.label}
               {e.overdue ? " · Quá hạn" : ""}
             </dt>
-            <dd className="num text-right">{formatYen(e.amount, { sign: "always" })}</dd>
+            <dd className="num text-right">{money.format(e.amount, { sign: "always" })}</dd>
           </div>
         ))}
       </dl>
@@ -163,9 +164,9 @@ export function ForecastChart({
   compare?: boolean;
   className?: string;
 }) {
+  const money = useMoney();
   const paydayInData = rows.some((r) => r.date === nextPayday);
   const isMobile = useMediaQuery("(max-width: 767px)");
-  const { currency } = useMoney();
   return (
     <div
       className={cn("h-60 w-full lg:h-80", className)}
@@ -189,35 +190,33 @@ export function ForecastChart({
             interval="preserveStartEnd"
           />
           <YAxis
-            tickFormatter={(v: number) => axisMoney(v, isMobile, currency)}
+            tickFormatter={(v: number) => axisMoney(v, isMobile, money.currency)}
             tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
             tickLine={false}
             axisLine={false}
-            width={isMobile ? 64 : 92}
+            width={isMobile ? 80 : 92}
             tickCount={5}
           />
           <ReferenceLine y={0} stroke="var(--input)" strokeWidth={1.5} />
-          {paydayInData ? (
-            <ReferenceLine
-              x={nextPayday}
-              stroke="var(--foreground)"
-              strokeWidth={1.5}
-              label={{
-                value: `Ngày lương · ${fmtDate(nextPayday, today)}`,
-                // UI2-9: nhãn nằm trên vùng vẽ, không đè đường chọn ngày/nhãn thấp nhất.
-                position: "top",
-                fontSize: 12,
-                fill: "var(--foreground)",
-                offset: 8,
-              }}
-            />
-          ) : null}
           {selectedDate ? (
             <ReferenceLine
               x={selectedDate}
               stroke="var(--forecast)"
               strokeDasharray="2 3"
               strokeWidth={1}
+            />
+          ) : null}
+          {paydayInData ? (
+            <ReferenceLine
+              x={nextPayday}
+              stroke="var(--foreground)"
+              strokeWidth={1.5}
+              label={(props: { viewBox?: { x?: number; y?: number } }) => (
+                <PaydayLabel
+                  viewBox={props.viewBox}
+                  text={`Ngày lương · ${fmtDate(nextPayday, today)}`}
+                />
+              )}
             />
           ) : null}
           <Tooltip
@@ -289,7 +288,7 @@ export function ForecastChart({
                   text={
                     isMobile
                       ? `Thấp nhất · ${fmtDate(lowest.date, today)}`
-                      : `Thấp nhất · ${fmtDate(lowest.date, today)} · ${formatYen(lowest.balance)}`
+                      : `Thấp nhất · ${fmtDate(lowest.date, today)} · ${money.format(lowest.balance)}`
                   }
                 />
               )}
@@ -375,6 +374,7 @@ export function ForecastTable({
   compare?: boolean;
   caption?: string;
 }) {
+  const money = useMoney();
   return (
     <div
       className="max-h-96 overflow-auto rounded-lg border border-border"
@@ -444,16 +444,16 @@ export function ForecastTable({
                   )}
                 </th>
                 <td className="num px-3 py-1 text-right">
-                  {r.actual === null ? "—" : formatYen(r.actual)}
+                  {r.actual === null ? "—" : money.format(r.actual)}
                 </td>
                 <td className="num px-3 py-1 text-right">
-                  {opening === null ? "—" : formatYen(opening)}
+                  {opening === null ? "—" : money.format(opening)}
                 </td>
                 <td className="num px-3 py-1 text-right">
-                  {r.forecast === null || !inflow ? "—" : formatYen(inflow)}
+                  {r.forecast === null || !inflow ? "—" : money.format(inflow)}
                 </td>
                 <td className="num px-3 py-1 text-right">
-                  {r.forecast === null || !outflow ? "—" : formatYen(-outflow)}
+                  {r.forecast === null || !outflow ? "—" : money.format(-outflow)}
                 </td>
                 <td
                   className={cn(
@@ -461,7 +461,7 @@ export function ForecastTable({
                     r.forecast !== null && r.forecast < 0 && "text-negative",
                   )}
                 >
-                  {r.forecast === null ? "—" : formatYen(r.forecast)}
+                  {r.forecast === null ? "—" : money.format(r.forecast)}
                 </td>
                 {compare ? (
                   <td
@@ -470,10 +470,12 @@ export function ForecastTable({
                       (r.after ?? 0) < 0 && "text-negative",
                     )}
                   >
-                    {r.after == null ? "—" : formatYen(r.after)}
+                    {r.after == null ? "—" : money.format(r.after)}
                   </td>
                 ) : null}
-                <td className="px-3 py-1 text-muted-foreground">{rowMarks(r).join(" · ")}</td>
+                <td className="px-3 py-1 text-muted-foreground">
+                  {rowMarks(r, money.format).join(" · ")}
+                </td>
               </tr>
             );
           })}
@@ -502,6 +504,7 @@ export function DayStepper({
   onOpenDay?: (d: LocalDate) => void;
   children?: React.ReactNode;
 }) {
+  const money = useMoney();
   const id = useId();
   const forecastRows = rows.filter((r) => r.forecast !== null);
   const idx = Math.max(
@@ -509,6 +512,7 @@ export function DayStepper({
     forecastRows.findIndex((r) => r.date === selected),
   );
   const row = forecastRows[idx];
+  const marks = row ? rowMarks(row, money.format).join(" · ") : "";
   const go = (i: number) => {
     const r = forecastRows[Math.min(forecastRows.length - 1, Math.max(0, i))];
     if (r) onSelect(r.date);
@@ -555,11 +559,9 @@ export function DayStepper({
             <>
               {fmtDate(row.date, today)} · Cuối ngày{" "}
               <span className={cn(row.forecast !== null && row.forecast < 0 && "text-negative")}>
-                {formatYen(row.forecast ?? 0)}
+                {money.format(row.forecast ?? 0)}
               </span>
-              {rowMarks(row).length ? (
-                <span className="text-muted-foreground"> · {rowMarks(row).join(" · ")}</span>
-              ) : null}
+              {marks ? <span className="text-muted-foreground"> · {marks}</span> : null}
             </>
           ) : (
             "Chưa đủ dữ liệu cho khoảng này."

@@ -1,8 +1,8 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import { useId } from "react";
 import type { LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { DateInput } from "@/components/forms/date-input";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +40,7 @@ export function RemainderChoice({
   error?: string | null;
   today: LocalDate;
 }) {
+  const money = useMoney();
   const name = useId();
   const c = compareAmounts(planned, actual);
   if (c.gap === 0) return null;
@@ -49,7 +50,7 @@ export function RemainderChoice({
         className="num rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm"
         data-testid="match-over"
       >
-        Giao dịch nhiều hơn kế hoạch {formatYen(-c.gap)}. Kế hoạch được khớp đủ và rời dự báo.
+        Giao dịch nhiều hơn kế hoạch {money.format(-c.gap)}. Kế hoạch được khớp đủ và rời dự báo.
       </p>
     );
   }
@@ -63,11 +64,11 @@ export function RemainderChoice({
       data-testid="remainder-choice"
     >
       <legend className="px-1 font-semibold">
-        Giao dịch ít hơn kế hoạch {formatYen(c.gap)}. Phần còn lại xử lý thế nào?
+        Giao dịch ít hơn kế hoạch {money.format(c.gap)}. Phần còn lại xử lý thế nào?
       </legend>
       {(
         [
-          ["keep", `Còn lại ${formatYen(c.gap)} vẫn dự kiến`],
+          ["keep", `Còn lại ${money.format(c.gap)} vẫn dự kiến`],
           ["close", "Đã xong, bỏ phần còn lại"],
         ] as const
       ).map(([v, label]) => (

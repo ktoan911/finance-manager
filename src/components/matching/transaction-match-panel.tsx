@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
@@ -7,7 +8,6 @@ import { RotateCw } from "lucide-react";
 import type { TransactionRowVM } from "@/contracts";
 import type { MatchCandidatesVM } from "@/contracts/wave2";
 import { isLocalDate, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FormError } from "@/components/forms/field";
@@ -38,6 +38,7 @@ export function TransactionMatchPanel({
   today: LocalDate;
   actions: Pick<MatchActions, "findMatchCandidates" | "matchPlannedItem">;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const [nonce, setNonce] = useState(0);
   const [loaded, setLoaded] = useState<{ key: number; data: Loaded } | null>(null);
@@ -164,7 +165,7 @@ export function TransactionMatchPanel({
         <p className="font-semibold">
           <span className="num">{fmtDate(transaction.date, today)}</span> ·{" "}
           {transaction.merchant ?? transaction.note ?? TRANSACTION_TYPE_UI[transaction.type].label}{" "}
-          · <span className="num">{formatYen(transaction.amount)}</span>
+          · <span className="num">{money.format(transaction.amount)}</span>
         </p>
         <p className="text-muted-foreground">
           {TRANSACTION_TYPE_UI[transaction.type].label} ·{" "}
@@ -237,7 +238,7 @@ export function TransactionMatchPanel({
                           <span>
                             <span className="num">{fmtDate(p.date, today)}</span> · {p.label}
                           </span>
-                          <span className="num">{formatYen(p.amount)}</span>
+                          <span className="num">{money.format(p.amount)}</span>
                         </span>
                         <span className="text-muted-foreground">
                           {p.account.name}
@@ -287,14 +288,14 @@ export function TransactionMatchPanel({
               role="status"
               className="num rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-sm font-medium text-warning"
             >
-              Hai khoản lệch {cmp.pct}% ({formatYen(Math.abs(cmp.gap))}). Kiểm tra đúng khoản trước
-              khi khớp.
+              Hai khoản lệch {cmp.pct}% ({money.format(Math.abs(cmp.gap))}). Kiểm tra đúng khoản
+              trước khi khớp.
             </p>
           ) : null}
           <p className="num text-sm">
             {cmp.shortfall && remainder === "keep"
-              ? `Khoản kế hoạch rời dự báo, phần còn lại ${formatYen(cmp.gap)} vẫn dự kiến.`
-              : `Khoản kế hoạch ${formatYen(chosen.plannedItem.amount)} ngày ${fmtDate(chosen.plannedItem.date, today)} sẽ rời dự báo.`}
+              ? `Khoản kế hoạch rời dự báo, phần còn lại ${money.format(cmp.gap)} vẫn dự kiến.`
+              : `Khoản kế hoạch ${money.format(chosen.plannedItem.amount)} ngày ${fmtDate(chosen.plannedItem.date, today)} sẽ rời dự báo.`}
           </p>
         </>
       ) : null}
@@ -310,8 +311,8 @@ export function TransactionMatchPanel({
       >
         {cmp && chosen?.plannedItem ? (
           <p className="num">
-            Kế hoạch {formatYen(chosen.plannedItem.amount)}, giao dịch{" "}
-            {formatYen(transaction.amount)}: lệch {cmp.pct}%.
+            Kế hoạch {money.format(chosen.plannedItem.amount)}, giao dịch{" "}
+            {money.format(transaction.amount)}: lệch {cmp.pct}%.
           </p>
         ) : null}
       </ConfirmDialog>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useState } from "react";
@@ -14,7 +15,6 @@ import type {
 } from "@/contracts";
 import type { MatchCandidatesQuery, MatchCandidatesVM, MatchCandidateVM } from "@/contracts/wave2";
 import { isLocalDate, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
@@ -57,6 +57,7 @@ export function MatchPanel({
   today: LocalDate;
   actions: Pick<MatchActions, "findMatchCandidates" | "matchPlannedItem">;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const [mode, setMode] = useState<"suggest" | "search">("suggest");
   const [searchDays, setSearchDays] = useState(7);
@@ -206,7 +207,7 @@ export function MatchPanel({
       >
         <p className="font-semibold">
           {planned.label} · <span className="num">{fmtDate(planned.date, today)}</span> ·{" "}
-          <span className="num">{formatYen(planned.amount)}</span>
+          <span className="num">{money.format(planned.amount)}</span>
         </p>
         <p className="text-muted-foreground">
           {planned.direction === "in" ? "Thu" : "Chi"} · {planned.account.name}
@@ -352,7 +353,7 @@ export function MatchPanel({
                             {t ? describeTransaction(t) : c.plannedItem?.label}
                           </span>
                           <span className="num">
-                            {formatYen(t?.amount ?? c.plannedItem?.amount ?? 0)}
+                            {money.format(t?.amount ?? c.plannedItem?.amount ?? 0)}
                           </span>
                         </span>
                         {t ? (
@@ -414,7 +415,7 @@ export function MatchPanel({
               role="status"
               className="num rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-sm font-medium text-warning"
             >
-              Hai khoản lệch {cmp.pct}% ({formatYen(Math.abs(cmp.gap))}). Kiểm tra đúng giao dịch
+              Hai khoản lệch {cmp.pct}% ({money.format(Math.abs(cmp.gap))}). Kiểm tra đúng giao dịch
               trước khi khớp.
             </p>
           ) : null}
@@ -426,15 +427,15 @@ export function MatchPanel({
             <h3 className="font-semibold">Tác động lên dự báo</h3>
             <p className="num mt-1">
               {planned.label} · {fmtDate(planned.date, today)} · {planned.account.name} ·{" "}
-              {formatYen(planned.amount)}
+              {money.format(planned.amount)}
               {" ↔ "}
               {fmtDate(chosen.transaction.date, today)} · {chosen.transaction.account.name} ·{" "}
-              {formatYen(actual!)}
+              {money.format(actual!)}
             </p>
             <p className="num mt-1">
               {cmp.shortfall && remainder === "keep"
-                ? `Khoản kế hoạch rời dự báo, phần còn lại ${formatYen(cmp.gap)} vẫn dự kiến.`
-                : `Khoản kế hoạch ${formatYen(planned.amount)} ngày ${fmtDate(planned.date, today)} sẽ rời dự báo.`}
+                ? `Khoản kế hoạch rời dự báo, phần còn lại ${money.format(cmp.gap)} vẫn dự kiến.`
+                : `Khoản kế hoạch ${money.format(planned.amount)} ngày ${fmtDate(planned.date, today)} sẽ rời dự báo.`}
             </p>
             <Link
               href="/dong-tien?tab=du-bao"
@@ -457,7 +458,8 @@ export function MatchPanel({
       >
         {cmp ? (
           <p className="num">
-            Kế hoạch {formatYen(planned.amount)}, giao dịch {formatYen(actual ?? 0)}: lệch {cmp.pct}
+            Kế hoạch {money.format(planned.amount)}, giao dịch {money.format(actual ?? 0)}: lệch{" "}
+            {cmp.pct}
             %.
           </p>
         ) : null}
@@ -479,6 +481,7 @@ export function UnmatchDialog({
   onOpenChange: (o: boolean) => void;
   unmatchPlannedItem: MatchActions["unmatchPlannedItem"];
 }) {
+  const money = useMoney();
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -517,7 +520,7 @@ export function UnmatchDialog({
       {item ? (
         <>
           <p className="num">
-            Khoản dự kiến {formatYen(item.amount)} ngày {fmtDate(item.date, today)} sẽ trở lại dự
+            Khoản dự kiến {money.format(item.amount)} ngày {fmtDate(item.date, today)} sẽ trở lại dự
             báo nếu còn hiệu lực.
           </p>
           {item.date < today ? (

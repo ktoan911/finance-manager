@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Field, NativeSelect } from "@/components/forms/field";
@@ -7,7 +8,6 @@ import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { AvailableComponentVM, CashflowVM, PlannedItemRef } from "@/contracts";
 import { addDays, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ChartFrame } from "@/components/charts/chart-frame";
@@ -49,6 +49,7 @@ export function ForecastTab({
   onOpenPlanned: (p: PlannedItemRef) => void;
   onAddPlanned: () => void;
 }) {
+  const money = useMoney();
   const today = vm.today;
   const router = useRouter();
   const pathname = usePathname();
@@ -132,7 +133,7 @@ export function ForecastTab({
         <KpiCard
           label="Số dư hiện tại"
           testId="cf-balance"
-          value={formatYen(vm.currentBalance)}
+          value={money.format(vm.currentBalance)}
           caption={
             <span className="num">
               Tính đến {fmtDate(today, today)} ·{" "}
@@ -151,7 +152,7 @@ export function ForecastTab({
           value={
             selRow?.forecast != null ? (
               <span className={cn(selRow.forecast < 0 && "text-negative")}>
-                {formatYen(selRow.forecast)}
+                {money.format(selRow.forecast)}
               </span>
             ) : (
               "—"
@@ -200,7 +201,7 @@ export function ForecastTab({
           primary
           value={
             <span className={cn(vm.availableUntilPayday < 0 && "text-negative")}>
-              {formatYen(vm.availableUntilPayday)}
+              {money.format(vm.availableUntilPayday)}
             </span>
           }
           status={
@@ -229,7 +230,7 @@ export function ForecastTab({
           {vm.shortfall.causes.map((c) => (
             <span key={`${c.label}-${c.date}`} className="num block">
               {c.label} đến hạn ngày {fmtDate(c.date, today)}, cần trả{" "}
-              {formatYen(Math.abs(c.amount))}.
+              {money.format(Math.abs(c.amount))}.
             </span>
           ))}
         </Notice>
@@ -297,8 +298,8 @@ export function ForecastTab({
           className="lg:col-span-8"
           summary={
             <span className="num">
-              Thấp nhất {fmtDate(vm.lowestPoint.date, today)} · {formatYen(vm.lowestPoint.balance)}{" "}
-              · Ngày lương {fmtDate(vm.nextPayday, today)}
+              Thấp nhất {fmtDate(vm.lowestPoint.date, today)} ·{" "}
+              {money.format(vm.lowestPoint.balance)} · Ngày lương {fmtDate(vm.nextPayday, today)}
               {plan.cardPayments.length > 0
                 ? ` · Trả thẻ ${plan.cardPayments.map((c) => fmtDate(c.date, today)).join(", ")}`
                 : ""}
@@ -347,7 +348,7 @@ export function ForecastTab({
                       <Link href={c.href} className={linkClass}>
                         {c.label}
                       </Link>
-                      <span className="num">{formatYen(-Math.abs(c.amount))}</span>
+                      <span className="num">{money.format(-Math.abs(c.amount))}</span>
                     </li>
                   ))}
                   {selRow.events.map((e, i) => {
@@ -372,7 +373,7 @@ export function ForecastTab({
                           <span className="inline-flex min-h-11 items-center">{e.label}</span>
                         )}
                         <span className="num">
-                          {formatYen(e.amount, { sign: "always" })}
+                          {money.format(e.amount, { sign: "always" })}
                           {e.overdue ? " · Quá hạn" : ""}
                         </span>
                       </li>
@@ -448,7 +449,7 @@ export function ForecastTab({
                       )}
                     </th>
                     <td className="num py-1 text-right font-medium">
-                      {formatYen(c.amount, {
+                      {money.format(c.amount, {
                         sign: c.kind === "current_balance" ? "auto" : "always",
                       })}
                     </td>
@@ -467,7 +468,7 @@ export function ForecastTab({
                     vm.availableUntilPayday < 0 && "text-negative",
                   )}
                 >
-                  {formatYen(vm.availableUntilPayday)}
+                  {money.format(vm.availableUntilPayday)}
                 </td>
               </tr>
             </tfoot>
@@ -499,8 +500,8 @@ export function ForecastTab({
             <li className="flex flex-col gap-1" data-testid="goal-reserve">
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="num">
-                  Tiền giữ cho quỹ {formatYen(vm.goalReserve.total)} · đã trừ một lần trong còn tiêu
-                  được, dự báo số dư không trừ
+                  Tiền giữ cho quỹ {money.format(vm.goalReserve.total)} · đã trừ một lần trong còn
+                  tiêu được, dự báo số dư không trừ
                 </span>
                 <Link href="/quy-muc-tieu" className={linkClass}>
                   Quỹ mục tiêu
@@ -513,7 +514,7 @@ export function ForecastTab({
                       href={`/quy-muc-tieu/${encodeURIComponent(g.goal.id)}`}
                       className={linkClass}
                     >
-                      {g.goal.name} {formatYen(g.amount)}
+                      {g.goal.name} {money.format(g.amount)}
                     </Link>
                   </li>
                 ))}

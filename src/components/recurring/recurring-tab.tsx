@@ -1,12 +1,12 @@
 "use client";
 
+import { useMoney, type MoneyApi } from "@/components/providers/currency-provider";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Ellipsis, Plus, TriangleAlert } from "lucide-react";
 import type { AccountRef, CategoryRef } from "@/contracts";
 import type { RecurringListVM, RecurringOccurrenceVM, RecurringRuleVM } from "@/contracts/wave2";
 import type { DateRange, LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,8 +26,12 @@ import { RecurringRulePanel, SeriesEditPanel, type RecurringActions } from "./re
 type KindFilter = "all" | "out" | "in";
 type StatusFilter = "all" | RecurringRuleVM["status"];
 
-const signed = (r: Pick<RecurringRuleVM, "direction">, amount: number) =>
-  formatYen(r.direction === "out" ? -amount : amount, {
+const signed = (
+  format: MoneyApi["format"],
+  r: Pick<RecurringRuleVM, "direction">,
+  amount: number,
+) =>
+  format(r.direction === "out" ? -amount : amount, {
     sign: r.direction === "in" ? "always" : "auto",
   });
 
@@ -59,6 +63,7 @@ export function RecurringTab({
   createOpen: boolean;
   onCreateOpenChange: (o: boolean) => void;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -222,7 +227,7 @@ export function RecurringTab({
                     "text-muted-foreground line-through",
                 )}
               >
-                {signed(rule, o.amount)}
+                {signed(money.format, rule, o.amount)}
               </span>
             </span>
             <span className="flex flex-wrap gap-1">
@@ -378,7 +383,7 @@ export function RecurringTab({
                       <td className="px-4 py-3">{r.frequencyLabel}</td>
                       <td className="num px-4 py-3">{n ? fmtDate(n.date, today) : "—"}</td>
                       <td className="num px-4 py-3 text-right font-semibold">
-                        {signed(r, r.amount)}
+                        {signed(money.format, r, r.amount)}
                       </td>
                       <td className="px-4 py-3">{statusPill(r)}</td>
                       <td className="px-2 py-1 text-right">{ruleMenu(r)}</td>
@@ -404,7 +409,7 @@ export function RecurringTab({
                     <span className="flex w-full items-baseline justify-between gap-2">
                       <span className="truncate font-medium">{r.name}</span>
                       <span className="num font-semibold whitespace-nowrap">
-                        {signed(r, r.amount)}
+                        {signed(money.format, r, r.amount)}
                       </span>
                     </span>
                     <span className="type-caption font-medium text-muted-foreground">
@@ -527,6 +532,7 @@ function RuleDetailPanel({
   onSeries: () => void;
   onLifecycle: (a: "pause" | "resume" | "end") => void;
 }) {
+  const money = useMoney();
   return (
     <SidePanel
       open
@@ -540,7 +546,7 @@ function RuleDetailPanel({
           {rule.direction === "in" ? "Thu" : "Chi"} · {KIND_LABEL[rule.kind]}
         </dd>
         <dt className="text-muted-foreground">Số tiền</dt>
-        <dd className="num font-semibold">{signed(rule, rule.amount)}</dd>
+        <dd className="num font-semibold">{signed(money.format, rule, rule.amount)}</dd>
         <dt className="text-muted-foreground">Lặp lại</dt>
         <dd>{rule.frequencyLabel}</dd>
         <dt className="text-muted-foreground">Tài khoản</dt>
@@ -620,7 +626,7 @@ function RuleDetailPanel({
                     </StatusPill>
                   ))}
                 </span>
-                <span className="num">{signed(rule, o.amount)}</span>
+                <span className="num">{signed(money.format, rule, o.amount)}</span>
               </button>
             </li>
           ))}

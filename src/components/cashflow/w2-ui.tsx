@@ -1,8 +1,8 @@
 "use client";
 
+import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -179,7 +179,8 @@ export function BeforeAfter({
   testId?: string;
   negativeIsBad?: boolean;
 }) {
-  const fmt = (v: number | null) => (v === null ? "—" : formatYen(v));
+  const money = useMoney();
+  const fmt = (v: number | null) => (v === null ? "—" : money.format(v));
   return (
     <div
       className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-1"
