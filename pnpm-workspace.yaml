@@ -1,0 +1,5 @@
+allowBuilds:
+  esbuild: true
+# Cấu hình pnpm (pnpm >= 10 đọc settings ở đây).
+# D1: tránh bản phát hành mới dưới 7 ngày (10080 phút), áp dụng cho cả dependency bắc cầu.
+minimumReleaseAge: 10080
