@@ -288,10 +288,23 @@ export function convertHalfEven(amount: Yen | number, rateNum: number, rateDen: 
   return yen(Number(out));
 }
 
+/** Không quy đổi nhóm được mà vẫn giữ mọi phần tử ≥ 0 và đúng tổng (R6-1). */
+export class GroupConversionError extends RangeError {
+  constructor(message: string) {
+    super(message);
+    this.name = "GroupConversionError";
+  }
+}
+
 /**
- * Quy đổi một nhóm số tiền mà tổng phải giữ bằng `target` (mặc định `convertHalfEven(tổng gốc)`):
- * mỗi phần tử làm tròn half-even, phần chênh do làm tròn dồn vào **phần tử cuối** (D18, giống D3).
- * `target` dùng khi tổng mới đã được chốt ở chỗ khác (ví dụ chia tiền theo dòng tách đã quy đổi).
+ * Quy đổi một nhóm số tiền **không âm** sao cho tổng mới = `target` (mặc định
+ * `convertHalfEven(tổng gốc)`) và **mọi phần tử vẫn ≥ 0** (R6-1, D18).
+ *
+ * Phương pháp phần dư lớn nhất (Hamilton): mỗi phần tử lấy phần nguyên của `x × rateNum / rateDen`,
+ * phần còn thiếu được cộng từng đơn vị vào các phần tử có phần lẻ lớn nhất (bằng nhau thì phần tử
+ * đứng trước). Nếu `target` nhỏ hơn tổng phần nguyên (chỉ xảy ra khi `target` được chỉ định), trừ
+ * từng đơn vị ở phần tử có phần lẻ nhỏ nhất mà còn > 0. Nhóm toàn số ≤ 0 được xử lý đối xứng.
+ * Không đạt được (nhóm lẫn dấu, hoặc `target` trái dấu/không đủ) → `GroupConversionError`.
  */
 export function convertGroupHalfEven(
   parts: readonly (Yen | number)[],
@@ -300,12 +313,47 @@ export function convertGroupHalfEven(
   target?: Yen | number,
 ): Yen[] {
   if (parts.length === 0) return [];
+  // Kiểm tỷ giá (cùng thông điệp với convertHalfEven).
+  convertHalfEven(0, rateNum, rateDen);
+  for (const p of parts) yen(p);
+  const negative = parts.some((p) => p < 0);
+  if (negative && parts.some((p) => p > 0))
+    throw new GroupConversionError("Nhóm số tiền lẫn dấu không quy đổi theo nhóm được");
+  const sign = negative ? -1 : 1;
+  const abs = parts.map((p) => BigInt(Math.abs(p)));
+  const num = BigInt(rateNum);
+  const den = BigInt(rateDen);
   const total = parts.reduce<number>((acc, x) => acc + x, 0);
-  const goal = target ?? convertHalfEven(total, rateNum, rateDen);
-  const converted = parts.map((x) => convertHalfEven(x, rateNum, rateDen) as number);
-  const diff = goal - converted.reduce((acc, x) => acc + x, 0);
-  converted[converted.length - 1] = converted[converted.length - 1]! + diff;
-  return converted.map((x) => yen(x));
+  const goalSigned = target ?? convertHalfEven(total, rateNum, rateDen);
+  yen(goalSigned);
+  const goal = sign * goalSigned;
+  if (goal < 0) throw new GroupConversionError("Tổng mục tiêu trái dấu với các phần tử");
+
+  const floors = abs.map((a) => (a * num) / den);
+  const rems = abs.map((a) => (a * num) % den);
+  const out = floors.map((f) => Number(f));
+  let diff = goal - out.reduce((acc, x) => acc + x, 0);
+  const order = parts.map((_, i) => i);
+  if (diff > 0) {
+    // Phần lẻ lớn nhất trước; nhận nhiều vòng nếu `target` lớn hơn tổng phần trần.
+    order.sort((a, b) => (rems[b]! > rems[a]! ? 1 : rems[b]! < rems[a]! ? -1 : a - b));
+    for (let k = 0; diff > 0; k++, diff--) out[order[k % order.length]!]! += 1;
+  } else if (diff < 0) {
+    order.sort((a, b) => (rems[a]! > rems[b]! ? 1 : rems[a]! < rems[b]! ? -1 : a - b));
+    while (diff < 0) {
+      const before = diff;
+      for (const i of order) {
+        if (diff === 0) break;
+        if (out[i]! > 0) {
+          out[i]! -= 1;
+          diff++;
+        }
+      }
+      if (diff === before)
+        throw new GroupConversionError("Tổng mục tiêu nhỏ hơn mức các phần tử còn giữ được ≥ 0");
+    }
+  }
+  return out.map((x) => yen(sign * x));
 }
 
 // ---------------------------------------------------------------------------

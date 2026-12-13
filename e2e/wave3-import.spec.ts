@@ -37,7 +37,8 @@ test("Nhập CSV: chọn tệp, ánh xạ, kiểm tra lỗi và nghi trùng, xá
   // Bước 3: lỗi dòng + nghi trùng chặn tiếp tục
   await expect(page.getByTestId("import-step-heading")).toContainText("Kiểm tra");
   const summary = page.getByTestId("import-check-summary");
-  await expect(summary).toContainText("1 lỗi · 1 nghi trùng");
+  await expect(summary).toContainText("dòng cần xử lý");
+  await expect(page.getByTestId("import-row-2")).toContainText("Cần chọn danh mục");
   await expect(summary).toContainText("Còn 2 dòng cần sửa hoặc quyết định.");
   await expect(page.getByTestId("import-row-6")).toContainText("Dòng 6:");
   await page.getByRole("button", { name: "Bỏ qua dòng 6" }).click();
@@ -52,6 +53,8 @@ test("Nhập CSV: chọn tệp, ánh xạ, kiểm tra lỗi và nghi trùng, xá
   await page.getByLabel("Danh mục dòng 5").selectOption({ label: "Siêu thị" });
   await expect(summary).not.toContainText("cần sửa");
   await expect(summary).not.toContainText("cần chọn danh mục");
+  await expect(summary).toContainText("0 dòng cần xử lý");
+  await expect(page.getByTestId("import-row-2")).toContainText("Hợp lệ");
   await a11y(page);
   await page.getByTestId("import-next").click();
 

@@ -123,7 +123,12 @@ test("@screenshots Ngân sách có danh mục vượt", async ({ page }) => {
     await page.keyboard.press("Escape");
     await page.reload();
   }
-  await expect(page.getByText(/^Vượt ¥/).filter({ visible: true }).first()).toBeVisible();
+  await expect(
+    page
+      .getByText(/^Vượt ¥/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
   await page.waitForLoadState("networkidle");
   await shot(page, "ngan-sach-vuot");
 });

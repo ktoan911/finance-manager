@@ -78,6 +78,13 @@
       "when": 1797170937001,
       "tag": "0010_currency",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797172522072,
+      "tag": "0011_ledger_guard_columns",
+      "breakpoints": true
     }
   ]
 }

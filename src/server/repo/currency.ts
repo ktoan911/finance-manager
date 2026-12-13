@@ -21,6 +21,7 @@ import { DomainError } from "@/domain/errors";
 import {
   convertGroupHalfEven,
   convertHalfEven,
+  GroupConversionError,
   YenRangeError,
   type Currency,
 } from "@/domain/money";
@@ -144,15 +145,33 @@ class Converter {
     }
   }
 
+  /** Bản ghi đã đổi (để đếm mỗi bản ghi một lần dù được chỉnh nhiều lượt). */
+  private readonly changed = new Set<string>();
+  /** Giá trị mới theo bảng → id (cho các bước cân sau, ví dụ số giữ của quỹ). */
+  readonly final = new Map<string, Map<Cell, Row>>();
+
   async put(table: string, row: Row, values: Row) {
+    let byId = this.final.get(table);
+    if (!byId) this.final.set(table, (byId = new Map()));
+    byId.set(row.id!, { ...row, ...values });
     const changed = Object.entries(values).some(([c, v]) => row[c] !== v);
-    if (!changed) return;
-    this.affected[table] = (this.affected[table] ?? 0) + 1;
-    if (this.write) await updateRow(this.ex, table, row.id!, values);
+    const k = `${table}|${String(row.id)}`;
+    if (changed && !this.changed.has(k)) {
+      this.changed.add(k);
+      this.affected[table] = (this.affected[table] ?? 0) + 1;
+    }
+    if (changed && this.write) await updateRow(this.ex, table, row.id!, values);
+  }
+
+  /** Giá trị mới của một cột (hoặc giá trị cũ nếu chưa đổi). */
+  valueOf(table: string, row: Row, col: string): number {
+    const v = this.final.get(table)?.get(row.id!)?.[col] ?? row[col];
+    return v as number;
   }
 }
 
 async function convertAll(c: Converter, ex: Executor) {
+  const goalRows = await loadGoalRows(ex);
   for (const spec of SIMPLE) {
     for (const row of await selectRows(ex, spec.table, spec.cols)) {
       const values: Row = {};
@@ -293,6 +312,8 @@ async function convertAll(c: Converter, ex: Executor) {
     });
   }
 
+  await balanceGoals(c, goalRows);
+
   // Cấu hình phương pháp ngân sách (JSON): hạn mức phong bì, mức trích quỹ.
   for (const row of await selectRows(ex, "budget_method_configs", ["params"])) {
     let params: unknown;
@@ -304,6 +325,122 @@ async function convertAll(c: Converter, ex: Executor) {
     const next = convertParams(params, (v) => c.conv(v) as number);
     const json = JSON.stringify(next);
     await c.put("budget_method_configs", row, { params: json });
+  }
+}
+
+/**
+ * R6-2: số giữ của từng quỹ sau quy đổi phải = quy đổi của số giữ cũ (≥ 0 nếu trước đó ≥ 0).
+ * Các khoản vào (goal_hold, rollover → quỹ) và ra (goal_release, chi bằng quỹ) được quy đổi độc
+ * lập nên có thể lệch vài đơn vị; dồn phần lệch, từng đơn vị, vào khoản lớn nhất còn chỉnh được
+ * (không đụng movement đã bị đảo hoặc bản ghi đảo, không làm khoản nào về 0, khoản chi không vượt
+ * số tiền giao dịch). Không cân được → `GroupConversionError`.
+ */
+interface GoalRows {
+  movements: Row[];
+  spendings: Row[];
+}
+
+/** Chụp số gốc của các khoản vào/ra quỹ TRƯỚC khi ghi (lượt ghi cập nhật DB ngay). */
+async function loadGoalRows(ex: Executor): Promise<GoalRows> {
+  const movements = await ex.all<Row>(sql`
+    SELECT id, kind, amount, to_goal_id, from_goal_id, reverses_movement_id FROM budget_movements
+    WHERE to_goal_id IS NOT NULL OR from_goal_id IS NOT NULL ORDER BY id`);
+  const spendings = await ex.all<Row>(sql`
+    SELECT gs.id AS id, gs.goal_id AS goal_id, gs.amount AS amount, gs.transaction_id AS tx_id,
+      t.amount AS tx_amount FROM goal_spendings gs
+    JOIN transactions t ON t.id = gs.transaction_id
+    WHERE t.deleted_at IS NULL ORDER BY gs.id`);
+  return { movements, spendings };
+}
+
+async function balanceGoals(c: Converter, { movements, spendings }: GoalRows) {
+  if (movements.length === 0 && spendings.length === 0) return;
+  const kindById = new Map(movements.map((m) => [m.id, m.kind as string]));
+  const reversed = new Set<Cell>(
+    movements.map((m) => m.reverses_movement_id ?? null).filter((x) => x !== null),
+  );
+
+  interface Item {
+    table: "budget_movements" | "goal_spendings";
+    row: Row;
+    goalId: string;
+    /** +1 vào quỹ, −1 ra quỹ. */
+    dir: 1 | -1;
+    oldAmount: number;
+    newAmount: number;
+    /** Giới hạn trên (chi bằng quỹ ≤ số tiền giao dịch mới). */
+    max: number;
+    adjustable: boolean;
+  }
+  const items: Item[] = [];
+  for (const m of movements) {
+    const base = m.kind === "reversal" ? kindById.get(m.reverses_movement_id) : (m.kind as string);
+    const sign = m.kind === "reversal" ? -1 : 1;
+    let goalId: Cell = null;
+    let dir: 1 | -1 = 1;
+    if ((base === "goal_hold" || base === "rollover") && m.to_goal_id) {
+      goalId = m.to_goal_id;
+      dir = sign === 1 ? 1 : -1;
+    } else if (base === "goal_release" && m.from_goal_id) {
+      goalId = m.from_goal_id;
+      dir = sign === 1 ? -1 : 1;
+    } else continue;
+    items.push({
+      table: "budget_movements",
+      row: m,
+      goalId: String(goalId),
+      dir,
+      oldAmount: m.amount as number,
+      newAmount: c.valueOf("budget_movements", m, "amount"),
+      max: Number.MAX_SAFE_INTEGER,
+      adjustable: m.kind !== "reversal" && !reversed.has(m.id ?? null),
+    });
+  }
+  for (const sp of spendings) {
+    const txNew =
+      c.valueOf("transactions", { id: sp.tx_id ?? null }, "amount") ?? (sp.tx_amount as number);
+    const spNew = c.valueOf("goal_spendings", sp, "amount");
+    items.push({
+      table: "goal_spendings",
+      row: sp,
+      goalId: String(sp.goal_id),
+      dir: -1,
+      oldAmount: Math.min(sp.amount as number, sp.tx_amount as number),
+      newAmount: Math.min(spNew, txNew),
+      max: txNew,
+      adjustable: spNew <= txNew,
+    });
+  }
+
+  const byGoal = new Map<string, Item[]>();
+  for (const it of items) {
+    const list = byGoal.get(it.goalId) ?? [];
+    list.push(it);
+    byGoal.set(it.goalId, list);
+  }
+  for (const [goalId, list] of byGoal) {
+    const oldHeld = list.reduce((a, it) => a + it.dir * it.oldAmount, 0);
+    const target = c.conv(oldHeld) as number;
+    let diff = target - list.reduce((a, it) => a + it.dir * it.newAmount, 0);
+    const bySize = (xs: Item[]) => [...xs].sort((a, b) => b.newAmount - a.newAmount);
+    while (diff !== 0) {
+      const up = diff > 0; // cần tăng số giữ
+      // Ưu tiên: tăng giữ = giảm khoản ra (> 1) hoặc tăng khoản vào; giảm giữ = ngược lại.
+      const candidates = [
+        ...bySize(
+          list.filter((it) => it.adjustable && it.dir === (up ? -1 : 1) && it.newAmount > 1),
+        ).map((it) => ({ it, delta: -1 })),
+        ...bySize(
+          list.filter((it) => it.adjustable && it.dir === (up ? 1 : -1) && it.newAmount < it.max),
+        ).map((it) => ({ it, delta: 1 })),
+      ];
+      const pick = candidates[0];
+      if (!pick)
+        throw new GroupConversionError(`Không giữ được số giữ của quỹ ${goalId} sau quy đổi`);
+      pick.it.newAmount += pick.delta;
+      diff += up ? -1 : 1;
+      await c.put(pick.it.table, pick.it.row, { amount: pick.it.newAmount });
+    }
   }
 }
 
@@ -404,6 +541,12 @@ export async function changeCurrency(
         throw new DomainError("VALIDATION", "Tỷ giá làm số tiền vượt giới hạn cho phép", {
           rateNum: ["Tỷ giá quá lớn"],
         });
+      if (error instanceof GroupConversionError)
+        throw new DomainError(
+          "VALIDATION",
+          `Không quy đổi được mà vẫn giữ đúng tổng và không có số âm: ${error.message}. Thử tỷ giá khác hoặc chọn chỉ đổi ký hiệu.`,
+          { rateNum: ["Không quy đổi được theo tỷ giá này"] },
+        );
       throw error;
     }
     const zeroedTotal = sumValues(check.zeroed);
