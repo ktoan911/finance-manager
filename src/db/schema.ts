@@ -369,6 +369,8 @@ export const plannedItems = sqliteTable(
     matchedTransactionId: text("matched_transaction_id")
       .unique()
       .references(() => transactions.id, { onDelete: "restrict" }),
+    /** D20a: lựa chọn của lần khớp hiện tại, kể cả khi đã trả đủ. */
+    matchRemainderChoice: text("match_remainder_choice", { enum: ["keep", "close"] }),
     idempotencyKey: text("idempotency_key").unique(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -384,6 +386,10 @@ export const plannedItems = sqliteTable(
       sql`(${t.status} = 'matched') = (${t.matchedTransactionId} IS NOT NULL)`,
     ),
     check("planned_items_confirmed_income", sql`${t.direction} = 'in' OR ${t.confirmed} = 0`),
+    check(
+      "planned_items_match_remainder_choice",
+      sql`${t.matchRemainderChoice} IN ('keep', 'close')`,
+    ),
     index("planned_items_status_date_idx").on(t.status, t.date),
   ],
 );

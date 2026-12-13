@@ -168,34 +168,67 @@ const partialMatch = {
   remainder: "keep",
 } as const;
 
-it.fails("FIN-2: khớp lại với lựa chọn giữ phải đưa 1.800 yên trở lại dự báo", async () => {
-  await insertElectricityPayment();
-  must(await matchPlannedItem(partialMatch));
-  must(await unmatchPlannedItem({ plannedItemId: PLAN_ID }));
-  must(await matchPlannedItem(partialMatch));
-
-  const row = await t.db
+function electricityRemainder() {
+  return t.db
     .select()
     .from(s.plannedItems)
     .where(eq(s.plannedItems.idempotencyKey, remainderKeyOf(PLAN_ID)))
     .get();
+}
+
+function editElectricityPayment(amount: number) {
+  return updateTransaction({
+    id: TX_ID,
+    type: "expense",
+    date: TODAY,
+    accountId: FX.accounts.bank,
+    merchant: "Điện lực",
+    amount,
+    splits: [{ id: `${TX_ID}-split`, categoryId: FX.categories.utilities, amount }],
+  });
+}
+
+it("FIN-2: khớp lại với lựa chọn giữ phải đưa 1.800 yên trở lại dự báo", async () => {
+  await insertElectricityPayment();
+  must(await matchPlannedItem(partialMatch));
+  const original = await electricityRemainder();
+  expect(original).toMatchObject({ status: "planned", amount: 1_800 });
+  must(await unmatchPlannedItem({ plannedItemId: PLAN_ID }));
+  expect(await electricityRemainder()).toMatchObject({ id: original!.id, status: "cancelled" });
+  must(await matchPlannedItem(partialMatch));
+
+  const row = await electricityRemainder();
+  expect(row).toMatchObject({ id: original!.id, status: "planned" });
   const forecast = await getCashflow();
-  expect({
-    status: row?.status,
-    forecastAmount: forecast.plannedItems.find((planned) => planned.id === row?.id)?.amount ?? 0,
-  }).toEqual({ status: "planned", forecastAmount: 1_800 });
+  expect(forecast.plannedItems.find((planned) => planned.id === row?.id)?.amount).toBe(1_800);
 });
 
-it.fails("FIN-3: xóa giao dịch khớp một phần chỉ trả 6.800 yên về dự báo", async () => {
+it("FIN-2: dùng lại phần còn lại với số tiền và ngày của lần khớp mới", async () => {
   await insertElectricityPayment();
   must(await matchPlannedItem(partialMatch));
-  const remainder = await t.db
-    .select()
-    .from(s.plannedItems)
-    .where(eq(s.plannedItems.idempotencyKey, remainderKeyOf(PLAN_ID)))
-    .get();
+  const original = await electricityRemainder();
+  must(await unmatchPlannedItem({ plannedItemId: PLAN_ID }));
+  must(await editElectricityPayment(1_000));
+  const remainderDate = asLocalDate("2026-12-15");
+  must(await matchPlannedItem({ ...partialMatch, remainderDate }));
+  expect(await electricityRemainder()).toMatchObject({
+    id: original!.id,
+    status: "planned",
+    amount: 5_800,
+    date: remainderDate,
+  });
+});
+
+it("FIN-3: xóa giao dịch khớp một phần chỉ trả 6.800 yên về dự báo", async () => {
+  await insertElectricityPayment();
+  must(await matchPlannedItem(partialMatch));
+  const remainder = await electricityRemainder();
   expect(remainder).toMatchObject({ status: "planned", amount: 1_800 });
   must(await deleteTransaction({ id: TX_ID }));
+
+  expect(await electricityRemainder()).toMatchObject({ status: "cancelled" });
+  const plan = await t.db.select().from(s.plannedItems).where(eq(s.plannedItems.id, PLAN_ID)).get();
+  expect(plan).toMatchObject({ status: "planned", matchedTransactionId: null, amount: 6_800 });
 
   const forecast = await getCashflow();
   const remaining = forecast.plannedItems.filter(
@@ -260,33 +293,43 @@ it.fails("FIN-5: không lưu lại số đã tính theo JPY với nhãn VND", as
   expect(saved?.currency ?? preview.currency).toBe(preview.currency);
 });
 
-it.fails("FIN-6: sửa tiền điện từ 5.000 xuống 1.000 không để dự báo còn thiếu 1.800", async () => {
+it("FIN-6: sửa tiền điện từ 5.000 xuống 1.000 cập nhật phần còn lại lên 5.800", async () => {
   await insertElectricityPayment();
   must(await matchPlannedItem(partialMatch));
-  const remainder = await t.db
-    .select()
-    .from(s.plannedItems)
-    .where(eq(s.plannedItems.idempotencyKey, remainderKeyOf(PLAN_ID)))
-    .get();
+  const remainder = await electricityRemainder();
   expect(remainder).toMatchObject({ status: "planned", amount: 1_800 });
 
-  const update = await updateTransaction({
-    id: TX_ID,
-    type: "expense",
-    date: TODAY,
-    accountId: FX.accounts.bank,
-    merchant: "Điện lực",
-    amount: 1_000,
-    splits: [{ id: `${TX_ID}-split`, categoryId: FX.categories.utilities, amount: 1_000 }],
-  });
-  if (!update.ok) {
-    expect(update.error.code).toBe("CONFLICT");
-    return;
-  }
+  must(await editElectricityPayment(1_000));
 
   const forecast = await getCashflow();
   const remaining = forecast.plannedItems.filter(
     (planned) => planned.id === PLAN_ID || planned.id === remainder!.id,
   );
   expect(remaining.reduce((sum, planned) => sum + planned.amount, 0)).toBe(5_800);
+});
+
+it("FIN-6: trả đủ đóng phần còn lại và lần sửa thiếu tiền dùng lại phần đó", async () => {
+  await insertElectricityPayment();
+  const remainderDate = asLocalDate("2026-12-15");
+  must(await matchPlannedItem({ ...partialMatch, remainderDate }));
+  const original = await electricityRemainder();
+  must(await editElectricityPayment(6_800));
+  expect(await electricityRemainder()).toMatchObject({ id: original!.id, status: "cancelled" });
+  const forecast = await getCashflow();
+  expect(forecast.plannedItems.some((item) => item.id === original?.id)).toBe(false);
+  must(await editElectricityPayment(5_000));
+  expect(await electricityRemainder()).toMatchObject({
+    id: original!.id,
+    status: "planned",
+    amount: 1_800,
+    date: remainderDate,
+  });
+});
+
+it("FIN-6: lựa chọn đóng vẫn có hiệu lực khi sửa lên đủ rồi xuống thiếu", async () => {
+  await insertElectricityPayment();
+  must(await matchPlannedItem({ ...partialMatch, remainder: "close" }));
+  must(await editElectricityPayment(7_000));
+  must(await editElectricityPayment(5_000));
+  expect(await electricityRemainder()).toBeUndefined();
 });

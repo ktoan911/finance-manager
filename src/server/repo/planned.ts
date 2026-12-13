@@ -7,6 +7,7 @@ import { DomainError, FieldErrorCollector } from "@/domain/errors";
 import { isYen } from "@/domain/money";
 import type { Executor } from "./executor";
 import { isUniqueViolation } from "./executor";
+import { cancelRemainderOf, type MatchRemainderChoice } from "./matching-remainder";
 
 export interface PlannedInput {
   date: LocalDate;
@@ -137,12 +138,13 @@ export async function setPlannedStatus(
   id: string,
   status: Exclude<PlannedStatus, "matched">,
 ): Promise<s.PlannedItemRow> {
-  await getPlannedItem(ex, id);
+  const current = await getPlannedItem(ex, id);
   const [row] = await ex
     .update(s.plannedItems)
-    .set({ status, matchedTransactionId: null })
+    .set({ status, matchedTransactionId: null, matchRemainderChoice: null })
     .where(eq(s.plannedItems.id, id))
     .returning();
+  if (status === "cancelled" && current.status === "matched") await cancelRemainderOf(ex, id);
   return row!;
 }
 
@@ -151,6 +153,7 @@ export async function matchPlannedItem(
   ex: Executor,
   id: string,
   transactionId: string,
+  choice?: MatchRemainderChoice,
 ): Promise<s.PlannedItemRow> {
   const item = await getPlannedItem(ex, id);
   if (item.status === "matched" && item.matchedTransactionId === transactionId) return item;
@@ -164,7 +167,11 @@ export async function matchPlannedItem(
   try {
     const [row] = await ex
       .update(s.plannedItems)
-      .set({ status: "matched", matchedTransactionId: transactionId })
+      .set({
+        status: "matched",
+        matchedTransactionId: transactionId,
+        matchRemainderChoice: choice ?? null,
+      })
       .where(eq(s.plannedItems.id, id))
       .returning();
     return row!;

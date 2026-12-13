@@ -30,6 +30,7 @@ import {
 } from "@/domain/transactions";
 import type { Executor } from "./executor";
 import { toLedgerTransaction, toLocalDate } from "./mappers";
+import { recalculateRemainder, unlinkPlansForTransactions } from "./matching-remainder";
 import { flagClosedPeriodsForDates } from "./review-flags";
 
 export interface TransactionWithSplits {
@@ -437,6 +438,9 @@ export async function updateTransaction(
       note: input.note ?? null,
     })
     .where(eq(s.transactions.id, id));
+  if (input.amount !== current.transaction.amount) {
+    await recalculateRemainder(ex, id, current.transaction.amount, input.amount);
+  }
   for (const adj of plan.shareAdjustments) {
     await ex
       .update(w3.costShares)
@@ -476,6 +480,7 @@ export async function updateTransaction(
       .update(s.transactions)
       .set({ deletedAt: now })
       .where(eq(s.transactions.id, current.fee.id));
+    await unlinkPlansForTransactions(ex, [current.fee.id]);
   }
   if (input.type === "transfer" && input.fee) {
     const updated = (await ex
@@ -508,7 +513,7 @@ export async function deleteTransaction(
       "Đây là phí của một giao dịch chuyển: hãy sửa hoặc xóa giao dịch chuyển đó",
     );
   const now = Date.now();
-  await ex
+  const deleted = await ex
     .update(s.transactions)
     .set({ deletedAt: now })
     .where(
@@ -516,11 +521,12 @@ export async function deleteTransaction(
         eq(s.transactions.id, id),
         and(eq(s.transactions.feeOfTransactionId, id), isNull(s.transactions.deletedAt)),
       ),
-    );
-  await ex
-    .update(s.plannedItems)
-    .set({ status: "planned", matchedTransactionId: null })
-    .where(eq(s.plannedItems.matchedTransactionId, id));
+    )
+    .returning({ id: s.transactions.id });
+  await unlinkPlansForTransactions(
+    ex,
+    deleted.map((transaction) => transaction.id),
+  );
   const flags = await flagClosedPeriodsForDates(
     ex,
     [toLocalDate(row.date)],

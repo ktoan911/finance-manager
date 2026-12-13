@@ -715,6 +715,7 @@ export function buildFixture(today: LocalDate): Fixture {
     confirmed: false,
     status: "planned",
     matchedTransactionId: null,
+    matchRemainderChoice: null,
     idempotencyKey: null,
     createdAt: baseTs,
     updatedAt: baseTs,
