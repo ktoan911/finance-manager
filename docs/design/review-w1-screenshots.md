@@ -175,3 +175,7 @@ Trên Dòng tiền desktop, đường chỉ ngày đang chọn **22/12** vẫn c
 ### Kết luận vòng 3
 
 **Chưa đạt nghiệm thu giao diện Đợt 1.** UI-3, UI-5 và UI-11 đạt. UI-12 còn chặn vì số thiếu kỳ nguồn có thể thay đổi trước lúc ghi mà chưa được xác nhận. UI-15 cần sửa biểu đồ kỳ thiếu dữ liệu để tránh trình bày số dư không có căn cứ. UI-13 đang sửa riêng.
+
+## Vòng 4
+
+**Đạt nghiệm thu giao diện Đợt 1**.
