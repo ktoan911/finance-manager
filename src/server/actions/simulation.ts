@@ -12,9 +12,8 @@ import {
 import { getDb } from "@/db/client";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
-import { revalidateFinancialPages } from "@/server/action-support";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { getToday } from "@/server/clock";
-import { withWriteTransaction } from "@/server/repo";
 import { syncCardStatements } from "@/server/repo/cards";
 import {
   findPlannedByKey,
@@ -69,7 +68,7 @@ export async function savePlannedPurchase(
       categoryId: d.categoryId,
       method: d.method,
     };
-    const res = await withWriteTransaction(await getDb(), async (tx) => {
+    const res = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       // BE-7: kết quả dựng TRONG transaction ghi.
       const resultOf = async (id: string) =>
         plannedItemResult(await loadCore(tx, today), id, today);

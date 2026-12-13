@@ -27,7 +27,12 @@ import { DomainError } from "@/domain/errors";
 import { formatYen, yen } from "@/domain/money";
 import { computeUnassigned } from "@/domain/planning";
 import { eq } from "drizzle-orm";
-import { DryRunRollback, revalidateFinancialPages, runDry } from "@/server/action-support";
+import {
+  DryRunRollback,
+  revalidateFinancialPages,
+  runDry,
+  withMoneyWriteTransaction,
+} from "@/server/action-support";
 import { parseInput, toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
@@ -152,14 +157,14 @@ async function goalMovement(
 
 async function runMovement(
   kind: "goal_hold" | "goal_release",
-  d: Parameters<typeof goalMovement>[2] & { dryRun: boolean },
+  d: Parameters<typeof goalMovement>[2] & { dryRun: boolean; moneyEpoch: number },
 ): Promise<Result<GoalMovementResult>> {
   const today = getToday();
   const db = await getDb();
   type Out = Awaited<ReturnType<typeof goalMovement>>;
   const out = d.dryRun
     ? await runDry<Out>(() =>
-        withWriteTransaction(db, async (tx) => {
+        withMoneyWriteTransaction(db, d, async (tx) => {
           const r = await goalMovement(tx, kind, d, today);
           throw new DryRunRollback<Out>({
             result: { ...r.result, movementId: null },
@@ -167,7 +172,7 @@ async function runMovement(
           });
         }),
       )
-    : await withWriteTransaction(db, (tx) => goalMovement(tx, kind, d, today));
+    : await withMoneyWriteTransaction(db, d, (tx) => goalMovement(tx, kind, d, today));
   if (!d.dryRun && !out.replayed) revalidateFinancialPages();
   return ok(out.result, { replayed: out.replayed });
 }
@@ -183,7 +188,7 @@ export async function createGoal(input: CreateGoalInput): Promise<Result<GoalSum
   if (!parsed.ok) return parsed;
   try {
     const today = getToday();
-    const vm = await withWriteTransaction(await getDb(), async (tx) => {
+    const vm = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       const row = await goalsRepo.createGoal(tx, parsed.data);
       return summary(tx, row.id, today);
     });
@@ -203,7 +208,7 @@ export async function updateGoal(input: UpdateGoalInput): Promise<Result<GoalSum
   try {
     const today = getToday();
     const { id, ...patch } = parsed.data;
-    const vm = await withWriteTransaction(await getDb(), async (tx) => {
+    const vm = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       await goalsRepo.updateGoal(tx, id, patch);
       return summary(tx, id, today);
     });
@@ -278,7 +283,7 @@ export async function linkGoalSpending(
   if (!parsed.ok) return parsed;
   try {
     const today = getToday();
-    const out = await withWriteTransaction(await getDb(), async (tx) => {
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
       const res = await goalsRepo.linkGoalSpending(tx, parsed.data);
       return { vm: await summary(tx, parsed.data.goalId, today), replayed: res.replayed };
     });

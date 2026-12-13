@@ -513,8 +513,8 @@ function CardPaymentDialog({
     setError(m);
     if (m || !isLocalDate(date)) return;
     const amt = money.read(amount) ?? 0;
-    const r = await form.run((key) =>
-      createTransfer({
+    const r = await form.run((key, submitMoney) =>
+      submitMoney(createTransfer, {
         idempotencyKey: key,
         date,
         fromAccountId: from,

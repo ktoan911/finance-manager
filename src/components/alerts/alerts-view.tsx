@@ -1,6 +1,6 @@
 "use client";
 
-import { useMoney } from "@/components/providers/currency-provider";
+import { useMoney, useMoneyEpoch } from "@/components/providers/currency-provider";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,6 +27,7 @@ import {
   firstError,
   focusFirstInvalid,
   useActionForm,
+  showCurrencyChanged,
   type FieldErrors,
 } from "@/hooks/use-action-form";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,7 @@ export interface AlertActions {
   createAlertThreshold: (input: AlertThresholdInput) => Promise<Result<AlertThresholdVM>>;
   updateAlertThreshold: (input: {
     id: string;
+    moneyEpoch: number;
     value?: number;
     enabled?: boolean;
   }) => Promise<Result<AlertThresholdVM>>;
@@ -75,6 +77,7 @@ export function AlertsView({
 }) {
   const money = useMoney();
   const router = useRouter();
+  const moneyEpoch = useMoneyEpoch();
   const [adding, setAdding] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const [deleting, setDeleting] = useState<AlertThresholdVM | null>(null);
@@ -91,7 +94,7 @@ export function AlertsView({
         router.refresh();
         return true;
       }
-      toast.error(`Chưa lưu được thay đổi. ${r.error.message}`);
+      if (!showCurrencyChanged(r.error)) toast.error(`Chưa lưu được thay đổi. ${r.error.message}`);
     } catch {
       toast.error("Chưa lưu được thay đổi.");
     } finally {
@@ -184,7 +187,12 @@ export function AlertsView({
                     disabled={busy}
                     onClick={() =>
                       call(
-                        () => actions.updateAlertThreshold({ id: t.id, enabled: !t.enabled }),
+                        () =>
+                          actions.updateAlertThreshold({
+                            id: t.id,
+                            enabled: !t.enabled,
+                            moneyEpoch,
+                          }),
                         "Đã lưu cảnh báo.",
                       )
                     }
@@ -315,8 +323,8 @@ function AlertForm({
     else if (effectiveType === "percent" && numeric > 1000) v.value = ["Tỷ lệ từ 1% đến 1000%"];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
-    const r = await form.run(() =>
-      actions.createAlertThreshold({
+    const r = await form.run((_key, submitMoney) =>
+      submitMoney(actions.createAlertThreshold, {
         scope,
         categoryId: scope === "category" ? categoryId : null,
         thresholdType: effectiveType,

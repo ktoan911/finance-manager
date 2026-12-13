@@ -192,6 +192,7 @@ describe("6 · Dòng tách lệch tổng", () => {
     setToday("2026-12-13");
     const ids = await onboard();
     const res = await createTransaction({
+      moneyEpoch: 0,
       type: "expense",
       idempotencyKey: key(),
       date: "2026-12-01",
@@ -218,6 +219,7 @@ describe("6 · Dòng tách lệch tổng", () => {
     setToday("2026-12-13");
     const ids = await onboard();
     const res = await createTransaction({
+      moneyEpoch: 0,
       type: "expense",
       idempotencyKey: key(),
       date: "2026-12-01",

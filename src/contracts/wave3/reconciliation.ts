@@ -6,7 +6,13 @@
 import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
-import { idSchema, idempotencyKeySchema, localDateSchema, yenSchema } from "../primitives";
+import {
+  idSchema,
+  idempotencyKeySchema,
+  localDateSchema,
+  yenSchema,
+  moneyWriteBase,
+} from "../primitives";
 import type { AccountRef, DateRangeVM } from "../view-models/common";
 import type { ReconciliationSource, ReconciliationStatus } from "./enums";
 
@@ -35,6 +41,7 @@ export type ReconciliationQuery = z.input<typeof reconciliationQuerySchema>;
 /** "Ghi nhận đã đối soát": chênh 0 → reconciled; khác 0 → needs_review kèm ghi chú bắt buộc. */
 export const saveReconciliationInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     ...rangeFields,
     idempotencyKey: idempotencyKeySchema,
     statementBalance: yenSchema,

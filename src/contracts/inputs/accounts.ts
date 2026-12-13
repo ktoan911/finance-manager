@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ZERO_YEN } from "@/domain/money";
 import {
+  moneyWriteBase,
   accountTypeSchema,
   idSchema,
   idempotencyKeySchema,
@@ -10,6 +11,7 @@ import {
 } from "../primitives";
 
 export const createAccountInputSchema = z.object({
+  ...moneyWriteBase.shape,
   /** FND-3/D5: gửi lại cùng khóa → trả tài khoản gốc, không tạo trùng (tránh nhân đôi số dư đầu). */
   idempotencyKey: idempotencyKeySchema,
   name: nameSchema,
@@ -25,6 +27,7 @@ export type CreateAccountData = z.output<typeof createAccountInputSchema>;
 
 /** Không đổi được `type` (đã có lịch sử thì tạo tài khoản mới). */
 export const updateAccountInputSchema = z.object({
+  ...moneyWriteBase.shape,
   id: idSchema,
   name: nameSchema.optional(),
   openingBalance: yenSchema.optional(),

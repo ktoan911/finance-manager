@@ -1,6 +1,8 @@
 "use client";
 
-import { useMoney } from "@/components/providers/currency-provider";
+import { showCurrencyChanged } from "@/hooks/use-action-form";
+
+import { useMoney, useMoneyEpoch } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useState } from "react";
@@ -59,6 +61,7 @@ export function MatchPanel({
 }) {
   const money = useMoney();
   const router = useRouter();
+  const moneyEpoch = useMoneyEpoch();
   const [mode, setMode] = useState<"suggest" | "search">("suggest");
   const [searchDays, setSearchDays] = useState(7);
   const [q, setQ] = useState("");
@@ -133,6 +136,7 @@ export function MatchPanel({
     setRowError(null);
     try {
       const r = await actions.matchPlannedItem({
+        moneyEpoch,
         plannedItemId: planned.id,
         transactionId: chosen.transaction.id,
         ...(cmp?.shortfall
@@ -152,6 +156,8 @@ export function MatchPanel({
         });
         onOpenChange(false);
         router.refresh();
+      } else if (showCurrencyChanged(r.error)) {
+        setError(r.error.message);
       } else if (r.error.code === "CONFLICT") {
         setRowError({
           id: chosen.transaction.id,

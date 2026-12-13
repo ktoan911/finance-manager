@@ -27,6 +27,7 @@ describe("11 · Lọc giao dịch (nửa mở)", () => {
     const d1225 = await t("2026-12-25", ids.acc.bank, ids.cat.dining, 1_225); // ngày lương = kỳ mới
     const split = expectOk(
       await createTransaction({
+        moneyEpoch: 0,
         type: "expense",
         idempotencyKey: key(),
         date: "2026-12-01",
@@ -114,6 +115,7 @@ describe("12 · Lưu trữ thay vì xóa", () => {
 
     // Không dùng được cho giao dịch mới.
     const onArchivedAccount = await createTransaction({
+      moneyEpoch: 0,
       type: "expense",
       idempotencyKey: key(),
       date: "2026-12-05",
@@ -123,6 +125,7 @@ describe("12 · Lưu trữ thay vì xóa", () => {
     });
     expect(onArchivedAccount.ok ? "ok" : onArchivedAccount.error.code).toBe("ARCHIVED");
     const onArchivedCategory = await createTransaction({
+      moneyEpoch: 0,
       type: "expense",
       idempotencyKey: key(),
       date: "2026-12-05",

@@ -669,11 +669,12 @@ export async function changeCurrency(
   const write = !options.dryRun;
   if (write && !req.previewFingerprint)
     throw new DomainError("VALIDATION", "Xem trước thay đổi trước khi xác nhận.");
-  const from = (await readSettings(ex))?.currency ?? DEFAULT_SETTINGS.currency;
+  const { currency: from, moneyEpoch } = (await readSettings(ex)) ?? DEFAULT_SETTINGS;
   const rateNum = req.mode === "convert" ? (req.rateNum ?? null) : null;
   const rateDen = req.mode === "convert" ? (req.rateDen ?? null) : null;
   const { displayAffected, isEmpty, closed, fingerprint } = await currencySnapshot(ex, {
     from,
+    moneyEpoch,
     to: req.to,
     mode: req.mode,
     rateNum,
@@ -754,7 +755,10 @@ export async function changeCurrency(
   await flagClosedPeriods(ex, closed, from, req.to, req.mode);
 
   await getSettings(ex);
-  await ex.update(s.settings).set({ currency: req.to }).where(eq(s.settings.id, 1));
+  await ex
+    .update(s.settings)
+    .set({ currency: req.to, moneyEpoch: moneyEpoch + 1 })
+    .where(eq(s.settings.id, 1));
   const [row] = await ex
     .insert(s.currencyChanges)
     .values({

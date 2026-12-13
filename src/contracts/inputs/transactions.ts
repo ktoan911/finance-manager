@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  moneyWriteBase,
   idSchema,
   idempotencyKeySchema,
   localDateSchema,
@@ -46,6 +47,7 @@ function refineSplitTotal(
 }
 
 const categorizedFields = {
+  ...moneyWriteBase.shape,
   date: localDateSchema,
   accountId: idSchema,
   amount: positiveYenSchema,
@@ -55,6 +57,7 @@ const categorizedFields = {
 };
 
 const adjustmentFields = {
+  ...moneyWriteBase.shape,
   type: z.literal("adjustment"),
   date: localDateSchema,
   accountId: idSchema,
@@ -104,6 +107,7 @@ export const transferFeeInputSchema = z.object({
 export type TransferFeeInput = z.input<typeof transferFeeInputSchema>;
 
 const transferFields = {
+  ...moneyWriteBase.shape,
   date: localDateSchema,
   fromAccountId: idSchema,
   toAccountId: idSchema,

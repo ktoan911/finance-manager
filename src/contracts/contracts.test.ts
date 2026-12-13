@@ -50,6 +50,7 @@ describe("money schemas", () => {
 
 describe("transaction inputs (D5)", () => {
   const base = {
+    moneyEpoch: 0,
     type: "expense" as const,
     idempotencyKey: KEY,
     date: "2026-12-10",
@@ -88,6 +89,7 @@ describe("transaction inputs (D5)", () => {
 
   it("adjustments are signed and non-zero, without splits", () => {
     const adj = {
+      moneyEpoch: 0,
       type: "adjustment",
       idempotencyKey: KEY,
       date: "2026-12-10",
@@ -99,6 +101,7 @@ describe("transaction inputs (D5)", () => {
 
   it("transfers need distinct accounts and accept an optional fee", () => {
     const t = {
+      moneyEpoch: 0,
       idempotencyKey: KEY,
       date: "2026-12-10",
       fromAccountId: "acc_bank",
@@ -119,6 +122,7 @@ describe("transaction inputs (D5)", () => {
 describe("other inputs", () => {
   it("onboarding needs an expense category with a group", () => {
     const input = {
+      moneyEpoch: 0,
       payDay: 25,
       accounts: [
         {
@@ -144,13 +148,15 @@ describe("other inputs", () => {
   });
 
   it("settings update must change something", () => {
-    expect(updateSettingsInputSchema.safeParse({}).success).toBe(false);
-    expect(updateSettingsInputSchema.parse({ payDay: "31" }).payDay).toBe(31);
+    expect(updateSettingsInputSchema.safeParse({ moneyEpoch: 0 }).success).toBe(false);
+    expect(updateSettingsInputSchema.safeParse({ payDay: "31" }).success).toBe(false);
+    expect(updateSettingsInputSchema.parse({ moneyEpoch: 0, payDay: "31" }).payDay).toBe(31);
   });
 
   it("category to_goal requires a goal", () => {
     expect(
       createCategoryInputSchema.safeParse({
+        moneyEpoch: 0,
         name: "Du lịch",
         kind: "expense",
         spendingGroup: "flexible",
@@ -161,6 +167,7 @@ describe("other inputs", () => {
 
   it("planned outflows cannot be 'confirmed'", () => {
     const p = {
+      moneyEpoch: 0,
       idempotencyKey: KEY,
       date: "2026-12-20",
       direction: "out",
@@ -174,6 +181,7 @@ describe("other inputs", () => {
 
   it("advance must come from a later period; transfer needs distinct categories", () => {
     const adv = {
+      moneyEpoch: 0,
       idempotencyKey: KEY,
       toPeriodStart: "2026-11-25",
       toCategoryId: "cat_dining",
@@ -187,6 +195,7 @@ describe("other inputs", () => {
     ).toBe(false);
     expect(
       transferBudgetInputSchema.safeParse({
+        moneyEpoch: 0,
         idempotencyKey: KEY,
         periodStart: "2026-11-25",
         fromCategoryId: null,

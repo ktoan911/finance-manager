@@ -10,6 +10,7 @@ import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useMoneyEpoch } from "@/components/providers/currency-provider";
 import type { Currency } from "@/domain/money";
 import { useSavings } from "./savings-context";
 
@@ -42,6 +43,7 @@ export function SaveScenarioDialog({
 }) {
   const router = useRouter();
   const { currency } = useSavings();
+  const moneyEpoch = useMoneyEpoch();
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
@@ -81,6 +83,7 @@ export function SaveScenarioDialog({
         note: note || null,
         goalId: goalId || null,
         computedCurrency,
+        moneyEpoch,
         calc,
       });
       if (!res.ok) {

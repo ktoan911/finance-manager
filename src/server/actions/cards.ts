@@ -16,7 +16,7 @@ import { getDb } from "@/db/client";
 import type { LocalDate } from "@/domain/dates";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
-import { revalidateFinancialPages } from "@/server/action-support";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { getToday } from "@/server/clock";
 import { withWriteTransaction } from "@/server/repo";
 import {
@@ -82,7 +82,7 @@ export async function setManualPaymentAllocations(
   if (!parsed.ok) return parsed;
   try {
     const today = getToday();
-    const cardId = await withWriteTransaction(await getDb(), (tx) =>
+    const cardId = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
       setManualAllocations(tx, parsed.data, today),
     );
     return overview(cardId);

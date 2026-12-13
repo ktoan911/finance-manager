@@ -55,7 +55,7 @@ describe("BE-1: bộ lọc 'Kỳ lương' sau khi đổi ngày lương", () => {
   it("BE-1: đổi payDay 25→10 khi đang ở kỳ [25/11, 25/12): Tổng quan/Giao dịch vẫn lọc theo kỳ đã lưu", async () => {
     setToday("2026-12-13");
     await onboard({ payDay: 25 });
-    expectOk(await updateSettings({ payDay: 10 }));
+    expectOk(await updateSettings({ moneyEpoch: 0, payDay: 10 }));
 
     const ov = await getOverview();
     // Khối ngân sách đúng (kỳ đã lưu)…
@@ -75,7 +75,7 @@ describe("BE-2/D6b: kỳ chuyển tiếp nhận hạn mức theo tỷ lệ số 
   it("đổi 25→26: kỳ 1 ngày [25/12, 26/12) nhận floor(30.000 × 1/31) = 967, kèm nhãn kỳ chuyển tiếp", async () => {
     setToday("2026-12-13");
     await onboard({ payDay: 25 });
-    const res = expectOk(await updateSettings({ payDay: 26 }));
+    const res = expectOk(await updateSettings({ moneyEpoch: 0, payDay: 26 }));
     expect(res.scheduleEffectiveFrom).toBe("2026-12-25");
     // Xem trước (chưa tạo) và sau khi tạo cùng theo tỷ lệ.
     const preview = await getBudgetPeriod({ anchor: "2026-12-25" });
@@ -109,6 +109,7 @@ describe("dryRun rollback thật (đạt)", () => {
     const ids = await onboard();
     const res = expectOk(
       await advanceBudget({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         toPeriodStart: "2026-11-25",
         toCategoryId: ids.cat.dining,
@@ -150,6 +151,7 @@ describe("BE-5: idempotencyKey dùng lại cho thao tác KHÁC trả 'replayed' 
     const k = key();
     expectOk(
       await transferBudget({
+        moneyEpoch: 0,
         idempotencyKey: k,
         periodStart: "2026-11-25",
         fromCategoryId: ids.cat.shopping,
@@ -159,6 +161,7 @@ describe("BE-5: idempotencyKey dùng lại cho thao tác KHÁC trả 'replayed' 
       }),
     );
     const adv = await advanceBudget({
+      moneyEpoch: 0,
       idempotencyKey: k,
       toPeriodStart: "2026-11-25",
       toCategoryId: ids.cat.dining,
@@ -177,6 +180,7 @@ describe("BE-5: idempotencyKey dùng lại cho thao tác KHÁC trả 'replayed' 
     const k = key();
     expectOk(
       await createTransaction({
+        moneyEpoch: 0,
         type: "expense",
         idempotencyKey: k,
         date: "2026-12-01",
@@ -186,6 +190,7 @@ describe("BE-5: idempotencyKey dùng lại cho thao tác KHÁC trả 'replayed' 
       }),
     );
     const tr = await createTransfer({
+      moneyEpoch: 0,
       idempotencyKey: k,
       date: "2026-12-01",
       fromAccountId: ids.acc.bank,
@@ -208,9 +213,9 @@ describe("BE-6: gửi lại sau khi trạng thái đổi không trả kết qu�
       amount: 1_000,
       splits: [{ categoryId: ids.cat.dining, amount: 1_000 }],
     };
-    const first = expectOk(await createTransaction(input));
+    const first = expectOk(await createTransaction({ moneyEpoch: 0, ...input }));
     expectOk(await archiveAccount({ id: ids.acc.cash }));
-    const again = await createTransaction(input);
+    const again = await createTransaction({ moneyEpoch: 0, ...input });
     expect(again.ok && again.replayed).toBe(true);
     expect(again.ok && again.data.transaction.id).toBe(first.transaction.id);
   });
@@ -226,10 +231,10 @@ describe("BE-6: gửi lại sau khi trạng thái đổi không trả kết qu�
       amount: 1_000,
       reason: "",
     };
-    expectOk(await transferBudget(input));
+    expectOk(await transferBudget({ moneyEpoch: 0, ...input }));
     setToday("2026-12-26");
     expectOk(await closePeriod({ periodStart: "2026-11-25" }));
-    const again = await transferBudget(input);
+    const again = await transferBudget({ moneyEpoch: 0, ...input });
     expect(again.ok ? "replayed" : again.error.code).toBe("replayed");
   });
 });
@@ -240,6 +245,7 @@ describe("đúng nghiệp vụ (đạt)", () => {
     const ids = await onboard();
     const adv = expectOk(
       await advanceBudget({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         toPeriodStart: "2026-11-25",
         toCategoryId: ids.cat.dining,
@@ -275,6 +281,7 @@ describe("đúng nghiệp vụ (đạt)", () => {
     const before = (await getCashflow()).availableUntilPayday;
     expectOk(
       await createTransfer({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         date: "2026-12-20",
         fromAccountId: ids.acc.bank,
@@ -292,6 +299,7 @@ describe("đúng nghiệp vụ (đạt)", () => {
     });
     expectOk(
       await createTransfer({
+        moneyEpoch: 0,
         idempotencyKey: key(),
         date: "2026-12-20",
         fromAccountId: ids.acc.bank,

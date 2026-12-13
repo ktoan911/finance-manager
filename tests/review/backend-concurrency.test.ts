@@ -54,6 +54,7 @@ afterEach(() => {
 
 const expense = (accountId: string, categoryId: string, amount: number, idempotencyKey = key()) =>
   createTransaction({
+    moneyEpoch: 0,
     type: "expense",
     idempotencyKey,
     date: "2026-12-01",
@@ -79,6 +80,7 @@ describe("nguyên tử", () => {
     });
     expectOk(await cancelPlannedItem({ id: plan.id }));
     const res = await createTransaction({
+      moneyEpoch: 0,
       type: "expense",
       idempotencyKey: key(),
       date: "2026-12-01",
@@ -124,6 +126,7 @@ describe("nhiều client trên cùng file DB (mô phỏng 3 instance)", () => {
     const k = key();
     const advance = () =>
       advanceBudget({
+        moneyEpoch: 0,
         idempotencyKey: k,
         toPeriodStart: "2026-11-25",
         toCategoryId: ids.cat.dining,
@@ -137,6 +140,7 @@ describe("nhiều client trên cùng file DB (mô phỏng 3 instance)", () => {
       ...Array.from({ length: 6 }, advance),
       ...Array.from({ length: 6 }, () =>
         createTransfer({
+          moneyEpoch: 0,
           idempotencyKey: key(),
           date: "2026-12-02",
           fromAccountId: ids.acc.bank,

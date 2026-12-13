@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  moneyWriteBase,
   idSchema,
   idempotencyKeySchema,
   localDateSchema,
@@ -36,6 +37,7 @@ export type SetupBudgetPeriodData = z.output<typeof setupBudgetPeriodInputSchema
  */
 export const setBaseAllocationsInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     periodStart: localDateSchema,
     items: z
       .array(z.object({ categoryId: idSchema, amount: nonNegativeYenSchema }))
@@ -64,6 +66,7 @@ const dryRunSchema = z.boolean().default(false);
 /** Chuyển ngân sách giữa hai danh mục trong cùng kỳ. Chỉ đổi phân bổ, không chạm giao dịch (D6). */
 export const transferBudgetInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     idempotencyKey: idempotencyKeySchema,
     periodStart: localDateSchema,
     fromCategoryId: budgetCategoryIdSchema,
@@ -97,6 +100,7 @@ export type TransferBudgetData = z.output<typeof transferBudgetInputSchema>;
  */
 export const advanceBudgetInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     idempotencyKey: idempotencyKeySchema,
     toPeriodStart: localDateSchema,
     toCategoryId: budgetCategoryIdSchema,
@@ -129,6 +133,7 @@ export type AdvanceBudgetData = z.output<typeof advanceBudgetInputSchema>;
  * Điều chỉnh/ngoại lệ. `delta > 0` tăng, `< 0` giảm. Dùng được cả với kỳ đã chốt (tạo cờ xem lại).
  */
 export const adjustBudgetInputSchema = z.object({
+  ...moneyWriteBase.shape,
   idempotencyKey: idempotencyKeySchema,
   periodStart: localDateSchema,
   categoryId: budgetCategoryIdSchema,

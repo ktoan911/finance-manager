@@ -56,6 +56,30 @@ async function changeCurrency(page: Page, mode: "relabel" | "convert", rate?: st
 test.describe("Luồng đầy đủ trên desktop", () => {
   test.skip(({ isMobile }) => isMobile, "Các xác nhận bảng desktop chạy một lần");
 
+  test("FIN-1: Cài đặt từ tab cũ yêu cầu tải lại sau khi quy đổi", async ({ page }) => {
+    await page.goto("/cai-dat");
+    const form = page.getByRole("form", { name: "Kỳ lương và ngân sách" });
+    const forecastDays = form.getByLabel("Dự báo thêm sau ngày lương (ngày)");
+    await expect(form.getByLabel("Tiền dự phòng (JPY)")).toBeVisible();
+    await forecastDays.fill("15");
+
+    const settingsTab = await page.context().newPage();
+    try {
+      await changeCurrency(settingsTab, "convert", "100");
+    } finally {
+      await settingsTab.close();
+    }
+
+    await form.getByRole("button", { name: "Lưu cài đặt" }).click();
+    const conflict = form.getByRole("alert");
+    await expect(conflict).toContainText(
+      "Đơn vị tiền của sổ vừa thay đổi. Tải lại trang để nhập theo VND.",
+    );
+    await conflict.getByRole("button", { name: "Tải lại" }).click();
+    await expect(form.getByLabel("Tiền dự phòng (VND)")).toHaveValue("3.000.000");
+    await expect(forecastDays).toHaveValue("14");
+  });
+
   test("chỉ đổi ký hiệu: Ngân sách và Quỹ mục tiêu dùng VND", async ({ page }) => {
     await changeCurrency(page, "relabel");
     await page.goto("/ngan-sach");

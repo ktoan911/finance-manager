@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CURRENCIES, DEFAULT_CURRENCY, ZERO_YEN } from "@/domain/money";
 import { CURRENCY_CHANGE_MODES } from "../enums";
 import {
+  moneyWriteBase,
   accountTypeSchema,
   budgetModeSchema,
   categoryKindSchema,
@@ -66,6 +67,7 @@ export const currencySchema = z.enum(CURRENCIES);
  */
 export const completeOnboardingInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     payDay: payDaySchema,
     budgetMode: budgetModeSchema.default("pay_period"),
     reserveAmount: nonNegativeYenSchema.default(ZERO_YEN),
@@ -92,15 +94,20 @@ export type CompleteOnboardingData = z.output<typeof completeOnboardingInputSche
  */
 export const updateSettingsInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     payDay: payDaySchema.optional(),
     budgetMode: budgetModeSchema.optional(),
     reserveAmount: nonNegativeYenSchema.optional(),
     forecastExtraDays: z.coerce.number().int().min(0).max(366).optional(),
   })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), {
-    message: "Không có thay đổi nào",
-    path: ["_form"],
-  });
+  .refine(
+    (v) =>
+      [v.payDay, v.budgetMode, v.reserveAmount, v.forecastExtraDays].some((x) => x !== undefined),
+    {
+      message: "Không có thay đổi nào",
+      path: ["_form"],
+    },
+  );
 export type UpdateSettingsInput = z.input<typeof updateSettingsInputSchema>;
 export type UpdateSettingsData = z.output<typeof updateSettingsInputSchema>;
 

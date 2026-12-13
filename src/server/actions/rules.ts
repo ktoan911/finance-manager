@@ -25,7 +25,7 @@ import { ok, type Result } from "@/contracts";
 import { getDb } from "@/db/client";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
-import { revalidateFinancialPages } from "@/server/action-support";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { getClock, getToday } from "@/server/clock";
 import { withWriteTransaction } from "@/server/repo";
 import * as alertsRepo from "@/server/repo/alerts";
@@ -128,7 +128,7 @@ export async function createAlertThreshold(
   const parsed = parseInput(alertThresholdInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    const vm = await withWriteTransaction(await getDb(), (tx) =>
+    const vm = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
       alertsRepo.createThreshold(tx, parsed.data),
     );
     revalidateFinancialPages();
@@ -146,7 +146,7 @@ export async function updateAlertThreshold(
   const parsed = parseInput(updateAlertThresholdInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    const vm = await withWriteTransaction(await getDb(), (tx) =>
+    const vm = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
       alertsRepo.updateThreshold(tx, parsed.data),
     );
     revalidateFinancialPages();

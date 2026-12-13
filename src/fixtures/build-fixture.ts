@@ -140,6 +140,7 @@ export function buildFixture(today: LocalDate): Fixture {
     reserveAmount: 30_000,
     forecastExtraDays: 14,
     currency: "JPY",
+    moneyEpoch: 0,
     onboardingCompleted: true,
     onboardingCompletedAt: baseTs,
     createdAt: baseTs,

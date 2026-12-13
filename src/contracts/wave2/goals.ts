@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
 import {
+  moneyWriteBase,
   idSchema,
   idempotencyKeySchema,
   localDateSchema,
@@ -17,6 +18,7 @@ import {
 import type { CategoryRef, DateRangeVM } from "../view-models/common";
 
 export const createGoalInputSchema = z.object({
+  ...moneyWriteBase.shape,
   name: nameSchema,
   targetAmount: positiveYenSchema,
   targetDate: localDateSchema.nullish(),
@@ -27,6 +29,7 @@ export type CreateGoalData = z.output<typeof createGoalInputSchema>;
 
 /** "Đổi hạn mục tiêu" cũng dùng input này. */
 export const updateGoalInputSchema = z.object({
+  ...moneyWriteBase.shape,
   id: idSchema,
   name: nameSchema.optional(),
   targetAmount: positiveYenSchema.optional(),
@@ -48,6 +51,7 @@ export type ArchiveGoalInput = z.input<typeof archiveGoalInputSchema>;
  * Movement ngân sách → giảm "Còn tiêu được" qua khoản giữ quỹ (D7), không chạm giao dịch.
  */
 export const holdToGoalInputSchema = z.object({
+  ...moneyWriteBase.shape,
   idempotencyKey: idempotencyKeySchema,
   goalId: idSchema,
   periodStart: localDateSchema,
@@ -61,6 +65,7 @@ export type HoldToGoalData = z.output<typeof holdToGoalInputSchema>;
 
 /** "Rút quỹ": giải phóng về Chưa phân bổ của kỳ được chọn; không vượt số đang giữ. */
 export const releaseFromGoalInputSchema = z.object({
+  ...moneyWriteBase.shape,
   idempotencyKey: idempotencyKeySchema,
   goalId: idSchema,
   periodStart: localDateSchema,
@@ -73,6 +78,7 @@ export type ReleaseFromGoalData = z.output<typeof releaseFromGoalInputSchema>;
 
 /** Đánh dấu một giao dịch chi đã dùng tiền quỹ (giảm số giữ đúng một lần). */
 export const linkGoalSpendingInputSchema = z.object({
+  ...moneyWriteBase.shape,
   goalId: idSchema,
   transactionId: idSchema,
   amount: positiveYenSchema,

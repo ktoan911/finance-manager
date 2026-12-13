@@ -20,7 +20,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!status.onboardingCompleted) redirect("/chao-mung");
   const options = await getFormOptions();
   return (
-    <CurrencyProvider currency={status.currency}>
+    <CurrencyProvider
+      key={status.moneyEpoch}
+      currency={status.currency}
+      moneyEpoch={status.moneyEpoch}
+    >
       <AppShell
         today={status.today}
         accounts={options.accounts}

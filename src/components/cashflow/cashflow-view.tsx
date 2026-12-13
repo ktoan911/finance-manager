@@ -1,6 +1,8 @@
 "use client";
 
-import { useMoney } from "@/components/providers/currency-provider";
+import { showCurrencyChanged } from "@/hooks/use-action-form";
+
+import { useMoney, useMoneyEpoch } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -79,6 +81,7 @@ export function CashflowView({
 }) {
   const money = useMoney();
   const router = useRouter();
+  const moneyEpoch = useMoneyEpoch();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const today = vm.today;
@@ -147,11 +150,12 @@ export function CashflowView({
     setVirtualPending(v.occurrenceKey);
     try {
       const r = await actions.recurring.modifyOccurrence({
+        moneyEpoch,
         ruleId: v.ruleId,
         originalDate: v.originalDate,
       });
       if (!r.ok) {
-        toast.error(r.error.message);
+        if (!showCurrencyChanged(r.error)) toast.error(r.error.message);
         return;
       }
       const occ = r.data.rule.upcoming.find((o) => o.key === v.occurrenceKey);

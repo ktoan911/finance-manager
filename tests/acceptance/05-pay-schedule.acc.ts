@@ -14,7 +14,10 @@ describe("10 · Lịch lương", () => {
   it("đổi ngày lương 25 → 10: kỳ đã tạo giữ mốc; lịch mới áp dụng sau kỳ cuối, có kỳ chuyển tiếp", async () => {
     setToday("2026-12-13");
     await onboard({ payDay: 25 });
-    const res = expectOk(await updateSettings({ payDay: 10 }), "updateSettings(payDay)");
+    const res = expectOk(
+      await updateSettings({ moneyEpoch: 0, payDay: 10 }),
+      "updateSettings(payDay)",
+    );
     expect(res.settings.payDay).toBe(10);
     expect(res.scheduleEffectiveFrom).toBe("2026-12-25");
 

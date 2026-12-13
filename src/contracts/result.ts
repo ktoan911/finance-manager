@@ -114,3 +114,12 @@ export class AppError extends Error {
 export function isAppError(error: unknown): error is AppError {
   return error instanceof AppError;
 }
+
+export const CURRENCY_CHANGED_MESSAGE =
+  "Đơn vị tiền của sổ vừa thay đổi. Tải lại trang để nhập theo";
+
+export function currencyChangedError(currency: string): AppError {
+  return new AppError("CONFLICT", `${CURRENCY_CHANGED_MESSAGE} ${currency}.`, undefined, {
+    reason: "currency_changed",
+  });
+}

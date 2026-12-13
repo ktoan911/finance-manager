@@ -104,16 +104,16 @@ function AccountForm({
     const raw = money.read(opening) ?? 0;
     // Thẻ: nhập dư nợ không âm, lưu thành số dư âm (design-spec mục 2).
     const openingBalance = isCard ? -raw : raw;
-    const r = await form.run((idempotencyKey) =>
+    const r = await form.run((idempotencyKey, submitMoney) =>
       initial
-        ? actions.updateAccount({
+        ? submitMoney(actions.updateAccount, {
             id: initial.id,
             name: name.trim(),
             openingBalance,
             openingDate: openingDate as LocalDate,
             includeInCashflow: include,
           })
-        : actions.createAccount({
+        : submitMoney(actions.createAccount, {
             idempotencyKey,
             name: name.trim(),
             type: type as AccountType,

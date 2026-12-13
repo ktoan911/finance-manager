@@ -12,7 +12,7 @@
  */
 import { createHash } from "node:crypto";
 import { getTableConfig, SQLiteTable } from "drizzle-orm/sqlite-core";
-import { getTableName, is, sql } from "drizzle-orm";
+import { eq, getTableName, is, sql } from "drizzle-orm";
 import * as main from "@/db/schema";
 import * as planning from "@/db/planning-schema";
 import * as imported from "@/db/import-schema";
@@ -32,6 +32,7 @@ import {
   type ReferenceRule,
 } from "@/domain/backup";
 import type { Executor } from "./executor";
+import { DEFAULT_SETTINGS, getSettings, readSettings } from "./settings";
 
 /** Phiên bản ứng dụng ghi vào bản sao lưu (chỉ để tham khảo; so khớp dựa vào `schemaVersion`). */
 export const APP_VERSION = "0.1.0";
@@ -80,7 +81,7 @@ function buildTableInfos(): Map<string, TableInfo> {
     });
     infos.set(name, {
       name,
-      columns: config.columns.map((c) => c.name),
+      columns: config.columns.map((c) => c.name).filter((column) => column !== "money_epoch"),
       numericId: idColumn?.dataType === "number",
       selfRefColumn: foreignKeys.find((f) => f.refTable === name)?.column ?? null,
       foreignKeys,
@@ -347,6 +348,7 @@ export async function restoreBusinessData(
   ex: Executor,
   data: BackupData,
 ): Promise<Record<string, number>> {
+  const moneyEpoch = (await readSettings(ex))?.moneyEpoch ?? DEFAULT_SETTINGS.moneyEpoch;
   await wipeBusinessData(ex);
   const counts: Record<string, number> = {};
   for (const name of BACKUP_TABLES) {
@@ -354,5 +356,11 @@ export async function restoreBusinessData(
     counts[name] = rows.length;
     if (rows.length > 0) await insertRows(ex, tableInfos().get(name)!, rows);
   }
+  // Phiên bản thuộc về sổ đang mở, kể cả khi bản sao lưu đến từ đơn vị khác.
+  await getSettings(ex);
+  await ex
+    .update(main.settings)
+    .set({ moneyEpoch: moneyEpoch + 1, updatedAt: sql`${main.settings.updatedAt}` })
+    .where(eq(main.settings.id, 1));
   return counts;
 }

@@ -6,7 +6,7 @@
 import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
-import { idSchema, nameSchema } from "../primitives";
+import { idSchema, nameSchema, moneyWriteBase } from "../primitives";
 import type { AccountRef, CategoryRef } from "../view-models/common";
 import {
   CSV_DELIMITERS,
@@ -75,6 +75,7 @@ export type PreviewImportData = z.output<typeof previewImportInputSchema>;
  * Không xác nhận được khi còn dòng lỗi/nghi trùng chưa quyết định trong tập sẽ nhập.
  */
 export const commitImportInputSchema = z.object({
+  ...moneyWriteBase.shape,
   batchId: idSchema,
   idempotencyKey: z.string().regex(/^[0-9a-f]{64}$/, "Khóa nhập không hợp lệ"),
   decisions: z

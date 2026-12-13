@@ -18,7 +18,7 @@ import { err, ok, type Result, type Warning } from "@/contracts";
 import { getDb } from "@/db/client";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
-import { revalidateFinancialPages } from "@/server/action-support";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { getClock } from "@/server/clock";
 import { withWriteTransaction } from "@/server/repo";
 import * as importRepo from "@/server/repo/import";
@@ -73,7 +73,7 @@ export async function commitImport(input: CommitImportInput): Promise<Result<Imp
   if (!parsed.ok) return parsed;
   try {
     const now = getClock().now().getTime();
-    const out = await withWriteTransaction(await getDb(), (tx) =>
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
       importRepo.commitImportWrite(tx, parsed.data, now),
     );
     if (!out.replayed) revalidateFinancialPages();

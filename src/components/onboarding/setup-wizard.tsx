@@ -72,6 +72,7 @@ const STEP_ICONS = [CalendarDays, Wallet, Tag];
 
 type WizardProps = {
   today: LocalDate;
+  moneyEpoch: number;
   alreadyCompleted: boolean;
   completeOnboarding: (input: CompleteOnboardingInput) => Promise<Result<OnboardingResult>>;
 };
@@ -83,7 +84,7 @@ type WizardProps = {
 export function SetupWizard(props: WizardProps) {
   const [currency, setCurrency] = useState<Currency>(DEFAULT_CURRENCY);
   return (
-    <CurrencyProvider currency={currency}>
+    <CurrencyProvider currency={currency} moneyEpoch={props.moneyEpoch}>
       <SetupWizardSteps {...props} onCurrencyChange={setCurrency} />
     </CurrencyProvider>
   );
@@ -202,8 +203,8 @@ function SetupWizardSteps({
       return focusFirstInvalid(ref.current);
     }
     setStepError(null);
-    const r = await form.run(() =>
-      completeOnboarding({
+    const r = await form.run((_key, submitMoney) =>
+      submitMoney(completeOnboarding, {
         payDay: pd,
         budgetMode: mode,
         currency: money.currency,

@@ -64,11 +64,15 @@ afterEach(() => t?.cleanup());
 const plan = async (id: string) =>
   (await t.db.select().from(s.plannedItems).where(eq(s.plannedItems.id, id)).get())!;
 const remainderOf = async (id: string) =>
-  t.db.select().from(s.plannedItems).where(eq(s.plannedItems.idempotencyKey, remainderKeyOf(id)));
+  t.db
+    .select()
+    .from(s.plannedItems)
+    .where(eq(s.plannedItems.idempotencyKey, remainderKeyOf(id)));
 
 describe("D20 match with remainder", () => {
   it("requires a remainder choice when the transaction is smaller than the plan", async () => {
     const r = await plannedActions.matchPlannedItem({
+      moneyEpoch: 0,
       plannedItemId: "plan_electric_A",
       transactionId: "elec_part",
     });
@@ -86,8 +90,8 @@ describe("D20 match with remainder", () => {
       transactionId: "elec_part",
       remainder: "keep" as const,
     };
-    expect((await plannedActions.matchPlannedItem(input)).ok).toBe(true);
-    expect((await plannedActions.matchPlannedItem(input)).ok).toBe(true);
+    expect((await plannedActions.matchPlannedItem({ moneyEpoch: 0, ...input })).ok).toBe(true);
+    expect((await plannedActions.matchPlannedItem({ moneyEpoch: 0, ...input })).ok).toBe(true);
     expect((await plan("plan_electric_A")).status).toBe("matched");
     const rem = await remainderOf("plan_electric_A");
     expect(rem).toHaveLength(1);
@@ -105,6 +109,7 @@ describe("D20 match with remainder", () => {
 
   it("close: plan matched and leaves the forecast completely", async () => {
     const r = await plannedActions.matchPlannedItem({
+      moneyEpoch: 0,
       plannedItemId: "plan_electric_A",
       transactionId: "elec_part",
       remainder: "close",
@@ -117,6 +122,7 @@ describe("D20 match with remainder", () => {
 
   it("rejects a transaction in the wrong direction or account", async () => {
     const r = await plannedActions.matchPlannedItem({
+      moneyEpoch: 0,
       plannedItemId: "plan_bonus_A",
       transactionId: "elec_part",
       remainder: "close",

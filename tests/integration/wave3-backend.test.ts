@@ -106,6 +106,7 @@ async function sharedDinner() {
   const b = await sharingActions.createPerson({ name: "Bình" });
   if (!a.ok || !b.ok) throw new Error("createPerson failed");
   const share = await sharingActions.upsertCostShare({
+    moneyEpoch: 0,
     splitId,
     kind: "split",
     myShare: 3000,
@@ -128,6 +129,7 @@ async function reimbursement(participantId: string, amount: number) {
     idempotencyKey: key(),
   });
   const res = await sharingActions.linkReimbursement({
+    moneyEpoch: 0,
     incomeTransactionId: income.transaction.id,
     links: [{ participantId, amount }],
   });
@@ -177,6 +179,7 @@ describe("chi hộ / chia tiền", () => {
     const a = await sharingActions.createPerson({ name: "An" });
     if (!a.ok) throw new Error("x");
     const bad = await sharingActions.upsertCostShare({
+      moneyEpoch: 0,
       splitId: dinner.splits[0]!.id,
       kind: "split",
       myShare: 3000,
@@ -205,14 +208,14 @@ describe("chi hộ / chia tiền", () => {
       participants: [{ personId: a.data.id, amount: 2000 }],
     };
     const results = await Promise.all([
-      sharingActions.upsertCostShare(input),
-      sharingActions.upsertCostShare(input),
-      sharingActions.upsertCostShare(input),
+      sharingActions.upsertCostShare({ moneyEpoch: 0, ...input }),
+      sharingActions.upsertCostShare({ moneyEpoch: 0, ...input }),
+      sharingActions.upsertCostShare({ moneyEpoch: 0, ...input }),
     ]);
     expect(results.every((r) => r.ok)).toBe(true);
     expect(await count("cost_shares")).toBe(1);
     expect(await count("cost_share_participants")).toBe(1);
-    const again = await sharingActions.upsertCostShare(input);
+    const again = await sharingActions.upsertCostShare({ moneyEpoch: 0, ...input });
     expect(again).toMatchObject({ ok: true, replayed: true });
   });
 
@@ -239,13 +242,16 @@ describe("chi hộ / chia tiền", () => {
       incomeTransactionId: income.transaction.id,
       links: [{ participantId: aPart.id, amount: 2000 }],
     };
-    expect(await sharingActions.linkReimbursement(link)).toMatchObject({ ok: true });
-    expect(await sharingActions.linkReimbursement(link)).toMatchObject({
+    expect(await sharingActions.linkReimbursement({ moneyEpoch: 0, ...link })).toMatchObject({
+      ok: true,
+    });
+    expect(await sharingActions.linkReimbursement({ moneyEpoch: 0, ...link })).toMatchObject({
       ok: true,
       replayed: true,
     });
     // 2.000 + 1.000 > 2.500 của khoản thu
     const over = await sharingActions.linkReimbursement({
+      moneyEpoch: 0,
       incomeTransactionId: income.transaction.id,
       links: [{ participantId: bPart.id, amount: 1000 }],
     });
@@ -274,6 +280,7 @@ describe("chi hộ / chia tiền", () => {
       error: { code: "CONFLICT" },
     });
     const drop = await sharingActions.upsertCostShare({
+      moneyEpoch: 0,
       splitId,
       kind: "split",
       myShare: 5000,
@@ -302,9 +309,12 @@ describe("chi hộ / chia tiền", () => {
       originalSplitId: splitId,
       amount: 1500,
     };
-    const res = await sharingActions.linkRefund(link);
+    const res = await sharingActions.linkRefund({ moneyEpoch: 0, ...link });
     expect(res).toMatchObject({ ok: true });
-    expect(await sharingActions.linkRefund(link)).toMatchObject({ ok: true, replayed: true });
+    expect(await sharingActions.linkRefund({ moneyEpoch: 0, ...link })).toMatchObject({
+      ok: true,
+      replayed: true,
+    });
     const status = await sharingQueries.getRefundStatus({ transactionId: dinner.transaction.id });
     expect(status.lines[0]).toMatchObject({ original: 6000, refunded: 1500, refundable: 4500 });
     expect(status.unlinked).toBe(false);
@@ -331,6 +341,7 @@ describe("chi hộ / chia tiền", () => {
     });
     const before = await count("refund_links");
     const over = await sharingActions.linkRefund({
+      moneyEpoch: 0,
       refundTransactionId: big.transaction.id,
       originalTransactionId: dinner.transaction.id,
       originalSplitId: splitId,
@@ -374,6 +385,7 @@ describe("updateTransaction giữ id dòng tách (D16.2)", () => {
     extra = {},
   ) =>
     transactionsActions.updateTransaction({
+      moneyEpoch: 0,
       id: dinner.transaction.id,
       type: "expense",
       date: "2026-12-10",
@@ -446,6 +458,7 @@ describe("updateTransaction giữ id dòng tách (D16.2)", () => {
       idempotencyKey: key(),
     });
     await sharingActions.linkRefund({
+      moneyEpoch: 0,
       refundTransactionId: refund.transaction.id,
       originalTransactionId: dinner.transaction.id,
       originalSplitId: splitId,
@@ -545,6 +558,7 @@ describe("báo cáo so sánh", () => {
       idempotencyKey: key(),
     });
     await sharingActions.linkRefund({
+      moneyEpoch: 0,
       refundTransactionId: refund.transaction.id,
       originalTransactionId: dinner.transaction.id,
       originalSplitId: splitId,
@@ -589,6 +603,7 @@ describe("báo cáo so sánh", () => {
     );
     // liên kết: ngày mua gốc đã trừ → 3.000; ngày hoàn không còn −1.000
     await sharingActions.linkRefund({
+      moneyEpoch: 0,
       refundTransactionId: refund.transaction.id,
       originalTransactionId: dinner.transaction.id,
       amount: 1000,
@@ -880,9 +895,14 @@ describe("khôi phục", () => {
     const other = await secondDb();
     // DB đích có dữ liệu khác hẳn (fixture ngày khác) để chứng minh ghi đè toàn bộ, kể cả sổ cái chỉ-thêm
     await insertFixture(other.db, buildFixture("2026-06-20"));
+    await other.db.update(s.settings).set({ currency: "VND", moneyEpoch: 4 });
     const { preview, confirm } = await restoreInto(other.db, original);
     expect(preview.ok && preview.data.canRestore).toBe(true);
     expect(confirm).toMatchObject({ ok: true });
+    expect(await other.db.select().from(s.settings).get()).toMatchObject({
+      currency: "JPY",
+      moneyEpoch: 5,
+    });
     const previous = state.db;
     state.db = other.db;
     const restored = await downloadBackup();

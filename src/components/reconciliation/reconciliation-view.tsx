@@ -163,8 +163,8 @@ export function ReconciliationView({
       return;
     }
     setNoteError(null);
-    const r = await save.run((idempotencyKey) =>
-      actions.saveReconciliation({
+    const r = await save.run((idempotencyKey, submitMoney) =>
+      submitMoney(actions.saveReconciliation, {
         accountId: account.id,
         start: vm.range.start,
         endExclusive: vm.range.endExclusive,
@@ -183,7 +183,7 @@ export function ReconciliationView({
       );
       setConfirming(false);
       router.refresh();
-    } else if (r && r.error.code === "CONFLICT") {
+    } else if (r && r.error.code === "CONFLICT" && r.error.details?.reason !== "currency_changed") {
       save.setFormError("Dữ liệu sổ vừa thay đổi. Xem số liệu mới rồi ghi nhận lại.");
     }
   };

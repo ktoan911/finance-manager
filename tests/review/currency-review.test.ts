@@ -26,6 +26,7 @@ import * as budgetActions from "@/server/actions/budget";
 import * as goalsActions from "@/server/actions/goals";
 import * as settingsActions from "@/server/actions/settings";
 import * as txActions from "@/server/actions/transactions";
+import { getAppStatus } from "@/server/queries/settings";
 import * as goalsRepo from "@/server/repo/goals";
 
 const key = () => crypto.randomUUID();
@@ -72,8 +73,10 @@ describe("R6-1: dồn phần chênh làm tròn vào phần tử cuối có thể
 
   it("R6-1: hạn mức cơ bản có một danh mục 0 ₫ vẫn quy đổi được, không mục nào âm", async () => {
     await relabelToVnd();
+    const { moneyEpoch } = await getAppStatus();
     okData(
       await budgetActions.setBaseAllocations({
+        moneyEpoch,
         periodStart: A,
         items: [
           { categoryId: FX.categories.rent, amount: 2_000_000 },
@@ -95,9 +98,11 @@ describe("R6-1: dồn phần chênh làm tròn vào phần tử cuối có thể
 describe("R6-2: quy đổi làm số giữ của quỹ âm", () => {
   it("R6-2: nạp 1.000 ₫, chi bằng quỹ 3×255 + 235 ₫ → sau ÷170 số giữ không âm", async () => {
     await relabelToVnd();
+    const { moneyEpoch } = await getAppStatus();
     const GOAL = FX.goals.travel;
     okData(
       await goalsActions.holdToGoal({
+        moneyEpoch,
         idempotencyKey: key(),
         goalId: GOAL,
         periodStart: A,
@@ -107,6 +112,7 @@ describe("R6-2: quy đổi làm số giữ của quỹ âm", () => {
     for (const amount of [255, 255, 255, 235]) {
       const tx = okData(
         await txActions.createTransaction({
+          moneyEpoch,
           type: "expense",
           idempotencyKey: key(),
           date: "2026-12-12",
@@ -115,7 +121,14 @@ describe("R6-2: quy đổi làm số giữ của quỹ âm", () => {
           splits: [{ categoryId: FX.categories.shopping, amount }],
         }),
       ).transaction;
-      okData(await goalsActions.linkGoalSpending({ goalId: GOAL, transactionId: tx.id, amount }));
+      okData(
+        await goalsActions.linkGoalSpending({
+          moneyEpoch,
+          goalId: GOAL,
+          transactionId: tx.id,
+          amount,
+        }),
+      );
     }
     expect(await goalsRepo.heldOf(t.db, GOAL)).toBe(0);
     const res = await vndToJpy();

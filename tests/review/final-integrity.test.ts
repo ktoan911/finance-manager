@@ -19,7 +19,7 @@ import {
 import { changeCurrency, updateSettings } from "@/server/actions/settings";
 import { deleteTransaction, updateTransaction } from "@/server/actions/transactions";
 import { getCashflow } from "@/server/queries/cashflow";
-import { getSettings } from "@/server/queries/settings";
+import { getAppStatus, getSettings } from "@/server/queries/settings";
 import { remainderKeyOf } from "@/server/repo/matching";
 import { createTestDb, type TestDb } from "../support/test-db";
 
@@ -89,12 +89,23 @@ async function insertElectricityPayment() {
   });
 }
 
-it.fails("FIN-1: bản sửa giao dịch mở trước D18 không được ghi đè tiền đã quy đổi", async () => {
+const currencyChanged = {
+  ok: false,
+  error: {
+    code: "CONFLICT",
+    message: "Đơn vị tiền của sổ vừa thay đổi. Tải lại trang để nhập theo VND.",
+    details: { reason: "currency_changed" },
+  },
+};
+
+it("FIN-1: bản sửa giao dịch mở trước D18 không được ghi đè tiền đã quy đổi", async () => {
   await insertElectricityPayment();
+  const { moneyEpoch } = await getAppStatus();
   const before = await t.db.select().from(s.transactions).where(eq(s.transactions.id, TX_ID)).get();
   await convertToVnd();
 
   const update = await updateTransaction({
+    moneyEpoch,
     id: TX_ID,
     expectedUpdatedAt: before!.updatedAt,
     type: "expense",
@@ -111,30 +122,42 @@ it.fails("FIN-1: bản sửa giao dịch mở trước D18 không được ghi �
     .from(s.transactions)
     .where(eq(s.transactions.id, TX_ID))
     .get();
-  expect({ ok: update.ok, amount: current?.amount }).toMatchObject({
-    ok: false,
-    amount: 500_000,
-  });
+  const split = await t.db
+    .select()
+    .from(s.transactionSplits)
+    .where(eq(s.transactionSplits.id, `${TX_ID}-split`))
+    .get();
+  expect(update).toMatchObject(currencyChanged);
+  expect(current).toMatchObject({ amount: 500_000, note: before!.note });
+  expect(split?.amount).toBe(500_000);
 });
 
-it.fails("FIN-1: lưu số ngày dự báo không ghi đè tiền dự phòng đã quy đổi", async () => {
+it("FIN-1: lưu số ngày dự báo không ghi đè tiền dự phòng đã quy đổi", async () => {
+  const { moneyEpoch } = await getAppStatus();
   const { settings } = await getSettings();
   expect(settings.reserveAmount).toBe(30_000);
   await convertToVnd();
 
-  await updateSettings({
+  const result = await updateSettings({
+    moneyEpoch,
     reserveAmount: settings.reserveAmount,
     payDay: settings.payDay,
     budgetMode: settings.budgetMode,
     forecastExtraDays: settings.forecastExtraDays + 1,
   });
 
-  expect((await getSettings()).settings.reserveAmount).toBe(3_000_000);
+  expect(result).toMatchObject(currencyChanged);
+  expect((await getSettings()).settings).toMatchObject({
+    reserveAmount: 3_000_000,
+    forecastExtraDays: settings.forecastExtraDays,
+  });
 });
 
-it.fails("FIN-1: UI-12 từ chối xác nhận cũ sau quy đổi kể cả khi nguồn vẫn còn 0", async () => {
+it("FIN-1: UI-12 từ chối xác nhận cũ sau quy đổi kể cả khi nguồn vẫn còn 0", async () => {
+  const { moneyEpoch } = await getAppStatus();
   const fromPeriodStart = asLocalDate("2026-12-25");
   const input = {
+    moneyEpoch,
     toPeriodStart: asLocalDate("2026-11-25"),
     toCategoryId: FX.categories.dining,
     fromPeriodStart,
@@ -156,13 +179,12 @@ it.fails("FIN-1: UI-12 từ chối xác nhận cũ sau quy đổi kể cả khi 
     .from(s.budgetMovements)
     .where(eq(s.budgetMovements.idempotencyKey, pending.idempotencyKey))
     .get();
-  expect({ ok: result.ok, writtenAmount: movement?.amount ?? null }).toEqual({
-    ok: false,
-    writtenAmount: null,
-  });
+  expect(result).toMatchObject(currencyChanged);
+  expect(movement).toBeUndefined();
 });
 
 const partialMatch = {
+  moneyEpoch: 0,
   plannedItemId: PLAN_ID,
   transactionId: TX_ID,
   remainder: "keep",
@@ -207,6 +229,7 @@ it.fails("FIN-3: xóa giao dịch khớp một phần chỉ trả 6.800 yên v�
 it("FIN-4: tự chọn dòng 6 tháng phải dùng cách xử lý đáo hạn của dòng đó", async () => {
   const table = must(
     await upsertSavingsRateTable({
+      moneyEpoch: 0,
       institution: "Ngân hàng thử nghiệm",
       productName: "Tiền gửi có kỳ hạn",
       recordedOn: TODAY,
@@ -251,12 +274,10 @@ it("FIN-5: không lưu lại số đã tính theo JPY với nhãn VND", async ()
   await convertToVnd();
 
   const idempotencyKey = crypto.randomUUID();
-  const input = { idempotencyKey, name: "Kịch bản từ tab cũ", calc };
+  const { moneyEpoch } = await getAppStatus();
+  const input = { idempotencyKey, moneyEpoch, name: "Kịch bản từ tab cũ", calc };
   const result = await saveSavingsScenario({ ...input, computedCurrency: preview.currency });
-  expect(result).toMatchObject({
-    ok: false,
-    error: { code: "CONFLICT", details: { reason: "currency_changed" } },
-  });
+  expect(result).toMatchObject(currencyChanged);
   const saved = await t.db
     .select()
     .from(savingsScenarios)
@@ -282,6 +303,7 @@ it.fails("FIN-6: sửa tiền điện từ 5.000 xuống 1.000 không để dự
   expect(remainder).toMatchObject({ status: "planned", amount: 1_800 });
 
   const update = await updateTransaction({
+    moneyEpoch: 0,
     id: TX_ID,
     type: "expense",
     date: TODAY,

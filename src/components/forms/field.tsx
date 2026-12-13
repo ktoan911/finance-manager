@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { CURRENCY_CHANGED_MESSAGE } from "@/contracts/result";
 import { cn } from "@/lib/utils";
 
 export interface FieldControlProps {
@@ -63,11 +64,20 @@ export function NativeSelect({ className, ...props }: React.ComponentProps<"sele
 export function FormError({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p
+    <div
       role="alert"
       className="rounded-lg border border-negative/40 bg-negative-surface px-3 py-2 text-sm font-medium text-negative"
     >
       {message}
-    </p>
+      {message.includes(CURRENCY_CHANGED_MESSAGE) ? (
+        <button
+          type="button"
+          className="ml-2 min-h-8 underline underline-offset-2"
+          onClick={() => window.location.reload()}
+        >
+          Tải lại
+        </button>
+      ) : null}
+    </div>
   );
 }

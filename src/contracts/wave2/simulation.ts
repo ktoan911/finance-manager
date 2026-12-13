@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
 import {
+  moneyWriteBase,
   idSchema,
   idempotencyKeySchema,
   localDateSchema,
@@ -44,6 +45,7 @@ export type SimulatePurchaseData = z.output<typeof simulatePurchaseInputSchema>;
 
 /** "Lưu khoản mua dự kiến": kế hoạch tiền mặt ở ngày mua, hoặc góp vào nghĩa vụ kỳ sao kê (thẻ). */
 export const savePlannedPurchaseInputSchema = z.object({
+  ...moneyWriteBase.shape,
   ...purchaseFields,
   idempotencyKey: idempotencyKeySchema,
   note: noteSchema,

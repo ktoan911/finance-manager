@@ -55,6 +55,7 @@ const preview = async (accountId: string, text: string) => {
 };
 const commit = (vm: ImportPreviewVM, decisions: Record<string, unknown>[]) =>
   importActions.commitImport({
+    moneyEpoch: 0,
     batchId: vm.batchId,
     idempotencyKey: vm.idempotencyKey,
     decisions,

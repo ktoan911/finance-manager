@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  moneyWriteBase,
   idSchema,
   idempotencyKeySchema,
   localDateSchema,
@@ -13,6 +14,7 @@ const labelSchema = z.string().trim().min(1, "Nhập tên khoản").max(80, "T�
 /** Khoản kế hoạch tiền vào/ra nhập tay (D7). */
 export const createPlannedItemInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     idempotencyKey: idempotencyKeySchema,
     date: localDateSchema,
     direction: plannedDirectionSchema,
@@ -42,6 +44,7 @@ export type CreatePlannedItemData = z.output<typeof createPlannedItemInputSchema
  */
 export const updatePlannedItemInputSchema = z
   .object({
+    ...moneyWriteBase.shape,
     id: idSchema,
     expectedUpdatedAt: z.number().int().nonnegative().optional(),
     date: localDateSchema.optional(),
@@ -79,6 +82,7 @@ export type CancelPlannedItemData = z.output<typeof cancelPlannedItemInputSchema
  * Thiếu `remainder` khi lệch → VALIDATION. Số thực tế ≥ dự kiến: khớp đủ, bỏ qua `remainder`.
  */
 export const matchPlannedItemInputSchema = z.object({
+  ...moneyWriteBase.shape,
   plannedItemId: idSchema,
   transactionId: idSchema,
   remainder: z.enum(["keep", "close"]).optional(),

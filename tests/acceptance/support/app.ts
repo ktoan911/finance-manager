@@ -69,6 +69,7 @@ export function standardOnboarding(
   overrides: Partial<CompleteOnboardingInput> = {},
 ): CompleteOnboardingInput {
   return {
+    moneyEpoch: 0,
     payDay: 25,
     budgetMode: "pay_period",
     reserveAmount: 0,
@@ -175,6 +176,7 @@ export async function addCategorized(
 ) {
   return expectOk(
     await createTransaction({
+      moneyEpoch: 0,
       type,
       idempotencyKey: key(),
       date: p.date,
@@ -197,7 +199,7 @@ export async function addTransfer(p: {
   fee?: { amount: number; categoryId: string };
 }) {
   return expectOk(
-    await createTransfer({ idempotencyKey: key(), note: null, fee: null, ...p }),
+    await createTransfer({ moneyEpoch: 0, idempotencyKey: key(), note: null, fee: null, ...p }),
     "createTransfer",
   ).transaction;
 }
@@ -211,7 +213,7 @@ export async function addPlanned(p: {
   confirmed?: boolean;
 }) {
   return expectOk(
-    await createPlannedItem({ idempotencyKey: key(), confirmed: false, ...p }),
+    await createPlannedItem({ moneyEpoch: 0, idempotencyKey: key(), confirmed: false, ...p }),
     "createPlannedItem",
   ).plannedItem;
 }

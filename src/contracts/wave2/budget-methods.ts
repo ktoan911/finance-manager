@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
 import {
+  moneyWriteBase,
   idSchema,
   idempotencyKeySchema,
   localDateSchema,
@@ -100,7 +101,7 @@ export type BudgetMethodConfigData = z.output<typeof budgetMethodConfigSchema>;
 /** Lưu cấu hình + bật/tắt một phương pháp. */
 export const saveBudgetMethodConfigInputSchema = z.intersection(
   budgetMethodConfigSchema,
-  z.object({ enabled: z.boolean() }),
+  moneyWriteBase.extend({ enabled: z.boolean() }),
 );
 export type SaveBudgetMethodConfigInput = z.input<typeof saveBudgetMethodConfigInputSchema>;
 
@@ -132,6 +133,7 @@ export type PreviewBudgetTemplateData = z.output<typeof previewBudgetTemplateInp
  * Kỳ đã chốt → PERIOD_CLOSED (dùng "Điều chỉnh hạn mức"). Idempotent theo `idempotencyKey`.
  */
 export const applyBudgetTemplateInputSchema = z.object({
+  ...moneyWriteBase.shape,
   ...templateRequestFields,
   idempotencyKey: idempotencyKeySchema,
   previewHash: z.string().min(16).max(128),

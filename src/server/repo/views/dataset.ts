@@ -53,6 +53,7 @@ export interface CoreData {
     forecastExtraDays: number;
     /** D18. */
     currency: s.SettingsRow["currency"];
+    moneyEpoch: number;
     onboardingCompleted: boolean;
     createdAt: number | null;
   };
@@ -148,6 +149,7 @@ export async function loadCore(ex: Executor, today: LocalDate): Promise<CoreData
     reserveAmount: row?.reserveAmount ?? DEFAULT_SETTINGS.reserveAmount,
     forecastExtraDays: row?.forecastExtraDays ?? DEFAULT_SETTINGS.forecastExtraDays,
     currency: row?.currency ?? DEFAULT_SETTINGS.currency,
+    moneyEpoch: row?.moneyEpoch ?? DEFAULT_SETTINGS.moneyEpoch,
     onboardingCompleted: row?.onboardingCompleted ?? false,
     createdAt: row?.createdAt ?? null,
   };

@@ -264,7 +264,7 @@ export function TransactionForm({
     const amount = total ?? 0;
     const date = state.date as LocalDate;
     const note = state.note.trim() || null;
-    const result = await form.run<TransactionResult>(async (idempotencyKey) => {
+    const result = await form.run<TransactionResult>(async (idempotencyKey, submitMoney) => {
       if (state.type === "transfer") {
         const fee =
           (feeValue ?? 0) > 0 ? { amount: feeValue!, categoryId: state.feeCategoryId } : null;
@@ -277,12 +277,12 @@ export function TransactionForm({
           note,
         };
         return initial
-          ? actions.updateTransfer({
+          ? submitMoney(actions.updateTransfer, {
               id: initial.id,
               expectedUpdatedAt: initial.updatedAt,
               ...base,
             })
-          : actions.createTransfer({ idempotencyKey, ...base });
+          : submitMoney(actions.createTransfer, { idempotencyKey, ...base });
       }
       if (state.type === "adjustment") {
         const signed = state.direction === "decrease" ? -amount : amount;
@@ -294,12 +294,12 @@ export function TransactionForm({
           note,
         };
         return initial
-          ? actions.updateTransaction({
+          ? submitMoney(actions.updateTransaction, {
               id: initial.id,
               expectedUpdatedAt: initial.updatedAt,
               ...base,
             })
-          : actions.createTransaction({ idempotencyKey, ...base });
+          : submitMoney(actions.createTransaction, { idempotencyKey, ...base });
       }
       const keepId = (l: SplitLine) => (initial && l.id ? { id: l.id } : {});
       const splits = multi
@@ -319,13 +319,13 @@ export function TransactionForm({
         note,
       };
       return initial
-        ? actions.updateTransaction({
+        ? submitMoney(actions.updateTransaction, {
             id: initial.id,
             expectedUpdatedAt: initial.updatedAt,
             ...base,
             ...(confirmDetach ? { confirmDetach: true } : {}),
           })
-        : actions.createTransaction({ idempotencyKey, ...base });
+        : submitMoney(actions.createTransaction, { idempotencyKey, ...base });
     });
     if (!result) return;
     if (result.ok) {

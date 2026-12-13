@@ -113,6 +113,7 @@ describe("9 · Chốt kỳ", () => {
 
     // Sửa giao dịch cũ thuộc kỳ đã chốt: ok + cảnh báo, sinh cờ xem lại, không tự sửa snapshot/rollover.
     const edited = await updateTransaction({
+      moneyEpoch: 0,
       id: dining.id,
       type: "expense",
       date: "2026-12-01",
