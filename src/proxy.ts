@@ -1,23 +1,47 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { buildCsp, generateNonce } from "@/lib/csp";
+
+const isProd = process.env.NODE_ENV === "production";
+
+function isPublicPath(pathname: string): boolean {
+  return /^\/(login|api\/auth)(\/|$)/.test(pathname);
+}
 
 /**
- * CHỈ để chuyển hướng UX cho người chưa có cookie session. KHÔNG phải ranh giới bảo mật:
- * mọi page/query/action/route vẫn tự gọi requireOwner* (D8).
+ * 1) Đặt CSP có nonce theo từng request (Next đọc nonce từ header CSP của request để gắn vào script nội bộ).
+ * 2) Chuyển hướng UX cho người chưa có cookie session. Phần này KHÔNG phải ranh giới bảo mật:
+ *    mọi page/query/action/route vẫn tự gọi requireOwner* (D8).
  */
 export function proxy(request: NextRequest) {
-  if (getSessionCookie(request)) return NextResponse.next();
+  const nonce = generateNonce();
+  const csp = buildCsp(nonce, isProd);
+  const { pathname } = request.nextUrl;
 
-  if (request.nextUrl.pathname.startsWith("/api/")) {
-    return NextResponse.json(
-      { error: { code: "UNAUTHORIZED", message: "Bạn cần đăng nhập." } },
-      { status: 401, headers: { "Cache-Control": "private, no-store" } },
-    );
+  const withCsp = (res: NextResponse) => {
+    res.headers.set("Content-Security-Policy", csp);
+    return res;
+  };
+
+  if (!isPublicPath(pathname) && !getSessionCookie(request)) {
+    if (pathname.startsWith("/api/")) {
+      return withCsp(
+        NextResponse.json(
+          { error: { code: "UNAUTHORIZED", message: "Bạn cần đăng nhập." } },
+          { status: 401, headers: { "Cache-Control": "private, no-store" } },
+        ),
+      );
+    }
+    return withCsp(NextResponse.redirect(new URL("/login", request.url)));
   }
-  return NextResponse.redirect(new URL("/login", request.url));
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", csp);
+  return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
 }
 
 export const config = {
-  // Loại trừ /login, /api/auth/**, asset tĩnh của Next và file có đuôi (ảnh, favicon…).
-  matcher: ["/((?!login(?:/|$)|api/auth(?:/|$)|_next/static|_next/image|favicon\\.ico|.*\\..*).*)"],
+  // Chạy trên mọi trang/route (kể cả /login để có nonce); loại asset tĩnh của Next và file có đuôi.
+  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|.*\\..*).*)"],
 };

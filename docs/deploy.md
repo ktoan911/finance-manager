@@ -136,7 +136,7 @@ Chạy từ máy bất kỳ, không cần cookie, chỉ đọc:
 pnpm smoke -- --url https://<domain-production>
 ```
 
-Kiểm tra: `/` chuyển về `/login`; `/login` 200; `/api/*` (trừ auth) 401 kèm `Cache-Control: ...no-store`; header bảo mật (CSP, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, HSTS); `/api/auth/dev-login` 404; `get-session` không cookie không trả session. Thoát mã 1 nếu có kiểm tra hỏng.
+Kiểm tra: `/` chuyển về `/login`; `/login` 200; `/api/*` (trừ auth) 401 kèm `Cache-Control: ...no-store`; header bảo mật (CSP có nonce, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, HSTS); `/api/auth/dev-login` 404; `get-session` không cookie không trả session. Thoát mã 1 nếu có kiểm tra hỏng.
 
 Kiểm tra tay (một lần mỗi phát hành, cần trình duyệt):
 
@@ -164,5 +164,14 @@ Trước khi phát hành, ở máy dev: `pnpm build && pnpm check:secrets` (qué
 
 ## 9. Rủi ro còn lại
 
-- CSP dùng `'unsafe-inline'` cho script và style (Next inline bootstrap, Recharts/Radix style). Nâng cấp lên nonce qua proxy là bước làm cứng thêm; ranh giới bảo mật chính vẫn là `requireOwner*` trên mọi điểm vào server.
+- CSP dùng nonce theo request (`src/proxy.ts`, dựng ở `src/lib/csp.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'`, không có `'unsafe-inline'`/`'unsafe-eval'` ở production. `style-src` vẫn giữ `'unsafe-inline'` vì Recharts, Radix và Sonner đặt thuộc tính `style` inline (nonce không áp dụng cho thuộc tính); rủi ro thấp hơn script vì không chạy mã. CSP chỉ nằm ở proxy, không lặp trong `next.config.ts` (tránh hai CSP chồng nhau). Mọi trang phải render động (đã `force-dynamic`); một trang tĩnh/prerender sẽ không có nonce và script bị chặn.
 - Chưa có CI trong repo: khi thêm `.github/workflows/ci.yml`, thêm bước `pnpm check:secrets` sau `pnpm build` (cần `fetch-depth: 0` ở `actions/checkout` để quét đủ lịch sử git).
+
+## 10. Kiểm tra CSP bằng tay
+
+```bash
+pnpm build && NODE_ENV=production pnpm start
+curl -sI http://localhost:3000/login | grep -i content-security   # nonce đổi sau mỗi lần gọi
+```
+
+Mở `/login` trong trình duyệt, DevTools → Console: không được có lỗi "Refused to execute/load … Content Security Policy". Nếu thêm script bên thứ ba, phải được nhúng qua code có nonce (hoặc thêm nguồn vào `src/lib/csp.ts` kèm lý do và test).
