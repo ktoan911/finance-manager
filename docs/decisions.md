@@ -190,5 +190,16 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
   - CSV nhập: tối đa 3 MB (đã áp dụng, 3A).
   - Backup/khôi phục: tải về dạng `.json.gz`, vẫn cho tải `.json` thường. Khi khôi phục, client nén gzip bằng `CompressionStream` trước khi gửi; server giải nén với giới hạn chống bom nén (tối đa 50 MB sau giải nén) và kiểm `previewHash` tính trên nội dung đã giải nén (D16.1). Payload nén > 4 MB thì báo rõ bằng tiếng Việt, kèm gợi ý.
   - Chuyển nội bộ tiền vào khi nhập CSV không gắn mã ngoài, vì UNIQUE(account_id, external_id) áp trên tài khoản nguồn.
+- 2026-12-13 · **D18 – Đơn vị tiền JPY/VND** (yêu cầu mới của chủ dự án): cả ứng dụng dùng **một** đơn vị tiền, đổi được trong Cài đặt. Đây không phải đa tiền tệ theo từng tài khoản; nếu chủ dự án cần thì làm thành quyết định riêng sau.
+  - `settings.currency ∈ {'JPY','VND'}`, mặc định JPY, chọn được ngay ở màn Chào mừng. Cả hai đơn vị đều không có phần lẻ, nên vẫn lưu số nguyên với giới hạn D3 như cũ.
+  - Hiển thị: JPY `¥36.000`, `−¥4.000`; VND `36.000 ₫`, `−4.000 ₫` (khoảng trắng không ngắt trước ₫). Ô nhập nhận "36.000", "36000", "36.000 ₫", "36.000đ" và chữ số full-width. Mọi định dạng tiền đi qua `formatMoney(amount, currency)`; `formatYen` chỉ còn là wrapper cho JPY. UI lấy currency từ settings (server) và `CurrencyProvider`/`useMoney()` (client).
+  - **Đổi đơn vị khi đã có dữ liệu**: hiện màn xem trước, cho chọn một trong hai cách:
+    (1) **Chỉ đổi ký hiệu**: giữ nguyên các con số, dùng khi trước đó nhập nhầm đơn vị;
+    (2) **Quy đổi theo tỷ giá do người dùng nhập**: tỷ giá lưu dạng phân số nguyên `rateNum/rateDen`, mỗi số tiền làm tròn gần nhất (half-even); tổng dòng tách và tổng phân bổ được giữ bất biến bằng cách dồn phần dư làm tròn vào dòng cuối.
+    Cả hai chạy trong **một** transaction, idempotent theo khóa, có số bản ghi bị ảnh hưởng. Khuyên tải backup trước; kỳ đã chốt nhận cờ xem lại. Ghi lịch sử `currency_changes` (thời điểm, kiểu, tỷ giá).
+  - Mặc định gắn theo đơn vị (chỉ là gợi ý, người dùng sửa được):
+    - hồ sơ thuế lãi tiết kiệm: JPY → Nhật 20,315 %; VND → "Không chịu thuế" (lãi tiền gửi ở Việt Nam hiện không chịu thuế TNCN), kèm nhãn giải thích;
+    - ví dụ và placeholder dùng số hợp với đơn vị (VND: "50.000 ₫" thay vì "¥500").
+  - Múi giờ nghiệp vụ vẫn là Asia/Tokyo theo đặc tả; không đổi theo đơn vị tiền.
 - 2026-12-13 · Chạy song song: điều phối merge phần nền móng đã commit (e69e7ec) vào `develop`, rồi khởi động backend/auth/frontend trước khi hợp đồng xong. Mỗi worker làm phần không phụ thuộc trước, rồi `git merge develop` khi được báo.
 - 2026-12-13 · Migration: trước khi có DB production, điều phối được phép xóa và sinh lại `drizzle/` từ schema đã gộp khi tích hợp các nhánh song song, để tránh xung đột số thứ tự/snapshot.
