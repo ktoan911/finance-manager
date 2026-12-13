@@ -211,7 +211,7 @@ describe("review: lỗi tái hiện (it.fails = đang lỗi)", () => {
     await expect(tx("d2", "expense", 100, { date: "2026-02-30" })).rejects.toThrow(/CHECK/);
   });
 
-  it.fails("SEC-4: categories có cột default_limit (D6a)", async () => {
+  it("SEC-4 (đã sửa ở 0002_category_default_limit): categories có cột default_limit (D6a)", async () => {
     const cols = (await run("PRAGMA table_info(categories)")).rows.map((r) => String(r.name));
     expect(cols).toContain("default_limit");
   });
