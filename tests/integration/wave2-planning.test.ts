@@ -3,7 +3,7 @@
  * lịch định kỳ, lịch thẻ/kỳ sao kê, gợi ý khớp, mô phỏng mua, dòng tiền mở rộng.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Db } from "@/db/create-client";
 import * as p from "@/db/planning-schema";
 import * as s from "@/db/schema";
@@ -253,12 +253,7 @@ describe("recurring rules", () => {
     expect(!denied.ok && denied.error.code).toBe("UNAUTHORIZED");
     await expect(recurringQueries.getRecurringList()).rejects.toThrow(/login/);
     expect(await t.db.select().from(p.recurringRules)).toHaveLength(0);
-    expect(
-      await t.db
-        .select()
-        .from(s.plannedItems)
-        .where(and(eq(s.plannedItems.label, "Tiền điện"))),
-    ).toHaveLength(0);
+    expect(await t.db.select().from(p.recurringOccurrences)).toHaveLength(0);
   });
 
   it("salary on payday with auto-confirm and the list view", async () => {
