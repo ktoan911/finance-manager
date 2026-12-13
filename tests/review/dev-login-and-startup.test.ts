@@ -1,6 +1,6 @@
 /**
  * Kiểm định độc lập vòng 1 (docs/reviews/w1-security.md): đăng nhập dev (SEC-1) và kiểm env lúc khởi động (SEC-2).
- * `it.fails` = đang lỗi (thân test viết theo hành vi mong đợi). Sửa xong thì đổi thành `it`.
+ * Đã sửa (SEC-1, SEC-2): các ca từng là `it.fails` nay là `it`.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -48,12 +48,12 @@ describe("review SEC-1: đăng nhập dev", () => {
     expect(r.cookie).toMatch(/session_token=/);
   });
 
-  it.fails("SEC-1: yêu cầu tới qua IP LAN (Host ≠ BETTER_AUTH_URL) bị từ chối", async () => {
+  it("SEC-1: yêu cầu tới qua IP LAN (Host ≠ BETTER_AUTH_URL) bị từ chối", async () => {
     const r = await devLogin("http://192.168.0.41:3000/api/auth/dev-login");
     expect(r.status).toBe(403);
   });
 
-  it.fails("SEC-1: DNS rebinding (Host lạ, cùng origin với chính nó) bị từ chối", async () => {
+  it("SEC-1: DNS rebinding (Host lạ, cùng origin với chính nó) bị từ chối", async () => {
     const r = await devLogin("http://rebind.attacker.test:3000/api/auth/dev-login", {
       origin: "http://rebind.attacker.test:3000",
       "sec-fetch-site": "same-origin",
@@ -61,7 +61,7 @@ describe("review SEC-1: đăng nhập dev", () => {
     expect(r.status).toBe(403);
   });
 
-  it.fails("SEC-1: POST cross-site (Origin lạ, không cookie) bị từ chối", async () => {
+  it("SEC-1: POST cross-site (Origin lạ, không cookie) bị từ chối", async () => {
     const r = await devLogin("http://localhost:3000/api/auth/dev-login", {
       origin: "https://evil.example",
       "sec-fetch-site": "cross-site",
@@ -72,9 +72,29 @@ describe("review SEC-1: đăng nhập dev", () => {
 });
 
 describe("review SEC-2: cấu hình sai phải làm app từ chối KHỞI ĐỘNG", () => {
-  it.fails("SEC-2: có hook khởi động (src/instrumentation.ts) gọi getServerEnv()", () => {
+  it("SEC-2: có hook khởi động (src/instrumentation.ts) gọi getServerEnv()", () => {
     const file = join(process.cwd(), "src", "instrumentation.ts");
     expect(existsSync(file)).toBe(true);
-    expect(readFileSync(file, "utf8")).toMatch(/getServerEnv\s*\(/);
+    expect(readFileSync(file, "utf8")).toMatch(/instrumentation-node/);
+    const node = readFileSync(join(process.cwd(), "src", "instrumentation-node.ts"), "utf8");
+    expect(node).toMatch(/getServerEnv\s*\(/);
+    expect(node).toMatch(/process\.exit\(1\)/);
+  });
+});
+
+describe("SEC-1: hàm kiểm request đăng nhập dev", () => {
+  it("cho loopback và host của BETTER_AUTH_URL, chặn còn lại", async () => {
+    const { isAllowedDevHost } = await import("@/server/auth/dev-login-plugin");
+    for (const h of ["localhost:3000", "127.0.0.1:3000", "[::1]:3000", "localhost"]) {
+      expect(isAllowedDevHost(h), h).toBe(true);
+    }
+    for (const h of ["192.168.0.41:3000", "evil.test", "localhost.evil.test", "", undefined]) {
+      expect(isAllowedDevHost(h), String(h)).toBe(false);
+    }
+    expect(isAllowedDevHost("dev.example.test", "http://dev.example.test")).toBe(true);
+  });
+  it("request lập trình không có Origin/Sec-Fetch-Site vẫn đăng nhập được (e2e)", async () => {
+    const r = await devLogin("http://127.0.0.1:3000/api/auth/dev-login");
+    expect(r.status).toBe(200);
   });
 });

@@ -26,3 +26,22 @@ describe("buildCsp", () => {
     expect(a).toMatch(/^[A-Za-z0-9+/=]{20,}$/);
   });
 });
+
+describe("proxy matcher (SEC-8)", () => {
+  it("khớp mọi route app, kể cả đường dẫn có dấu chấm; chỉ loại asset tĩnh thật", async () => {
+    const { config } = await import("@/proxy");
+    const re = new RegExp(`^${config.matcher[0]}$`);
+    for (const p of ["/", "/login", "/api/export.csv", "/reports/2026.12", "/foo.bar", "/nope"]) {
+      expect(re.test(p), p).toBe(true);
+    }
+    for (const p of [
+      "/_next/static/chunks/a.js",
+      "/_next/image",
+      "/favicon.ico",
+      "/logo.png",
+      "/f.woff2",
+    ]) {
+      expect(re.test(p), p).toBe(false);
+    }
+  });
+});

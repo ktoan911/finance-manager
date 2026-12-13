@@ -39,21 +39,27 @@ turso db tokens create so-tien-prod --read-only --expiration 30d
 
 **[CẦN TÀI KHOẢN]** Vercel → Project → Settings → Environment Variables. Đặt từng biến cho đúng môi trường. Đánh dấu **Sensitive** cho biến bí mật. Không biến nào có tiền tố `NEXT_PUBLIC_`.
 
-| Biến                                        | Production                                         | Preview                       | Development                                |
-| ------------------------------------------- | -------------------------------------------------- | ----------------------------- | ------------------------------------------ |
-| `TURSO_DATABASE_URL`                        | URL `so-tien-prod`                                 | URL `so-tien-dev`             | `file:./.data/dev.db` (hoặc `so-tien-dev`) |
-| `TURSO_AUTH_TOKEN`                          | token `so-tien-prod`                               | token `so-tien-dev`           | để trống nếu dùng file                     |
-| `BETTER_AUTH_SECRET`                        | chuỗi riêng ≥ 32 ký tự (`openssl rand -base64 32`) | chuỗi **khác**                | tuỳ ý                                      |
-| `BETTER_AUTH_URL`                           | `https://<domain-production>`                      | xem ghi chú Preview           | `http://localhost:3000`                    |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | OAuth client production                            | cùng client hoặc client riêng | client dev                                 |
-| `OWNER_EMAIL`                               | email Google của chủ sở hữu                        | cùng email                    | cùng email                                 |
-| `AUTH_DEV_LOGIN`                            | **không đặt** (hoặc `0`)                           | không đặt                     | `1` nếu cần                                |
-| `APP_FIXED_NOW`                             | **không đặt** (bị cấm ở production)                | không đặt                     | tuỳ ý                                      |
+| Biến                                        | Production                                         | Preview                        | Development                                |
+| ------------------------------------------- | -------------------------------------------------- | ------------------------------ | ------------------------------------------ |
+| `TURSO_DATABASE_URL`                        | URL `so-tien-prod`                                 | URL `so-tien-dev`              | `file:./.data/dev.db` (hoặc `so-tien-dev`) |
+| `TURSO_AUTH_TOKEN`                          | token `so-tien-prod`                               | token `so-tien-dev`            | để trống nếu dùng file                     |
+| `BETTER_AUTH_SECRET`                        | chuỗi riêng ≥ 32 ký tự (`openssl rand -base64 32`) | chuỗi **khác**                 | tuỳ ý                                      |
+| `BETTER_AUTH_URL`                           | `https://<domain-production>`                      | domain Preview cố định (mục 2) | `http://localhost:3000`                    |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | OAuth client production                            | cùng client hoặc client riêng  | client dev                                 |
+| `OWNER_EMAIL`                               | email Google của chủ sở hữu                        | cùng email                     | cùng email                                 |
+| `AUTH_DEV_LOGIN`                            | **không đặt** (hoặc `0`)                           | không đặt                      | `1` nếu cần                                |
+| `APP_FIXED_NOW`                             | **không đặt** (bị cấm ở production)                | không đặt                      | tuỳ ý                                      |
 
 Lưu ý:
 
 - Ứng dụng **từ chối khởi động** nếu `AUTH_DEV_LOGIN=1` hoặc `APP_FIXED_NOW` có mặt khi `NODE_ENV=production`. Vercel đặt `NODE_ENV=production` cho cả Production lẫn Preview, nên **không đặt `AUTH_DEV_LOGIN=1` ở Preview**.
-- Preview: URL thay đổi theo từng deployment nên đăng nhập Google trên Preview cần redirect URI cố định. Cách đơn giản: bỏ Google ở Preview, chỉ dùng Preview để xem build; hoặc gán domain preview cố định (Vercel → Domains → gán nhánh) và đặt `BETTER_AUTH_URL` theo domain đó. Preview luôn dùng DB `so-tien-dev`, không bao giờ dùng DB production.
+- **Preview (SEC-10)**: Vercel đặt `NODE_ENV=production` cho Preview nên env schema bắt buộc đủ `TURSO_DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` và `OWNER_EMAIL` cho Preview; thiếu một biến thì server **không khởi động** (kiểm lúc boot qua `src/instrumentation.ts`) và smoke đỏ. Không có chế độ "bỏ Google ở Preview". Cách làm:
+  1. Gán **một domain Preview cố định** cho nhánh (Vercel → Domains → Git Branch), ví dụ `https://preview.<domain>`; đặt `BETTER_AUTH_URL` (scope Preview, theo nhánh đó) bằng domain này.
+  2. Thêm `https://preview.<domain>/api/auth/callback/google` vào OAuth client (nên dùng **OAuth client Google riêng** cho Preview) và đặt `GOOGLE_CLIENT_ID/SECRET` của client đó ở scope Preview.
+  3. `BETTER_AUTH_SECRET` của Preview **khác** Production (cookie/session của production không dùng được ở Preview, và ngược lại). `OWNER_EMAIL` có thể cùng email.
+  4. Preview luôn dùng DB `so-tien-dev` và token riêng, không bao giờ dùng DB hay token production.
+  5. **Bật Deployment Protection** cho Preview (Vercel → Settings → Deployment Protection → Vercel Authentication, áp cho Preview). Preview không được mở công khai; truy cập cần đăng nhập Vercel của chủ dự án. Với các URL deployment tự sinh (không có domain cố định) đăng nhập Google sẽ không hoạt động; chỉ dùng chúng để xem build, và smoke chạy trên domain Preview cố định (kèm bypass token của Vercel nếu bật Protection).
+     Sai env ở Preview sẽ làm `pnpm smoke` đỏ trước khi promote.
 - Sau khi đổi biến, phải redeploy mới có hiệu lực.
 
 ## 3. Google OAuth cho production
@@ -75,7 +81,7 @@ Thứ tự an toàn cho mỗi lần phát hành:
 1. Nhánh đã qua `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
 2. **Backup trước** (mục 5): tạo branch/điểm khôi phục hoặc `.dump`.
 3. Thử migration trên DB dev: `TURSO_DATABASE_URL=<url so-tien-dev> TURSO_AUTH_TOKEN=<token dev> pnpm db:migrate`.
-4. Deploy bản mới ở dạng **không promote** (Vercel: tắt auto-assign production domain hoặc dùng Preview deployment trỏ DB dev). Chạy `pnpm smoke` vào URL đó.
+4. Deploy bản mới ở dạng **không promote** (Vercel: tắt auto-assign production domain hoặc dùng Preview deployment trỏ DB dev, domain Preview cố định theo mục 2). Chạy `pnpm smoke` vào URL đó; sai env sẽ làm smoke đỏ ở bước này.
 5. Chạy migration production: `TURSO_DATABASE_URL=<url so-tien-prod> TURSO_AUTH_TOKEN=<token prod> pnpm db:migrate` (đặt biến ngay trong lệnh hoặc `export` tạm, không ghi vào file).
 6. Promote deployment lên Production (Vercel → Deployments → Promote to Production).
 7. Chạy smoke test (mục 6).

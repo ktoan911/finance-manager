@@ -37,6 +37,18 @@ const checks: Check[] = [
     },
   },
   {
+    // Cổng thật (SEC-11): cookie giả vượt qua proxy (chỉ kiểm có cookie), nên phải do requireOwner() từ chối.
+    name: "cookie session giả → requireOwner() chuyển về /login (không chỉ proxy)",
+    run: async () => {
+      const forged =
+        "better-auth.session_token=forged.forged; __Secure-better-auth.session_token=forged.forged";
+      const res = await get("/", { headers: { cookie: forged } });
+      const loc = res.headers.get("location") ?? "";
+      if (![301, 302, 303, 307, 308].includes(res.status)) return `status ${res.status}`;
+      return new URL(loc, base).pathname === "/login" ? null : `location=${loc}`;
+    },
+  },
+  {
     name: "/login → 200",
     run: async () => {
       const res = await get("/login");

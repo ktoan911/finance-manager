@@ -41,6 +41,9 @@ async function createAuth(env: ServerEnv) {
             },
           }
         : {},
+    // SEC-13: app không gọi API Google sau khi đăng nhập, nhưng token vẫn được lưu; mã hoá khi lưu để
+    // `.dump`/backup không mang token dạng rõ (khoá suy ra từ BETTER_AUTH_SECRET).
+    account: { encryptOAuthTokens: true },
     session: {
       expiresIn: 60 * 60 * 24 * SESSION_DAYS,
       updateAge: 60 * 60 * 24,
@@ -55,6 +58,11 @@ async function createAuth(env: ServerEnv) {
       validateUserInfo: (data) => gates.validateUserInfo(data),
     },
     databaseHooks: {
+      account: {
+        // Better Auth không mã hoá id_token khi lưu và app không cần nó: không lưu (SEC-13).
+        create: { before: async (account) => ({ data: { ...account, idToken: null } }) },
+        update: { before: async (account) => ({ data: { ...account, idToken: null } }) },
+      },
       user: {
         // Lớp 2: không tạo user cho người lạ.
         create: { before: (user) => gates.beforeUserCreate(user) },
@@ -65,7 +73,9 @@ async function createAuth(env: ServerEnv) {
       },
     },
     plugins: [
-      ...(isDevLoginEnabled(env) ? [devLoginPlugin({ ownerEmail, env })] : []),
+      ...(isDevLoginEnabled(env)
+        ? [devLoginPlugin({ ownerEmail, env, baseUrl: env.BETTER_AUTH_URL })]
+        : []),
       nextCookies(), // đặt cuối
     ],
   });
