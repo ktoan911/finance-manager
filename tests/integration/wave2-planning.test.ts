@@ -647,3 +647,32 @@ describe("purchase simulation", () => {
     expect(!denied.ok && denied.error.code).toBe("UNAUTHORIZED");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Seed Đợt 2
+// ---------------------------------------------------------------------------
+
+import { seedWave2 } from "@/fixtures/seed-wave2";
+import { withWriteTransaction as wwt } from "@/server/repo";
+import { deleteBusinessData } from "@/server/repo/reset";
+
+describe("seed wave 2", () => {
+  it("adds rules and card statements without double forecast lines; reset clears everything", async () => {
+    const summary = await seedWave2(t.db, buildFixture(TODAY));
+    expect(summary.rules).toBe(3);
+    const again = await seedWave2(t.db, buildFixture(TODAY));
+    expect(again).toEqual(summary);
+    const vm = await cardQueries.getCardOverview({ accountId: FX.accounts.card });
+    expect(vm.statements.filter((x) => x.overdue)).toEqual([]);
+    const current = vm.statements.find((x) => x.closeDate === "2026-12-24")!;
+    expect(current.plannedItem!.id).toBe("plan_card_B");
+    const cardPlans = (await t.db.select().from(s.plannedItems)).filter(
+      (x) => x.status === "planned" && x.label.startsWith("Thanh toán") && x.date === "2027-01-10",
+    );
+    expect(cardPlans).toHaveLength(1);
+
+    await wwt(t.db, (tx) => deleteBusinessData(tx));
+    expect(await t.db.select().from(p.recurringRules)).toHaveLength(0);
+    expect(await t.db.select().from(s.accounts)).toHaveLength(0);
+  });
+});

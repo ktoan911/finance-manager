@@ -5,10 +5,12 @@
 import { eq, isNotNull } from "drizzle-orm";
 import * as s from "@/db/schema";
 import type { Executor } from "./executor";
+import { deleteWave23Data } from "./reset-wave23";
 
 export async function deleteBusinessData(ex: Executor): Promise<void> {
   // Mở khóa trigger "chỉ thêm" (SEC-6) chỉ trong transaction này.
   await ex.insert(s.ledgerResetGuard).values({ id: 1 }).onConflictDoNothing();
+  await deleteWave23Data(ex);
   await ex.delete(s.periodReviewFlags);
   await ex.delete(s.periodSnapshots);
   // Reversal trỏ về bản gốc: xóa reversal trước.

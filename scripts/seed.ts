@@ -14,6 +14,7 @@ import * as schema from "../src/db/schema";
 import { fixedClock, todayInTokyo } from "../src/domain/dates";
 import { buildFixture } from "../src/fixtures/build-fixture";
 import { insertFixture } from "../src/fixtures/insert-fixture";
+import { seedWave2 } from "../src/fixtures/seed-wave2";
 import { parseDatabaseEnv } from "../src/server/env-schema";
 import { loadProjectEnv } from "./lib/load-env";
 import { checkSeedTarget, redactUrl } from "./lib/seed-guard";
@@ -45,11 +46,13 @@ async function main() {
       return;
     }
     await insertFixture(db, fx, { reset: guard.reset });
+    const wave2 = await seedWave2(db, fx);
     console.log(
       `[seed] today=${today}${guard.reset ? " (reset)" : ""}: ${fx.accounts.length} tài khoản, ` +
         `${fx.categories.length} danh mục, ${fx.transactions.length} giao dịch, ` +
         `${fx.plannedItems.length} kế hoạch, ${fx.budgetPeriods.length} kỳ, ` +
-        `${fx.budgetMovements.length} movement.`,
+        `${fx.budgetMovements.length} movement; Đợt 2: ${wave2.rules} lịch định kỳ, ` +
+        `${wave2.statements} kỳ sao kê.`,
     );
   } finally {
     db.$client.close();
