@@ -181,6 +181,18 @@ describe("review: Google OAuth owner gate (luồng thật)", () => {
     expect(r.location).toBe("/");
   });
 
+  it("SEC-13: token OAuth lưu dạng mã hoá, không lưu rõ trong bảng account", async () => {
+    const r = await googleLogin({ sub: "g-owner-enc", email: OWNER, email_verified: true });
+    expect(r.session).not.toBeNull();
+    const row = await testDb.db.$client.execute(
+      "SELECT access_token, id_token FROM account WHERE account_id = 'g-owner-enc'",
+    );
+    const access = String(row.rows[0]?.access_token);
+    expect(access).not.toBe("at"); // giá trị Google trả trong test
+    expect(access.length).toBeGreaterThan(2);
+    expect(row.rows[0]?.id_token ?? null).toBeNull(); // id_token không được lưu
+  });
+
   it("tài khoản Google KHÁC mang email chủ sở hữu nhưng chưa xác minh: không được liên kết vào user chủ", async () => {
     const r = await googleLogin({ sub: "g-attacker", email: OWNER, email_verified: false });
     expect(r.session).toBeNull();
