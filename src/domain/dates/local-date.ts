@@ -17,6 +17,17 @@ export interface YearMonthDay {
 const LOCAL_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MS_PER_DAY = 86_400_000;
 
+/**
+ * Giới hạn năm (FND-1/FND-2). Có hai lớp:
+ * - Kỹ thuật (`isLocalDate`): 1900–2200. Đủ rộng để phép cộng/trừ ngày quanh mép khoảng nghiệp vụ không tràn,
+ *   và `Date.UTC` tính đúng (năm 0–99 bị hiểu thành 19xx nên bị loại).
+ * - Nghiệp vụ (`isBusinessDate`): 2000–2100. Dùng cho input người dùng (Zod) và tham số URL.
+ */
+export const MIN_LOCAL_DATE_YEAR = 1900;
+export const MAX_LOCAL_DATE_YEAR = 2200;
+export const MIN_BUSINESS_YEAR = 2000;
+export const MAX_BUSINESS_YEAR = 2100;
+
 export function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -34,7 +45,21 @@ export function isLocalDate(value: unknown): value is LocalDate {
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  return year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month);
+  return (
+    year >= MIN_LOCAL_DATE_YEAR &&
+    year <= MAX_LOCAL_DATE_YEAR &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= daysInMonth(year, month)
+  );
+}
+
+/** Ngày hợp lệ VÀ nằm trong khoảng năm nghiệp vụ (2000–2100). */
+export function isBusinessDate(value: unknown): value is LocalDate {
+  if (!isLocalDate(value)) return false;
+  const year = Number(value.slice(0, 4));
+  return year >= MIN_BUSINESS_YEAR && year <= MAX_BUSINESS_YEAR;
 }
 
 export class InvalidLocalDateError extends RangeError {

@@ -46,11 +46,19 @@ const MAX_ABS_YEN_SQL = "1000000000000";
 const inList = (values: readonly string[]) =>
   sql.raw(values.map((v) => `'${v.replace(/'/g, "''")}'`).join(", "));
 
+/**
+ * Ngày `YYYY-MM-DD` có thật (SEC-5): đúng mẫu VÀ `date(x)` trả lại đúng chuỗi đó
+ * (`date('2026-02-30')` = '2026-03-02', `date('2026-19-39')` = NULL ⇒ bị loại).
+ */
 const isoDateCheck = (column: AnySQLiteColumn): SQL =>
-  sql`${column} GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'`;
+  sql`(${column} GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND ${column} IS date(${column}))`;
 
+/** Số nguyên thật (SEC-3): cột INTEGER của SQLite vẫn nhận REAL/TEXT nếu không kiểm `typeof`. */
+const isInteger = (column: AnySQLiteColumn): SQL => sql`typeof(${column}) = 'integer'`;
+
+/** Tiền JPY (D3, SEC-3): số nguyên và |x| ≤ 1e12. */
 const yenRangeCheck = (column: AnySQLiteColumn): SQL =>
-  sql`abs(${column}) <= ${sql.raw(MAX_ABS_YEN_SQL)}`;
+  sql`(${isInteger(column)} AND abs(${column}) <= ${sql.raw(MAX_ABS_YEN_SQL)})`;
 
 const id = () =>
   text("id")
@@ -92,13 +100,16 @@ export const settings = sqliteTable(
   },
   (t) => [
     check("settings_singleton", sql`${t.id} = 1`),
-    check("settings_pay_day", sql`${t.payDay} BETWEEN 1 AND 31`),
+    check("settings_pay_day", sql`${isInteger(t.payDay)} AND ${t.payDay} BETWEEN 1 AND 31`),
     check("settings_budget_mode", sql`${t.budgetMode} IN (${inList(BUDGET_MODES)})`),
     check(
       "settings_reserve_amount",
-      sql`${t.reserveAmount} >= 0 AND ${t.reserveAmount} <= ${sql.raw(MAX_ABS_YEN_SQL)}`,
+      sql`${t.reserveAmount} >= 0 AND ${yenRangeCheck(t.reserveAmount)}`,
     ),
-    check("settings_forecast_extra_days", sql`${t.forecastExtraDays} BETWEEN 0 AND 366`),
+    check(
+      "settings_forecast_extra_days",
+      sql`${isInteger(t.forecastExtraDays)} AND ${t.forecastExtraDays} BETWEEN 0 AND 366`,
+    ),
   ],
 );
 
@@ -116,7 +127,7 @@ export const payScheduleHistory = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [
-    check("pay_schedule_pay_day", sql`${t.payDay} BETWEEN 1 AND 31`),
+    check("pay_schedule_pay_day", sql`${isInteger(t.payDay)} AND ${t.payDay} BETWEEN 1 AND 31`),
     check("pay_schedule_budget_mode", sql`${t.budgetMode} IN (${inList(BUDGET_MODES)})`),
     check("pay_schedule_effective_from", isoDateCheck(t.effectiveFrom)),
   ],
@@ -138,6 +149,8 @@ export const accounts = sqliteTable(
     /** D5/D7: mặc định bật với cash/bank/ewallet, tắt với credit_card. */
     includeInCashflow: integer("include_in_cashflow", { mode: "boolean" }).notNull(),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** FND-3/D5: khóa gửi lại (UUID do client tạo); NULL với bản ghi từ seed/thiết lập ban đầu. */
+    idempotencyKey: text("idempotency_key").unique(),
     archivedAt: integer("archived_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -189,6 +202,8 @@ export const categories = sqliteTable(
      */
     defaultLimit: integer("default_limit"),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** FND-3/D5: khóa gửi lại (UUID do client tạo); NULL với bản ghi từ seed/thiết lập ban đầu. */
+    idempotencyKey: text("idempotency_key").unique(),
     archivedAt: integer("archived_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -506,6 +521,13 @@ export const periodSnapshots = sqliteTable(
         + ${t.advanceIn} - ${t.advanceOut} + ${t.rolloverIn} - ${t.rolloverOut}`,
     ),
     check("period_snapshots_remaining", sql`${t.remaining} = ${t.adjustedLimit} - ${t.spent}`),
+    check(
+      "period_snapshots_integers",
+      sql`${yenRangeCheck(t.base)} AND ${yenRangeCheck(t.adjustments)} AND ${yenRangeCheck(t.transferIn)}
+        AND ${yenRangeCheck(t.transferOut)} AND ${yenRangeCheck(t.advanceIn)} AND ${yenRangeCheck(t.advanceOut)}
+        AND ${yenRangeCheck(t.rolloverIn)} AND ${yenRangeCheck(t.rolloverOut)}
+        AND ${yenRangeCheck(t.adjustedLimit)} AND ${yenRangeCheck(t.spent)} AND ${yenRangeCheck(t.remaining)}`,
+    ),
     uniqueIndex("period_snapshots_period_category")
       .on(t.periodId, t.categoryId)
       .where(sql`${t.categoryId} IS NOT NULL`),
@@ -539,6 +561,18 @@ export const periodReviewFlags = sqliteTable(
     check("period_review_flags_reason", sql`${t.reason} IN (${inList(REVIEW_FLAG_REASONS)})`),
     index("period_review_flags_period_idx").on(t.periodId, t.resolvedAt),
   ],
+);
+
+/**
+ * Cờ bảo trì cho thao tác xóa toàn bộ dữ liệu nghiệp vụ (`pnpm db:seed --reset`, test).
+ * Trigger "chỉ thêm" của `budget_movements`/`period_snapshots` (SEC-6, migration 0004) chỉ cho
+ * DELETE khi bảng này có dòng; hàm reset chèn dòng, xóa, rồi xóa dòng trong CÙNG transaction.
+ * Ứng dụng không bao giờ ghi bảng này.
+ */
+export const ledgerResetGuard = sqliteTable(
+  "ledger_reset_guard",
+  { id: integer("id").primaryKey() },
+  (t) => [check("ledger_reset_guard_singleton", sql`${t.id} = 1`)],
 );
 
 // ---------------------------------------------------------------------------

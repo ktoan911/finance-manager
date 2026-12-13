@@ -50,6 +50,7 @@ describe("migration", () => {
       "budget_periods",
       "categories",
       "goals",
+      "ledger_reset_guard",
       "pay_schedule_history",
       "period_review_flags",
       "period_snapshots",

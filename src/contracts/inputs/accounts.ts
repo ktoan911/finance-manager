@@ -1,8 +1,17 @@
 import { z } from "zod";
 import { ZERO_YEN } from "@/domain/money";
-import { accountTypeSchema, idSchema, localDateSchema, nameSchema, yenSchema } from "../primitives";
+import {
+  accountTypeSchema,
+  idSchema,
+  idempotencyKeySchema,
+  localDateSchema,
+  nameSchema,
+  yenSchema,
+} from "../primitives";
 
 export const createAccountInputSchema = z.object({
+  /** FND-3/D5: gửi lại cùng khóa → trả tài khoản gốc, không tạo trùng (tránh nhân đôi số dư đầu). */
+  idempotencyKey: idempotencyKeySchema,
   name: nameSchema,
   type: accountTypeSchema,
   /** Số dư tại `openingDate` (thẻ tín dụng: âm = dư nợ). */

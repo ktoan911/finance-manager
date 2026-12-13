@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   categoryKindSchema,
   idSchema,
+  idempotencyKeySchema,
   nameSchema,
   nonNegativeYenSchema,
   rolloverPolicySchema,
@@ -10,6 +11,8 @@ import {
 
 export const createCategoryInputSchema = z
   .object({
+    /** FND-3/D5: gửi lại cùng khóa → trả danh mục gốc, không tạo trùng. */
+    idempotencyKey: idempotencyKeySchema,
     name: nameSchema,
     kind: categoryKindSchema,
     /** Bắt buộc với danh mục chi, bỏ trống với danh mục thu. */

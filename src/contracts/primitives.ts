@@ -3,7 +3,13 @@
  * Output của các schema tiền là `Yen` (đã kiểm phạm vi D3), ngày là `LocalDate` (D4).
  */
 import { z } from "zod";
-import { isLocalDate, type LocalDate } from "@/domain/dates";
+import {
+  isBusinessDate,
+  isLocalDate,
+  MAX_BUSINESS_YEAR,
+  MIN_BUSINESS_YEAR,
+  type LocalDate,
+} from "@/domain/dates";
 import { isYen, parseYenInput, type Yen } from "@/domain/money";
 import {
   ACCOUNT_TYPES,
@@ -60,6 +66,14 @@ export const nonZeroYenSchema = z.preprocess(
 // ---------------------------------------------------------------------------
 
 export const localDateSchema = z
+  .string({ error: "Ngày không hợp lệ" })
+  .refine(isBusinessDate, {
+    message: `Ngày phải có dạng YYYY-MM-DD, có thật và trong năm ${MIN_BUSINESS_YEAR}–${MAX_BUSINESS_YEAR}`,
+  })
+  .transform((v) => v as LocalDate);
+
+/** Ngày kỹ thuật (1900–2200): chỉ cho đầu mút `endExclusive` được tính từ ngày nghiệp vụ (có thể vượt 1 ngày). */
+export const rangeEdgeDateSchema = z
   .string({ error: "Ngày không hợp lệ" })
   .refine(isLocalDate, { message: "Ngày phải có dạng YYYY-MM-DD và có thật" })
   .transform((v) => v as LocalDate);
