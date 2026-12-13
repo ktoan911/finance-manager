@@ -2,9 +2,8 @@ import "server-only";
 import type { AlertThresholdVM, AlertVM, CategoryRuleVM } from "@/contracts/wave3/rules";
 import { getDb } from "@/db/client";
 import { requireOwner } from "@/server/auth/require-owner";
-import { getClock, getToday } from "@/server/clock";
-import { withWriteTransaction } from "@/server/repo";
-import { refreshAlerts } from "@/server/repo/alerts";
+import { getToday } from "@/server/clock";
+import { computeAlerts } from "@/server/repo/alerts";
 import { listRules, suggestFromRules, listRuleRows, rulesForAccount } from "@/server/repo/rules";
 import { categoryRef } from "@/server/repo/views";
 import * as s from "@/db/schema";
@@ -22,14 +21,13 @@ export async function getCategoryRules(): Promise<CategoryRuleVM[]> {
 }
 
 /**
- * Cảnh báo hiện hành của kỳ ngân sách đang chạy + danh sách ngưỡng. Số liệu tính lại từ engine D6; sự kiện
- * `alert_events` được đồng bộ idempotent (UNIQUE ngưỡng × kỳ) nên gọi lặp/song song không sinh trùng.
+ * Cảnh báo hiện hành của kỳ ngân sách đang chạy + danh sách ngưỡng. Chỉ đọc: số liệu tính thuần từ dữ liệu
+ * (engine D6, dự báo dòng tiền D7); render trang không ghi `alert_events`. Ẩn/hiện lại bằng action
+ * `dismissAlert`/`restoreAlert`.
  */
 export async function getAlerts(): Promise<AlertsVM> {
   await requireOwner();
-  const today = getToday();
-  const now = getClock().now().getTime();
-  return withWriteTransaction(await getDb(), (tx) => refreshAlerts(tx, today, now));
+  return computeAlerts(await getDb(), getToday());
 }
 
 /**

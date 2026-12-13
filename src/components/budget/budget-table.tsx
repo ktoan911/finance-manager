@@ -46,7 +46,9 @@ function Remaining({
         {formatYen(line.remaining)}
       </span>
       {line.remaining < 0 || status.tone === "muted" ? (
-        <span className={cn("text-caption font-semibold whitespace-nowrap", TONE[status.tone])}>{status.text}</span>
+        <span className={cn("text-caption font-semibold whitespace-nowrap", TONE[status.tone])}>
+          {status.text}
+        </span>
       ) : null}
     </span>
   );

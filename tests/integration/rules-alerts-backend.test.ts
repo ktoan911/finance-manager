@@ -23,6 +23,7 @@ vi.mock("@/server/auth/require-owner", () => {
 import * as rulesActions from "@/server/actions/rules";
 import * as rulesQueries from "@/server/queries/rules";
 import * as budgetQueries from "@/server/queries/budget";
+import * as cashflowQueries from "@/server/queries/cashflow";
 import { evaluateThreshold } from "@/server/repo/alerts";
 
 const TODAY = "2026-12-13";
@@ -242,17 +243,15 @@ describe("quy tắc gợi ý danh mục", () => {
       mapping: "{}",
       rowCount: 1,
     });
-    await t.db
-      .insert(w3.importRows)
-      .values({
-        batchId: "b1",
-        line: 2,
-        raw: "[]",
-        date: "2026-12-01",
-        signedAmount: -1,
-        status: "new",
-        suggestedByRuleId: r.id,
-      });
+    await t.db.insert(w3.importRows).values({
+      batchId: "b1",
+      line: 2,
+      raw: "[]",
+      date: "2026-12-01",
+      signedAmount: -1,
+      status: "new",
+      suggestedByRuleId: r.id,
+    });
     expect(await rulesActions.deleteCategoryRule({ id: r.id })).toMatchObject({ ok: true });
     expect((await t.db.select().from(w3.importRows))[0]?.suggestedByRuleId).toBeNull();
   });
@@ -376,7 +375,7 @@ describe("cảnh báo theo ngưỡng", () => {
     });
   });
 
-  it("đánh giá theo số liệu của engine ngân sách; kỳ hiện hành; không sinh trùng khi gọi lặp/song song", async () => {
+  it("đánh giá theo số liệu của engine ngân sách; getAlerts chỉ đọc, không ghi alert_events", async () => {
     const dining = await line(FX.categories.dining);
     expect(dining.spent).toBeGreaterThan(0);
     expect(dining.adjustedLimit).toBeGreaterThan(0);
@@ -391,39 +390,171 @@ describe("cảnh báo theo ngưỡng", () => {
       spent: dining.spent,
       adjustedLimit: dining.adjustedLimit,
       level: expect.stringMatching(/reached|exceeded/),
+      dismissed: false,
+      alertKey: expect.stringMatching(/^.+:\d{4}-\d{2}-\d{2}$/),
     });
-    expect(by(low.id).firstReachedAt).not.toBeNull();
     expect(by(low.id).period.status).toBe("open");
     expect(by(high.id)).toMatchObject({ level: "below", firstReachedAt: null });
     expect(by(amt.id).level).toBe("reached");
     expect(by(total.id).level).toBe("exceeded");
     expect(by(low.id).usedPct).toBeCloseTo((dining.spent / dining.adjustedLimit) * 100, 0);
-
     const many = await Promise.all([
       rulesQueries.getAlerts(),
       rulesQueries.getAlerts(),
       rulesQueries.getAlerts(),
     ]);
     expect(many.every((m) => m.alerts.length === 4)).toBe(true);
-    const events = await t.db.select().from(w3.alertEvents);
-    expect(events.map((e) => e.thresholdId).sort()).toEqual([low.id, amt.id, total.id].sort());
-    // mốc đạt lần đầu giữ nguyên
-    const again = await rulesQueries.getAlerts();
-    expect(again.alerts.find((a) => a.threshold.id === low.id)?.firstReachedAt).toBe(
-      by(low.id).firstReachedAt,
-    );
+    expect(await t.db.select().from(w3.alertEvents)).toHaveLength(0); // render không ghi
   });
 
-  it("tắt ngưỡng → không còn cảnh báo và sự kiện bị dọn; xóa ngưỡng xóa sự kiện", async () => {
+  it("dismissAlert: ẩn ở đúng mức, idempotent, restore hiện lại; mức đổi thì hiện lại", async () => {
     const low = await th({ value: 1 });
-    await rulesQueries.getAlerts();
+    const key = (await rulesQueries.getAlerts()).alerts[0]!.alertKey!;
+    const d1 = await rulesActions.dismissAlert({
+      alertKey: key,
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(d1).toMatchObject({
+      ok: true,
+      data: { dismissed: true, firstReachedAt: expect.any(Number) },
+    });
+    const d2 = await rulesActions.dismissAlert({
+      alertKey: key,
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(d2).toMatchObject({ ok: true, replayed: true, data: { dismissed: true } });
+    const par = await Promise.all(
+      [1, 2, 3].map(() =>
+        rulesActions.dismissAlert({ alertKey: key, idempotencyKey: crypto.randomUUID() }),
+      ),
+    );
+    expect(par.every((r) => r.ok)).toBe(true);
+    expect(await t.db.select().from(w3.alertEvents)).toHaveLength(1);
+    expect((await rulesQueries.getAlerts()).alerts[0]?.dismissed).toBe(true);
+    // Mức đổi (chi nhiều hơn → hết hạn mức) → hiện lại
+    await t.db.update(w3.alertEvents).set({ level: "reached" });
+    await t.db
+      .update(w3.alertThresholds)
+      .set({ value: 1 })
+      .where(eq(w3.alertThresholds.id, low.id));
+    const lvl = (await rulesQueries.getAlerts()).alerts[0]!;
+    if (lvl.level !== "reached") expect(lvl.dismissed).toBe(false);
+    await t.db.update(w3.alertEvents).set({ level: lvl.level as "reached" });
+    expect(
+      await rulesActions.restoreAlert({ alertKey: key, idempotencyKey: crypto.randomUUID() }),
+    ).toMatchObject({ ok: true, data: { dismissed: false } });
+    expect(
+      await rulesActions.restoreAlert({ alertKey: key, idempotencyKey: crypto.randomUUID() }),
+    ).toMatchObject({ ok: true, replayed: true });
+  });
+
+  it("dismissAlert: chặn cảnh báo chưa đạt, khóa sai, kỳ khác, ngưỡng không có", async () => {
+    const high = await th({ value: 1000 });
+    const k = (await rulesQueries.getAlerts()).alerts[0]!.alertKey!;
+    const id = () => crypto.randomUUID();
+    expect(await rulesActions.dismissAlert({ alertKey: k, idempotencyKey: id() })).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    expect(
+      await rulesActions.dismissAlert({ alertKey: "bad", idempotencyKey: id() }),
+    ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+    expect(
+      await rulesActions.dismissAlert({ alertKey: "zzz:2026-11-25", idempotencyKey: id() }),
+    ).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    expect(
+      await rulesActions.dismissAlert({ alertKey: `${high.id}:2020-01-01`, idempotencyKey: id() }),
+    ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    expect(await rulesActions.dismissAlert({ alertKey: k, idempotencyKey: "x" })).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION" },
+    });
+    expect(await t.db.select().from(w3.alertEvents)).toHaveLength(0);
+  });
+
+  it("cảnh báo số dư thấp nhất dự kiến dưới ngưỡng (scope cashflow)", async () => {
+    const cf = await cashflowQueries.getCashflow({});
+    const lowest = cf.lowestPoint;
+    const cash = (value: number) =>
+      th({ scope: "cashflow", categoryId: null, thresholdType: "amount", value });
+    const over = await cash(lowest.balance + 1);
+    const equal = await cash(lowest.balance);
+    const under = await cash(Math.max(1, lowest.balance - 1));
+    const res = await rulesQueries.getAlerts();
+    const by = (id: string) => res.alerts.find((a) => a.threshold.id === id)!;
+    expect(by(over.id)).toMatchObject({
+      level: "exceeded",
+      spent: 1,
+      adjustedLimit: null,
+      usedPct: null,
+      lowestProjected: lowest,
+    });
+    if (lowest.balance > 0) {
+      expect(by(equal.id)).toMatchObject({ level: "reached", spent: 0 });
+      expect(by(under.id).level).toBe("below");
+    }
+    expect(by(over.id).threshold).toMatchObject({
+      scope: "cashflow",
+      category: null,
+      thresholdType: "amount",
+    });
+    const dis = await rulesActions.dismissAlert({
+      alertKey: by(over.id).alertKey!,
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(dis).toMatchObject({ ok: true, data: { dismissed: true } });
+  });
+
+  it("scope cashflow chỉ nhận ngưỡng tiền, không danh mục; trùng thì CONFLICT, khác scope total thì không trùng", async () => {
+    expect(
+      await rulesActions.createAlertThreshold({
+        scope: "cashflow",
+        thresholdType: "percent",
+        value: 50,
+      }),
+    ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+    expect(
+      await rulesActions.createAlertThreshold({
+        scope: "cashflow",
+        categoryId: FX.categories.dining,
+        thresholdType: "amount",
+        value: 50,
+      }),
+    ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+    expect(
+      await rulesActions.createAlertThreshold({
+        scope: "cashflow",
+        thresholdType: "amount",
+        value: 50_000,
+      }),
+    ).toMatchObject({ ok: true });
+    expect(
+      await rulesActions.createAlertThreshold({
+        scope: "cashflow",
+        thresholdType: "amount",
+        value: 50_000,
+      }),
+    ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    expect(
+      await rulesActions.createAlertThreshold({
+        scope: "total",
+        thresholdType: "amount",
+        value: 50_000,
+      }),
+    ).toMatchObject({ ok: true });
+  });
+
+  it("tắt ngưỡng → không còn cảnh báo; ẩn xong rồi xóa ngưỡng thì sự kiện bị xóa theo", async () => {
+    const low = await th({ value: 1 });
+    const key = (await rulesQueries.getAlerts()).alerts[0]!.alertKey!;
+    await rulesActions.dismissAlert({ alertKey: key, idempotencyKey: crypto.randomUUID() });
     expect(await t.db.select().from(w3.alertEvents)).toHaveLength(1);
     await rulesActions.updateAlertThreshold({ id: low.id, enabled: false });
-    const off = await rulesQueries.getAlerts();
-    expect(off.alerts[0]).toMatchObject({ level: "below", firstReachedAt: null });
-    expect(await t.db.select().from(w3.alertEvents)).toHaveLength(0);
-    await rulesActions.updateAlertThreshold({ id: low.id, enabled: true });
-    await rulesQueries.getAlerts();
+    expect((await rulesQueries.getAlerts()).alerts[0]).toMatchObject({
+      level: "below",
+      firstReachedAt: null,
+      dismissed: false,
+    });
     await rulesActions.deleteAlertThreshold({ id: low.id });
     expect(await t.db.select().from(w3.alertEvents)).toHaveLength(0);
   });

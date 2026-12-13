@@ -593,6 +593,20 @@ describe("combineBudgetPreviews", () => {
     );
   });
 
+  it("negative unassigned does not block a plan that only lowers allocations", () => {
+    const poor = baseState({ income: { amount: yen(0), source: "none" } });
+    const lower = combineBudgetPreviews(poor, [
+      previewEnvelope(poor, { envelopes: [{ categoryId: "eat", limit: yen(20000) }] }),
+    ]);
+    expect(lower.unassignedAfter).toBe(-125000);
+    expect(lower.issues.map((i) => i.code)).not.toContain("over_source");
+    expect(lower.canApply).toBe(true);
+    const raise = combineBudgetPreviews(poor, [
+      previewEnvelope(poor, { envelopes: [{ categoryId: "eat", limit: yen(30001) }] }),
+    ]);
+    expect(raise.canApply).toBe(false);
+  });
+
   it("closed periods cannot change base limits but may hold goals; not-created periods flag creation", () => {
     const closed = baseState({ periodStatus: "closed" });
     const env = previewEnvelope(closed, { envelopes: [{ categoryId: "eat", limit: yen(31000) }] });
@@ -715,7 +729,9 @@ describe("combineBudgetPreviews", () => {
         plan.rows.reduce((s, r) => s + r.delta, 0),
       );
       if (plan.canApply) {
-        expect(plan.unassignedAfter).toBeGreaterThanOrEqual(0);
+        expect(plan.unassignedAfter >= 0 || plan.unassignedAfter >= plan.unassignedBefore).toBe(
+          true,
+        );
         expect(plan.rows.every((r) => r.status !== "conflict")).toBe(true);
       }
     }
