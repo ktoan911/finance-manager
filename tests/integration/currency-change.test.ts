@@ -295,6 +295,7 @@ describe("D18: đổi đơn vị tiền", () => {
         await saveSavingsScenario({
           idempotencyKey: key(),
           name: "Tiết kiệm",
+          computedCurrency: "JPY",
           calc: {
             startDate: TODAY,
             horizonMonths: 12,

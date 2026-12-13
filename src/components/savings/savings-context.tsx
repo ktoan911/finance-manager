@@ -124,7 +124,7 @@ export function SavingsProvider({
       result,
       resultKey,
       setResult,
-      stale: result !== null && currentKey !== resultKey,
+      stale: result !== null && (currentKey !== resultKey || result.currency !== currency),
       hydrated,
     }),
     [today, currency, draft, setDraft, result, resultKey, setResult, currentKey, hydrated],

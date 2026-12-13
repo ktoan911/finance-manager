@@ -132,14 +132,25 @@ test.describe("Luồng đầy đủ trên desktop", () => {
     await dialog.getByRole("button", { name: "Lưu kịch bản" }).click();
     await expect(dialog).toBeHidden();
 
-    await changeCurrency(page, "relabel");
-    await page.goto("/tiet-kiem");
+    const settingsTab = await page.context().newPage();
+    try {
+      await changeCurrency(settingsTab, "relabel");
+    } finally {
+      await settingsTab.close();
+    }
+    await page.getByRole("button", { name: "Lưu kịch bản" }).click();
+    await dialog.getByLabel("Tên kịch bản").fill(`${name} từ tab cũ`);
+    await dialog.getByRole("button", { name: "Lưu kịch bản" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Đơn vị tiền của sổ vừa thay đổi");
+    await dialog.getByRole("button", { name: "Về Máy tính để tính lại" }).click();
     const dongInput = page.getByLabel("Số tiền ban đầu (VND)");
     await expect(dongInput.locator("..").getByText("₫", { exact: true })).toBeVisible();
     await expect(page.getByText("Nhập số nguyên đồng.", { exact: true })).toBeVisible();
     await dongInput.fill("１２３.０００ ₫");
     await dongInput.blur();
     await expect(dongInput).toHaveValue("123.000");
+    await page.getByRole("button", { name: "Tính và so sánh" }).click();
+    await expect(page.getByTestId("kpi-final")).toContainText("₫");
 
     await page.getByRole("link", { name: "Tính ngược" }).click();
     const target = page.getByLabel("Mục tiêu (VND)");

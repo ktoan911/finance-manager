@@ -215,6 +215,7 @@ export function SavedView({
           open={saveOpen}
           onOpenChange={setSaveOpen}
           calc={current}
+          computedCurrency={result.currency}
           goals={overview.goals}
           defaultGoalId={draft.goalId}
           save={actions.save}

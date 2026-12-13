@@ -265,6 +265,7 @@ describe("bảng lãi, kịch bản, nhắc", () => {
     const input = {
       idempotencyKey: key,
       name: "Du lịch",
+      computedCurrency: "JPY" as const,
       goalId: FX.goals.travel,
       calc: calc({ rateTableId: tableVm.id, target: 1_100_000 }),
     };
@@ -345,6 +346,7 @@ describe("D18: đơn vị tiền", () => {
       await actions.saveSavingsScenario({
         idempotencyKey: crypto.randomUUID(),
         name: "Bản yên",
+        computedCurrency: "JPY",
         calc: calc(),
       }),
     );
@@ -368,6 +370,7 @@ describe("D18: đơn vị tiền", () => {
       await actions.saveSavingsScenario({
         idempotencyKey: crypto.randomUUID(),
         name: "Bản đồng",
+        computedCurrency: vm.currency,
         calc: calc(),
       }),
     );

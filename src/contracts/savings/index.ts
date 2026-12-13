@@ -8,6 +8,7 @@
 import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
 import type { Currency, Yen } from "@/domain/money";
+import { currencySchema } from "../inputs/settings";
 import {
   idSchema,
   idempotencyKeySchema,
@@ -17,7 +18,7 @@ import {
   positiveYenSchema,
 } from "../primitives";
 
-export const SAVINGS_MODEL_VERSION = "D15a-2";
+export const SAVINGS_MODEL_VERSION = "D15a-3";
 
 export const COMPOUNDING_VALUES = ["none", "monthly", "semiannual", "annual"] as const;
 export const MATURITY_VALUES = [
@@ -58,7 +59,13 @@ export const taxRatePpmSchema = int(
 export const termMonthsSchema = int(1, 120, "Nhập kỳ hạn lớn hơn 0 (tối đa 120 tháng).");
 export const horizonMonthsSchema = int(1, 600, "Tầm nhìn từ 1 đến 600 tháng.");
 
-export const termRateSchema = z.object({ termMonths: termMonthsSchema, ratePpm: ratePpmSchema });
+export const termRateSchema = z.object({
+  termMonths: termMonthsSchema,
+  ratePpm: ratePpmSchema,
+  compounding: z.enum(COMPOUNDING_VALUES).optional(),
+  interimPayoutMonths: termMonthsSchema.nullish(),
+  onMaturity: z.enum(MATURITY_VALUES).optional(),
+});
 
 export const taxInputSchema = z
   .object({
@@ -208,6 +215,7 @@ export const saveScenarioInputSchema = z.object({
   note: optionalTextSchema(500),
   goalId: idSchema.nullish(),
   calc: savingsCalcInputSchema,
+  computedCurrency: currencySchema,
 });
 export type SaveScenarioInput = z.input<typeof saveScenarioInputSchema>;
 

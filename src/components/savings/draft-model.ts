@@ -15,6 +15,7 @@ import type {
 import { parsePercentToPpm, ppmToInput } from "@/contracts/savings/labels";
 import { addMonths, isBusinessDate, parseLocalDate, type LocalDate } from "@/domain/dates";
 import { contributionDates, monthlyDate } from "@/domain/savings/schedule";
+import type { TermRate } from "@/domain/savings/types";
 import { formatMoney, MAX_ABS_YEN, parseMoneyInput, type Currency } from "@/domain/money";
 
 export interface SavingsDraft {
@@ -36,7 +37,7 @@ export interface SavingsDraft {
   interimPayoutMonths: string;
   onMaturity: MaturityValue;
   interestBaseUnit: string;
-  termRates: { termMonths: number; ratePpm: number }[];
+  termRates: TermRate[];
   autoFitTerm: boolean;
   singleBookMode: "common_end" | "per_contribution";
   taxKind: TaxKind;
@@ -118,7 +119,13 @@ export function applyRateTable(
     interestBaseUnit: String(table.interestBaseUnit),
     termRates: table.rows
       .filter((r) => r.termMonths !== row.termMonths)
-      .map((r) => ({ termMonths: r.termMonths, ratePpm: r.ratePpm })),
+      .map(({ termMonths, ratePpm, compounding, interimPayoutMonths, onMaturity }) => ({
+        termMonths,
+        ratePpm,
+        compounding,
+        interimPayoutMonths,
+        onMaturity,
+      })),
   };
 }
 
@@ -449,8 +456,11 @@ export function draftFromInput(input: SavingsCalcInput, base: SavingsDraft): Sav
     onMaturity: (p.onMaturity as MaturityValue | undefined) ?? "rollover_principal_and_interest",
     interestBaseUnit: num(p.interestBaseUnit ?? 1),
     termRates: (p.termRates ?? []).map((t) => ({
+      ...t,
       termMonths: Number(t.termMonths),
       ratePpm: Number(t.ratePpm),
+      interimPayoutMonths:
+        t.interimPayoutMonths == null ? t.interimPayoutMonths : Number(t.interimPayoutMonths),
     })),
     autoFitTerm: Boolean(input.autoFitTerm),
     singleBookMode: input.singleBookMode ?? "common_end",

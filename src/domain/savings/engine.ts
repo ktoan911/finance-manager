@@ -7,7 +7,9 @@ import { taxInterest, type TaxProfile } from "./tax";
 import {
   assertSavingsInput,
   COMPOUNDING_MONTHS,
+  resolveTerm,
   type DepositProduct,
+  type DepositTerm,
   type EarlyBreak,
   type InterestPayment,
   type MonthRow,
@@ -15,6 +17,7 @@ import {
   type SavingsInput,
   type StrategyKey,
   type StrategyResult,
+  type TermRate,
   type Valuation,
 } from "./types";
 import { annualYieldPpm } from "./yield";
@@ -188,32 +191,29 @@ export function pickTerm(
   open: LocalDate,
   end: LocalDate,
   autoFit: boolean,
-): { termMonths: number; ratePpm: RatePpm } {
-  const own = { termMonths: product.termMonths, ratePpm: product.ratePpm };
-  if (!autoFit) return own;
-  let best: { termMonths: number; ratePpm: RatePpm } | null = null;
-  for (const c of [own, ...(product.termRates ?? [])]) {
+): DepositTerm {
+  if (!autoFit) return resolveTerm(product, product);
+  let best: TermRate | null = null;
+  for (const c of [product, ...(product.termRates ?? [])]) {
     if (addMonths(open, c.termMonths) > end) continue;
     if (
       best === null ||
       c.ratePpm > best.ratePpm ||
       (c.ratePpm === best.ratePpm && c.termMonths > best.termMonths)
     ) {
-      best = { termMonths: c.termMonths, ratePpm: c.ratePpm };
+      best = c;
     }
   }
-  return best ?? own;
+  return resolveTerm(product, best ?? product);
 }
 
 // ---------------------------------------------------------------------------
 // Mô phỏng
 // ---------------------------------------------------------------------------
 
-interface TermLot {
+interface TermLot extends DepositTerm {
   open: LocalDate;
   principal: number;
-  termMonths: number;
-  ratePpm: RatePpm;
   origin: "deposit" | "rollover";
   rolledFromId: string | null;
 }
@@ -244,11 +244,11 @@ function runTermLots(sim: Sim, seeds: TermLot[]): void {
   const product = input.product;
   const autoFit = input.autoFitTerm ?? false;
   const baseUnit = product.interestBaseUnit ?? 1;
-  const compoundMonths = COMPOUNDING_MONTHS[product.compounding];
-  const interim = product.interimPayoutMonths ?? null;
   const queue = [...seeds];
   for (let q = 0; q < queue.length; q++) {
     const lot = queue[q]!;
+    const compoundMonths = COMPOUNDING_MONTHS[lot.compounding];
+    const interim = lot.interimPayoutMonths ?? null;
     const id = `b${++sim.seq}`;
     const maturity = addMonths(lot.open, lot.termMonths);
     const run = runAccount({
@@ -301,7 +301,7 @@ function runTermLots(sim: Sim, seeds: TermLot[]): void {
     sim.common.push(...run.payments);
     if (maturity < end) {
       const finalNet = run.payout - lot.principal;
-      if (product.onMaturity === "rollover_principal_and_interest") {
+      if (lot.onMaturity === "rollover_principal_and_interest") {
         book.rolledOver = book.payout;
         const t = pickTerm(product, maturity, end, autoFit);
         queue.push({
@@ -312,7 +312,7 @@ function runTermLots(sim: Sim, seeds: TermLot[]): void {
           rolledFromId: id,
         });
         sim.rolled = true;
-      } else if (product.onMaturity === "rollover_principal") {
+      } else if (lot.onMaturity === "rollover_principal") {
         book.rolledOver = yen(lot.principal);
         book.toOrdinary = yen(finalNet);
         if (finalNet > 0) sim.ordinaryInflows.push({ date: maturity, amount: finalNet });
