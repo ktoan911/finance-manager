@@ -54,12 +54,14 @@ import { authClient } from "@/lib/auth-client";
 import { fmtDateFull } from "@/lib/ui/format";
 import { ROLLOVER_UI } from "@/lib/ui/labels";
 import { cn } from "@/lib/utils";
+import { CurrencySection, type ChangeCurrencyAction } from "./currency-section";
 
 export interface SettingsActions {
   updateSettings: (input: UpdateSettingsInput) => Promise<Result<UpdateSettingsResult>>;
   createCategory: (input: CreateCategoryInput) => Promise<Result<CategoryResult>>;
   updateCategory: (input: UpdateCategoryInput) => Promise<Result<CategoryResult>>;
   archiveCategory: (input: ArchiveCategoryInput) => Promise<Result<CategoryResult>>;
+  changeCurrency: ChangeCurrencyAction;
 }
 
 const section = "flex flex-col gap-4 rounded-xl border border-border bg-card p-4 lg:p-6";
@@ -528,7 +530,20 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
           Giao diện và vùng
         </h2>
         <ThemePicker />
-        <p className="text-sm text-muted-foreground">Tiếng Việt · JPY · Asia/Tokyo</p>
+        <p className="text-sm text-muted-foreground">Tiếng Việt · Giờ Tokyo</p>
+        <CurrencySection
+          currency={vm.settings.currency}
+          changeCurrency={actions.changeCurrency}
+          samples={[
+            ...vm.categories
+              .filter((c) => !c.archived && c.defaultLimit != null && c.defaultLimit > 0)
+              .slice(0, 3)
+              .map((c) => ({ label: `Hạn mức ${c.name}`, amount: c.defaultLimit as number })),
+            ...(vm.settings.reserveAmount > 0
+              ? [{ label: "Tiền dự phòng", amount: vm.settings.reserveAmount }]
+              : []),
+          ]}
+        />
       </section>
 
       <section className={section} aria-labelledby="du-lieu">

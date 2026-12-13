@@ -27,6 +27,25 @@ const COLOR_ACTUAL = "var(--chart-1)";
 const COLOR_FORECAST = "var(--forecast)";
 
 /**
+ * UI-13: nhãn "Ngày lương" có nền `--card` và được vẽ sau đường chọn ngày, nên đường đứt của ngày
+ * đang chọn không cắt qua chữ. Đặt sát bên trái đường ngày lương, ở mép trên vùng vẽ.
+ */
+function PaydayLabel({ viewBox, text }: { viewBox?: { x?: number; y?: number }; text: string }) {
+  if (!viewBox || viewBox.x === undefined || viewBox.y === undefined) return null;
+  const w = text.length * 6.4 + 12;
+  const x = viewBox.x - w - 4;
+  const y = viewBox.y + 2;
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={20} rx={4} fill="var(--card)" />
+      <text x={x + w / 2} y={y + 14} textAnchor="middle" fontSize={12} fill="var(--foreground)">
+        {text}
+      </text>
+    </g>
+  );
+}
+
+/**
  * Nhãn điểm thấp nhất có nền `--card`, đặt về phía còn trống: bên trái chấm khi ngày thấp nhất
  * nằm trước ngày lương (đường dọc ở bên phải), ngược lại bên phải (UI-8).
  */
@@ -173,26 +192,22 @@ export function BalanceChart({
             tickCount={small ? 4 : 5}
           />
           <ReferenceLine y={0} stroke="var(--input)" strokeWidth={1.5} />
-          {paydayInData ? (
-            <ReferenceLine
-              x={nextPayday}
-              stroke="var(--foreground)"
-              strokeWidth={1.5}
-              label={{
-                value: `Ngày lương · ${fmtDate(nextPayday, today)}`,
-                position: "insideTopRight",
-                fontSize: 12,
-                fill: "var(--foreground)",
-                offset: 4,
-              }}
-            />
-          ) : null}
           {selectedDate ? (
             <ReferenceLine
               x={selectedDate}
               stroke="var(--forecast)"
               strokeDasharray="2 3"
               strokeWidth={1}
+            />
+          ) : null}
+          {paydayInData ? (
+            <ReferenceLine
+              x={nextPayday}
+              stroke="var(--foreground)"
+              strokeWidth={1.5}
+              label={(props: { viewBox?: { x?: number; y?: number } }) => (
+                <PaydayLabel viewBox={props.viewBox} text={`Ngày lương · ${fmtDate(nextPayday, today)}`} />
+              )}
             />
           ) : null}
           <Tooltip

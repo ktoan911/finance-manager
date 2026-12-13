@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { AccountType, RolloverPolicy, TransactionType } from "@/contracts";
+import type { Currency } from "@/domain/money";
 
 /** Nhãn theo copy-vi (ưu tiên hơn nhãn mặc định trong contracts). */
 export const ACCOUNT_TYPE_UI: Record<AccountType, { label: string; icon: LucideIcon }> = {
@@ -64,3 +65,9 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
 export function categoryIcon(name: string): LucideIcon {
   return CATEGORY_ICONS[name] ?? Tag;
 }
+
+/** Tên đầy đủ của đơn vị tiền (copy-vi-currency). */
+export const CURRENCY_NAMES: Record<Currency, string> = {
+  JPY: "Yên Nhật (JPY)",
+  VND: "Đồng Việt Nam (VND)",
+};
