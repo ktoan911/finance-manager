@@ -1,0 +1,7 @@
+## Chung cho mọi backend Đợt 2/3
+- Đọc: `docs/spec/so-tien-spec.md` mục 4, 6, 7; `docs/decisions.md` (toàn bộ, nhất là D5–D7, D6a, D13, D14); `docs/wave23-data-model.md`; `docs/wave23-server-surface.md` (tên hàm đã chốt); `src/contracts/wave2|wave3/**`; README của các domain thuần trong `src/domain/{planning,import,reports,sharing,export,backup}`; `docs/calculation-rules.md`; `src/server/action-support.ts` cùng một action Đợt 1 làm mẫu.
+- Mẫu bắt buộc: `requireOwner*()` → Zod → domain thuần → repo trong **một** `withWriteTransaction` → `Result` → `revalidatePath`. Idempotency dựa vào UNIQUE + on conflict do nothing. Không chạy DB transaction ngoài hàng đợi ghi. Truy vấn phải tham số hóa. Lỗi không được lộ SQL.
+- Dùng hàm thuần đã có, không viết lại. Nếu cần sửa hàm thuần trong `src/domain/<x>` thì sửa tối thiểu và ghi trong báo cáo.
+- Frontend Đợt 2/3 đang có thể tạo stub ở cùng đường dẫn file. Bản của bạn là bản chính: viết đúng chữ ký trong server-surface.
+- Test: unit cho logic mới, cộng integration trên DB libSQL đã migrate (mẫu trong `tests/`). Gồm gửi lại cùng key, gửi song song, rollback khi lỗi giữa chừng, và chặn khi chưa đăng nhập.
+- Hoàn thành: `pnpm lint && pnpm typecheck && pnpm test && pnpm test:acceptance && pnpm build` qua. Seed (`pnpm db:seed --reset`) có thêm dữ liệu mẫu hư cấu cho phần của bạn nếu hợp lý; khi thêm thì phối hợp qua file `src/fixtures/seed-wave2.ts` hoặc `seed-wave3.ts` riêng. Commit trên nhánh của bạn rồi gửi `worker_done`.
