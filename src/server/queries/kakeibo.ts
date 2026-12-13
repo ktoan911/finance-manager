@@ -1,18 +1,17 @@
 import "server-only";
-/** STUB frontend Đợt 2: phản tư Kakeibo từ fixture (`src/fixtures/ui-wave2.ts`). */
-import type {
-  KakeiboReflectionVM,
-} from "@/contracts/wave2";
-import { isLocalDate, type LocalDate } from "@/domain/dates";
-import { buildFixture } from "@/fixtures";
-import { fixtureKakeiboVM } from "@/fixtures/ui-wave2";
+import type { KakeiboReflectionVM } from "@/contracts/wave2";
+import { getDb } from "@/db/client";
+import { isLocalDate } from "@/domain/dates";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
+import { reflectionVM } from "@/server/repo/kakeibo";
 
-export async function getKakeiboReflection(params: {
-  periodStart: LocalDate;
-}): Promise<KakeiboReflectionVM> {
+/** Kakeibo của kỳ chứa `periodStart` (bỏ trống/sai → kỳ hiện tại): câu hỏi, ghi chú, số liệu. */
+export async function getKakeiboReflection(
+  params: { periodStart?: string } = {},
+): Promise<KakeiboReflectionVM> {
   await requireOwner();
-  const fx = buildFixture(getToday());
-  return fixtureKakeiboVM(fx, isLocalDate(params.periodStart) ? params.periodStart : undefined);
+  const today = getToday();
+  const anchor = isLocalDate(params.periodStart) ? params.periodStart : today;
+  return reflectionVM(await getDb(), anchor, today);
 }

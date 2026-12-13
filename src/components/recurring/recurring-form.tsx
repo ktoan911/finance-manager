@@ -33,24 +33,18 @@ import { ACCOUNT_TYPE_UI } from "@/lib/ui/labels";
 import { cn } from "@/lib/utils";
 import { FREQUENCY_OPTIONS, WEEKDAYS } from "./labels";
 
-/** Tham số xem trước "Sửa cả chuỗi"/tạm dừng/tiếp tục/kết thúc (query `previewSeriesChange`). */
-export interface SeriesPreviewRequest {
-  ruleId: string;
-  fromOriginalDate: LocalDate;
-  mode?: "from_this" | "from_next";
-  action?: "update" | "pause" | "resume" | "end";
-  changes?: { amount?: number };
-}
+/** Tham số xem trước "Sửa cả chuỗi" (query `previewSeriesChange`, không ghi). */
+export type SeriesPreviewRequest = Omit<UpdateRecurringSeriesInput, "idempotencyKey" | "previewToken">;
 
 export interface RecurringActions {
   createRecurringRule: (i: CreateRecurringRuleInput) => Promise<Result<RecurringRuleResult>>;
   updateRecurringSeries: (i: UpdateRecurringSeriesInput) => Promise<Result<RecurringRuleResult>>;
-  modifyOccurrence: (i: ModifyOccurrenceInput) => Promise<Result<RecurringOccurrenceVM>>;
-  skipOccurrence: (i: OccurrenceRefInput) => Promise<Result<RecurringOccurrenceVM>>;
-  restoreOccurrence: (i: OccurrenceRefInput) => Promise<Result<RecurringOccurrenceVM>>;
-  pauseRecurringRule: (i: PauseRecurringRuleInput) => Promise<Result<RecurringRuleVM>>;
-  resumeRecurringRule: (i: ResumeRecurringRuleInput) => Promise<Result<RecurringRuleVM>>;
-  endRecurringRule: (i: EndRecurringRuleInput) => Promise<Result<RecurringRuleVM>>;
+  modifyOccurrence: (i: ModifyOccurrenceInput) => Promise<Result<RecurringRuleResult>>;
+  skipOccurrence: (i: OccurrenceRefInput) => Promise<Result<RecurringRuleResult>>;
+  restoreOccurrence: (i: OccurrenceRefInput) => Promise<Result<RecurringRuleResult>>;
+  pauseRecurringRule: (i: PauseRecurringRuleInput) => Promise<Result<RecurringRuleResult>>;
+  resumeRecurringRule: (i: ResumeRecurringRuleInput) => Promise<Result<RecurringRuleResult>>;
+  endRecurringRule: (i: EndRecurringRuleInput) => Promise<Result<RecurringRuleResult>>;
   previewSeriesChange: (p: SeriesPreviewRequest) => Promise<Result<SeriesChangePreviewVM>>;
 }
 
@@ -419,8 +413,8 @@ export function SeriesEditPanel({
         ruleId: rule.id,
         fromOriginalDate: fromDate,
         mode,
-        action: "update",
         changes: { amount: readYen(amount) ?? undefined },
+        keepModified,
       });
       if (r.ok) {
         setPreview(r.data);

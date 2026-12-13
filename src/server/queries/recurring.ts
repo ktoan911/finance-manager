@@ -1,52 +1,47 @@
 import "server-only";
-/**
- * STUB frontend Đợt 2 (docs/wave23-server-surface.md): trả view-model dựng từ fixture
- * (`src/fixtures/ui-wave2.ts`). Khi tích hợp, điều phối thay bằng bản của backend, giữ chữ ký.
- */
 import {
-  timeFilterSchema,
-  type TimeFilter,
-} from "@/contracts";
-import {
+  updateRecurringSeriesInputSchema,
   type RecurringListVM,
   type SeriesChangePreviewVM,
+  type UpdateRecurringSeriesInput,
 } from "@/contracts/wave2";
-import { isLocalDate, type LocalDate } from "@/domain/dates";
-import { buildFixture } from "@/fixtures";
-import { fixtureRecurringListVM, fixtureSeriesChangePreview } from "@/fixtures/ui-wave2";
-import { resolveTimeFilter } from "@/contracts";
+import { AppError, zodFieldErrors, type TimeFilter } from "@/contracts";
+import { getDb } from "@/db/client";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
+import { previewSeries } from "@/server/repo/recurring-ops";
+import { buildRecurringListVM } from "@/server/repo/recurring-views";
 
 export interface GetRecurringListParams {
-  /** Khoảng của bảng "Các lần trong khoảng"; bỏ trống = kỳ hiện tại. */
+  /** Dành cho tab Định kỳ giữ bộ lọc trên URL; danh sách luôn gồm mọi lịch chưa lưu trữ. */
   time?: TimeFilter;
 }
 
-/** Tab Định kỳ: các lịch, ba lần kế tiếp và mọi lần trong khoảng đang xem (`upcoming`). */
-export async function getRecurringList(params: GetRecurringListParams = {}): Promise<RecurringListVM> {
+/** Tab "Định kỳ": mọi lịch kèm ≥ 3 lần sắp tới và trạng thái từng lần. */
+export async function getRecurringList(
+  _params: GetRecurringListParams = {},
+): Promise<RecurringListVM> {
   await requireOwner();
-  const fx = buildFixture(getToday());
-  const parsed = params.time ? timeFilterSchema.safeParse(params.time) : undefined;
-  const range = parsed?.success ? resolveTimeFilter(parsed.data, { payDay: fx.payDay }) : undefined;
-  return fixtureRecurringListVM(fx, range);
+  return buildRecurringListVM(await getDb(), getToday());
 }
 
-export interface PreviewSeriesChangeParams {
-  ruleId: string;
-  /** Lần đang xem (ngày gốc). */
-  fromOriginalDate: LocalDate;
-  mode?: "from_this" | "from_next";
-  /** `update` = Sửa cả chuỗi; `pause`/`resume`/`end` = bảng ảnh hưởng của thao tác tương ứng. */
-  action?: "update" | "pause" | "resume" | "end";
-  changes?: { amount?: number };
-}
+export type PreviewSeriesChangeInput = Omit<
+  UpdateRecurringSeriesInput,
+  "idempotencyKey" | "previewToken"
+>;
 
-/** Xem trước "Sửa cả chuỗi"/tạm dừng/tiếp tục/kết thúc; `previewToken` gửi kèm khi lưu. */
+/** Xem trước "Sửa cả chuỗi" (không ghi). Trả `previewToken` để gửi kèm `updateRecurringSeries`. */
 export async function previewSeriesChange(
-  params: PreviewSeriesChangeParams,
-): Promise<SeriesChangePreviewVM | null> {
+  input: PreviewSeriesChangeInput,
+): Promise<SeriesChangePreviewVM> {
   await requireOwner();
-  if (!isLocalDate(params.fromOriginalDate)) return null;
-  return fixtureSeriesChangePreview(buildFixture(getToday()), params);
+  const parsed = updateRecurringSeriesInputSchema.safeParse({
+    ...input,
+    idempotencyKey: "00000000-0000-4000-8000-000000000000",
+    previewToken: "preview",
+  });
+  if (!parsed.success) {
+    throw new AppError("VALIDATION", "Dữ liệu chưa hợp lệ", zodFieldErrors(parsed.error));
+  }
+  return previewSeries(await getDb(), parsed.data, getToday());
 }

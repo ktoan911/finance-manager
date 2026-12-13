@@ -1,26 +1,39 @@
 import "server-only";
-/** STUB frontend Đợt 2: cấu hình phương pháp ngân sách từ fixture (`src/fixtures/ui-wave2.ts`). */
-import type {
-  BudgetMethodConfigVM,
-  IncomeBasisVM,
-} from "@/contracts/wave2";
-import { isLocalDate, type LocalDate } from "@/domain/dates";
-import { buildFixture } from "@/fixtures";
-import { fixtureBudgetMethodConfigs, fixtureIncomeBasis } from "@/fixtures/ui-wave2";
+import type { BudgetPeriodRefVM } from "@/contracts";
+import { BUDGET_METHODS, type BudgetMethodConfigVM, type IncomeBasisVM } from "@/contracts/wave2";
+import { getDb } from "@/db/client";
+import { isLocalDate } from "@/domain/dates";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
+import {
+  configVM,
+  incomeBasisVM,
+  loadMethodConfigs,
+  loadTemplateContext,
+} from "@/server/repo/budget-methods";
+import { budgetPeriodRefVM } from "@/server/repo/views";
 
-/** Cấu hình đã lưu của mọi phương pháp + nguồn thu nhập cơ sở của kỳ (D13.2). */
-export interface BudgetMethodConfigListVM {
-  configs: BudgetMethodConfigVM[];
+/** Cấu hình mọi phương pháp (đã lưu hoặc mặc định) kèm thu nhập cơ sở D13.2 của kỳ. */
+export interface BudgetMethodSettingsVM {
+  period: BudgetPeriodRefVM;
   income: IncomeBasisVM;
+  /** Một dòng cho mỗi phương pháp, theo thứ tự `BUDGET_METHODS`. */
+  configs: BudgetMethodConfigVM[];
 }
 
+/** Trang "Mẫu ngân sách": kỳ chứa `periodStart` (bỏ trống/sai → kỳ hiện tại). Không ghi gì. */
 export async function getBudgetMethodConfig(
-  params: { periodStart?: LocalDate } = {},
-): Promise<BudgetMethodConfigListVM> {
+  params: { periodStart?: string } = {},
+): Promise<BudgetMethodSettingsVM> {
   await requireOwner();
-  const fx = buildFixture(getToday());
-  const start = isLocalDate(params.periodStart) ? params.periodStart : undefined;
-  return { configs: fixtureBudgetMethodConfigs(fx), income: fixtureIncomeBasis(fx, start) };
+  const db = await getDb();
+  const today = getToday();
+  const anchor = isLocalDate(params.periodStart) ? params.periodStart : today;
+  const ctx = await loadTemplateContext(db, anchor);
+  const stored = await loadMethodConfigs(db);
+  return {
+    period: budgetPeriodRefVM(ctx.ds, ctx.period, today),
+    income: incomeBasisVM(ctx.income),
+    configs: BUDGET_METHODS.map((m) => configVM(m, stored.get(m), ctx.state)),
+  };
 }

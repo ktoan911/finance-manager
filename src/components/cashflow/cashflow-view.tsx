@@ -187,6 +187,7 @@ export function CashflowView({
           vm={vm}
           plan={plan}
           initialSource={initialSource}
+          range={recurringRange}
           onEdit={openForm}
           onMatch={setMatching}
           onCancel={(p) => {

@@ -3,6 +3,9 @@ import type { CategorySpendComparisonVM } from "@/contracts";
 import { formatYen } from "@/domain/money";
 import { cn } from "@/lib/utils";
 
+const rowLink =
+  "-mx-1 grid min-h-11 grid-cols-[4.5rem_1fr_auto] items-center gap-x-2 rounded-md px-1 hover:bg-muted/60 [&:hover_.amt]:underline [&:focus-visible_.amt]:underline";
+
 function deltaText(c: CategorySpendComparisonVM): string {
   if (c.delta === 0) return "Bằng kỳ trước";
   const verb = c.delta > 0 ? "Tăng" : "Giảm";
@@ -62,24 +65,21 @@ export function CategoryComparisonBars({
               {deltaText(c)}
             </span>
           </div>
-          <div className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-x-2 gap-y-0.5 text-caption font-medium">
-            <span className="text-muted-foreground">Kỳ này</span>
-            {bar(c.current, "this")}
-            <Link
-              href={hrefThis(c.category.id)}
-              className="num min-h-6 text-right underline-offset-4 hover:underline"
-              aria-label={`${c.category.name} kỳ này ${formatYen(c.current)}, xem giao dịch`}
-            >
-              {formatYen(c.current)}
+          {/* UI-5: mỗi hàng kỳ là một đích bấm riêng, cao ≥ 44 px. */}
+          <div className="flex flex-col text-caption font-medium">
+            <Link href={hrefThis(c.category.id)} className={rowLink}>
+              <span className="text-muted-foreground">Kỳ này</span>
+              {bar(c.current, "this")}
+              <span className="amt num text-right underline-offset-4">{formatYen(c.current)}</span>
+              <span className="sr-only"> · {c.category.name}, xem giao dịch</span>
             </Link>
-            <span className="text-muted-foreground">Kỳ trước</span>
-            {bar(c.previous, "prev")}
-            <Link
-              href={hrefPrev(c.category.id)}
-              className="num min-h-6 text-right text-muted-foreground underline-offset-4 hover:underline"
-              aria-label={`${c.category.name} kỳ trước ${formatYen(c.previous)}, xem giao dịch`}
-            >
-              {formatYen(c.previous)}
+            <Link href={hrefPrev(c.category.id)} className={rowLink}>
+              <span className="text-muted-foreground">Kỳ trước</span>
+              {bar(c.previous, "prev")}
+              <span className="amt num text-right text-muted-foreground underline-offset-4">
+                {formatYen(c.previous)}
+              </span>
+              <span className="sr-only"> · {c.category.name}, xem giao dịch</span>
             </Link>
           </div>
         </li>

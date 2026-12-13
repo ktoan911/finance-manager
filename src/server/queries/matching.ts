@@ -1,23 +1,26 @@
 import "server-only";
-/** STUB frontend Đợt 2: gợi ý khớp kế hoạch ↔ giao dịch từ fixture (`src/fixtures/ui-wave2.ts`). */
-import {
-  AppError,
-} from "@/contracts";
+import { AppError, zodFieldErrors } from "@/contracts";
 import {
   matchCandidatesQuerySchema,
   type MatchCandidatesQuery,
   type MatchCandidatesVM,
 } from "@/contracts/wave2";
-import { buildFixture } from "@/fixtures";
-import { fixtureMatchCandidatesVM } from "@/fixtures/ui-wave2";
+import { getDb } from "@/db/client";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
+import { buildMatchCandidates } from "@/server/repo/matching";
+import { loadDataSet } from "@/server/repo/views";
 
+/**
+ * Gợi ý khớp (cùng hướng, tài khoản, số tiền, ngày gần; trả thẻ: đúng thẻ nhận). Không ghi gì;
+ * xác nhận/bỏ khớp qua `matchPlannedItem`/`unmatchPlannedItem` (src/server/actions/planned.ts).
+ */
 export async function getMatchCandidates(query: MatchCandidatesQuery): Promise<MatchCandidatesVM> {
   await requireOwner();
   const parsed = matchCandidatesQuerySchema.safeParse(query);
-  if (!parsed.success) throw new AppError("VALIDATION", "Chọn đúng một kế hoạch hoặc giao dịch.");
-  const vm = fixtureMatchCandidatesVM(buildFixture(getToday()), parsed.data);
-  if (!vm) throw new AppError("NOT_FOUND", "Không tìm thấy khoản cần khớp.");
-  return vm;
+  if (!parsed.success) {
+    throw new AppError("VALIDATION", "Dữ liệu chưa hợp lệ", zodFieldErrors(parsed.error));
+  }
+  const db = await getDb();
+  return buildMatchCandidates(db, await loadDataSet(db), parsed.data, getToday());
 }

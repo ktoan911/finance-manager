@@ -1,17 +1,24 @@
 "use server";
-/** STUB frontend Đợt 2: kiểm Zod rồi trả `NOT_IMPLEMENTED` (backend thay khi tích hợp). */
-import {
-  err,
-  type Result,
-} from "@/contracts";
+
+import { ok, type Result } from "@/contracts";
 import {
   saveReflectionInputSchema,
   type KakeiboReflectionVM,
   type SaveReflectionInput,
 } from "@/contracts/wave2";
-import { parseInput } from "@/server/action-utils";
+import { getDb } from "@/db/client";
+import type { LocalDate } from "@/domain/dates";
+import { revalidateFinancialPages } from "@/server/action-support";
+import { parseInput, toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
+import { getToday } from "@/server/clock";
+import { withWriteTransaction } from "@/server/repo";
+import * as kakeiboRepo from "@/server/repo/kakeibo";
 
+/**
+ * "Lưu nháp" / "Lưu ghi chú" Kakeibo cho kỳ đã tạo (kể cả kỳ đã chốt). Không tạo phân bổ.
+ * `expectedUpdatedAt` khác bản hiện có → CONFLICT.
+ */
 export async function saveReflection(
   input: SaveReflectionInput,
 ): Promise<Result<KakeiboReflectionVM>> {
@@ -19,5 +26,15 @@ export async function saveReflection(
   if (!auth.ok) return auth;
   const parsed = parseInput(saveReflectionInputSchema, input);
   if (!parsed.ok) return parsed;
-  return err("NOT_IMPLEMENTED", "Máy chủ chưa hỗ trợ thao tác này. Dữ liệu đang nhập vẫn còn.");
+  try {
+    const today = getToday();
+    const vm = await withWriteTransaction(await getDb(), async (tx) => {
+      const { period } = await kakeiboRepo.saveReflection(tx, parsed.data);
+      return kakeiboRepo.reflectionVM(tx, period.start as LocalDate, today);
+    });
+    revalidateFinancialPages();
+    return ok(vm);
+  } catch (error) {
+    return toErr(error);
+  }
 }

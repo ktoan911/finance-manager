@@ -156,7 +156,7 @@ function transactionLabel(tx: LedgerTransaction): string {
   }
 }
 
-export type AvailableLineKind = "current_balance" | "income" | "expense" | "reserve";
+export type AvailableLineKind = "current_balance" | "income" | "expense" | "reserve" | "goal_hold";
 
 export interface AvailableLine {
   kind: AvailableLineKind;
@@ -194,8 +194,13 @@ export interface AvailableUntilPayday {
 
 export interface AvailableInput extends CashflowInput {
   nextPayday: LocalDate;
-  /** settings.reserve_amount + tiền đang giữ cho quỹ chưa bị tính là dòng ra (≥ 0). */
+  /** settings.reserve_amount (≥ 0). */
   reserve: Yen;
+  /**
+   * Tiền đang giữ cho quỹ mục tiêu chưa bị tính là dòng ra (≥ 0, `computeGoalReserve`). Hiện thành
+   * dòng riêng "Tiền giữ cho quỹ"; cùng với `reserve` được trừ đúng một lần (D7).
+   */
+  goalReserve?: Yen;
 }
 
 /** Số dư thanh khoản cuối ngày cho từng ngày của `[today, endExclusive)`. */
@@ -251,10 +256,20 @@ export function computeAvailableUntilPayday(input: AvailableInput): AvailableUnt
       amount: yen(-input.reserve),
     });
   }
-  const amount = yen(current.total + plannedIncome - plannedExpense - input.reserve);
+  const goalReserve = input.goalReserve ?? 0;
+  if (goalReserve > 0) {
+    lines.push({
+      kind: "goal_hold",
+      label: "Tiền giữ cho quỹ",
+      date: null,
+      amount: yen(-goalReserve),
+    });
+  }
+  const held = input.reserve + goalReserve;
+  const amount = yen(current.total + plannedIncome - plannedExpense - held);
 
-  // Thiếu hụt: ngày đầu tiên số dư cuối ngày (đã trừ dự phòng) < 0.
-  const days = runningByDay(current.total - input.reserve, flows, input.today, input.nextPayday);
+  // Thiếu hụt: ngày đầu tiên số dư cuối ngày (đã trừ dự phòng và tiền giữ quỹ) < 0.
+  const days = runningByDay(current.total - held, flows, input.today, input.nextPayday);
   let shortfall: Shortfall | null = null;
   let min = Infinity;
   for (const d of days) min = Math.min(min, d.balance);
@@ -274,7 +289,7 @@ export function computeAvailableUntilPayday(input: AvailableInput): AvailableUnt
     currentBalance: current.total,
     plannedIncome: yen(plannedIncome),
     plannedExpense: yen(plannedExpense),
-    reserve: input.reserve,
+    reserve: yen(held),
     lines,
     overdueCount: flows.filter((f) => f.overdue).length,
     shortfall,
@@ -355,3 +370,5 @@ export function computeForecast(input: ForecastInput): Forecast {
     milestones,
   };
 }
+
+export * from "./goal-reserve";

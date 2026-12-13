@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Ellipsis, TriangleAlert } from "lucide-react";
 import type { CashflowVM, PlannedItemRef } from "@/contracts";
-import type { LocalDate } from "@/domain/dates";
+import { addDays, rangeContains, type DateRange, type LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/states/empty-state";
-import { fmtDate } from "@/lib/ui/format";
+import { fmtDate, fmtRange } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 import { PLAN_SOURCE_LABEL, sourceLabel, sourceOf, type PlanContext, type PlanSource, type PlanSourceFilter } from "./plan-sources";
 import { ChipGroup, SectionHeader, StatusPill, linkClass } from "./w2-ui";
@@ -40,7 +40,9 @@ export function PlanTab({
   onUnmatch,
   onAdd,
   initialSource,
+  range,
 }: {
+  range: DateRange;
   initialSource: PlanSourceFilter;
   vm: CashflowVM;
   plan: PlanContext;
@@ -103,6 +105,72 @@ export function PlanTab({
     );
   };
 
+  const renderList = (items: PlannedItemRef[], caption: string, testId: string) => (
+    <>
+            <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
+              <table className="w-full text-sm" data-testid={testId}>
+                <caption className="sr-only">{caption}</caption>
+                <thead className="bg-muted">
+                  <tr>
+                    <th scope="col" className="px-4 py-3 text-left font-semibold">Ngày</th>
+                    <th scope="col" className="px-4 py-3 text-left font-semibold">Khoản</th>
+                    <th scope="col" className="px-4 py-3 text-left font-semibold">Nguồn</th>
+                    <th scope="col" className="px-4 py-3 text-left font-semibold">Tài khoản</th>
+                    <th scope="col" className="px-4 py-3 text-right font-semibold">Số tiền</th>
+                    <th scope="col" className="px-4 py-3 text-left font-semibold">Trạng thái</th>
+                    <th scope="col" className="w-14 px-2 py-3"><span className="sr-only">Thao tác</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((p) => {
+                    const st = plannedStatus(p, today);
+                    return (
+                      <tr key={p.id} className="border-t border-border">
+                        <td className="num px-4 py-1">{fmtDate(p.date, today)}</td>
+                        <th scope="row" className="px-4 py-1 text-left font-medium">
+                          <button type="button" className="min-h-11 text-left underline-offset-4 hover:underline" onClick={() => onMatch(p)}>
+                            {p.label}
+                          </button>
+                        </th>
+                        <td className="px-4 py-1">{sourceCell(sourceOf(plan, p))}</td>
+                        <td className="px-4 py-1">{p.account.name}</td>
+                        <td className="num px-4 py-1 text-right font-semibold">{signedAmount(p)}</td>
+                        <td className={cn("px-4 py-1", st.tone === "warn" ? "font-medium text-warning" : "text-muted-foreground")}>{st.text}</td>
+                        <td className="px-2 py-1 text-right">{menu(p)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card md:hidden">
+              {items.map((p) => {
+                const st = plannedStatus(p, today);
+                return (
+                  <li key={p.id} className="flex items-center gap-2 py-1 pr-1 pl-3">
+                    <button type="button" onClick={() => onMatch(p)} className="flex min-h-12 min-w-0 flex-1 flex-col items-start text-left">
+                      <span className="flex w-full items-baseline justify-between gap-2">
+                        <span className="truncate font-medium">
+                          {p.label} · <span className="num">{fmtDate(p.date, today)}</span>
+                        </span>
+                        <span className="num font-semibold whitespace-nowrap">{signedAmount(p)}</span>
+                      </span>
+                      <span className={cn("text-caption font-medium", st.tone === "warn" ? "text-warning" : "text-muted-foreground")}>
+                        {sourceLabel(sourceOf(plan, p))} · {p.account.name} · {st.text}
+                      </span>
+                    </button>
+                    {menu(p)}
+                  </li>
+                );
+              })}
+            </ul>
+    </>
+  );
+  // UI-2 (Đợt 1): danh sách theo đúng khoảng của bộ lọc; khoản quá hạn tách nhóm riêng.
+  const overdueItems = items.filter((p) => p.overdue);
+  const rangeItems = items.filter((p) => !p.overdue && rangeContains(range, p.date));
+  const laterItems = items.filter((p) => !p.overdue && p.date >= range.endExclusive);
+
   return (
     <div className="flex flex-col gap-4" data-testid="plan-tab">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -131,63 +199,28 @@ export function PlanTab({
         <EmptyState title="Không có khoản khớp bộ lọc." action={<Button type="button" variant="outline" onClick={() => setSource("all")}>Xóa bộ lọc</Button>} />
       ) : (
         <>
-          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
-            <table className="w-full text-sm" data-testid="planned-table">
-              <caption className="sr-only">Khoản kế hoạch trong dự báo</caption>
-              <thead className="bg-muted">
-                <tr>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold">Ngày</th>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold">Khoản</th>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold">Nguồn</th>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold">Tài khoản</th>
-                  <th scope="col" className="px-4 py-3 text-right font-semibold">Số tiền</th>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold">Trạng thái</th>
-                  <th scope="col" className="w-14 px-2 py-3"><span className="sr-only">Thao tác</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((p) => {
-                  const st = plannedStatus(p, today);
-                  return (
-                    <tr key={p.id} className="border-t border-border">
-                      <td className="num px-4 py-1">{fmtDate(p.date, today)}</td>
-                      <th scope="row" className="px-4 py-1 text-left font-medium">
-                        <button type="button" className="min-h-11 text-left underline-offset-4 hover:underline" onClick={() => onMatch(p)}>
-                          {p.label}
-                        </button>
-                      </th>
-                      <td className="px-4 py-1">{sourceCell(sourceOf(plan, p))}</td>
-                      <td className="px-4 py-1">{p.account.name}</td>
-                      <td className="num px-4 py-1 text-right font-semibold">{signedAmount(p)}</td>
-                      <td className={cn("px-4 py-1", st.tone === "warn" ? "font-medium text-warning" : "text-muted-foreground")}>{st.text}</td>
-                      <td className="px-2 py-1 text-right">{menu(p)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          {overdueItems.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <h3 className="font-semibold text-warning">Quá hạn</h3>
+              {renderList(overdueItems, "Khoản kế hoạch quá hạn", "planned-overdue")}
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-2">
+            <h3 className="num font-semibold">Trong khoảng {fmtRange(range, today)}</h3>
+            {rangeItems.length === 0 ? (
+              <EmptyState title="Chưa có khoản đến hạn trong khoảng này." action={<Button type="button" onClick={onAdd}>Thêm kế hoạch</Button>} />
+            ) : (
+              renderList(rangeItems, "Khoản kế hoạch trong khoảng đã chọn", "planned-table")
+            )}
+            {laterItems.length > 0 ? (
+              <details className="rounded-lg border border-border p-3 text-sm">
+                <summary className="min-h-11 cursor-pointer content-center font-medium text-primary">
+                  {laterItems.length} khoản sau {fmtDate(addDays(range.endExclusive, -1), today)} trong tầm dự báo
+                </summary>
+                <div className="mt-2">{renderList(laterItems, "Khoản kế hoạch sau khoảng đã chọn", "planned-later")}</div>
+              </details>
+            ) : null}
           </div>
-          <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card md:hidden">
-            {items.map((p) => {
-              const st = plannedStatus(p, today);
-              return (
-                <li key={p.id} className="flex items-center gap-2 py-1 pr-1 pl-3">
-                  <button type="button" onClick={() => onMatch(p)} className="flex min-h-12 min-w-0 flex-1 flex-col items-start text-left">
-                    <span className="flex w-full items-baseline justify-between gap-2">
-                      <span className="truncate font-medium">
-                        {p.label} · <span className="num">{fmtDate(p.date, today)}</span>
-                      </span>
-                      <span className="num font-semibold whitespace-nowrap">{signedAmount(p)}</span>
-                    </span>
-                    <span className={cn("text-caption font-medium", st.tone === "warn" ? "text-warning" : "text-muted-foreground")}>
-                      {sourceLabel(sourceOf(plan, p))} · {p.account.name} · {st.text}
-                    </span>
-                  </button>
-                  {menu(p)}
-                </li>
-              );
-            })}
-          </ul>
         </>
       )}
 

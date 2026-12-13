@@ -19,6 +19,7 @@ import {
 import { calendarMonthContaining, payPeriodContaining, type LocalDate } from "@/domain/dates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
@@ -364,12 +365,11 @@ export function SetupWizard({
                 </Field>
                 <Field label="Ngày số dư" error={firstError(all, `accounts.${i}.openingDate`)}>
                   {(p) => (
-                    <Input
+                    <DateInput
                       {...p}
-                      type="date"
                       className="num"
                       value={a.date}
-                      onChange={(e) => setAccount(a.key, { date: e.target.value })}
+                      onValueChange={(v) => setAccount(a.key, { date: v })}
                     />
                   )}
                 </Field>

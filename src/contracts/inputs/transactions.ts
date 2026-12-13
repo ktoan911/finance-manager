@@ -17,6 +17,15 @@ export const transactionSplitInputSchema = z.object({
 });
 export type TransactionSplitInput = z.input<typeof transactionSplitInputSchema>;
 
+/**
+ * Dòng tách khi SỬA (D16.2): có `id` = cập nhật dòng hiện có tại chỗ (giữ chia tiền/hoàn tiền gắn với dòng),
+ * không có `id` = dòng mới; dòng hiện có không còn trong danh sách bị xóa.
+ */
+export const updateTransactionSplitInputSchema = transactionSplitInputSchema.extend({
+  id: idSchema.optional(),
+});
+export type UpdateTransactionSplitInput = z.input<typeof updateTransactionSplitInputSchema>;
+
 /** Phiên bản đã đọc (`updatedAt`) để phát hiện sửa đồng thời; lệch → `CONFLICT`. */
 const expectedUpdatedAtSchema = z.number().int().nonnegative().optional();
 
@@ -139,6 +148,12 @@ const updateCategorized = <T extends CategorizedType>(type: T) =>
       type: z.literal(type),
       expectedUpdatedAt: expectedUpdatedAtSchema,
       ...categorizedFields,
+      splits: z.array(updateTransactionSplitInputSchema).min(1, "Cần ít nhất một dòng").max(20),
+      /**
+       * D16.2: dòng bị bỏ (hoặc đổi sang loại không chia tiền được) đang có chia tiền / liên kết hoàn tiền thì
+       * trả `CONFLICT` kèm danh sách; chỉ gỡ khi `true`.
+       */
+      confirmDetach: z.boolean().optional(),
     })
     .superRefine(refineSplitTotal);
 const updateAdjustment = z.object({

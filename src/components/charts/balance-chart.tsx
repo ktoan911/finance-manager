@@ -17,17 +17,60 @@ import type { LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { fmtDate } from "@/lib/ui/format";
 import type { BalanceRow } from "@/lib/ui/balance-series";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { LegendSwatch } from "./chart-frame";
 
 const COLOR_ACTUAL = "var(--chart-1)";
 const COLOR_FORECAST = "var(--forecast)";
 
-function compactYen(v: number): string {
+/** Nhãn trục tiền (UI-8): desktop ghi đủ "¥1.000.000"; mobile rút gọn "¥1 triệu", "¥650 nghìn". */
+export function axisYen(v: number, compact: boolean): string {
+  if (!compact) return formatYen(Math.round(v));
   const abs = Math.abs(v);
   const sign = v < 0 ? "−" : "";
-  if (abs >= 10_000) return `${sign}¥${Math.round(abs / 1000).toLocaleString("vi-VN")}k`;
-  return formatYen(v);
+  const fmt = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+  if (abs >= 1_000_000) return `${sign}¥${fmt(abs / 1_000_000)} triệu`;
+  if (abs >= 1_000) return `${sign}¥${fmt(Math.round(abs / 1000))} nghìn`;
+  return formatYen(Math.round(v));
+}
+
+/**
+ * Nhãn điểm thấp nhất có nền `--card`, đặt về phía còn trống: bên trái chấm khi ngày thấp nhất
+ * nằm trước ngày lương (đường dọc ở bên phải), ngược lại bên phải (UI-8).
+ */
+function LowestLabel({
+  viewBox,
+  text,
+  side,
+}: {
+  viewBox?: { x?: number; y?: number; width?: number; height?: number };
+  text: string;
+  side: "left" | "right";
+}) {
+  if (!viewBox || viewBox.x === undefined || viewBox.y === undefined) return null;
+  const cx = viewBox.x + (viewBox.width ?? 0) / 2;
+  const cy = viewBox.y + (viewBox.height ?? 0) / 2;
+  const w = text.length * 6.6 + 12;
+  const h = 20;
+  const gap = 12;
+  const x = side === "left" ? cx - gap - w : cx + gap;
+  const y = cy + 6;
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={h} rx={4} fill="var(--card)" stroke="var(--border)" />
+      <text
+        x={x + w / 2}
+        y={y + 14}
+        textAnchor="middle"
+        fontSize={12}
+        fontWeight={600}
+        fill="var(--foreground)"
+      >
+        {text}
+      </text>
+    </g>
+  );
 }
 
 /** Tooltip: tiêu đề là ngày; chỉ hiện mục có dữ liệu (charts.md). */
@@ -100,6 +143,12 @@ export function BalanceChart({
   compact?: boolean;
 }) {
   const paydayInData = rows.some((r) => r.date === nextPayday);
+  const isMobile = useMediaQuery("(max-width: 767px)");
+  const small = compact || isMobile;
+  const lowIndex = lowest ? rows.findIndex((r) => r.date === lowest.date) : -1;
+  // Trước ngày lương → nhãn bên trái chấm; nếu chấm quá sát mép trái thì đặt bên phải.
+  const lowSide: "left" | "right" =
+    lowest && lowest.date <= nextPayday && lowIndex > rows.length * 0.3 ? "left" : "right";
   return (
     <div
       className={cn("h-60 w-full lg:h-80", className)}
@@ -119,16 +168,16 @@ export function BalanceChart({
             tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
             tickLine={false}
             axisLine={{ stroke: "var(--border)" }}
-            minTickGap={compact ? 28 : 16}
+            minTickGap={small ? 28 : 16}
             interval="preserveStartEnd"
           />
           <YAxis
-            tickFormatter={compactYen}
+            tickFormatter={(v: number) => axisYen(v, small)}
             tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
             tickLine={false}
             axisLine={false}
-            width={compact ? 52 : 64}
-            tickCount={compact ? 4 : 5}
+            width={small ? 80 : 92}
+            tickCount={small ? 4 : 5}
           />
           <ReferenceLine y={0} stroke="var(--input)" strokeWidth={1.5} />
           {paydayInData ? (
@@ -197,16 +246,19 @@ export function BalanceChart({
               fill={lowest.balance < 0 ? "var(--negative)" : COLOR_FORECAST}
               stroke="var(--card)"
               strokeWidth={2}
-              label={{
-                value: compact
-                  ? `Thấp nhất · ${fmtDate(lowest.date, today)}`
-                  : `Thấp nhất · ${fmtDate(lowest.date, today)} · ${formatYen(lowest.balance)}`,
-                position: "bottom",
-                fontSize: 12,
-                fontWeight: 600,
-                fill: "var(--foreground)",
-                offset: 10,
-              }}
+              label={(props: {
+                viewBox?: { x?: number; y?: number; width?: number; height?: number };
+              }) => (
+                <LowestLabel
+                  viewBox={props.viewBox}
+                  side={lowSide}
+                  text={
+                    small
+                      ? `Thấp nhất · ${fmtDate(lowest.date, today)}`
+                      : `Thấp nhất · ${fmtDate(lowest.date, today)} · ${formatYen(lowest.balance)}`
+                  }
+                />
+              )}
             />
           ) : null}
         </ComposedChart>

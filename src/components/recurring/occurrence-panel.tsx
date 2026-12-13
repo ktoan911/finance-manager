@@ -1,10 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AccountRef } from "@/contracts";
-import type { RecurringOccurrenceVM, RecurringRuleVM, SeriesChangePreviewVM } from "@/contracts/wave2";
+import type { RecurringOccurrenceVM, RecurringRuleVM } from "@/contracts/wave2";
 import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Button } from "@/components/ui/button";
@@ -251,30 +251,26 @@ export function RuleLifecycleDialog({
   action: "pause" | "resume" | "end" | null;
   onOpenChange: (o: boolean) => void;
   today: LocalDate;
-  actions: Pick<RecurringActions, "previewSeriesChange" | "pauseRecurringRule" | "resumeRecurringRule" | "endRecurringRule">;
+  actions: Pick<RecurringActions, "pauseRecurringRule" | "resumeRecurringRule" | "endRecurringRule">;
 }) {
   const router = useRouter();
   const form = useActionForm();
   const [date, setDate] = useState<string>(rule.startDate > today ? rule.startDate : today);
-  const [nonce, setNonce] = useState(0);
   const [dateError, setDateError] = useState<string | undefined>();
-  const key = `${action}|${date}|${nonce}`;
-  const [loaded, setLoaded] = useState<{ key: string; preview: SeriesChangePreviewVM | null } | null>(null);
-  const loading = isLocalDate(date) && loaded?.key !== key;
-  const preview = loaded?.key === key ? loaded.preview : null;
-  const { previewSeriesChange } = actions;
-  const load = useCallback(() => setNonce((n) => n + 1), []);
-
-  useEffect(() => {
-    if (!action || !isLocalDate(date)) return;
-    let cancelled = false;
-    previewSeriesChange({ ruleId: rule.id, fromOriginalDate: date, action })
-      .then((r) => !cancelled && setLoaded({ key, preview: r.ok ? r.data : null }))
-      .catch(() => !cancelled && setLoaded({ key, preview: null }));
-    return () => {
-      cancelled = true;
-    };
-  }, [action, date, key, rule.id, previewSeriesChange]);
+  const loading = false;
+  // Máy chủ chỉ xem trước "Sửa cả chuỗi"; ảnh hưởng của tạm dừng/tiếp tục/kết thúc tính từ các lần đã biết.
+  const affected = isLocalDate(date)
+    ? rule.upcoming.filter((o) =>
+        action === "end"
+          ? o.originalDate > date && (o.status === "scheduled" || o.status === "modified")
+          : action === "resume"
+            ? o.originalDate >= date && o.status === "paused"
+            : o.originalDate >= date && (o.status === "scheduled" || o.status === "modified"),
+      )
+    : [];
+  const keptMatched = rule.upcoming.filter((o) => o.status === "matched");
+  const preview = { affectedCount: affected.length, before: affected, keptMatched };
+  const load = () => router.refresh();
 
   const d = isLocalDate(date) ? fmtDate(date, today) : "—";
   const n = preview?.affectedCount ?? 0;

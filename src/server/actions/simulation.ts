@@ -1,27 +1,25 @@
 "use server";
-/**
- * STUB frontend Đợt 2. `simulatePurchase` không ghi gì: chạy domain thuần trên fixture.
- * `savePlannedPurchase` kiểm Zod rồi trả `NOT_IMPLEMENTED` (backend thay khi tích hợp).
- */
-import {
-  err,
-  ok,
-  type PlannedItemResult,
-  type Result,
-} from "@/contracts";
+
+import { AppError, ok, type PlannedItemResult, type Result } from "@/contracts";
 import {
   savePlannedPurchaseInputSchema,
   simulatePurchaseInputSchema,
   type PurchaseSimulationVM,
   type SavePlannedPurchaseInput,
+  type SimulatePurchaseData,
   type SimulatePurchaseInput,
 } from "@/contracts/wave2";
-import { buildFixture } from "@/fixtures";
-import { fixturePurchaseSimulation } from "@/fixtures/ui-wave2";
-import { parseInput, toErr } from "@/server/action-utils";
+import { getDb } from "@/db/client";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
+import { parseInput, toErr } from "@/server/action-utils";
+import { revalidateFinancialPages } from "@/server/action-support";
 import { getToday } from "@/server/clock";
+import { withWriteTransaction } from "@/server/repo";
+import { syncCardStatements } from "@/server/repo/cards";
+import { findPlannedByKey, insertPlannedPurchase, runSimulation } from "@/server/repo/simulation";
+import { loadDataSet, plannedItemResult } from "@/server/repo/views";
 
+/** "Nếu mua món này?": mô phỏng trên bản tạm, KHÔNG ghi gì. */
 export async function simulatePurchase(
   input: SimulatePurchaseInput,
 ): Promise<Result<PurchaseSimulationVM>> {
@@ -29,19 +27,20 @@ export async function simulatePurchase(
   if (!auth.ok) return auth;
   const parsed = parseInput(simulatePurchaseInputSchema, input);
   if (!parsed.ok) return parsed;
-  const today = getToday();
-  if (parsed.data.date < today) {
-    return err("VALIDATION", "Dữ liệu chưa hợp lệ", {
-      date: ["Chọn ngày mua từ hôm nay trở đi."],
-    });
-  }
   try {
-    return ok(fixturePurchaseSimulation(buildFixture(today), parsed.data));
+    const db = await getDb();
+    const run = await runSimulation(db, await loadDataSet(db), parsed.data, getToday());
+    return ok(run.vm);
   } catch (error) {
     return toErr(error);
   }
 }
 
+/**
+ * "Lưu khoản mua dự kiến" sau khi người dùng xác nhận đúng bản mô phỏng (`simulationHash`; số liệu
+ * đổi → CONFLICT). Tiền mặt: kế hoạch chi ở ngày mua. Thẻ: kế hoạch trên tài khoản thẻ, góp vào
+ * nghĩa vụ kỳ sao kê (một dòng trả thẻ ở ngày trích). Ghi giao dịch thật dùng `createTransaction`.
+ */
 export async function savePlannedPurchase(
   input: SavePlannedPurchaseInput,
 ): Promise<Result<PlannedItemResult>> {
@@ -49,5 +48,38 @@ export async function savePlannedPurchase(
   if (!auth.ok) return auth;
   const parsed = parseInput(savePlannedPurchaseInputSchema, input);
   if (!parsed.ok) return parsed;
-  return err("NOT_IMPLEMENTED", "Máy chủ chưa hỗ trợ thao tác này. Dữ liệu đang nhập vẫn còn.");
+  try {
+    const today = getToday();
+    const d = parsed.data;
+    const draft: SimulatePurchaseData = {
+      label: d.label,
+      amount: d.amount,
+      date: d.date,
+      categoryId: d.categoryId,
+      method: d.method,
+    };
+    const res = await withWriteTransaction(await getDb(), async (tx) => {
+      const replay = await findPlannedByKey(tx, d.idempotencyKey);
+      if (replay) return { id: replay, replayed: true };
+      const run = await runSimulation(tx, await loadDataSet(tx), draft, today);
+      if (run.vm.simulationHash !== d.simulationHash) {
+        throw new AppError("CONFLICT", "Số liệu đã thay đổi. Hãy xem lại mô phỏng trước khi lưu.");
+      }
+      const saved = await insertPlannedPurchase(tx, {
+        ...draft,
+        idempotencyKey: d.idempotencyKey,
+        note: d.note,
+      });
+      if (saved.cardId) await syncCardStatements(tx, saved.cardId, today);
+      return saved;
+    });
+    revalidateFinancialPages();
+    const db = await getDb();
+    return ok(
+      { plannedItem: plannedItemResult(await loadDataSet(db), res.id, today) },
+      { replayed: res.replayed },
+    );
+  } catch (error) {
+    return toErr(error);
+  }
 }

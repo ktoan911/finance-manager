@@ -1,13 +1,6 @@
 "use server";
-/**
- * STUB frontend Đợt 2. `previewBudgetTemplate` không ghi gì nên trả bản xem trước tính bằng domain
- * thuần trên fixture; các thao tác ghi kiểm Zod rồi trả `NOT_IMPLEMENTED`.
- */
-import {
-  err,
-  ok,
-  type Result,
-} from "@/contracts";
+
+import { ok, type Result } from "@/contracts";
 import {
   applyBudgetTemplateInputSchema,
   previewBudgetTemplateInputSchema,
@@ -19,14 +12,26 @@ import {
   type TemplateApplicationResult,
   type TemplatePreviewVM,
 } from "@/contracts/wave2";
-import { buildFixture } from "@/fixtures";
-import { fixtureTemplatePreview } from "@/fixtures/ui-wave2";
+import { getDb } from "@/db/client";
+import { DomainError } from "@/domain/errors";
+import { revalidateFinancialPages } from "@/server/action-support";
 import { parseInput, toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
+import { withWriteTransaction } from "@/server/repo";
+import {
+  applicationResult,
+  applyTemplate,
+  configVM,
+  evaluateTemplate,
+  loadMethodConfigs,
+  loadTemplateContext,
+  saveMethodConfig,
+  templatePreviewVM,
+  TemplateReplay,
+} from "@/server/repo/budget-methods";
 
-const NOT_IMPLEMENTED = "Máy chủ chưa hỗ trợ thao tác này. Dữ liệu đang nhập vẫn còn.";
-
+/** Lưu cấu hình + bật/tắt một phương pháp (một dòng mỗi phương pháp, ghi đè). */
 export async function saveBudgetMethodConfig(
   input: SaveBudgetMethodConfigInput,
 ): Promise<Result<BudgetMethodConfigVM>> {
@@ -34,9 +39,26 @@ export async function saveBudgetMethodConfig(
   if (!auth.ok) return auth;
   const parsed = parseInput(saveBudgetMethodConfigInputSchema, input);
   if (!parsed.ok) return parsed;
-  return err("NOT_IMPLEMENTED", NOT_IMPLEMENTED);
+  try {
+    const { enabled, ...config } = parsed.data;
+    const today = getToday();
+    const vm = await withWriteTransaction(await getDb(), async (tx) => {
+      await saveMethodConfig(tx, config, enabled);
+      const stored = await loadMethodConfigs(tx);
+      const ctx = await loadTemplateContext(tx, today);
+      return configVM(config.method, stored.get(config.method), ctx.state);
+    });
+    revalidateFinancialPages();
+    return ok(vm);
+  } catch (error) {
+    return toErr(error);
+  }
 }
 
+/**
+ * Xem trước mẫu (không ghi gì): một dòng cho mỗi danh mục/quỹ bị tác động, chưa phân bổ
+ * trước/sau, xung đột cần chọn và `previewHash` để áp dụng đúng bản này.
+ */
 export async function previewBudgetTemplate(
   input: PreviewBudgetTemplateInput,
 ): Promise<Result<TemplatePreviewVM>> {
@@ -45,12 +67,19 @@ export async function previewBudgetTemplate(
   const parsed = parseInput(previewBudgetTemplateInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    return ok(fixtureTemplatePreview(buildFixture(getToday()), parsed.data));
+    const db = await getDb();
+    const ev = await evaluateTemplate(db, parsed.data);
+    return ok(templatePreviewVM(ev, getToday()));
   } catch (error) {
     return toErr(error);
   }
 }
 
+/**
+ * Áp dụng đúng bản xem trước (`previewHash`): ghi hạn mức cơ bản và giữ quỹ trong một
+ * transaction, có lịch sử áp dụng. Idempotent theo `idempotencyKey`. Kỳ đã chốt → PERIOD_CLOSED;
+ * dữ liệu đổi → CONFLICT; còn xung đột/vượt nguồn → VALIDATION.
+ */
 export async function applyBudgetTemplate(
   input: ApplyBudgetTemplateInput,
 ): Promise<Result<TemplateApplicationResult>> {
@@ -58,5 +87,19 @@ export async function applyBudgetTemplate(
   if (!auth.ok) return auth;
   const parsed = parseInput(applyBudgetTemplateInputSchema, input);
   if (!parsed.ok) return parsed;
-  return err("NOT_IMPLEMENTED", NOT_IMPLEMENTED);
+  try {
+    const db = await getDb();
+    try {
+      const out = await withWriteTransaction(db, (tx) => applyTemplate(tx, parsed.data));
+      if (!out.replayed) revalidateFinancialPages();
+      return ok(out.result, { replayed: out.replayed });
+    } catch (error) {
+      if (!(error instanceof TemplateReplay)) throw error;
+      const existing = await applicationResult(db, { idempotencyKey: parsed.data.idempotencyKey });
+      if (!existing) throw new DomainError("CONFLICT", "Không áp dụng được mẫu, vui lòng thử lại");
+      return ok(existing, { replayed: true });
+    }
+  } catch (error) {
+    return toErr(error);
+  }
 }

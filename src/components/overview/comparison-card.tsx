@@ -7,6 +7,8 @@ import {
 } from "@/components/charts/category-comparison";
 import { ChartFrame, LegendSwatch } from "@/components/charts/chart-frame";
 import { transactionsHref } from "@/lib/ui/drilldown";
+import { fmtRange } from "@/lib/ui/format";
+import type { LocalDate } from "@/domain/dates";
 
 /** "Chi theo danh mục · So với kỳ trước" với phạm vi từng kỳ và link riêng. */
 export function ComparisonCard({
@@ -14,8 +16,10 @@ export function ComparisonCard({
   thisRange,
   prevRange,
   back,
+  today,
   className,
 }: {
+  today: LocalDate;
   items: CategorySpendComparisonVM[];
   thisRange: DateRangeVM;
   prevRange: DateRangeVM;
@@ -34,7 +38,7 @@ export function ComparisonCard({
       className={className}
       summary={
         <span className="num">
-          Kỳ này {thisRange.label} · Cùng mốc kỳ trước {prevRange.label}
+          Kỳ này {fmtRange(thisRange, today)} · Cùng mốc kỳ trước {fmtRange(prevRange, today)}
         </span>
       }
       legend={
@@ -51,7 +55,7 @@ export function ComparisonCard({
         <>
           {noPrevious ? (
             <p className="text-sm text-muted-foreground">
-              Chưa có dữ liệu kỳ trước cho {prevRange.label}.
+              Chưa có dữ liệu kỳ trước cho {fmtRange(prevRange, today)}.
             </p>
           ) : null}
           <CategoryComparisonBars
