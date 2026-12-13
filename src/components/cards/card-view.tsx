@@ -234,19 +234,8 @@ export function CardView({
             ))}
           </div>
 
+          {/* UI2-7: "Còn phải trả" kèm ngày trích và tài khoản trả đứng trước; mobile gộp hai số phụ. */}
           <div className="grid gap-3 sm:grid-cols-3">
-            <KpiCard
-              label={debt < 0 ? "Số dư có" : "Dư nợ hiện tại"}
-              value={formatYen(Math.abs(debt))}
-              caption="Toàn thẻ, gồm mọi kỳ."
-              testId="card-debt"
-            />
-            <KpiCard
-              label="Số phải trả kỳ sao kê"
-              value={formatYen(st.due)}
-              caption={st.closed ? "Đã chốt" : "Dự kiến"}
-              testId="card-due"
-            />
             <KpiCard
               label="Còn phải trả"
               primary
@@ -255,31 +244,65 @@ export function CardView({
                   {formatYen(st.outstanding)}
                 </span>
               }
-              caption={st.paid > 0 ? `Đã trả ${formatYen(st.paid)}` : undefined}
-              className="[&_.type-kpi]:type-kpi-2 lg:[&_.type-kpi]:type-kpi-2-lg"
+              status={
+                <span className="num font-medium" data-testid="statement-dates">
+                  Trích {st.paymentDate ? fmtDate(st.paymentDate, today) : "—"}
+                  {st.dueDateOverridden ? " (đã sửa mốc)" : ""} · Tài khoản trả:{" "}
+                  {overview.schedule.paymentAccount.name}
+                </span>
+              }
+              caption={
+                <span className="num">
+                  {st.closed ? "Đã chốt" : "Dự kiến"} · Chốt{" "}
+                  {st.closeDate ? fmtDate(st.closeDate, today) : "—"}
+                  {st.paid > 0 ? ` · Đã trả ${formatYen(st.paid)}` : ""}
+                </span>
+              }
+              action={
+                <>
+                  <Link href="/dong-tien?tab=ke-hoach&nguon=card" className={linkClass}>
+                    Xem kế hoạch
+                  </Link>
+                  {st.id ? (
+                    <button type="button" className={linkClass} onClick={() => setDueOpen(true)}>
+                      Sửa ngày trích kỳ này
+                    </button>
+                  ) : null}
+                </>
+              }
+              className="[&_.type-kpi]:type-kpi-2 lg:[&_.type-kpi]:type-kpi-2-lg sm:order-last"
               testId="card-outstanding"
             />
+            <KpiCard
+              label={debt < 0 ? "Số dư có" : "Dư nợ hiện tại"}
+              value={formatYen(Math.abs(debt))}
+              caption="Toàn thẻ, gồm mọi kỳ."
+              testId="card-debt"
+              className="hidden sm:flex"
+            />
+            <KpiCard
+              label="Số phải trả kỳ sao kê"
+              value={formatYen(st.due)}
+              caption={st.closed ? "Đã chốt" : "Dự kiến"}
+              testId="card-due"
+              className="hidden sm:flex"
+            />
+            <dl className="num grid gap-1 rounded-xl border border-border bg-card p-3 text-sm sm:hidden">
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted-foreground">
+                  {debt < 0 ? "Số dư có" : "Dư nợ hiện tại"}
+                </dt>
+                <dd className="font-semibold">{formatYen(Math.abs(debt))}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted-foreground">
+                  Số phải trả kỳ sao kê · {st.closed ? "Đã chốt" : "Dự kiến"}
+                </dt>
+                <dd className="font-semibold">{formatYen(st.due)}</dd>
+              </div>
+            </dl>
           </div>
 
-          <p
-            className="num flex flex-wrap items-center gap-x-3 text-sm"
-            data-testid="statement-dates"
-          >
-            <span>
-              Chốt {st.closeDate ? fmtDate(st.closeDate, today) : "—"} · Trích{" "}
-              {st.paymentDate ? fmtDate(st.paymentDate, today) : "—"}
-              {st.dueDateOverridden ? " (đã sửa mốc)" : ""} · Tài khoản trả{" "}
-              {overview.schedule.paymentAccount.name}
-            </span>
-            <Link href="/dong-tien?tab=ke-hoach&nguon=card" className={linkClass}>
-              Xem kế hoạch
-            </Link>
-            {st.id ? (
-              <button type="button" className={linkClass} onClick={() => setDueOpen(true)}>
-                Sửa ngày trích kỳ này
-              </button>
-            ) : null}
-          </p>
           {st.closed && st.changedSinceClose ? (
             <Notice
               tone="warning"

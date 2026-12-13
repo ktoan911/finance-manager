@@ -110,9 +110,17 @@ export function KakeiboView({
           value={formatYen(vm.figures.spent)}
           testId="kakeibo-spent"
           action={
-            <Link href={budgetHref} className={linkClass}>
-              Xem ngân sách
-            </Link>
+            <>
+              <Link
+                href={`${transactionsHref}&type=expense&back=${encodeURIComponent("/ngan-sach/kakeibo")}`}
+                className={linkClass}
+              >
+                Xem giao dịch chi
+              </Link>
+              <Link href={budgetHref} className={`${linkClass} text-muted-foreground`}>
+                Xem ngân sách
+              </Link>
+            </>
           }
         />
         <KpiCard
