@@ -201,5 +201,9 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
     - hồ sơ thuế lãi tiết kiệm: JPY → Nhật 20,315 %; VND → "Không chịu thuế" (lãi tiền gửi ở Việt Nam hiện không chịu thuế TNCN), kèm nhãn giải thích;
     - ví dụ và placeholder dùng số hợp với đơn vị (VND: "50.000 ₫" thay vì "¥500").
   - Múi giờ nghiệp vụ vẫn là Asia/Tokyo theo đặc tả; không đổi theo đơn vị tiền.
+- 2026-12-13 · **D19 – Dữ liệu suy ra được tính khi đọc** (W2-1/2/3): không dùng cron, không cần "đồng bộ".
+  - **Occurrence định kỳ** được tính *ảo* từ luật cho mọi tầm nhìn khi đọc (dự báo, danh sách kế hoạch, Còn tiêu được). Chỉ ghi thành `planned_items` khi người dùng thao tác trên một lần cụ thể (sửa, bỏ qua, khớp, xác nhận). Lần đã ghi thay thế lần ảo cùng `occurrenceKey`.
+  - **Nghĩa vụ trả thẻ** theo kỳ sao kê (D13.1) được tính khi đọc từ giao dịch thật của thẻ, gồm cả **dư nợ đầu** (đưa vào kỳ sao kê đầu tiên). Chỉ ghi khi người dùng ghi đè ngày trích, phân bổ tay, hoặc liên kết kế hoạch nhập tay.
+  - Nguyên tắc chung giữ nguyên: query không ghi DB.
 - 2026-12-13 · Chạy song song: điều phối merge phần nền móng đã commit (e69e7ec) vào `develop`, rồi khởi động backend/auth/frontend trước khi hợp đồng xong. Mỗi worker làm phần không phụ thuộc trước, rồi `git merge develop` khi được báo.
 - 2026-12-13 · Migration: trước khi có DB production, điều phối được phép xóa và sinh lại `drizzle/` từ schema đã gộp khi tích hợp các nhánh song song, để tránh xung đột số thứ tự/snapshot.
