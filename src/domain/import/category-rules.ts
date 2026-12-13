@@ -28,22 +28,108 @@ export type RegexIssue =
   | "backreference"
   | "lookaround"
   | "nested_quantifier"
+  | "too_complex"
   | "large_repeat"
   | "syntax";
 
+/** Tối đa 2 lượng từ "rộng" (`* + {n,m}` với m > 1), 4 nhóm, 8 dấu `|`: đa thức bậc ≤ 2 trên ≤ 256 ký tự. */
+const MAX_WIDE_QUANTIFIERS = 2;
+const MAX_GROUPS = 4;
+const MAX_ALTERNATIONS = 8;
+
 /**
- * Regex "an toàn có giới hạn": ngắn, không tham chiếu ngược, không lookaround, không lượng từ lồng nhau
- * (`(a+)+`, `(.*)*`) và số lần lặp ≤ 100. JS không có timeout cho regex nên đây là rào chắn bảo thủ
- * chống ReDoS, cộng với việc cắt đầu vào ở MAX_INPUT_LENGTH ký tự.
+ * Regex "an toàn có giới hạn" bằng một tập con cú pháp mà trình khớp backtracking của JS xử lý trong
+ * thời gian đa thức nhỏ, nên không thể bị ReDoS (IMP-1):
+ * - lượng từ (`* + ? {n,m}`) chỉ được đặt sau một ký tự, lớp ký tự, escape hoặc `.`, KHÔNG đặt sau nhóm `( … )`
+ *   (chặn `(a|a)*c`, `((a+))+c`, `(.|.)*c`);
+ * - không tham chiếu ngược, không lookaround, số lần lặp ≤ 100;
+ * - tối đa 2 lượng từ rộng, 4 nhóm, 8 dấu `|` và mẫu ≤ 80 ký tự; đầu vào bị cắt ở 256 ký tự.
  */
 export function validateRegexPattern(pattern: string): RegexIssue | null {
   if (pattern === "") return "empty";
   if (pattern.length > MAX_PATTERN_LENGTH) return "too_long";
-  if (/\\[1-9]|\\k</.test(pattern)) return "backreference";
-  if (/\(\?<?[=!]/.test(pattern)) return "lookaround";
-  if (/\([^()]*[+*}][^()]*\)\s*[+*{]/.test(pattern)) return "nested_quantifier";
-  for (const m of pattern.matchAll(/\{(\d+)(?:,(\d*))?\}/g)) {
-    if (Number(m[1]) > MAX_REPEAT || Number(m[2] || 0) > MAX_REPEAT) return "large_repeat";
+  let wide = 0;
+  let groups = 0;
+  let alternations = 0;
+  /** Token trước có thể mang lượng từ (ký tự/lớp/escape/chấm) — nhóm và neo thì không. */
+  let prevQuantifiable = false;
+  let prevWasQuantifier = false;
+  for (let i = 0; i < pattern.length;) {
+    const ch = pattern[i] as string;
+    const rest = pattern.slice(i);
+    let quantifier: { wide: boolean; len: number } | null = null;
+    if (ch === "\\") {
+      const next = pattern[i + 1];
+      if (next === undefined) return "syntax";
+      if (/[1-9k]/.test(next)) return "backreference";
+      i += 2;
+      prevQuantifiable = true;
+      prevWasQuantifier = false;
+      continue;
+    }
+    if (ch === "[") {
+      let j = i + 1;
+      if (pattern[j] === "^") j++;
+      while (j < pattern.length && pattern[j] !== "]") j += pattern[j] === "\\" ? 2 : 1;
+      if (j >= pattern.length) return "syntax";
+      i = j + 1;
+      prevQuantifiable = true;
+      prevWasQuantifier = false;
+      continue;
+    }
+    if (ch === "(") {
+      if (rest.startsWith("(?")) {
+        if (/^\(\?<?[=!]/.test(rest)) return "lookaround";
+        if (!rest.startsWith("(?:")) return "syntax";
+        i += 3;
+      } else i += 1;
+      if (++groups > MAX_GROUPS) return "too_complex";
+      prevQuantifiable = false;
+      prevWasQuantifier = false;
+      continue;
+    }
+    if (ch === ")") {
+      i += 1;
+      prevQuantifiable = false; // lượng từ ngay sau nhóm bị chặn bên dưới
+      prevWasQuantifier = false;
+      if (/^[*+?]|^\{\d/.test(pattern.slice(i))) return "nested_quantifier";
+      continue;
+    }
+    if (ch === "|") {
+      if (++alternations > MAX_ALTERNATIONS) return "too_complex";
+      i += 1;
+      prevQuantifiable = false;
+      prevWasQuantifier = false;
+      continue;
+    }
+    if (ch === "*" || ch === "+" || ch === "?") {
+      quantifier = { wide: ch !== "?", len: 1 };
+      // `?` ngay sau lượng từ là chế độ lười, không phải lượng từ mới.
+      if (ch === "?" && prevWasQuantifier) {
+        i += 1;
+        prevWasQuantifier = false;
+        continue;
+      }
+    } else if (ch === "{") {
+      const m = /^\{(\d+)(?:,(\d*))?\}/.exec(rest);
+      if (m) {
+        const lo = Number(m[1]);
+        const hi = m[2] === undefined ? lo : m[2] === "" ? Infinity : Number(m[2]);
+        if (lo > MAX_REPEAT || (hi !== Infinity && hi > MAX_REPEAT)) return "large_repeat";
+        quantifier = { wide: hi === Infinity || hi > 1, len: m[0].length };
+      }
+    }
+    if (quantifier) {
+      if (!prevQuantifiable) return prevWasQuantifier ? "syntax" : "nested_quantifier";
+      if (quantifier.wide && ++wide > MAX_WIDE_QUANTIFIERS) return "too_complex";
+      i += quantifier.len;
+      prevQuantifiable = false;
+      prevWasQuantifier = true;
+      continue;
+    }
+    i += 1;
+    prevQuantifiable = ch !== "^" && ch !== "$";
+    prevWasQuantifier = false;
   }
   try {
     new RegExp(pattern, "iu");

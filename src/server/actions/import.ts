@@ -52,9 +52,10 @@ export async function previewImport(input: PreviewImportInput): Promise<Result<I
         file: [`Tệp vượt giới hạn ${MAX_IMPORT_FILE_BYTES / (1024 * 1024)} MB.`],
       });
     }
-    const vm = await withWriteTransaction(await getDb(), (tx) =>
-      importRepo.previewImportWrite(tx, { input: d, bytes }),
-    );
+    const db = await getDb();
+    // Phân tích + quy tắc gợi ý chạy NGOÀI hàng đợi ghi; chỉ bước lưu lô mới giữ transaction ghi (IMP-1).
+    const plan = await importRepo.planPreview(db, { input: d, bytes });
+    const vm = await withWriteTransaction(db, (tx) => importRepo.persistPreview(tx, plan));
     return ok(vm);
   } catch (error) {
     return toErr(error);

@@ -109,6 +109,15 @@ describe("decodeCsvBytes", () => {
   });
 });
 
+describe("parseCsv maxRecords", () => {
+  it("dừng sớm khi vượt giới hạn", () => {
+    const r = parseCsv("1\n".repeat(1000), { maxRecords: 10 });
+    expect(r.truncated).toBe(true);
+    expect(r.records.length).toBe(11);
+    expect(parseCsv("1\n2\n", { maxRecords: 10 }).truncated).toBe(false);
+  });
+});
+
 describe("parseCsv (RFC 4180)", () => {
   it("parses quoted fields, escaped quotes and multi-line cells", () => {
     const r = parseCsv('a,b,c\n1,"x, y","he said ""hi"""\n2,"line1\nline2",z\n');
@@ -241,6 +250,32 @@ describe("parseDateCell", () => {
     expect(ok("   ")).toBe("empty");
     expect(ok("26/12/13", "dmy")).toBe("2013-12-26");
     expect(ok("2026/12/13", "dmy")).toBe("invalid");
+  });
+});
+
+describe("ngày ngoài D4b và niên hiệu (IMP-6)", () => {
+  it("từ chối năm ngoài 2000–2100 và ngày không thuộc niên hiệu", () => {
+    for (const d of [
+      "2150-01-01",
+      "1950-06-01",
+      "1999/12/31",
+      "2101-01-01",
+      "平成40年1月1日",
+      "平成31年5月1日",
+      "令和元年4月30日",
+      "昭和60年1月1日",
+    ]) {
+      expect(parseDateCell(d).ok, d).toBe(false);
+    }
+    for (const d of [
+      "2000-01-01",
+      "2100-12-31",
+      "平成31年4月30日",
+      "令和元年5月1日",
+      "平成12年1月1日",
+    ]) {
+      expect(parseDateCell(d).ok, d).toBe(true);
+    }
   });
 });
 

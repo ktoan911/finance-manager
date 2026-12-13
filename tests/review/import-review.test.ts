@@ -10,6 +10,7 @@ import * as s from "@/db/schema";
 import { buildFixture, FX } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { parseDateCell, reconcile, ruleMatches, validateRegexPattern } from "@/domain/import";
+import { MAX_IMPORT_FILE_BYTES } from "@/contracts/wave3/import";
 import { createTestDb, type TestDb } from "../support/test-db";
 import { b64, insertBlankAccount } from "../support/w3-backend";
 
@@ -39,31 +40,32 @@ afterEach(() => t?.cleanup());
 
 describe("IMP-1: regex quy tắc chống ReDoS", () => {
   const SLOW = ["(a|a)*c", "((a+))+c", "(.|.)*c", "(?:a|a)*c"];
-  it.fails("IMP-1: các mẫu thảm họa bị validateRegexPattern từ chối", () => {
+  it("IMP-1: các mẫu thảm họa bị validateRegexPattern từ chối", () => {
     for (const p of SLOW) expect(validateRegexPattern(p), p).not.toBeNull();
   });
-  it("đo: (a|a)*c trên 24 ký tự 'a' + '!' đã tốn > 50 ms (mỗi ký tự thêm ×2)", () => {
-    const t0 = performance.now();
-    ruleMatches(
-      { id: "r", enabled: true, matchType: "regex", pattern: "(a|a)*c", categoryId: "c" },
-      `${"a".repeat(24)}!`,
-    );
-    expect(performance.now() - t0).toBeGreaterThan(50);
+  it("IMP-1: mẫu thảm họa không bao giờ chạy: ruleMatches trả false ngay (< 50 ms)", () => {
+    for (const p of SLOW) {
+      const t0 = performance.now();
+      const hit = ruleMatches(
+        { id: "r", enabled: true, matchType: "regex", pattern: p, categoryId: "c" },
+        `${"a".repeat(40)}!`,
+      );
+      expect(hit).toBe(false);
+      expect(performance.now() - t0).toBeLessThan(50);
+    }
   });
 });
 
-describe("IMP-2: giới hạn kích thước tệp khớp với giới hạn body của server action", () => {
-  it(
-    "IMP-2 (phần Next đã sửa: bodySizeLimit 12mb; phần giới hạn Vercel 4,5 MB còn mở): next.config.ts đặt serverActions.bodySizeLimit đủ cho MAX_IMPORT_FILE_BYTES",
-    () => {
-      const cfg = readFileSync(join(process.cwd(), "next.config.ts"), "utf8");
-      expect(cfg).toMatch(/bodySizeLimit/);
-    },
-  );
+describe("IMP-2: giới hạn kích thước tệp khớp với body của Vercel (4,5 MB)", () => {
+  it("IMP-2: base64 của tệp tối đa + phần JSON còn dưới 4,5 MB; next.config đặt bodySizeLimit", () => {
+    const cfg = readFileSync(join(process.cwd(), "next.config.ts"), "utf8");
+    expect(cfg).toMatch(/bodySizeLimit/);
+    expect(Math.ceil((MAX_IMPORT_FILE_BYTES * 4) / 3) + 64 * 1024).toBeLessThan(4.5 * 1024 * 1024);
+  });
 });
 
 describe("IMP-3: đối soát với sao kê sắp mới-nhất-trước", () => {
-  it.fails("IMP-3: số dư sao kê của ngày là số dư SAU giao dịch cuối cùng trong ngày", () => {
+  it("IMP-3: số dư sao kê của ngày là số dư SAU giao dịch cuối cùng trong ngày", () => {
     // Mở 1.000; trong ngày 01/12 chi 100 rồi chi 100 → cuối ngày 800. Tệp xếp mới nhất trước.
     const r = reconcile({
       from: "2026-12-01",
@@ -84,7 +86,7 @@ describe("IMP-3: đối soát với sao kê sắp mới-nhất-trước", () => 
 });
 
 describe("IMP-6: ngày ngoài D4b và niên hiệu", () => {
-  it.fails("IMP-6: ngày ngoài 2000–2100 và niên hiệu quá hạn bị từ chối", () => {
+  it("IMP-6: ngày ngoài 2000–2100 và niên hiệu quá hạn bị từ chối", () => {
     for (const d of ["2150-01-01", "1950-06-01", "平成40年1月1日", "平成31年5月1日"]) {
       expect(parseDateCell(d).ok, d).toBe(false);
     }
