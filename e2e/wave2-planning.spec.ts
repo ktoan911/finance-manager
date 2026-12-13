@@ -135,3 +135,37 @@ test("Giao dịch → Khớp với kế hoạch", async ({ page }) => {
   await expect(panel.getByRole("button", { name: "Xác nhận khớp" })).toBeVisible();
   await expectNoSeriousA11yViolations(page, "[data-testid=transaction-match-panel]");
 });
+
+test("D20: khớp với giao dịch khác số tiền bắt buộc chọn phần còn lại", async ({ page }) => {
+  reseed();
+  await page.goto("/dong-tien?tab=ke-hoach");
+  await page
+    .getByRole("button", { name: /^Thao tác với / })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: "Khớp với giao dịch" }).click();
+  const panel = page.getByTestId("match-panel");
+  await panel.getByRole("button", { name: "Tìm giao dịch", exact: true }).click();
+  await panel.getByLabel("Khoảng ngày quanh ngày kế hoạch").selectOption("31");
+  const radios = panel.getByRole("radio");
+  await expect(radios.first()).toBeVisible();
+  // Chọn ứng viên đầu tiên có số tiền khác kế hoạch.
+  const n = await radios.count();
+  for (let i = 0; i < n; i++) {
+    await radios.nth(i).check();
+    if (await panel.getByTestId("remainder-choice").or(panel.getByTestId("match-over")).isVisible())
+      break;
+  }
+  const choice = panel.getByTestId("remainder-choice");
+  if (await choice.isVisible()) {
+    await panel.getByTestId("match-confirm").click();
+    await expect(choice.getByRole("alert")).toContainText(
+      "Chọn giữ phần còn lại hoặc đóng kế hoạch",
+    );
+    await choice.getByRole("radio", { name: /vẫn dự kiến/ }).check();
+    await expect(panel.getByTestId("match-impact")).toContainText("phần còn lại");
+  } else {
+    await expect(panel.getByTestId("match-over")).toContainText("khớp đủ");
+  }
+  await expectNoSeriousA11yViolations(page, "[data-testid=match-panel]");
+});
