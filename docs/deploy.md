@@ -35,6 +35,14 @@ turso db tokens create so-tien-prod --read-only --expiration 30d
 - Nghi lộ token: tạo token mới ngay, cập nhật Vercel, redeploy, rồi `turso db tokens invalidate so-tien-prod`.
 - Token production chỉ được đặt ở scope **Production** trên Vercel (mục 2).
 
+### Vùng triển khai (D9a)
+
+- Turso: tạo DB ở `nrt` (Tokyo) như trên; nếu Turso không còn cung cấp `nrt` thì chọn vùng gần Tokyo nhất mà Turso đang có và ghi lại ở đây.
+- Vercel Functions chạy ở **`hnd1` (Tokyo)**, cấu hình sẵn trong `vercel.json` (`"regions": ["hnd1"]`). Mặc định của Vercel là `iad1` (Washington): mỗi round-trip tới Turso `nrt` khi đó khoảng 150 ms, còn `hnd1` ↔ `nrt` chỉ vài ms.
+- **[CẦN TÀI KHOẢN]** Sau deploy đầu tiên, kiểm ở Vercel → Project → Settings → Functions → Function Region là `hnd1` (gói Hobby chỉ chọn được một vùng, `vercel.json` vẫn áp dụng).
+- Số câu lệnh SQL mỗi thao tác (đo bằng `REVIEW_PERF=1 pnpm vitest run tests/review/backend-perf.test.ts`, 20.000 giao dịch): trang đọc 13–16 câu (chạy song song, phần lớn gom trong cùng lượt gửi), `createTransaction` 10, `transferBudget` 9, `advanceBudget` 10 (đã gồm BEGIN/COMMIT). Ở cùng vùng, một lần chuyển/ứng ngân sách giữ khóa ghi cỡ vài chục ms.
+- Khi đã có Turso dev: đo lại thời gian thật của `transferBudget`/`advanceBudget` trên Preview trỏ `so-tien-dev` và ghi kết quả vào mục này.
+
 ## 2. Biến môi trường trên Vercel
 
 **[CẦN TÀI KHOẢN]** Vercel → Project → Settings → Environment Variables. Đặt từng biến cho đúng môi trường. Đánh dấu **Sensitive** cho biến bí mật. Không biến nào có tiền tố `NEXT_PUBLIC_`.

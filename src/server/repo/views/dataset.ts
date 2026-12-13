@@ -1,6 +1,8 @@
 /**
- * Nạp một lần toàn bộ dữ liệu nghiệp vụ (một chủ tài khoản, quy mô cá nhân) để dựng view-model
- * nhất quán trong cùng một lần đọc. Mọi phép tính đi qua `src/domain/*`.
+ * Dữ liệu cho view-model (BE-3): các bảng nhỏ (cài đặt, tài khoản, danh mục, kỳ, hạn mức, sổ cái
+ * ngân sách, kế hoạch, cờ, snapshot) nạp đủ; giao dịch CHỈ nạp trong một khoảng ngày liền mạch mà
+ * trang cần (`span`), còn số dư trước khoảng đó tính bằng SUM ở SQL. Mọi phép tính đi qua
+ * `src/domain/*`.
  *
  * Không import `server-only` để script (in OverviewVM) dùng được; query gọi qua `requireOwner()`.
  */
@@ -12,6 +14,8 @@ import {
   nextPeriodAfter,
   planPeriodsToCover,
   previousPeriodBefore,
+  prorateLimit,
+  transitionProration,
   type BaseMovementKind,
   type BudgetMovement,
   type BudgetPeriodComputation,
@@ -19,7 +23,7 @@ import {
   type PeriodShape,
 } from "@/domain/budget";
 import type { CashflowAccount, PlannedFlow } from "@/domain/cashflow";
-import { addDays, type DateRange, type LocalDate } from "@/domain/dates";
+import { addDays, maxDate, minDate, type DateRange, type LocalDate } from "@/domain/dates";
 import { yen } from "@/domain/money";
 import { spendingByCategory } from "@/domain/spending";
 import type { LedgerTransaction } from "@/domain/transactions";
@@ -28,13 +32,15 @@ import {
   toBudgetCategory,
   toBudgetMovement,
   toCashflowAccount,
-  toLedgerTransaction,
   toLocalDate,
   toPlannedFlow,
 } from "../mappers";
 import { BASELINE_EFFECTIVE_FROM, DEFAULT_SETTINGS } from "../settings";
+import { hasLiveTransactions, loadLedger, sumEffectsBefore } from "../transactions";
 
-export interface DataSet {
+/** Các bảng nhỏ, nạp đủ (không phụ thuộc số giao dịch). */
+export interface CoreData {
+  today: LocalDate;
   settings: {
     payDay: number;
     budgetMode: s.SettingsRow["budgetMode"];
@@ -52,27 +58,31 @@ export interface DataSet {
   allocations: s.BudgetAllocationRow[];
   movementRows: s.BudgetMovementRow[];
   movements: BudgetMovement[];
-  /** Mọi giao dịch (kể cả đã xóa mềm) và dòng tách. */
-  transactionRows: s.TransactionRow[];
-  splitsByTx: Map<string, s.TransactionSplitRow[]>;
-  /** Giao dịch còn hiệu lực, dạng domain. */
-  ledger: LedgerTransaction[];
   plannedRows: s.PlannedItemRow[];
   reviewFlags: s.PeriodReviewFlagRow[];
-  /** Đếm nhanh để biết danh mục/tài khoản đã có lịch sử chưa. */
-  snapshotCategoryIds: Set<string>;
   /** Snapshot lúc chốt kỳ (bất biến). */
   snapshots: s.PeriodSnapshotRow[];
-  // Tra cứu
   accountById: Map<string, s.AccountRow>;
   categoryById: Map<string, s.CategoryRow>;
   goalById: Map<string, s.GoalRow>;
   periodById: Map<string, s.BudgetPeriodRow>;
-  cashflowAccounts: CashflowAccount[];
   plannedFlows: PlannedFlow[];
 }
 
-export async function loadDataSet(ex: Executor): Promise<DataSet> {
+export interface DataSet extends CoreData {
+  /** Khoảng `[start, endExclusive)` đã nạp giao dịch; builder chỉ được đọc ledger trong khoảng này. */
+  span: DateRange;
+  /** Giao dịch còn hiệu lực có ngày trong `span`. */
+  ledger: LedgerTransaction[];
+  /**
+   * Tài khoản với số dư "đầu" dời tới trước `span` (số dư đầu + Σ tác động trước `span.start`,
+   * tính bằng SQL), để `accountBalances(cashflowAccounts, ledger, d)` đúng với mọi d ≥ span.start − 1.
+   */
+  cashflowAccounts: CashflowAccount[];
+  hasTransactions: boolean;
+}
+
+export async function loadCore(ex: Executor, today: LocalDate): Promise<CoreData> {
   const [
     settingsRows,
     scheduleRows,
@@ -82,8 +92,6 @@ export async function loadDataSet(ex: Executor): Promise<DataSet> {
     periods,
     allocations,
     movementRows,
-    transactionRows,
-    splitRows,
     plannedRows,
     reviewFlags,
     snapshots,
@@ -96,8 +104,6 @@ export async function loadDataSet(ex: Executor): Promise<DataSet> {
     ex.select().from(s.budgetPeriods).orderBy(asc(s.budgetPeriods.start)),
     ex.select().from(s.budgetAllocations),
     ex.select().from(s.budgetMovements).orderBy(asc(s.budgetMovements.createdAt)),
-    ex.select().from(s.transactions),
-    ex.select().from(s.transactionSplits),
     ex
       .select()
       .from(s.plannedItems)
@@ -107,7 +113,7 @@ export async function loadDataSet(ex: Executor): Promise<DataSet> {
   ]);
 
   const row = settingsRows[0];
-  const settings: DataSet["settings"] = {
+  const settings: CoreData["settings"] = {
     payDay: row?.payDay ?? DEFAULT_SETTINGS.payDay,
     budgetMode: row?.budgetMode ?? DEFAULT_SETTINGS.budgetMode,
     reserveAmount: row?.reserveAmount ?? DEFAULT_SETTINGS.reserveAmount,
@@ -130,14 +136,6 @@ export async function loadDataSet(ex: Executor): Promise<DataSet> {
           },
         ];
 
-  const splitsByTx = new Map<string, s.TransactionSplitRow[]>();
-  for (const sp of splitRows) {
-    const list = splitsByTx.get(sp.transactionId) ?? [];
-    list.push(sp);
-    splitsByTx.set(sp.transactionId, list);
-  }
-  for (const list of splitsByTx.values()) list.sort((a, b) => a.sortOrder - b.sortOrder);
-
   const movementById = new Map(movementRows.map((m) => [m.id, m]));
   const movements = movementRows.map((m) =>
     toBudgetMovement(
@@ -149,6 +147,7 @@ export async function loadDataSet(ex: Executor): Promise<DataSet> {
   );
 
   return {
+    today,
     settings,
     scheduleRows,
     schedules,
@@ -159,24 +158,57 @@ export async function loadDataSet(ex: Executor): Promise<DataSet> {
     allocations,
     movementRows,
     movements,
-    transactionRows,
-    splitsByTx,
-    ledger: transactionRows
-      .filter((t) => t.deletedAt === null)
-      .map((t) => toLedgerTransaction(t, splitsByTx.get(t.id) ?? [])),
     plannedRows,
     reviewFlags,
     snapshots,
-    snapshotCategoryIds: new Set(
-      snapshots.map((x) => x.categoryId).filter((x): x is string => !!x),
-    ),
     accountById: new Map(accounts.map((a) => [a.id, a])),
     categoryById: new Map(categories.map((c) => [c.id, c])),
     goalById: new Map(goals.map((g) => [g.id, g])),
     periodById: new Map(periods.map((p) => [p.id, p])),
-    cashflowAccounts: accounts.map(toCashflowAccount),
     plannedFlows: plannedRows.map(toPlannedFlow),
   };
+}
+
+/** Khoảng rỗng ngay sau hôm nay: không nạp giao dịch, số dư = số dư cuối ngày hôm nay. */
+export const emptySpan = (today: LocalDate): DateRange => {
+  const d = addDays(today, 1);
+  return { start: d, endExclusive: d };
+};
+
+/** Bao các khoảng (bỏ khoảng rỗng) thành một khoảng liền mạch; luôn chứa `[x, x)` của `floor`. */
+export function coverRanges(ranges: readonly DateRange[], floor: DateRange): DateRange {
+  let start = floor.start;
+  let end = floor.endExclusive;
+  for (const r of ranges) {
+    if (r.endExclusive <= r.start) continue;
+    start = minDate(start, r.start);
+    end = maxDate(end, r.endExclusive);
+  }
+  return { start, endExclusive: maxDate(start, end) };
+}
+
+/**
+ * Nạp core rồi giao dịch trong `span(core)` (mặc định: rỗng, chỉ có số dư đến hết hôm nay).
+ * Tổng cộng: 11 câu đọc bảng nhỏ + 2 câu SUM số dư + 1 câu giao dịch (JOIN dòng tách) + 1 câu kiểm
+ * có giao dịch, chạy song song.
+ */
+export async function loadDataSet(
+  ex: Executor,
+  today: LocalDate,
+  span?: (core: CoreData) => DateRange,
+): Promise<DataSet> {
+  const core = await loadCore(ex, today);
+  const range = coverRanges([span ? span(core) : emptySpan(today)], emptySpan(today));
+  const [before, ledger, hasTransactions] = await Promise.all([
+    sumEffectsBefore(ex, range.start),
+    range.endExclusive > range.start ? loadLedger(ex, { range }) : Promise.resolve([]),
+    hasLiveTransactions(ex),
+  ]);
+  const cashflowAccounts = core.accounts.map((a) => {
+    const acc = toCashflowAccount(a);
+    return { ...acc, openingBalance: yen(acc.openingBalance + (before.get(a.id) ?? 0)) };
+  });
+  return { ...core, span: range, ledger, cashflowAccounts, hasTransactions };
 }
 
 // ---------------------------------------------------------------------------
@@ -195,14 +227,14 @@ const shapeOf = (p: s.BudgetPeriodRow): PeriodShape => ({
   isTransition: p.isTransition,
 });
 
-const storedRanges = (ds: DataSet) =>
+const storedRanges = (ds: CoreData) =>
   ds.periods.map((p) => ({
     start: toLocalDate(p.start),
     endExclusive: toLocalDate(p.endExclusive),
   }));
 
 /** Kỳ chứa `date`: bản ghi đã lưu, hoặc hình dạng kỳ sẽ được tạo theo lịch hiện hành. */
-export function resolvePeriod(ds: DataSet, date: LocalDate): ResolvedPeriod {
+export function resolvePeriod(ds: CoreData, date: LocalDate): ResolvedPeriod {
   const stored = findPeriodContaining(ds.periods, date);
   if (stored) return { row: stored, shape: shapeOf(stored) };
   const planned = planPeriodsToCover(storedRanges(ds), ds.schedules, date);
@@ -211,14 +243,14 @@ export function resolvePeriod(ds: DataSet, date: LocalDate): ResolvedPeriod {
   return { row: null, shape };
 }
 
-export function resolveNextPeriod(ds: DataSet, period: ResolvedPeriod): ResolvedPeriod {
+export function resolveNextPeriod(ds: CoreData, period: ResolvedPeriod): ResolvedPeriod {
   const stored = ds.periods.find((p) => p.start === period.shape.endExclusive);
   if (stored) return { row: stored, shape: shapeOf(stored) };
   if (period.row) return { row: null, shape: nextPeriodAfter(period.shape, ds.schedules) };
   return resolvePeriod(ds, period.shape.endExclusive);
 }
 
-export function resolvePreviousPeriod(ds: DataSet, period: ResolvedPeriod): ResolvedPeriod {
+export function resolvePreviousPeriod(ds: CoreData, period: ResolvedPeriod): ResolvedPeriod {
   const stored = ds.periods.find((p) => p.endExclusive === period.shape.start);
   if (stored) return { row: stored, shape: shapeOf(stored) };
   if (ds.periods.length === 0 || period.row) {
@@ -232,7 +264,7 @@ export function resolvePreviousPeriod(ds: DataSet, period: ResolvedPeriod): Reso
 // Ngân sách: luôn qua `computeBudgetPeriod`
 // ---------------------------------------------------------------------------
 
-export function budgetCategories(ds: DataSet) {
+export function budgetCategories(ds: CoreData) {
   return ds.categories.filter((c) => c.kind === "expense").map(toBudgetCategory);
 }
 
@@ -265,7 +297,7 @@ export function computeBudget(ds: DataSet, period: ResolvedPeriod): BudgetPeriod
     { id: `preview:${range.start}`, ...range },
     {
       categories: budgetCategories(ds),
-      allocations: defaultAllocations(ds),
+      allocations: defaultAllocations(ds, period.shape),
       movements: [],
       spending,
     },
@@ -273,8 +305,9 @@ export function computeBudget(ds: DataSet, period: ResolvedPeriod): BudgetPeriod
 }
 
 /** Hạn mức mặc định của các danh mục chi đang hoạt động (D6a). */
-export function defaultAllocations(ds: DataSet) {
+export function defaultAllocations(ds: CoreData, shape?: PeriodShape) {
+  const proration = shape ? transitionProration(shape, ds.schedules) : null;
   return ds.categories
     .filter((c) => c.kind === "expense" && c.archivedAt === null && c.defaultLimit !== null)
-    .map((c) => ({ categoryId: c.id, amount: yen(c.defaultLimit!) }));
+    .map((c) => ({ categoryId: c.id, amount: yen(prorateLimit(c.defaultLimit!, proration)) }));
 }

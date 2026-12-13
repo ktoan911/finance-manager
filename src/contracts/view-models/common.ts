@@ -57,12 +57,29 @@ export interface MoneyComparison {
   deltaPct: number | null;
 }
 
+/**
+ * D6b: kỳ chuyển tiếp (đổi lịch lương) nhận hạn mức mặc định theo tỷ lệ
+ * `floor(default_limit × days / fullPeriodDays)`. UI hiện `label`.
+ */
+export interface TransitionInfoVM {
+  /** Số ngày của kỳ chuyển tiếp. */
+  days: number;
+  /** Số ngày của kỳ đầy đủ đầu tiên theo lịch mới. */
+  fullPeriodDays: number;
+  /** `true` khi hạn mức bị chia theo tỷ lệ (days < fullPeriodDays). */
+  prorated: boolean;
+  /** "Kỳ chuyển tiếp N ngày · hạn mức theo tỷ lệ". */
+  label: string;
+}
+
 /** Kỳ ngân sách/báo cáo đang xem. */
 export interface PeriodRefVM extends DateRangeVM {
   /** Id bản ghi `budget_periods`; null nếu kỳ chưa được tạo (chỉ là kỳ tính theo lịch). */
   periodId: string | null;
   mode: BudgetMode;
   isTransition: boolean;
+  /** Chỉ kỳ chuyển tiếp (D6b); `null`/bỏ trống với kỳ thường. */
+  transition?: TransitionInfoVM | null;
 }
 
 /** Một khoản kế hoạch rút gọn (sắp đến hạn, dòng cấu thành…). */

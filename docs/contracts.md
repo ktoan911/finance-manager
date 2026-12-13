@@ -130,6 +130,10 @@ advanceIn, advanceOut, rolloverIn, rolloverOut, adjustedLimit, spent, remaining`
   "Hiện tại − khi chốt" chỉ ở các cột lệch (`BudgetLineDiff`), `null` nếu không lệch, bỏ trống với kỳ
   chưa chốt. `lines` luôn là số sống; UI hiện song song hai cột khi có cờ xem lại.
 - **Ứng kỳ sau**: `advanceSummary` (Tổng quan và trang Ngân sách) → "Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000".
+- **Kỳ chuyển tiếp** (D6b): `PeriodRefVM.transition` (tùy chọn) = `{ days, fullPeriodDays, prorated, label }`
+  với `label` "Kỳ chuyển tiếp N ngày · hạn mức theo tỷ lệ"; `null` với kỳ thường.
+- **Bộ lọc "Kỳ lương"** (D4c): khoảng = kỳ đã lưu chứa ngày neo, hoặc kỳ dự kiến theo lịch có hiệu lực tại
+  ngày neo; đơn vị mặc định theo chế độ của kỳ chứa hôm nay. Áp dụng cho mọi màn.
 - **Bộ lọc ở Tổng quan** (D4a): `time` quyết định `spending`, so sánh kỳ trước và phần thực tế của
   `cashflowSeries`; khối `budget` + `advanceSummary` dùng kỳ đã lưu chứa ngày neo (`filter.anchor`);
   `headline`, `shortfall`, `upcoming`, dự báo luôn tính từ hôm nay. Ở Dòng tiền bộ lọc chỉ áp vào lịch sử.

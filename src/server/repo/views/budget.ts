@@ -21,14 +21,18 @@ import {
   type BudgetPeriodComputation,
 } from "@/domain/budget";
 import { formatYen, sumYen, yen } from "@/domain/money";
-import type { LocalDate } from "@/domain/dates";
+import type { DateRange, LocalDate } from "@/domain/dates";
 import type * as s from "@/db/schema";
+import type { Executor } from "../executor";
 import {
   budgetCategories,
   computeBudget,
+  defaultAllocations,
+  loadDataSet,
   resolveNextPeriod,
   resolvePeriod,
   resolvePreviousPeriod,
+  type CoreData,
   type DataSet,
   type ResolvedPeriod,
 } from "./dataset";
@@ -42,7 +46,7 @@ export function amountsOf(line: BudgetLine): BudgetLineAmounts {
 /** Ngưỡng "sắp hết": đã dùng ≥ 85% hạn mức sau điều chỉnh. */
 export const NEAR_LIMIT_PCT = 85;
 
-export function lineVM(ds: DataSet, line: BudgetLine): BudgetLineVM | null {
+export function lineVM(ds: CoreData, line: BudgetLine): BudgetLineVM | null {
   if (!line.categoryId) return null;
   const c = ds.categoryById.get(line.categoryId);
   if (!c) return null;
@@ -69,7 +73,7 @@ export function lineVM(ds: DataSet, line: BudgetLine): BudgetLineVM | null {
   };
 }
 
-export function lineVMs(ds: DataSet, comp: BudgetPeriodComputation): BudgetLineVM[] {
+export function lineVMs(ds: CoreData, comp: BudgetPeriodComputation): BudgetLineVM[] {
   return comp.lines.map((l) => lineVM(ds, l)).filter((l): l is BudgetLineVM => l !== null);
 }
 
@@ -77,8 +81,26 @@ export function lineVMs(ds: DataSet, comp: BudgetPeriodComputation): BudgetLineV
 // Movement
 // ---------------------------------------------------------------------------
 
+/** Tra cứu tối thiểu để dựng `BudgetMovementVM` (core, hoặc ngữ cảnh trong transaction ghi). */
+export interface MovementLookup {
+  periodById: ReadonlyMap<string, s.BudgetPeriodRow>;
+  categoryById: ReadonlyMap<string, s.CategoryRow>;
+  goalById: ReadonlyMap<string, s.GoalRow>;
+  /** Id movement đã đảo `movementId` (nếu có). */
+  reversedBy(movementId: string): string | null;
+}
+
+export function coreLookup(core: CoreData): MovementLookup {
+  return {
+    periodById: core.periodById,
+    categoryById: core.categoryById,
+    goalById: core.goalById,
+    reversedBy: (id) => core.movements.find((x) => x.reversesMovementId === id)?.id ?? null,
+  };
+}
+
 function sideVM(
-  ds: DataSet,
+  ds: MovementLookup,
   periodId: string | null,
   categoryId: string | null,
   goalId: string | null,
@@ -104,8 +126,12 @@ function sideVM(
   };
 }
 
-export function movementVM(ds: DataSet, m: BudgetMovement, today: LocalDate): BudgetMovementVM {
-  const reversedBy = ds.movements.find((x) => x.reversesMovementId === m.id) ?? null;
+export function movementVM(
+  ds: MovementLookup,
+  m: BudgetMovement,
+  today: LocalDate,
+): BudgetMovementVM {
+  const reversedById = ds.reversedBy(m.id);
   const touchesClosed = [m.fromPeriodId, m.toPeriodId].some(
     (id) => id !== null && ds.periodById.get(id)?.status === "closed",
   );
@@ -118,15 +144,10 @@ export function movementVM(ds: DataSet, m: BudgetMovement, today: LocalDate): Bu
     to: sideVM(ds, m.toPeriodId, m.toCategoryId, m.toGoalId, today),
     createdAt: m.createdAt,
     reversesMovementId: m.reversesMovementId,
-    reversedByMovementId: reversedBy?.id ?? null,
-    canReverse: m.kind !== "reversal" && reversedBy === null,
+    reversedByMovementId: reversedById,
+    canReverse: m.kind !== "reversal" && reversedById === null,
     touchesClosedPeriod: touchesClosed,
   };
-}
-
-export function movementVMById(ds: DataSet, id: string, today: LocalDate): BudgetMovementVM | null {
-  const m = ds.movements.find((x) => x.id === id);
-  return m ? movementVM(ds, m, today) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -189,7 +210,7 @@ export function advanceSummaryText(summary: AdvanceSummaryVM | null): string | n
 // ---------------------------------------------------------------------------
 
 function destinationLabel(
-  ds: DataSet,
+  ds: CoreData,
   policy: string,
   categoryName: string,
   nextLabel: string,
@@ -213,11 +234,19 @@ export function reviewFlagVM(f: s.PeriodReviewFlagRow): ReviewFlagVM {
   };
 }
 
-export function buildBudgetPeriodVM(
-  ds: DataSet,
+/** Khoảng giao dịch trang Ngân sách cần: kỳ đang xem + kỳ kế (cho "Bù kỳ sau"). */
+export function budgetSpan(core: CoreData, anchor: LocalDate): DateRange {
+  const period = resolvePeriod(core, anchor);
+  const next = resolveNextPeriod(core, period);
+  return { start: period.shape.start, endExclusive: next.shape.endExclusive };
+}
+
+export async function buildBudgetPeriodVM(
+  ex: Executor,
   anchor: LocalDate,
   today: LocalDate,
-): BudgetPeriodVM {
+): Promise<BudgetPeriodVM> {
+  const ds = await loadDataSet(ex, today, (c) => budgetSpan(c, anchor));
   const period = resolvePeriod(ds, anchor);
   const previous = resolvePreviousPeriod(ds, period);
   const next = resolveNextPeriod(ds, period);
@@ -233,10 +262,12 @@ export function buildBudgetPeriodVM(
   const setup = period.row
     ? null
     : {
-        previewAllocations: activeExpense
-          .filter((c) => c.defaultLimit !== null)
-          .map((c) => ({ category: categoryRef(c), amount: yen(c.defaultLimit!) })),
-        previewTotal: sumYen(activeExpense.map((c) => yen(c.defaultLimit ?? 0))),
+        // D6b: kỳ chuyển tiếp dự kiến cũng xem trước theo tỷ lệ.
+        previewAllocations: defaultAllocations(ds, period.shape).map((a) => ({
+          category: categoryRef(ds.categoryById.get(a.categoryId)!),
+          amount: a.amount,
+        })),
+        previewTotal: sumYen(defaultAllocations(ds, period.shape).map((a) => a.amount)),
         categoriesWithoutDefault: activeExpense
           .filter((c) => c.defaultLimit === null)
           .map(categoryRef),
@@ -306,7 +337,7 @@ export function buildBudgetPeriodVM(
       ? ds.movements
           .filter((m) => m.fromPeriodId === periodId || m.toPeriodId === periodId)
           .sort((a, b) => b.createdAt - a.createdAt)
-          .map((m) => movementVM(ds, m, today))
+          .map((m) => movementVM(coreLookup(ds), m, today))
       : [],
     advanceSummary: advanceSummary(ds, period, today),
     warnings,
@@ -346,7 +377,7 @@ const AMOUNT_KEYS = [
 ] as const satisfies readonly (keyof BudgetLineAmounts)[];
 
 /** Snapshot bất biến của kỳ đã chốt; `null` nếu kỳ chưa chốt/chưa tạo. */
-export function closedSnapshotVM(ds: DataSet, period: ResolvedPeriod): ClosedSnapshotVM | null {
+export function closedSnapshotVM(ds: CoreData, period: ResolvedPeriod): ClosedSnapshotVM | null {
   const row = period.row;
   if (!row || row.status !== "closed" || row.closedAt === null) return null;
   const order = new Map(ds.categories.map((c, i) => [c.id, i]));

@@ -644,3 +644,81 @@ describe("ARCHIVED: mutation tham chiếu tài khoản/danh mục đã lưu tr�
     expect(upd.ok && upd.data.plannedItem.amount).toBe(1_200);
   });
 });
+
+describe("BE-5/BE-6: gửi lại cùng khóa", () => {
+  it("khóa dùng cho thao tác khác → CONFLICT (tài khoản, danh mục, kế hoạch, điều chỉnh)", async () => {
+    const k = key();
+    expect(
+      (
+        await accountsActions.createAccount({
+          idempotencyKey: k,
+          name: "Ví A",
+          type: "cash",
+          openingDate: TODAY,
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      await accountsActions.createAccount({
+        idempotencyKey: k,
+        name: "Ví B",
+        type: "cash",
+        openingDate: TODAY,
+      }),
+    ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    expect(
+      await categoriesActions.createCategory({
+        idempotencyKey: k,
+        name: "Ví A",
+        kind: "income",
+      }),
+    ).toMatchObject({ ok: true }); // bảng khác: khóa độc lập theo bảng
+    const pk = key();
+    const plan = {
+      idempotencyKey: pk,
+      date: "2026-12-20",
+      direction: "out" as const,
+      amount: 1_000,
+      accountId: FX.accounts.bank,
+      label: "Gym",
+    };
+    expect((await plannedActions.createPlannedItem(plan)).ok).toBe(true);
+    expect(await plannedActions.createPlannedItem({ ...plan, amount: 2_000 })).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    const ak = key();
+    const adj = {
+      idempotencyKey: ak,
+      periodStart: A,
+      categoryId: FX.categories.dining,
+      delta: 500,
+      reason: "Thêm",
+    };
+    expect((await budgetActions.adjustBudget(adj)).ok).toBe(true);
+    expect(await budgetActions.adjustBudget({ ...adj, delta: -500 })).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    expect(await budgetActions.adjustBudget(adj)).toMatchObject({ ok: true, replayed: true });
+  });
+
+  it("gửi lại sau khi trạng thái đổi vẫn trả bản gốc (kế hoạch sau khi lưu trữ tài khoản)", async () => {
+    const plan = {
+      idempotencyKey: key(),
+      date: "2026-12-20",
+      direction: "out" as const,
+      amount: 1_000,
+      accountId: FX.accounts.cash,
+      label: "Chợ",
+    };
+    const first = await plannedActions.createPlannedItem(plan);
+    expect(first.ok).toBe(true);
+    expect((await accountsActions.archiveAccount({ id: FX.accounts.cash })).ok).toBe(true);
+    const again = await plannedActions.createPlannedItem(plan);
+    expect(again).toMatchObject({ ok: true, replayed: true });
+    expect(again.ok && first.ok && again.data.plannedItem.id === first.data.plannedItem.id).toBe(
+      true,
+    );
+  });
+});

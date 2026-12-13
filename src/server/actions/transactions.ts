@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import {
   AppError,
   createTransactionInputSchema,
@@ -29,22 +29,38 @@ import {
 } from "@/server/action-support";
 import { getToday } from "@/server/clock";
 import { plannedRepo, transactionsRepo, withWriteTransaction, type Executor } from "@/server/repo";
-import { loadDataSet, transactionRowVM } from "@/server/repo/views";
+import { transactionRowVM } from "@/server/repo/views";
 
-async function rowResult(transactionId: string): Promise<TransactionResult> {
-  const ds = await loadDataSet(await getDb());
-  const row = ds.transactionRows.find((t) => t.id === transactionId);
-  if (!row) throw new AppError("NOT_FOUND", "Không tìm thấy giao dịch");
-  return { transaction: transactionRowVM(ds, row) };
-}
+type RepoOutcome = Awaited<ReturnType<typeof transactionsRepo.createTransaction>>;
 
-async function flaggedPeriods(ex: Executor, ids: readonly string[]) {
-  const out = [];
-  for (const id of new Set(ids)) {
-    const p = await ex.select().from(s.budgetPeriods).where(eq(s.budgetPeriods.id, id)).get();
-    if (p) out.push(p);
-  }
-  return out;
+/**
+ * Kết quả dựng TRONG transaction ghi (BE-7) từ dữ liệu repo vừa ghi; chỉ đọc thêm kỳ và kế hoạch
+ * đã khớp (song song). Trả kèm các kỳ đã chốt bị gắn cờ để làm cảnh báo.
+ */
+async function rowResult(
+  ex: Executor,
+  res: RepoOutcome,
+): Promise<{ result: TransactionResult; flagged: s.BudgetPeriodRow[] }> {
+  const id = res.data.transaction.id;
+  const [accounts, categories, periods, plannedRows] = await Promise.all([
+    res.lookups ? res.lookups.accounts : ex.select().from(s.accounts),
+    res.lookups ? res.lookups.categories : ex.select().from(s.categories),
+    ex.select().from(s.budgetPeriods),
+    ex.select().from(s.plannedItems).where(eq(s.plannedItems.matchedTransactionId, id)),
+  ]);
+  const fee = res.data.fee;
+  const transaction = transactionRowVM(
+    {
+      accountById: new Map(accounts.map((a) => [a.id, a])),
+      categoryById: new Map(categories.map((c) => [c.id, c])),
+      periods,
+      plannedRows,
+    },
+    { row: res.data.transaction, splits: res.data.splits },
+    fee ? { row: fee, splits: fee.splits } : null,
+  );
+  const flaggedIds = new Set(res.flaggedPeriodIds);
+  return { result: { transaction }, flagged: periods.filter((p) => flaggedIds.has(p.id)) };
 }
 
 /** Đọc giao dịch hiện có + kiểm phiên bản (optimistic concurrency → CONFLICT). */
@@ -92,10 +108,10 @@ export async function createTransaction(
       if (!res.replayed && d.type !== "adjustment" && d.plannedItemId) {
         await plannedRepo.matchPlannedItem(tx, d.plannedItemId, res.data.transaction.id);
       }
-      return { res, flagged: await flaggedPeriods(tx, res.flaggedPeriodIds) };
+      return { res, ...(await rowResult(tx, res)) };
     });
     revalidateFinancialPages();
-    return ok(await rowResult(out.res.data.transaction.id), {
+    return ok(out.result, {
       replayed: out.res.replayed,
       warnings: out.res.replayed
         ? []
@@ -118,7 +134,7 @@ export async function updateTransaction(
     const d = parsed.data;
     const today = getToday();
     const db = await getDb();
-    const flagged = await withWriteTransaction(db, async (tx) => {
+    const out = await withWriteTransaction(db, async (tx) => {
       const current = await currentForUpdate(tx, d.id, d.expectedUpdatedAt);
       const was = current.transaction.type;
       if (was === "transfer")
@@ -146,11 +162,11 @@ export async function updateTransaction(
                 note: sp.note ?? null,
               })),
       });
-      return flaggedPeriods(tx, res.flaggedPeriodIds);
+      return rowResult(tx, res);
     });
     revalidateFinancialPages();
-    return ok(await rowResult(d.id), {
-      warnings: [...futureDateWarnings(d.date, today), ...closedPeriodWarnings(flagged)],
+    return ok(out.result, {
+      warnings: [...futureDateWarnings(d.date, today), ...closedPeriodWarnings(out.flagged)],
     });
   } catch (error) {
     return toErr(error);
@@ -189,10 +205,10 @@ export async function createTransfer(
       if (!res.replayed && d.plannedItemId) {
         await plannedRepo.matchPlannedItem(tx, d.plannedItemId, res.data.transaction.id);
       }
-      return { res, flagged: await flaggedPeriods(tx, res.flaggedPeriodIds) };
+      return { res, ...(await rowResult(tx, res)) };
     });
     revalidateFinancialPages();
-    return ok(await rowResult(out.res.data.transaction.id), {
+    return ok(out.result, {
       replayed: out.res.replayed,
       warnings: out.res.replayed
         ? []
@@ -215,7 +231,7 @@ export async function updateTransfer(
     const d = parsed.data;
     const today = getToday();
     const db = await getDb();
-    const flagged = await withWriteTransaction(db, async (tx) => {
+    const out = await withWriteTransaction(db, async (tx) => {
       const current = await currentForUpdate(tx, d.id, d.expectedUpdatedAt);
       if (current.transaction.type !== "transfer") {
         throw new AppError("VALIDATION", "Chỉ dùng cho giao dịch chuyển");
@@ -246,11 +262,11 @@ export async function updateTransfer(
         note: d.note ?? null,
         fee,
       });
-      return flaggedPeriods(tx, res.flaggedPeriodIds);
+      return rowResult(tx, res);
     });
     revalidateFinancialPages();
-    return ok(await rowResult(d.id), {
-      warnings: [...futureDateWarnings(d.date, today), ...closedPeriodWarnings(flagged)],
+    return ok(out.result, {
+      warnings: [...futureDateWarnings(d.date, today), ...closedPeriodWarnings(out.flagged)],
     });
   } catch (error) {
     return toErr(error);
@@ -281,7 +297,12 @@ export async function deleteTransaction(
         res,
         feeIds: current.fee ? [current.fee.id] : [],
         deletedAt: row?.deletedAt ?? Date.now(),
-        flagged: await flaggedPeriods(tx, res.flaggedPeriodIds),
+        flagged: await tx
+          .select()
+          .from(s.budgetPeriods)
+          .where(
+            inArray(s.budgetPeriods.id, res.flaggedPeriodIds.length ? res.flaggedPeriodIds : [""]),
+          ),
       };
     });
     revalidateFinancialPages();

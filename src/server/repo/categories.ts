@@ -59,6 +59,18 @@ export async function createCategory(
   ex: Executor,
   input: CategoryInput,
 ): Promise<s.CategoryRow & { replayed: boolean }> {
+  if (input.idempotencyKey) {
+    const original = await ex
+      .select()
+      .from(s.categories)
+      .where(eq(s.categories.idempotencyKey, input.idempotencyKey))
+      .get();
+    if (original) {
+      if (original.kind !== input.kind || original.name !== input.name.trim())
+        throw new DomainError("CONFLICT", "Khóa gửi lại đã được dùng cho thao tác khác");
+      return { ...original, replayed: true };
+    }
+  }
   const errors = validate(input.kind, input);
   if (input.kind === "expense" && !input.spendingGroup)
     errors.add("spendingGroup", "Danh mục chi cần nhóm chi tiêu");

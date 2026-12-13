@@ -23,12 +23,29 @@ import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { parseInput, toErr } from "@/server/action-utils";
 import { revalidateFinancialPages } from "@/server/action-support";
 import { getToday } from "@/server/clock";
-import { plannedRepo, withWriteTransaction } from "@/server/repo";
-import { loadDataSet, plannedItemResult } from "@/server/repo/views";
+import { eq } from "drizzle-orm";
+import * as s from "@/db/schema";
+import { plannedRepo, withWriteTransaction, type Executor } from "@/server/repo";
+import { plannedItemResult } from "@/server/repo/views";
 
-async function result(id: string): Promise<PlannedItemResult> {
-  const ds = await loadDataSet(await getDb());
-  return { plannedItem: plannedItemResult(ds, id, getToday()) };
+/** Kết quả dựng TRONG transaction ghi (BE-7): khoản kế hoạch + tài khoản/danh mục. */
+async function result(ex: Executor, id: string): Promise<PlannedItemResult> {
+  const [plannedRows, accounts, categories] = await Promise.all([
+    ex.select().from(s.plannedItems).where(eq(s.plannedItems.id, id)),
+    ex.select().from(s.accounts),
+    ex.select().from(s.categories),
+  ]);
+  return {
+    plannedItem: plannedItemResult(
+      {
+        plannedRows,
+        accountById: new Map(accounts.map((a) => [a.id, a])),
+        categoryById: new Map(categories.map((c) => [c.id, c])),
+      },
+      id,
+      getToday(),
+    ),
+  };
 }
 
 const overdueWarning = (date: LocalDate, today: LocalDate): Warning[] =>
@@ -50,8 +67,8 @@ export async function createPlannedItem(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const res = await withWriteTransaction(await getDb(), (tx) =>
-      plannedRepo.createPlannedItem(tx, {
+    const res = await withWriteTransaction(await getDb(), async (tx) => {
+      const r = await plannedRepo.createPlannedItem(tx, {
         date: d.date,
         direction: d.direction,
         amount: d.amount,
@@ -61,10 +78,11 @@ export async function createPlannedItem(
         note: d.note ?? null,
         confirmed: d.confirmed,
         idempotencyKey: d.idempotencyKey,
-      }),
-    );
+      });
+      return { ...r, result: await result(tx, r.data.id) };
+    });
     revalidateFinancialPages();
-    return ok(await result(res.data.id), {
+    return ok(res.result, {
       replayed: res.replayed,
       warnings: res.replayed ? [] : overdueWarning(d.date, getToday()),
     });
@@ -95,7 +113,7 @@ export async function updatePlannedItem(
           confirmed: ["Chỉ khoản thu mới cần xác nhận"],
         });
       }
-      return plannedRepo.updatePlannedItem(tx, d.id, {
+      const updated = await plannedRepo.updatePlannedItem(tx, d.id, {
         date: d.date ?? (current.date as LocalDate),
         direction,
         amount: d.amount ?? current.amount,
@@ -105,10 +123,11 @@ export async function updatePlannedItem(
         note: d.note === undefined ? current.note : d.note,
         confirmed: direction === "in" ? (d.confirmed ?? current.confirmed) : false,
       });
+      return { updated, result: await result(tx, updated.id) };
     });
     revalidateFinancialPages();
-    return ok(await result(row.id), {
-      warnings: overdueWarning(row.date as LocalDate, getToday()),
+    return ok(row.result, {
+      warnings: overdueWarning(row.updated.date as LocalDate, getToday()),
     });
   } catch (error) {
     return toErr(error);
@@ -123,11 +142,12 @@ export async function cancelPlannedItem(
   const parsed = parseInput(cancelPlannedItemInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    await withWriteTransaction(await getDb(), (tx) =>
-      plannedRepo.setPlannedStatus(tx, parsed.data.id, "cancelled"),
-    );
+    const out = await withWriteTransaction(await getDb(), async (tx) => {
+      await plannedRepo.setPlannedStatus(tx, parsed.data.id, "cancelled");
+      return result(tx, parsed.data.id);
+    });
     revalidateFinancialPages();
-    return ok(await result(parsed.data.id));
+    return ok(out);
   } catch (error) {
     return toErr(error);
   }
@@ -143,11 +163,12 @@ export async function matchPlannedItem(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    await withWriteTransaction(await getDb(), (tx) =>
-      plannedRepo.matchPlannedItem(tx, d.plannedItemId, d.transactionId),
-    );
+    const out = await withWriteTransaction(await getDb(), async (tx) => {
+      await plannedRepo.matchPlannedItem(tx, d.plannedItemId, d.transactionId);
+      return result(tx, d.plannedItemId);
+    });
     revalidateFinancialPages();
-    return ok(await result(d.plannedItemId));
+    return ok(out);
   } catch (error) {
     return toErr(error);
   }
@@ -161,15 +182,16 @@ export async function unmatchPlannedItem(
   const parsed = parseInput(unmatchPlannedItemInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    await withWriteTransaction(await getDb(), async (tx) => {
+    const out = await withWriteTransaction(await getDb(), async (tx) => {
       const current = await plannedRepo.getPlannedItem(tx, parsed.data.plannedItemId);
       if (current.status !== "matched") {
         throw new AppError("CONFLICT", "Khoản kế hoạch chưa được khớp");
       }
-      return plannedRepo.setPlannedStatus(tx, current.id, "planned");
+      await plannedRepo.setPlannedStatus(tx, current.id, "planned");
+      return result(tx, current.id);
     });
     revalidateFinancialPages();
-    return ok(await result(parsed.data.plannedItemId));
+    return ok(out);
   } catch (error) {
     return toErr(error);
   }

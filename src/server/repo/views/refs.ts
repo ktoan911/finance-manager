@@ -12,7 +12,8 @@ import { toDateRangeVM, yearOf } from "@/contracts";
 import { diffDays, type LocalDate } from "@/domain/dates";
 import { yen, type Yen } from "@/domain/money";
 import type * as s from "@/db/schema";
-import type { DataSet, ResolvedPeriod } from "./dataset";
+import { transitionProration } from "@/domain/budget";
+import type { CoreData, ResolvedPeriod } from "./dataset";
 
 export const accountRef = (a: s.AccountRow): AccountRef => ({
   id: a.id,
@@ -31,37 +32,46 @@ export const categoryRef = (c: s.CategoryRow): CategoryRef => ({
 
 export const goalRef = (g: s.GoalRow): GoalRef => ({ id: g.id, name: g.name });
 
-export function mustAccount(ds: DataSet, id: string): s.AccountRow {
+export function mustAccount(ds: CoreData, id: string): s.AccountRow {
   const a = ds.accountById.get(id);
   if (!a) throw new Error(`Thiếu tài khoản ${id}`);
   return a;
 }
 
-export function mustCategory(ds: DataSet, id: string): s.CategoryRow {
+export function mustCategory(ds: CoreData, id: string): s.CategoryRow {
   const c = ds.categoryById.get(id);
   if (!c) throw new Error(`Thiếu danh mục ${id}`);
   return c;
 }
 
 export function rangeVM(
-  ds: DataSet,
+  _ds: unknown,
   range: { start: LocalDate; endExclusive: LocalDate },
   today: LocalDate,
 ) {
   return toDateRangeVM(range, yearOf(today));
 }
 
-export function periodRefVM(ds: DataSet, p: ResolvedPeriod, today: LocalDate): PeriodRefVM {
+export function periodRefVM(ds: CoreData, p: ResolvedPeriod, today: LocalDate): PeriodRefVM {
+  const proration = transitionProration(p.shape, ds.schedules);
   return {
     ...rangeVM(ds, p.shape, today),
     periodId: p.row?.id ?? null,
     mode: p.shape.mode,
     isTransition: p.shape.isTransition,
+    transition: proration
+      ? {
+          days: proration.days,
+          fullPeriodDays: proration.fullPeriodDays,
+          prorated: proration.days < proration.fullPeriodDays,
+          label: `Kỳ chuyển tiếp ${proration.days} ngày · hạn mức theo tỷ lệ`,
+        }
+      : null,
   };
 }
 
 export function budgetPeriodRefVM(
-  ds: DataSet,
+  ds: CoreData,
   p: ResolvedPeriod,
   today: LocalDate,
 ): BudgetPeriodRefVM {
@@ -78,7 +88,7 @@ export function compare(current: Yen, previous: Yen): MoneyComparison {
   };
 }
 
-export function plannedRef(ds: DataSet, p: s.PlannedItemRow, today: LocalDate): PlannedItemRef {
+export function plannedRef(ds: CoreData, p: s.PlannedItemRow, today: LocalDate): PlannedItemRef {
   const category = p.categoryId ? ds.categoryById.get(p.categoryId) : undefined;
   return {
     id: p.id,
