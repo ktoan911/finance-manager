@@ -45,3 +45,17 @@ Mục đích: frontend và backend làm song song. Hợp đồng gồm Zod input
 - Scope mới `cashflow` (ngưỡng tiền, không danh mục): cảnh báo khi số dư thanh khoản thấp nhất dự kiến (D7, `forecast.lowest`) thấp hơn ngưỡng. `AlertVM.lowestProjected` có ngày và số dư; `spent` = số tiền thấp hơn ngưỡng. Cần migration `0008_alert_cashflow_scope` (CHECK scope, CHECK `cashflow` ⇒ `amount`, chỉ mục UNIQUE ngưỡng tổng thêm `scope`): đang đánh số 0008 nhưng điều phối gom lại khi tích hợp.
 - `AlertVM` thêm các trường tùy chọn `alertKey`, `dismissed`, `dismissedAt`, `lowestProjected`.
 - `reconciliations` vẫn chưa có UNIQUE: `saveReconciliation` tạm dùng khóa tự nhiên (tài khoản, khoảng, số dư sao kê, lô, băm sổ, ghi chú); điều phối thêm UNIQUE ở migration sau.
+
+## Ghi chú Đợt 3: nhập CSV (sửa theo kiểm định IMP-1..7)
+
+- **Giới hạn tệp (IMP-2):** `MAX_IMPORT_FILE_BYTES` hạ xuống **3 MB** (base64 ≈ 4 MB + JSON < 4,5 MB, giới hạn body của Vercel Functions). Chọn cách này thay vì route handler stream vì giữ nguyên chữ ký `previewImport`. `bodySizeLimit` của Next vẫn đặt đủ lớn ở `next.config.ts`. Tệp lớn hơn cần đổi sang route handler stream (việc sau). UI phải ghi "tối đa 3 MB".
+- **Quy tắc regex (IMP-1):** `validateRegexPattern` giờ là tập con cú pháp an toàn: không lặp nhóm `( … )` (mã lỗi `nested_quantifier`), tối đa 2 lượng từ rộng, 4 nhóm, 8 dấu `|` (mã mới `too_complex`), mẫu ≤ 80 ký tự. `previewImport` tách thành `planPreview` (đọc + phân tích + chạy quy tắc, NGOÀI hàng đợi ghi) và `persistPreview` (chỉ ghi lô trong transaction).
+- **Chuyển nội bộ (IMP-4, thêm vào contract, không đổi schema DB):**
+  - `commitImport.decisions[].transferAccountId?`: dòng được nhập thành `transfer` (không dòng tách, không danh mục). Tiền ra: nguồn = tài khoản của lô, đích = đối ứng; tiền vào: nguồn = đối ứng, đích = tài khoản của lô. Mã ngoài chỉ gắn khi nguồn là tài khoản của lô (UNIQUE theo `account_id`); chuyển tiền vào chống trùng bằng fingerprint và ghép cặp.
+  - `ImportRowVM.suggestedTransfer?`: gợi ý tài khoản đối ứng (`name_match` | `card_payment` | `wallet_topup`) từ nội dung dòng và loại tài khoản; chỉ là gợi ý.
+  - Ghép cặp: dòng trùng ngày và số tiền với một chuyển nội bộ đã có (ví dụ nhập từ sao kê tài khoản đối ứng) được xếp `possible_duplicate`, phải quyết định.
+  - Chưa làm: đánh dấu quy tắc gợi ý là loại "chuyển" (cần cột mới ở `category_rules`) và khớp với kế hoạch trả thẻ D13.1.
+- **Đối soát (IMP-3):** `reconcile` nhận dạng sao kê xếp mới nhất trước (`detectStatementOrder`, qua chuỗi số dư rồi ngày) và lấy số dư ngày từ dòng sau cùng theo thời gian.
+- **Dọn lô (IMP-5):** mỗi lần xem trước xóa dòng của lô `abandoned` và lô `draft` quá 7 ngày; phân tích CSV dừng sớm khi vượt `MAX_IMPORT_ROWS + 2` bản ghi.
+- **Ngày (IMP-6):** ngày nhập phải trong 2000–2100 (D4b); niên hiệu phải đúng khoảng của niên hiệu đó.
+- **Gợi ý khi nhập tay (IMP-7):** `getCategorySuggestion` kiểm đầu vào bằng Zod, sai → `VALIDATION`.

@@ -81,6 +81,40 @@ describe("validateRegexPattern", () => {
     expect(validateRegexPattern("(a|b+){2,}")).toBe("nested_quantifier");
     expect(validateRegexPattern("a{1,1000}")).toBe("large_repeat");
     expect(validateRegexPattern("[")).toBe("syntax");
+    for (const p of [
+      "(a|a)*c",
+      "((a+))+c",
+      "(.|.)*c",
+      "(?:a|a)*c",
+      "(foo|fo)*bar",
+      "(a*)*",
+      "(a+)+$",
+    ]) {
+      expect(validateRegexPattern(p), p).toBe("nested_quantifier");
+    }
+    expect(validateRegexPattern(".*a.*b.*c")).toBe("too_complex");
+    expect(validateRegexPattern("(a)(b)(c)(d)(e)")).toBe("too_complex");
+    expect(validateRegexPattern("a|b|c|d|e|f|g|h|i|j")).toBe("too_complex");
+    expect(validateRegexPattern("a**")).toBe("syntax");
+    expect(validateRegexPattern("*a")).toBe("nested_quantifier");
+  });
+  it("chấp nhận mẫu thực tế và chạy nhanh trên đầu vào xấu nhất", () => {
+    for (const p of [
+      "^(lawson|familymart)\\s*\\d+",
+      ".*コンビニ.*",
+      "^(?:jr|東京メトロ)",
+      "a{2,}b",
+      "[a-z]+?x",
+      "\\bpasmo\\b",
+    ]) {
+      expect(validateRegexPattern(p), p).toBeNull();
+    }
+    const worst = "a".repeat(256);
+    for (const p of [".*a.*b", "a*a*b", "[a-z]+[a-z]+!"]) {
+      const t0 = performance.now();
+      ruleMatches(rule({ id: "1", matchType: "regex", pattern: p }), worst);
+      expect(performance.now() - t0, p).toBeLessThan(500);
+    }
   });
 });
 

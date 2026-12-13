@@ -12,6 +12,8 @@ export interface ReadCsvResult {
   header: CsvRecord | undefined;
   data: CsvRecord[];
   errors: CsvStructureError[];
+  /** Dừng sớm vì vượt `maxRecords`. */
+  truncated: boolean;
 }
 
 /** Bước 1: đọc tệp, tự nhận dạng mã hóa/dấu phân cách/tiêu đề (đều ép chọn được). */
@@ -21,10 +23,14 @@ export function readCsv(
     encoding?: CsvEncoding;
     delimiter?: Delimiter;
     hasHeader?: boolean;
+    maxRecords?: number;
   } = {},
 ): ReadCsvResult {
   const decoded = decodeCsvBytes(bytes, options.encoding ? { encoding: options.encoding } : {});
-  const parsed = parseCsv(decoded.text, options.delimiter ? { delimiter: options.delimiter } : {});
+  const parsed = parseCsv(decoded.text, {
+    ...(options.delimiter ? { delimiter: options.delimiter } : {}),
+    ...(options.maxRecords !== undefined ? { maxRecords: options.maxRecords } : {}),
+  });
   const hasHeader = options.hasHeader ?? detectHeader(parsed.records);
   return {
     decoded,
@@ -33,6 +39,7 @@ export function readCsv(
     header: hasHeader ? parsed.records[0] : undefined,
     data: hasHeader ? parsed.records.slice(1) : parsed.records,
     errors: parsed.errors,
+    truncated: parsed.truncated,
   };
 }
 

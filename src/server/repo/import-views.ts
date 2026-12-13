@@ -18,6 +18,44 @@ import type { Executor } from "./executor";
 import { toLedgerTransaction } from "./mappers";
 import { accountRef, categoryRef } from "./views/refs";
 
+type AccountRow = s.AccountRow;
+
+const CARD_RE = /カード|ｶｰﾄﾞ|ｸﾚｼﾞｯﾄ|クレジット|引落|引き落とし|card|thẻ/i;
+const WALLET_RE = /チャージ|ﾁｬｰｼﾞ|charge|pasmo|suica|top.?up|nạp/i;
+const normName = (x: string) => x.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+
+/**
+ * Gợi ý tài khoản đối ứng cho chuyển nội bộ (D5): tên tài khoản xuất hiện trong nội dung; nội dung kiểu
+ * trả thẻ (thẻ tín dụng duy nhất, hoặc ngân hàng duy nhất nếu đang nhập sao kê thẻ); nạp ví kiểu PASMO (ví duy
+ * nhất, hoặc ngân hàng duy nhất nếu đang nhập sao kê ví). Chỉ gợi ý, người dùng xác nhận ở `commitImport`.
+ */
+export function suggestTransferAccount(
+  description: string | null,
+  self: Pick<AccountRow, "id" | "type">,
+  accounts: readonly AccountRow[],
+): { account: AccountRow; reason: "name_match" | "card_payment" | "wallet_topup" } | null {
+  if (!description) return null;
+  const others = accounts.filter((a) => a.id !== self.id && a.archivedAt === null);
+  const text = normName(description);
+  const byName = others.filter(
+    (a) => normName(a.name).length >= 2 && text.includes(normName(a.name)),
+  );
+  if (byName.length === 1) return { account: byName[0] as AccountRow, reason: "name_match" };
+  const only = (type: AccountRow["type"]) => {
+    const list = others.filter((a) => a.type === type);
+    return list.length === 1 ? (list[0] as AccountRow) : null;
+  };
+  if (CARD_RE.test(description)) {
+    const target = self.type === "credit_card" ? only("bank") : only("credit_card");
+    if (target) return { account: target, reason: "card_payment" };
+  }
+  if (WALLET_RE.test(description)) {
+    const target = self.type === "ewallet" ? only("bank") : only("ewallet");
+    if (target) return { account: target, reason: "wallet_topup" };
+  }
+  return null;
+}
+
 export type DecodeInfo = ImportPreviewVM["decode"];
 
 const NON_DB_DECODE = (encoding: DecodeInfo["encoding"]): DecodeInfo => ({
@@ -61,7 +99,7 @@ export async function buildPreviewVM(
   decode?: DecodeInfo,
 ): Promise<ImportPreviewVM> {
   const batch = await loadBatch(ex, batchId);
-  const [rows, account, categories, rules] = await Promise.all([
+  const [rows, account, categories, rules, allAccounts] = await Promise.all([
     ex
       .select()
       .from(w3.importRows)
@@ -70,6 +108,7 @@ export async function buildPreviewVM(
     ex.select().from(s.accounts).where(eq(s.accounts.id, batch.accountId)).get(),
     ex.select().from(s.categories),
     ex.select().from(w3.categoryRules),
+    ex.select().from(s.accounts),
   ]);
   if (!account) throw new DomainError("NOT_FOUND", "Không tìm thấy tài khoản");
   const catById = new Map(categories.map((c) => [c.id, c]));
@@ -138,6 +177,13 @@ export async function buildPreviewVM(
       duplicates,
       suggestedCategory: cat ? categoryRef(cat) : null,
       suggestedByRule: rule ? { id: rule.id, name: rule.name } : null,
+      suggestedTransfer:
+        r.status === "error"
+          ? null
+          : (() => {
+              const t = suggestTransferAccount(r.description, account, allAccounts);
+              return t ? { account: accountRef(t.account), reason: t.reason } : null;
+            })(),
       decision: r.decision,
     };
   });

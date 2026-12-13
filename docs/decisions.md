@@ -186,5 +186,9 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
   - **G (nhận):** "Gửi một lần" là *mốc tham chiếu*, không xếp hạng khi dòng góp khác nhau. Lợi suất năm là lợi suất theo dòng tiền có ngày (kiểu XIRR, ACT/365), tính bằng phép lặp số thực rồi làm tròn về đơn vị RatePpm. Tiền vẫn là số nguyên. Không hội tụ thì "Chưa tính được".
   - **H (nhận):** tìm mức góp tối thiểu bằng tìm kiếm số nguyên có chặn trên, rồi kiểm mức ngay dưới không đạt. Nếu không bảo đảm đơn điệu thì quét đủ miền khả thi hoặc báo không chứng minh được.
   - **Luật G01–G14:** duyệt đúng ngưỡng đề xuất. G11 (bảo hiểm tiền gửi theo tổ chức) cần dữ liệu tổ chức nên để giai đoạn 2. G10 (lạm phát) dùng giả định người dùng nhập.
+- 2026-12-13 · **D17 – Giới hạn body 4,5 MB của Vercel**: mọi upload (CSV, backup) phải nằm dưới 4 MB **trên đường truyền**.
+  - CSV nhập: tối đa 3 MB (đã áp dụng, 3A).
+  - Backup/khôi phục: tải về dạng `.json.gz`, vẫn cho tải `.json` thường. Khi khôi phục, client nén gzip bằng `CompressionStream` trước khi gửi; server giải nén với giới hạn chống bom nén (tối đa 50 MB sau giải nén) và kiểm `previewHash` tính trên nội dung đã giải nén (D16.1). Payload nén > 4 MB thì báo rõ bằng tiếng Việt, kèm gợi ý.
+  - Chuyển nội bộ tiền vào khi nhập CSV không gắn mã ngoài, vì UNIQUE(account_id, external_id) áp trên tài khoản nguồn.
 - 2026-12-13 · Chạy song song: điều phối merge phần nền móng đã commit (e69e7ec) vào `develop`, rồi khởi động backend/auth/frontend trước khi hợp đồng xong. Mỗi worker làm phần không phụ thuộc trước, rồi `git merge develop` khi được báo.
 - 2026-12-13 · Migration: trước khi có DB production, điều phối được phép xóa và sinh lại `drizzle/` từ schema đã gộp khi tích hợp các nhánh song song, để tránh xung đột số thứ tự/snapshot.

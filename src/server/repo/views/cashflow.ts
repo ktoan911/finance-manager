@@ -8,7 +8,6 @@ import type {
   ShortfallVM,
   TimeFilter,
 } from "@/contracts";
-import { defaultTimeFilter, normalizeTimeFilter, resolveTimeFilter } from "@/contracts";
 import {
   computeAvailableUntilPayday,
   computeCurrentBalance,
@@ -19,38 +18,20 @@ import {
   type CashflowItem,
   type Forecast,
 } from "@/domain/cashflow";
-import {
-  addDays,
-  diffDays,
-  eachDayOfRange,
-  minDate,
-  type DateRange,
-  type LocalDate,
-} from "@/domain/dates";
+import { addDays, diffDays, eachDayOfRange, type DateRange, type LocalDate } from "@/domain/dates";
 import { yen, type Yen } from "@/domain/money";
 import { accountBalances, balanceEffects } from "@/domain/transactions";
-import { resolvePeriod, type DataSet, type ResolvedPeriod } from "./dataset";
+import {
+  coverRanges,
+  loadDataSet,
+  resolvePeriod,
+  type CoreData,
+  type DataSet,
+  type ResolvedPeriod,
+} from "./dataset";
+import { filterNav, resolveFilter } from "./filter";
+import type { Executor } from "../executor";
 import { accountRef, plannedRef, rangeVM } from "./refs";
-
-export interface ResolvedFilter {
-  time: TimeFilter;
-  range: DateRange;
-  /** Phần đã trôi qua: [start, min(endExclusive, hôm nay + 1)); rỗng nếu ở tương lai. */
-  elapsed: DateRange;
-  anchor: LocalDate;
-}
-
-export function resolveFilter(ds: DataSet, today: LocalDate, time?: TimeFilter): ResolvedFilter {
-  const ctx = { payDay: ds.settings.payDay };
-  const raw = time ?? defaultTimeFilter(today, ds.settings.budgetMode);
-  const normalized = normalizeTimeFilter(raw, ctx);
-  const range = resolveTimeFilter(normalized, ctx);
-  const end = minDate(range.endExclusive, addDays(today, 1));
-  const elapsed = { start: range.start, endExclusive: end > range.start ? end : range.start };
-  // Ngày neo cho khối ngân sách: ngày người dùng chọn (trước chuẩn hóa), tùy chọn → ngày bắt đầu.
-  const anchor = raw.kind === "custom" ? raw.start : raw.anchor;
-  return { time: normalized, range, elapsed, anchor };
-}
 
 export interface CashflowCore {
   today: LocalDate;
@@ -64,6 +45,16 @@ export interface CashflowCore {
 }
 
 /** Ba chỉ số D7 từ hôm nay: ngày lương kế = hết kỳ ngân sách (đã lưu hoặc dự kiến) chứa hôm nay. */
+/** Khoảng giao dịch cần cho ba chỉ số D7: từ hôm nay tới hết tầm dự báo (giao dịch ghi trước). */
+export function cashflowSpan(core: CoreData, today: LocalDate): DateRange {
+  const nextPayday = resolvePeriod(core, today).shape.endExclusive;
+  return {
+    start: today,
+    endExclusive: addDays(nextPayday, Math.max(0, core.settings.forecastExtraDays)),
+  };
+}
+
+/** Yêu cầu: `ds.span` chứa `cashflowSpan(ds, today)`. */
 export function cashflowCore(ds: DataSet, today: LocalDate): CashflowCore {
   const period = resolvePeriod(ds, today);
   const nextPayday = period.shape.endExclusive;
@@ -113,7 +104,7 @@ export function shortfallVM(core: CashflowCore): ShortfallVM | null {
   };
 }
 
-/** Chuỗi thực tế (số dư thanh khoản cuối ngày) trên `range`, chỉ các ngày ≤ hôm nay. */
+/** Chuỗi thực tế (số dư thanh khoản cuối ngày) trên `range` (⊂ `ds.span`), chỉ các ngày ≤ hôm nay. */
 export function actualSeries(ds: DataSet, range: DateRange): BalancePointVM[] {
   if (range.endExclusive <= range.start) return [];
   const liquid = ds.cashflowAccounts.filter(isLiquid);
@@ -189,14 +180,21 @@ export function components(core: CashflowCore): AvailableComponentVM[] {
   });
 }
 
-export function upcomingPlanned(ds: DataSet, today: LocalDate, endExclusive: LocalDate) {
+export function upcomingPlanned(ds: CoreData, today: LocalDate, endExclusive: LocalDate) {
   return ds.plannedRows
     .filter((p) => p.status === "planned" && p.date < endExclusive)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt))
     .map((p) => plannedRef(ds, p, today));
 }
 
-export function buildCashflowVM(ds: DataSet, today: LocalDate, time?: TimeFilter): CashflowVM {
+export async function buildCashflowVM(
+  ex: Executor,
+  today: LocalDate,
+  time?: TimeFilter,
+): Promise<CashflowVM> {
+  const ds = await loadDataSet(ex, today, (c) =>
+    coverRanges([resolveFilter(c, today, time).elapsed], cashflowSpan(c, today)),
+  );
   const filter = resolveFilter(ds, today, time);
   const core = cashflowCore(ds, today);
   const balances = accountBalances(ds.cashflowAccounts, ds.ledger, today);
@@ -255,6 +253,7 @@ export function buildCashflowVM(ds: DataSet, today: LocalDate, time?: TimeFilter
   return {
     today,
     historyRange: rangeVM(ds, filter.elapsed, today),
+    historyNav: filterNav(ds, filter),
     nextPayday: core.nextPayday,
     daysUntilPayday: diffDays(today, core.nextPayday),
     horizonEndExclusive: core.horizonEndExclusive,

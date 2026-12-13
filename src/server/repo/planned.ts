@@ -59,6 +59,23 @@ export async function createPlannedItem(
   ex: Executor,
   input: PlannedInput,
 ): Promise<{ data: s.PlannedItemRow; replayed: boolean }> {
+  // Tra khóa trước (BE-6); khóa dùng cho khoản khác → CONFLICT (BE-5).
+  if (input.idempotencyKey) {
+    const original = await ex
+      .select()
+      .from(s.plannedItems)
+      .where(eq(s.plannedItems.idempotencyKey, input.idempotencyKey))
+      .get();
+    if (original) {
+      if (
+        original.direction !== input.direction ||
+        original.amount !== input.amount ||
+        original.accountId !== input.accountId
+      )
+        throw new DomainError("CONFLICT", "Khóa gửi lại đã được dùng cho thao tác khác");
+      return { data: original, replayed: true };
+    }
+  }
   await validate(ex, input);
   const inserted = await ex
     .insert(s.plannedItems)

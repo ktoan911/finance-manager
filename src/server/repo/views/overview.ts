@@ -1,32 +1,44 @@
 /** View-model Tổng quan (Đợt 1). */
 import type { CategorySpendComparisonVM, OverviewVM, TimeFilter } from "@/contracts";
-import { resolveTimeFilter, shiftTimeFilter } from "@/contracts";
 import { addDays, diffDays, minDate, rangeContains, type LocalDate } from "@/domain/dates";
 import { yen } from "@/domain/money";
 import { spendingByCategory, sumMap } from "@/domain/spending";
-import { advanceSummary, lineVMs } from "./budget";
+import type { Executor } from "../executor";
+import { advanceSummary, budgetSpan, lineVMs } from "./budget";
 import {
   actualSeries,
   cashflowCore,
+  cashflowSpan,
   forecastSeries,
-  resolveFilter,
   shortfallVM,
   upcomingPlanned,
 } from "./cashflow";
-import { computeBudget, resolvePeriod, type DataSet } from "./dataset";
+import { coverage, filterNav, resolveFilter } from "./filter";
+import { computeBudget, coverRanges, loadDataSet, resolvePeriod } from "./dataset";
 import { budgetPeriodRefVM, categoryRef, compare, periodRefVM, rangeVM } from "./refs";
 
-export function buildOverviewVM(ds: DataSet, today: LocalDate, time?: TimeFilter): OverviewVM {
-  const ctx = { payDay: ds.settings.payDay };
+export async function buildOverviewVM(
+  ex: Executor,
+  today: LocalDate,
+  time?: TimeFilter,
+): Promise<OverviewVM> {
+  // Chỉ nạp giao dịch trong khoảng trang cần: kỳ lọc + cùng mốc kỳ trước + kỳ ngân sách (và kỳ kế)
+  // + hôm nay → hết tầm dự báo (BE-3).
+  const ds = await loadDataSet(ex, today, (c) => {
+    const f = resolveFilter(c, today, time);
+    return coverRanges([f.elapsed, f.previous, budgetSpan(c, f.anchor)], cashflowSpan(c, today));
+  });
   const filter = resolveFilter(ds, today, time);
   const core = cashflowCore(ds, today);
 
   // Chi tiêu: phần đã trôi qua của khoảng lọc, so với cùng số ngày đầu kỳ trước cùng loại.
   const elapsedDays = Math.max(0, diffDays(filter.elapsed.start, filter.elapsed.endExclusive));
-  const prevFull = resolveTimeFilter(shiftTimeFilter(filter.time, -1, ctx), ctx);
   const prevRange = {
-    start: prevFull.start,
-    endExclusive: minDate(addDays(prevFull.start, elapsedDays), prevFull.endExclusive),
+    start: filter.previous.start,
+    endExclusive: minDate(
+      addDays(filter.previous.start, elapsedDays),
+      filter.previous.endExclusive,
+    ),
   };
   const spentNow = spendingByCategory(ds.ledger, filter.elapsed);
   const spentPrev = spendingByCategory(ds.ledger, prevRange);
@@ -53,7 +65,16 @@ export function buildOverviewVM(ds: DataSet, today: LocalDate, time?: TimeFilter
     period: periodRefVM(ds, core.period, today),
     nextPayday: core.nextPayday,
     daysUntilPayday: diffDays(today, core.nextPayday),
-    filter: { time: filter.time, range: rangeVM(ds, filter.range, today), anchor: filter.anchor },
+    filter: {
+      time: filter.time,
+      range: rangeVM(ds, filter.range, today),
+      anchor: filter.anchor,
+      // Kỳ so sánh thực tế là cùng số ngày đầu kỳ trước: độ phủ tính trên khoảng đó.
+      nav: {
+        ...filterNav(ds, filter),
+        previousPeriodHasData: coverage(prevRange, ds.dataStartDate),
+      },
+    },
     headline: {
       availableUntilPayday: core.available.amount,
       currentBalance: core.currentBalance,
@@ -81,6 +102,6 @@ export function buildOverviewVM(ds: DataSet, today: LocalDate, time?: TimeFilter
     },
     advanceSummary: advanceSummary(ds, budgetPeriod, today),
     upcoming: upcomingPlanned(ds, today, core.nextPayday),
-    isEmpty: ds.ledger.length === 0,
+    isEmpty: !ds.hasTransactions,
   };
 }

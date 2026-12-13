@@ -29,6 +29,9 @@ import {
   rangeOf,
   resolveNextPeriod,
   resolvePeriod,
+  cashflowSpan,
+  coverRanges,
+  loadDataSet,
   type DataSet,
 } from "./views";
 
@@ -52,6 +55,25 @@ function budgetSnapshots(ds: DataSet, today: LocalDate, purchaseDate: LocalDate)
       lines: [...comp.lines, comp.unassigned],
     };
     return { period, snapshot };
+  });
+}
+
+/**
+ * BE-3: dữ liệu cho mô phỏng chỉ gồm giao dịch từ đầu kỳ chứa hôm nay tới hết kỳ chứa ngày mua,
+ * cộng khoảng dòng tiền (hôm nay → hết tầm dự báo).
+ */
+export async function loadSimulationData(
+  ex: Executor,
+  today: LocalDate,
+  purchaseDate: LocalDate,
+): Promise<DataSet> {
+  return loadDataSet(ex, today, (c) => {
+    const first = resolvePeriod(c, today).shape;
+    const last = resolvePeriod(c, purchaseDate > today ? purchaseDate : today).shape;
+    return coverRanges(
+      [{ start: first.start, endExclusive: last.endExclusive }],
+      cashflowSpan(c, today),
+    );
   });
 }
 

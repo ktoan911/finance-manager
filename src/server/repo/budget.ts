@@ -4,7 +4,7 @@
  *
  * Mọi hàm ghi ở đây phải được gọi bên trong `withWriteTransaction`.
  */
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "@/db/schema";
 import {
@@ -24,6 +24,8 @@ import {
   type BudgetWarning,
   type MovementSides,
   type PeriodShape,
+  prorateLimit,
+  transitionProration,
 } from "@/domain/budget";
 import type { LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
@@ -40,10 +42,12 @@ import {
   type PeriodRow,
 } from "./periods";
 import { flagPeriods } from "./review-flags";
+import { getSchedules } from "./settings";
 import { loadLedger } from "./transactions";
+import type { LedgerTransaction } from "@/domain/transactions";
 
 // ---------------------------------------------------------------------------
-// Đọc
+// Đọc: ngữ cảnh ngân sách của một vài kỳ, 4 câu lệnh song song
 // ---------------------------------------------------------------------------
 
 export async function loadExpenseCategories(ex: Executor) {
@@ -55,13 +59,24 @@ export async function loadExpenseCategories(ex: Executor) {
   return rows;
 }
 
+const originalAlias = () => alias(s.budgetMovements, "original");
+
+function withReversedKind(rows: { m: s.BudgetMovementRow; originalKind: string | null }[]) {
+  return rows.map(({ m, originalKind }) =>
+    toBudgetMovement(
+      m,
+      m.kind === "reversal" ? ((originalKind ?? null) as BaseMovementKind | null) : null,
+    ),
+  );
+}
+
 /** Movement chạm kỳ (from hoặc to), kèm loại bản gốc cho reversal. */
 export async function loadMovementsForPeriods(
   ex: Executor,
   periodIds: readonly string[],
 ): Promise<BudgetMovement[]> {
   if (periodIds.length === 0) return [];
-  const original = alias(s.budgetMovements, "original");
+  const original = originalAlias();
   const rows = await ex
     .select({ m: s.budgetMovements, originalKind: original.kind })
     .from(s.budgetMovements)
@@ -73,11 +88,74 @@ export async function loadMovementsForPeriods(
       ),
     )
     .orderBy(asc(s.budgetMovements.createdAt));
-  return rows.map(({ m, originalKind }) =>
-    toBudgetMovement(
-      m,
-      m.kind === "reversal" ? ((originalKind ?? null) as BaseMovementKind | null) : null,
-    ),
+  return withReversedKind(rows);
+}
+
+/**
+ * Dữ liệu để tính ngân sách các kỳ bị chạm trong một lần ghi (BE-4): mọi danh mục, hạn mức và
+ * movement của các kỳ, giao dịch trong khoảng bao các kỳ. Sau đó mọi phép tính "trước/sau" chạy
+ * trong bộ nhớ bằng `computeBudgetPeriod`.
+ */
+export interface BudgetContext {
+  periods: Map<string, PeriodRow>;
+  categoryById: Map<string, s.CategoryRow>;
+  allocations: s.BudgetAllocationRow[];
+  movements: BudgetMovement[];
+  ledger: LedgerTransaction[];
+}
+
+export async function loadBudgetContext(
+  ex: Executor,
+  periods: readonly PeriodRow[],
+): Promise<BudgetContext> {
+  const ids = [...new Set(periods.map((p) => p.id))];
+  const start = periods.reduce((m, p) => (p.start < m ? p.start : m), periods[0]!.start);
+  const end = periods.reduce(
+    (m, p) => (p.endExclusive > m ? p.endExclusive : m),
+    periods[0]!.endExclusive,
+  );
+  const [categories, allocations, movements, ledger] = await Promise.all([
+    ex.select().from(s.categories).orderBy(asc(s.categories.sortOrder), asc(s.categories.name)),
+    ex.select().from(s.budgetAllocations).where(inArray(s.budgetAllocations.periodId, ids)),
+    loadMovementsForPeriods(ex, ids),
+    loadLedger(ex, {
+      range: { start: start as LocalDate, endExclusive: end as LocalDate },
+    }),
+  ]);
+  return {
+    periods: new Map(periods.map((p) => [p.id, p])),
+    categoryById: new Map(categories.map((c) => [c.id, c])),
+    allocations,
+    movements,
+    ledger,
+  };
+}
+
+/** Tính một kỳ trong ngữ cảnh, có thể cộng thêm movement vừa ghi (chưa nạp lại). */
+export function computeIn(
+  ctx: BudgetContext,
+  periodId: string,
+  extra: readonly BudgetMovement[] = [],
+): BudgetPeriodComputation {
+  const period = ctx.periods.get(periodId);
+  if (!period) throw new Error(`Ngữ cảnh thiếu kỳ ${periodId}`);
+  const range = {
+    start: period.start as LocalDate,
+    endExclusive: period.endExclusive as LocalDate,
+  };
+  const touches = (m: BudgetMovement) => m.fromPeriodId === periodId || m.toPeriodId === periodId;
+  return computeBudgetPeriod(
+    { id: period.id, ...range },
+    {
+      categories: [...ctx.categoryById.values()]
+        .filter((c) => c.kind === "expense")
+        .map(toBudgetCategory),
+      allocations: ctx.allocations
+        .filter((a) => a.periodId === periodId)
+        .map((a) => ({ categoryId: a.categoryId, amount: yen(a.amount) })),
+      movements: [...ctx.movements, ...extra].filter(touches),
+      spending: spendingByCategory(ctx.ledger, range),
+    },
   );
 }
 
@@ -85,41 +163,28 @@ export async function computePeriodBudget(
   ex: Executor,
   period: PeriodRow,
 ): Promise<BudgetPeriodComputation> {
-  const range = {
-    start: period.start as LocalDate,
-    endExclusive: period.endExclusive as LocalDate,
-  };
-  const [cats, allocations, movements, ledger] = await Promise.all([
-    loadExpenseCategories(ex),
-    ex.select().from(s.budgetAllocations).where(eq(s.budgetAllocations.periodId, period.id)),
-    loadMovementsForPeriods(ex, [period.id]),
-    loadLedger(ex, { range }),
-  ]);
-  return computeBudgetPeriod(
-    { id: period.id, start: range.start, endExclusive: range.endExclusive },
-    {
-      categories: cats.map(toBudgetCategory),
-      allocations: allocations.map((a) => ({ categoryId: a.categoryId, amount: yen(a.amount) })),
-      movements,
-      spending: spendingByCategory(ledger, range),
-    },
-  );
+  return computeIn(await loadBudgetContext(ex, [period]), period.id);
 }
 
-/** Bản xem trước khi kỳ chưa được tạo (D6a): base = `default_limit`, không có movement. */
+/** Bản xem trước khi kỳ chưa được tạo (D6a; kỳ chuyển tiếp theo tỷ lệ D6b), không có movement. */
 export async function projectBudgetFromDefaults(
   ex: Executor,
   shape: PeriodShape,
 ): Promise<BudgetPeriodComputation> {
   const range = { start: shape.start, endExclusive: shape.endExclusive };
-  const [cats, ledger] = await Promise.all([loadExpenseCategories(ex), loadLedger(ex, { range })]);
+  const [cats, ledger, schedules] = await Promise.all([
+    loadExpenseCategories(ex),
+    loadLedger(ex, { range }),
+    getSchedules(ex),
+  ]);
+  const proration = transitionProration(shape, schedules);
   return computeBudgetPeriod(
     { id: `preview:${shape.start}`, ...range },
     {
       categories: cats.map(toBudgetCategory),
       allocations: cats
         .filter((c) => c.archivedAt === null && c.defaultLimit !== null)
-        .map((c) => ({ categoryId: c.id, amount: yen(c.defaultLimit!) })),
+        .map((c) => ({ categoryId: c.id, amount: yen(prorateLimit(c.defaultLimit!, proration)) })),
       movements: [],
       spending: spendingByCategory(ledger, range),
     },
@@ -154,25 +219,30 @@ export async function listMovementHistory(
   return loadMovementsForPeriods(ex, [periodId]);
 }
 
-export async function getMovement(ex: Executor, id: string): Promise<BudgetMovement> {
-  const [m] = await loadMovementsById(ex, [id]);
-  if (!m) throw new DomainError("NOT_FOUND", "Không tìm thấy bản ghi phân bổ");
-  return m;
-}
-
-async function loadMovementsById(ex: Executor, ids: readonly string[]): Promise<BudgetMovement[]> {
-  const original = alias(s.budgetMovements, "original");
+async function findMovement(ex: Executor, where: SQL): Promise<BudgetMovement | null> {
+  const original = originalAlias();
   const rows = await ex
     .select({ m: s.budgetMovements, originalKind: original.kind })
     .from(s.budgetMovements)
     .leftJoin(original, eq(s.budgetMovements.reversesMovementId, original.id))
-    .where(inArray(s.budgetMovements.id, [...ids]));
-  return rows.map(({ m, originalKind }) =>
-    toBudgetMovement(
-      m,
-      m.kind === "reversal" ? ((originalKind ?? null) as BaseMovementKind | null) : null,
-    ),
-  );
+    .where(where);
+  return withReversedKind(rows)[0] ?? null;
+}
+
+export async function getMovement(ex: Executor, id: string): Promise<BudgetMovement> {
+  const m = await findMovement(ex, eq(s.budgetMovements.id, id));
+  if (!m) throw new DomainError("NOT_FOUND", "Không tìm thấy bản ghi phân bổ");
+  return m;
+}
+
+/** Id movement đã đảo `id` (nếu có). */
+export async function reversedByOf(ex: Executor, id: string): Promise<string | null> {
+  const row = await ex
+    .select({ id: s.budgetMovements.id })
+    .from(s.budgetMovements)
+    .where(eq(s.budgetMovements.reversesMovementId, id))
+    .get();
+  return row?.id ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -184,6 +254,11 @@ export interface MovementOutcome {
   replayed: boolean;
   warnings: BudgetWarning[];
   flaggedPeriodIds: string[];
+  /** Ngữ cảnh đã nạp (kỳ, danh mục…) để action dựng kết quả không cần đọc lại. */
+  context: BudgetContext;
+  /** Kết quả tính các kỳ bị chạm, trước và sau khi ghi (gửi lại: hai bên như nhau). */
+  before: Map<string, BudgetPeriodComputation>;
+  after: Map<string, BudgetPeriodComputation>;
 }
 
 interface MovementWrite extends MovementSides {
@@ -194,43 +269,109 @@ interface MovementWrite extends MovementSides {
   reversesMovementId?: string | null;
 }
 
-/** INSERT … ON CONFLICT DO NOTHING rồi đọc lại bản gốc theo khóa (D5). */
-async function insertMovement(
+/** BE-5: bản gốc của khóa phải là CÙNG thao tác (loại, các phía, số tiền); khác → CONFLICT. */
+function assertSameMovement(existing: BudgetMovement, w: MovementWrite) {
+  const same =
+    existing.kind === w.kind &&
+    existing.amount === w.amount &&
+    existing.fromPeriodId === w.fromPeriodId &&
+    existing.fromCategoryId === w.fromCategoryId &&
+    existing.toPeriodId === w.toPeriodId &&
+    existing.toCategoryId === w.toCategoryId &&
+    existing.toGoalId === w.toGoalId &&
+    (existing.fromGoalId ?? null) === (w.fromGoalId ?? null) &&
+    (existing.reversesMovementId ?? null) === (w.reversesMovementId ?? null);
+  if (!same) throw new DomainError("CONFLICT", "Khóa gửi lại đã được dùng cho thao tác khác");
+}
+
+const findByKey = (ex: Executor, key: string) =>
+  findMovement(ex, eq(s.budgetMovements.idempotencyKey, key));
+
+/**
+ * Một lần ghi movement:
+ * 1. nạp ngữ cảnh các kỳ bị chạm (4 câu song song);
+ * 2. tra khóa TRƯỚC (BE-6: gửi lại sau khi trạng thái đổi vẫn trả bản gốc; BE-5: khóa dùng cho
+ *    thao tác khác → CONFLICT);
+ * 3. lần ghi mới mới kiểm hợp lệ, rồi INSERT … ON CONFLICT DO NOTHING (UNIQUE chặn ca song song);
+ * 4. "trước/sau" tính trong bộ nhớ, không đọc lại DB (BE-4).
+ */
+async function writeMovement(
   ex: Executor,
-  values: MovementWrite,
-): Promise<{ movement: BudgetMovement; replayed: boolean }> {
+  periods: readonly PeriodRow[],
+  build: (ctx: BudgetContext) => { write: MovementWrite; validate?: () => void },
+  warnKind: "transfer" | "advance" | null,
+): Promise<Omit<MovementOutcome, "flaggedPeriodIds">> {
+  const context = await loadBudgetContext(ex, periods);
+  const { write, validate } = build(context);
+
+  const replay = async (existing: BudgetMovement) => {
+    assertSameMovement(existing, write);
+    const ids = [existing.fromPeriodId, existing.toPeriodId].filter((x): x is string => !!x);
+    const ctx = ids.every((id) => context.periods.has(id))
+      ? context
+      : await loadBudgetContext(
+          ex,
+          await ex.select().from(s.budgetPeriods).where(inArray(s.budgetPeriods.id, ids)),
+        );
+    const now = new Map(ids.map((id) => [id, computeIn(ctx, id)]));
+    return {
+      movement: existing,
+      replayed: true,
+      warnings: [],
+      context: ctx,
+      before: now,
+      after: now,
+    };
+  };
+
+  const existing = await findByKey(ex, write.idempotencyKey);
+  if (existing) return replay(existing);
+  validate?.();
+
+  const before = new Map(periods.map((p) => [p.id, computeIn(context, p.id)]));
   const inserted = await ex
     .insert(s.budgetMovements)
     .values({
-      kind: values.kind,
-      fromPeriodId: values.fromPeriodId,
-      fromCategoryId: values.fromCategoryId,
-      toPeriodId: values.toPeriodId,
-      toCategoryId: values.toCategoryId,
-      toGoalId: values.toGoalId,
-      fromGoalId: values.fromGoalId ?? null,
-      amount: values.amount,
-      reason: values.reason,
-      idempotencyKey: values.idempotencyKey,
-      reversesMovementId: values.reversesMovementId ?? null,
+      kind: write.kind,
+      fromPeriodId: write.fromPeriodId,
+      fromCategoryId: write.fromCategoryId,
+      toPeriodId: write.toPeriodId,
+      toCategoryId: write.toCategoryId,
+      toGoalId: write.toGoalId,
+      fromGoalId: write.fromGoalId ?? null,
+      amount: write.amount,
+      reason: write.reason,
+      idempotencyKey: write.idempotencyKey,
+      reversesMovementId: write.reversesMovementId ?? null,
     })
     .onConflictDoNothing()
-    .returning({ id: s.budgetMovements.id });
-  if (inserted[0]) return { movement: await getMovement(ex, inserted[0].id), replayed: false };
-  const byKey = await ex
-    .select({ id: s.budgetMovements.id })
-    .from(s.budgetMovements)
-    .where(eq(s.budgetMovements.idempotencyKey, values.idempotencyKey))
-    .get();
-  if (byKey) return { movement: await getMovement(ex, byKey.id), replayed: true };
-  if (values.reversesMovementId)
-    throw new DomainError("CONFLICT", "Bản ghi này đã được đảo trước đó");
-  throw new DomainError("CONFLICT", "Bản ghi phân bổ bị trùng");
+    .returning();
+  const row = inserted[0];
+  if (!row) {
+    const raced = await findByKey(ex, write.idempotencyKey);
+    if (raced) return replay(raced);
+    if (write.reversesMovementId)
+      throw new DomainError("CONFLICT", "Bản ghi này đã được đảo trước đó");
+    throw new DomainError("CONFLICT", "Bản ghi phân bổ bị trùng");
+  }
+  const reversedKind =
+    write.kind === "reversal"
+      ? ((context.movements.find((m) => m.id === write.reversesMovementId)?.kind ??
+          null) as BaseMovementKind | null)
+      : null;
+  const movement = toBudgetMovement(row, reversedKind);
+  const after = new Map(periods.map((p) => [p.id, computeIn(context, p.id, [movement])]));
+  const warnings =
+    warnKind && movement.fromPeriodId && after.has(movement.fromPeriodId)
+      ? sourceWarnings(warnKind, movement, after.get(movement.fromPeriodId)!)
+      : [];
+  return { movement, replayed: false, warnings, context, before, after };
 }
 
-async function assertBudgetCategory(ex: Executor, id: string | null, path: string) {
+/** Kiểm danh mục ngân sách trong bộ nhớ (danh mục chi, chưa lưu trữ). */
+function assertBudgetCategory(ctx: BudgetContext, id: string | null, path: string) {
   if (id === null) return;
-  const cat = await ex.select().from(s.categories).where(eq(s.categories.id, id)).get();
+  const cat = ctx.categoryById.get(id);
   if (!cat)
     throw new DomainError("NOT_FOUND", "Không tìm thấy danh mục", {
       [path]: ["Danh mục không tồn tại"],
@@ -251,8 +392,14 @@ function assertOpen(period: PeriodRow, what: string) {
     );
 }
 
+async function periodById(ex: Executor, id: string, preloaded?: PeriodRow): Promise<PeriodRow> {
+  return preloaded && preloaded.id === id ? preloaded : getPeriod(ex, id);
+}
+
 export interface TransferInput {
   periodId: string;
+  /** Bản ghi kỳ đã đọc sẵn (tránh đọc lại). */
+  period?: PeriodRow;
   fromCategoryId: string | null;
   toCategoryId: string | null;
   amount: number;
@@ -266,18 +413,26 @@ export async function createBudgetTransfer(
   input: TransferInput,
 ): Promise<MovementOutcome> {
   const sides = transferSides(input);
-  const period = await getPeriod(ex, input.periodId);
-  assertOpen(period, "chuyển ngân sách");
-  await assertBudgetCategory(ex, input.fromCategoryId, "fromCategoryId");
-  await assertBudgetCategory(ex, input.toCategoryId, "toCategoryId");
-  const res = await insertMovement(ex, {
-    kind: "transfer",
-    ...sides,
-    reason: input.reason ?? "",
-    idempotencyKey: input.idempotencyKey,
-  });
-  const comp = await computePeriodBudget(ex, period);
-  return { ...res, warnings: sourceWarnings("transfer", res.movement, comp), flaggedPeriodIds: [] };
+  const period = await periodById(ex, input.periodId, input.period);
+  const res = await writeMovement(
+    ex,
+    [period],
+    (ctx) => ({
+      write: {
+        kind: "transfer",
+        ...sides,
+        reason: input.reason ?? "",
+        idempotencyKey: input.idempotencyKey,
+      },
+      validate: () => {
+        assertOpen(period, "chuyển ngân sách");
+        assertBudgetCategory(ctx, input.fromCategoryId, "fromCategoryId");
+        assertBudgetCategory(ctx, input.toCategoryId, "toCategoryId");
+      },
+    }),
+    "transfer",
+  );
+  return { ...res, flaggedPeriodIds: [] };
 }
 
 export interface AdvanceInput {
@@ -289,6 +444,8 @@ export interface AdvanceInput {
   amount: number;
   reason?: string;
   idempotencyKey: string;
+  /** Bản ghi kỳ đã đọc sẵn (tránh đọc lại). */
+  preloaded?: PeriodRow[];
 }
 
 /**
@@ -296,10 +453,11 @@ export interface AdvanceInput {
  * Kỳ chịu được tạo (kèm hạn mức mặc định, D6a) nếu chưa có. Kỳ nguồn âm ⇒ cảnh báo, vẫn ghi.
  */
 export async function createAdvance(ex: Executor, input: AdvanceInput): Promise<MovementOutcome> {
-  const toPeriod = await getPeriod(ex, input.toPeriodId);
+  const pre = new Map((input.preloaded ?? []).map((p) => [p.id, p]));
+  const toPeriod = await periodById(ex, input.toPeriodId, pre.get(input.toPeriodId));
   const fromPeriod =
     "periodId" in input.from
-      ? await getPeriod(ex, input.from.periodId)
+      ? await periodById(ex, input.from.periodId, pre.get(input.from.periodId))
       : await ensurePeriodAfter(ex, toPeriod, input.from.periodsAhead);
   const sides = advanceSides(
     {
@@ -311,23 +469,31 @@ export async function createAdvance(ex: Executor, input: AdvanceInput): Promise<
     },
     { from: fromPeriod, to: toPeriod },
   );
-  assertOpen(toPeriod, "ứng ngân sách");
-  assertOpen(fromPeriod, "ứng ngân sách");
-  await assertBudgetCategory(ex, input.toCategoryId, "toCategoryId");
-  await assertBudgetCategory(ex, input.fromCategoryId, "fromCategoryId");
-  const res = await insertMovement(ex, {
-    kind: "advance",
-    ...sides,
-    reason: input.reason ?? "",
-    idempotencyKey: input.idempotencyKey,
-  });
-  const fromActual = await getPeriod(ex, res.movement.fromPeriodId!);
-  const comp = await computePeriodBudget(ex, fromActual);
-  return { ...res, warnings: sourceWarnings("advance", res.movement, comp), flaggedPeriodIds: [] };
+  const res = await writeMovement(
+    ex,
+    [toPeriod, fromPeriod],
+    (ctx) => ({
+      write: {
+        kind: "advance",
+        ...sides,
+        reason: input.reason ?? "",
+        idempotencyKey: input.idempotencyKey,
+      },
+      validate: () => {
+        assertOpen(toPeriod, "ứng ngân sách");
+        assertOpen(fromPeriod, "ứng ngân sách");
+        assertBudgetCategory(ctx, input.toCategoryId, "toCategoryId");
+        assertBudgetCategory(ctx, input.fromCategoryId, "fromCategoryId");
+      },
+    }),
+    "advance",
+  );
+  return { ...res, flaggedPeriodIds: [] };
 }
 
 export interface AdjustmentInput {
   periodId: string;
+  period?: PeriodRow;
   categoryId: string | null;
   /** Có dấu, ≠ 0. */
   amount: number;
@@ -341,28 +507,33 @@ export async function createBudgetAdjustment(
   input: AdjustmentInput,
 ): Promise<MovementOutcome> {
   const sides = adjustmentSides(input);
-  const period = await getPeriod(ex, input.periodId);
-  if (input.categoryId !== null) {
-    const cat = await ex
-      .select()
-      .from(s.categories)
-      .where(eq(s.categories.id, input.categoryId))
-      .get();
-    if (!cat || cat.kind !== "expense")
-      throw new DomainError("VALIDATION", "Chỉ danh mục chi mới có ngân sách", {
-        categoryId: ["Danh mục không hợp lệ"],
-      });
-  }
-  const res = await insertMovement(ex, {
-    kind: "adjustment",
-    ...sides,
-    reason: input.reason ?? "",
-    idempotencyKey: input.idempotencyKey,
-  });
+  const period = await periodById(ex, input.periodId, input.period);
+  const res = await writeMovement(
+    ex,
+    [period],
+    (ctx) => ({
+      write: {
+        kind: "adjustment",
+        ...sides,
+        reason: input.reason ?? "",
+        idempotencyKey: input.idempotencyKey,
+      },
+      validate: () => {
+        if (input.categoryId !== null) {
+          const cat = ctx.categoryById.get(input.categoryId);
+          if (!cat || cat.kind !== "expense")
+            throw new DomainError("VALIDATION", "Chỉ danh mục chi mới có ngân sách", {
+              categoryId: ["Danh mục không hợp lệ"],
+            });
+        }
+      },
+    }),
+    null,
+  );
   const flags = res.replayed
     ? []
     : await flagPeriods(ex, [period], "movement_created", { movementId: res.movement.id });
-  return { ...res, warnings: [], flaggedPeriodIds: flags.map((f) => f.periodId) };
+  return { ...res, flaggedPeriodIds: flags.map((f) => f.periodId) };
 }
 
 export interface ReversalInput {
@@ -378,32 +549,36 @@ export async function reverseMovement(
 ): Promise<MovementOutcome> {
   const original = await getMovement(ex, input.movementId);
   const sides = reversalOf(original);
-  const res = await insertMovement(ex, {
-    kind: "reversal",
-    fromPeriodId: sides.fromPeriodId,
-    fromCategoryId: sides.fromCategoryId,
-    toPeriodId: sides.toPeriodId,
-    toCategoryId: sides.toCategoryId,
-    toGoalId: sides.toGoalId,
-    fromGoalId: sides.fromGoalId ?? null,
-    amount: sides.amount,
-    reason: input.reason ?? "",
-    idempotencyKey: input.idempotencyKey,
-    reversesMovementId: original.id,
-  });
-  if (res.movement.reversesMovementId !== original.id)
-    throw new DomainError("CONFLICT", "Khóa gửi lại đã được dùng cho thao tác khác");
-  let flagged: string[] = [];
-  if (!res.replayed) {
-    const ids = [sides.fromPeriodId, sides.toPeriodId].filter((x): x is string => !!x);
-    const periods = ids.length
-      ? await ex.select().from(s.budgetPeriods).where(inArray(s.budgetPeriods.id, ids))
-      : [];
-    flagged = (
-      await flagPeriods(ex, periods, "movement_reversed", { movementId: res.movement.id })
-    ).map((f) => f.periodId);
-  }
-  return { ...res, warnings: [], flaggedPeriodIds: flagged };
+  const ids = [sides.fromPeriodId, sides.toPeriodId].filter((x): x is string => !!x);
+  const periods = ids.length
+    ? await ex.select().from(s.budgetPeriods).where(inArray(s.budgetPeriods.id, ids))
+    : [];
+  const res = await writeMovement(
+    ex,
+    periods,
+    () => ({
+      write: {
+        kind: "reversal",
+        fromPeriodId: sides.fromPeriodId,
+        fromCategoryId: sides.fromCategoryId,
+        toPeriodId: sides.toPeriodId,
+        toCategoryId: sides.toCategoryId,
+        toGoalId: sides.toGoalId,
+        fromGoalId: sides.fromGoalId ?? null,
+        amount: sides.amount,
+        reason: input.reason ?? "",
+        idempotencyKey: input.idempotencyKey,
+        reversesMovementId: original.id,
+      },
+    }),
+    null,
+  );
+  const flagged = res.replayed
+    ? []
+    : (await flagPeriods(ex, periods, "movement_reversed", { movementId: res.movement.id })).map(
+        (f) => f.periodId,
+      );
+  return { ...res, flaggedPeriodIds: flagged };
 }
 
 // ---------------------------------------------------------------------------

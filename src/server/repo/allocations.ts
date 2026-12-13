@@ -1,6 +1,7 @@
 /** Hạn mức cơ bản theo (kỳ, danh mục) (D6, D6a). */
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import * as s from "@/db/schema";
+import { prorateLimit, type TransitionProration } from "@/domain/budget";
 import { DomainError } from "@/domain/errors";
 import { isYen } from "@/domain/money";
 import type { Executor } from "./executor";
@@ -9,7 +10,12 @@ import type { Executor } from "./executor";
  * D6a: sinh hạn mức cơ bản từ `default_limit` của các danh mục chi đang hoạt động cho kỳ vừa tạo.
  * Idempotent nhờ UNIQUE(period, category) + on conflict do nothing.
  */
-export async function seedDefaultAllocations(ex: Executor, periodId: string): Promise<number> {
+export async function seedDefaultAllocations(
+  ex: Executor,
+  periodId: string,
+  /** D6b: kỳ chuyển tiếp nhận hạn mức theo tỷ lệ số ngày. */
+  proration: TransitionProration | null = null,
+): Promise<number> {
   const cats = await ex
     .select({ id: s.categories.id, defaultLimit: s.categories.defaultLimit })
     .from(s.categories)
@@ -22,7 +28,7 @@ export async function seedDefaultAllocations(ex: Executor, periodId: string): Pr
     );
   const values = cats
     .filter((c): c is { id: string; defaultLimit: number } => c.defaultLimit !== null)
-    .map((c) => ({ periodId, categoryId: c.id, amount: c.defaultLimit }));
+    .map((c) => ({ periodId, categoryId: c.id, amount: prorateLimit(c.defaultLimit, proration) }));
   if (values.length === 0) return 0;
   const inserted = await ex
     .insert(s.budgetAllocations)
