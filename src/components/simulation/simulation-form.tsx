@@ -600,12 +600,12 @@ export function SimulationForm({
                   </dd>
                 </div>
               ) : null}
-              {current.budget?.isPreview ? (
-                <p className="type-caption font-medium text-muted-foreground">
-                  Dự kiến theo hạn mức mặc định
-                </p>
-              ) : null}
             </dl>
+            {current.budget?.isPreview ? (
+              <p className="-mt-2 type-caption font-medium text-muted-foreground">
+                Dự kiến theo hạn mức mặc định
+              </p>
+            ) : null}
             {outflowNote ? <p className="num text-sm">{outflowNote}</p> : null}
             {current.outsideHorizon && current.outflowDate ? (
               <Notice

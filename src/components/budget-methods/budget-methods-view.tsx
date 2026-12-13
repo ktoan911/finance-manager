@@ -492,17 +492,19 @@ export function BudgetMethodsView({
                 after={preview.unassignedAfter}
                 testId="unassigned-before-after"
               />
-              <p className="type-caption text-muted-foreground">
+            </dl>
+            <div className="-mt-2 flex flex-col gap-1 rounded-b-xl px-4 pb-2">
+              <div className="type-caption text-muted-foreground">
                 = Nguồn thu dùng để xem trước − hạn mức cơ bản các danh mục − tiền giữ cho quỹ trong
                 kỳ. Khác với số còn lại ở danh mục Chưa phân bổ của Ngân sách.
-              </p>
+              </div>
               <div className="flex flex-col gap-1 py-1 text-sm">
                 <IncomeBreakdown income={preview.income} />
               </div>
               {preview.changedCount === 0 ? (
-                <p className="py-1 text-sm font-medium">Không có thay đổi để áp dụng.</p>
+                <div className="py-1 text-sm font-medium">Không có thay đổi để áp dụng.</div>
               ) : null}
-            </dl>
+            </div>
             {preview.requiresPeriodCreation ? (
               <p className="text-sm text-muted-foreground">
                 Dự kiến theo hạn mức mặc định. Áp dụng sẽ tạo kỳ trước khi ghi.

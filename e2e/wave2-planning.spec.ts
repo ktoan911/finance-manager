@@ -51,10 +51,8 @@ test("Kế hoạch: lọc theo nguồn, mở khớp với giao dịch", async ({
   await panel.getByRole("button", { name: "Tìm giao dịch", exact: true }).click();
   await expect(panel.getByLabel("Khoảng ngày quanh ngày kế hoạch")).toBeVisible();
   await expectNoSeriousA11yViolations(page, "[data-testid=match-panel]");
-  await panel.getByTestId("match-confirm").click();
-  await expect(
-    panel.getByRole("alert").or(page.getByText("Đã khớp kế hoạch với giao dịch.")),
-  ).toBeVisible();
+  // UI2-2: chưa chọn ứng viên thì chưa xác nhận được.
+  await expect(panel.getByTestId("match-confirm")).toBeDisabled();
 });
 
 test("Định kỳ: danh sách, thêm lịch có xem trước ba lần đầu, bỏ qua một lần", async ({ page }) => {
