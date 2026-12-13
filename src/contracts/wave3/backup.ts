@@ -3,7 +3,7 @@
  * Envelope: `{ format: "so-tien-backup", schemaVersion, exportedAt, appVersion, data }`.
  * Khôi phục: ghi đè toàn bộ dữ liệu nghiệp vụ trong một transaction sau khi xác nhận; phiên bản tệp
  * > phiên bản app → từ chối; thấp hơn → chạy migrator khai báo trong `BACKUP_MIGRATORS` (backend).
- * Bảng auth (`user`, `session`, `account`, `verification`) và `restore_runs` KHÔNG nằm trong bản sao. `ledger_reset_guard` là bảng kỹ thuật cho trigger reset của seed (SEC-6), cũng không sao lưu.
+ * Bảng auth (`user`, `session`, `account`, `verification`), `restore_runs` và `currency_changes` (lịch sử đổi đơn vị D18; đơn vị hiện hành nằm ở `settings.currency`) KHÔNG nằm trong bản sao. `ledger_reset_guard` là bảng kỹ thuật cho trigger reset của seed (SEC-6), cũng không sao lưu.
  */
 import { z } from "zod";
 import type { Yen } from "@/domain/money";

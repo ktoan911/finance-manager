@@ -90,7 +90,11 @@ export function tableInfos(): Map<string, TableInfo> {
 }
 
 /** Bảng không sao lưu nhưng có khóa ngoại vào bảng nghiệp vụ: phải xóa trước khi khôi phục. */
-const NON_BACKUP_DEPENDENTS = ["alert_events", "import_rows"] as const;
+/**
+ * Bảng không sao lưu nhưng bị xóa khi reset/khôi phục: dòng thô của lô nhập, sự kiện cảnh báo
+ * (tính lại được) và lịch sử đổi đơn vị tiền D18 (đơn vị hiện hành nằm trong `settings`).
+ */
+const NON_BACKUP_DEPENDENTS = ["alert_events", "import_rows", "currency_changes"] as const;
 
 /** Khai báo cho `parseBackup`: phiên bản hiện tại, migrator, bảng bắt buộc, tham chiếu chéo (suy từ khóa ngoại). */
 export function buildBackupSpec(): BackupSpec {

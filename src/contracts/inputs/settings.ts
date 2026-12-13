@@ -1,9 +1,11 @@
 import { z } from "zod";
-import { ZERO_YEN } from "@/domain/money";
+import { CURRENCIES, DEFAULT_CURRENCY, ZERO_YEN } from "@/domain/money";
+import { CURRENCY_CHANGE_MODES } from "../enums";
 import {
   accountTypeSchema,
   budgetModeSchema,
   categoryKindSchema,
+  idempotencyKeySchema,
   localDateSchema,
   nameSchema,
   nonNegativeYenSchema,
@@ -55,6 +57,9 @@ export const onboardingCategorySchema = z
     }
   });
 
+/** D18: đơn vị tiền của cả ứng dụng. */
+export const currencySchema = z.enum(CURRENCIES);
+
 /**
  * Thiết lập ban đầu (Đợt 1 mục 1): ngày lương, số dư đầu, danh mục — ghi nguyên tử.
  * Gọi khi `settings.onboardingCompleted = true` → `CONFLICT`.
@@ -64,6 +69,8 @@ export const completeOnboardingInputSchema = z
     payDay: payDaySchema,
     budgetMode: budgetModeSchema.default("pay_period"),
     reserveAmount: nonNegativeYenSchema.default(ZERO_YEN),
+    /** D18: chọn ngay ở màn Chào mừng; mặc định JPY. */
+    currency: currencySchema.default(DEFAULT_CURRENCY),
     accounts: z.array(onboardingAccountSchema).min(1, "Cần ít nhất một tài khoản").max(20),
     categories: z.array(onboardingCategorySchema).min(1, "Cần ít nhất một danh mục").max(60),
   })
@@ -96,3 +103,29 @@ export const updateSettingsInputSchema = z
   });
 export type UpdateSettingsInput = z.input<typeof updateSettingsInputSchema>;
 export type UpdateSettingsData = z.output<typeof updateSettingsInputSchema>;
+
+/**
+ * D18 "Đổi đơn vị tiền". `relabel` = chỉ đổi ký hiệu (giữ nguyên số, khi trước đó nhập nhầm đơn
+ * vị); `convert` = quy đổi mọi số tiền theo tỷ giá phân số nguyên `rateNum/rateDen` (1 đơn vị cũ =
+ * rateNum/rateDen đơn vị mới), làm tròn half-even. Một transaction; idempotent theo
+ * `idempotencyKey`; `dryRun` trả số bản ghi bị ảnh hưởng mà không ghi.
+ */
+export const changeCurrencyInputSchema = z
+  .object({
+    idempotencyKey: idempotencyKeySchema,
+    to: currencySchema,
+    mode: z.enum(CURRENCY_CHANGE_MODES),
+    rateNum: z.coerce.number().int().positive().max(1_000_000_000).optional(),
+    rateDen: z.coerce.number().int().positive().max(1_000_000_000).optional(),
+    dryRun: z.boolean().default(false),
+  })
+  .superRefine((v, ctx) => {
+    if (v.mode === "convert" && (v.rateNum === undefined || v.rateDen === undefined)) {
+      ctx.addIssue({ code: "custom", path: ["rateNum"], message: "Nhập tỷ giá quy đổi" });
+    }
+    if (v.mode === "relabel" && (v.rateNum !== undefined || v.rateDen !== undefined)) {
+      ctx.addIssue({ code: "custom", path: ["rateNum"], message: "Chỉ đổi ký hiệu không dùng tỷ giá" });
+    }
+  });
+export type ChangeCurrencyInput = z.input<typeof changeCurrencyInputSchema>;
+export type ChangeCurrencyData = z.output<typeof changeCurrencyInputSchema>;

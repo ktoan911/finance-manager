@@ -5,7 +5,7 @@
  * Số đang giữ = Σ vào quỹ − Σ ra quỹ − Σ goal_spendings (`goalBalances` ở src/domain/budget).
  * Hàm ghi phải chạy trong `withWriteTransaction`.
  */
-import { and, asc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "@/db/schema";
 import * as p from "@/db/planning-schema";
@@ -63,23 +63,32 @@ export async function loadGoalMovements(
   );
 }
 
+/**
+ * Khoản chi bằng tiền quỹ còn hiệu lực (W2-4): bỏ qua giao dịch đã xóa mềm, nên xóa khoản chi trả
+ * lại số giữ cho quỹ. Số tính = min(số đã liên kết, số tiền hiện tại của giao dịch): sửa giao dịch
+ * nhỏ đi không làm quỹ bị trừ nhiều hơn số thực chi.
+ */
 export async function loadGoalSpendings(
   ex: Executor,
   goalIds?: readonly string[],
 ): Promise<GoalSpending[]> {
   const rows = await ex
-    .select()
+    .select({ sp: p.goalSpendings, txAmount: s.transactions.amount })
     .from(p.goalSpendings)
+    .innerJoin(s.transactions, eq(s.transactions.id, p.goalSpendings.transactionId))
     .where(
-      goalIds && goalIds.length > 0 ? inArray(p.goalSpendings.goalId, [...goalIds]) : undefined,
+      and(
+        isNull(s.transactions.deletedAt),
+        goalIds && goalIds.length > 0 ? inArray(p.goalSpendings.goalId, [...goalIds]) : undefined,
+      ),
     )
     .orderBy(asc(p.goalSpendings.createdAt));
-  return rows.map((r) => ({
-    id: r.id,
-    goalId: r.goalId,
-    transactionId: r.transactionId,
-    amount: yen(r.amount),
-    createdAt: r.createdAt,
+  return rows.map(({ sp, txAmount }) => ({
+    id: sp.id,
+    goalId: sp.goalId,
+    transactionId: sp.transactionId,
+    amount: yen(Math.min(sp.amount, txAmount)),
+    createdAt: sp.createdAt,
   }));
 }
 

@@ -58,6 +58,7 @@ export async function completeOnboarding(
         .set({
           payDay: d.payDay,
           budgetMode: d.budgetMode,
+          currency: d.currency,
           onboardingCompleted: true,
           onboardingCompletedAt: Date.now(),
         })

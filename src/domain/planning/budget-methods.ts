@@ -395,22 +395,45 @@ export function previewPayYourselfFirst(
 // Sinking funds
 // ---------------------------------------------------------------------------
 
+/** Kỳ kế tiếp của một kỳ (kỳ bắt đầu đúng tại `period.endExclusive`). */
+export type NextPeriodFn = (period: DateRange) => DateRange;
+
 /**
- * Các kỳ ngân sách từ kỳ `current` đến kỳ chứa `dueDate` (bao gồm), theo lịch kỳ cố định
- * (`payPeriod` hoặc `month`). Trả `[]` nếu hạn đã qua trước kỳ hiện tại. Backend nên thay các kỳ
- * đã lưu (mốc khác lịch) nếu có, theo D4.
+ * Các kỳ ngân sách từ kỳ `current` đến kỳ chứa `dueDate` (bao gồm). Trả `[]` nếu hạn đã qua
+ * trước kỳ hiện tại.
+ *
+ * W2-5 / D4c: kỳ kế tiếp lấy qua `next`. Backend truyền bộ dịch kỳ dùng **kỳ đã lưu** nếu có, nếu
+ * không thì lịch lương có hiệu lực (gồm kỳ chuyển tiếp), không dùng `payDay` hiện tại cho mọi kỳ.
+ * Dạng `(kind, ctx)` cũ vẫn nhận được, chỉ hợp khi lịch không đổi (test, xem trước thuần).
  */
+export function budgetPeriodsUntil(
+  current: DateRange,
+  dueDate: LocalDate,
+  next: NextPeriodFn,
+): DateRange[];
 export function budgetPeriodsUntil(
   current: DateRange,
   dueDate: LocalDate,
   kind: PeriodKind,
   ctx: PeriodContext,
+): DateRange[];
+export function budgetPeriodsUntil(
+  current: DateRange,
+  dueDate: LocalDate,
+  nextOrKind: NextPeriodFn | PeriodKind,
+  ctx?: PeriodContext,
 ): DateRange[] {
+  const next: NextPeriodFn =
+    typeof nextOrKind === "function"
+      ? nextOrKind
+      : (p) => periodContaining(nextOrKind, p.endExclusive, ctx!);
   if (dueDate < current.start) return [];
   const out: DateRange[] = [current];
   let p = current;
   while (dueDate >= p.endExclusive) {
-    p = periodContaining(kind, p.endExclusive, ctx);
+    const n = next(p);
+    ensure(n.start === p.endExclusive && n.endExclusive > n.start, "Kỳ kế tiếp không liền mạch");
+    p = n;
     out.push(p);
     ensure(out.length <= 1200, "Hạn mục tiêu quá xa (hơn 1200 kỳ)");
   }

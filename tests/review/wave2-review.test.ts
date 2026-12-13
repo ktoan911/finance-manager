@@ -148,7 +148,7 @@ describe("W2-3: dư nợ đầu của thẻ không có kế hoạch trả", () =
 });
 
 describe("W2-4: chi bằng tiền quỹ rồi xóa giao dịch", () => {
-  it.fails("W2-4: xóa khoản chi đã liên kết quỹ → số giữ trở lại như trước", async () => {
+  it("W2-4: xóa khoản chi đã liên kết quỹ → số giữ trở lại như trước", async () => {
     const GOAL = FX.goals.travel;
     okData(
       await goalsActions.holdToGoal({
