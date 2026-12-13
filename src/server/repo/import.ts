@@ -4,7 +4,7 @@
  * UNIQUE(import_batches.idempotency_key); fingerprint chỉ để gợi ý.
  */
 import { createHash } from "node:crypto";
-import { and, asc, eq, gte, inArray, isNull, lte, ne, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, or } from "drizzle-orm";
 import {
   MAX_IMPORT_ROWS,
   importMappingSchema,
@@ -152,12 +152,18 @@ type CatInfo = s.CategoryRow;
 const compatible = (direction: "out" | "in", cat: CatInfo) =>
   direction === "out" ? cat.kind === "expense" : true;
 
+interface ExistingSet {
+  existing: ExistingTransaction[];
+  /** Chuyển nội bộ đã có chạm tài khoản, theo `ngày|số tiền có dấu` → id (để ghép cặp, tránh nhập hai lần). */
+  transfers: Map<string, string>;
+}
+
 async function loadExisting(
   ex: Executor,
   accountId: string,
   valid: readonly ImportedRow[],
-): Promise<ExistingTransaction[]> {
-  if (valid.length === 0) return [];
+): Promise<ExistingSet> {
+  if (valid.length === 0) return { existing: [], transfers: new Map() };
   const dates = valid.map((r) => r.date).sort();
   const min = dates[0] as LocalDate;
   const max = dates[dates.length - 1] as LocalDate;
@@ -192,11 +198,15 @@ async function loadExisting(
     for (const t of hit) rows.set(t.id, t);
   }
   const out: ExistingTransaction[] = [];
+  const transfers = new Map<string, string>();
   for (const t of rows.values()) {
     const effect = balanceEffects(toLedgerTransaction(t, [])).find(
       (e) => e.accountId === accountId,
     );
     if (!effect) continue;
+    if (t.type === "transfer" && t.deletedAt === null) {
+      transfers.set(`${t.date}|${effect.amount}`, t.id);
+    }
     out.push({
       id: t.id,
       externalId: t.accountId === accountId ? t.externalId : null,
@@ -205,7 +215,7 @@ async function loadExisting(
       description: t.merchant ?? t.note ?? "",
     });
   }
-  return out;
+  return { existing: out, transfers };
 }
 
 export interface PreviewParams {
@@ -213,15 +223,28 @@ export interface PreviewParams {
   bytes: Uint8Array;
 }
 
-export interface PreviewOutcome {
-  vm: ImportPreviewVM;
-}
+type InsertRow = typeof w3.importRows.$inferInsert;
+type InsertBatch = typeof w3.importBatches.$inferInsert;
 
-/** Đọc + kiểm + lưu lô `draft` (hoặc dùng lại lô cùng khóa) rồi dựng VM. Gọi trong `withWriteTransaction`. */
-export async function previewImportWrite(
+/** Kết quả tính toán (đọc + CPU) của bản xem trước, chưa ghi gì. */
+export type PreviewPlan =
+  | { kind: "committed"; batchId: string; decode: DecodeInfo }
+  | {
+      kind: "draft";
+      batch: InsertBatch;
+      rows: Omit<InsertRow, "batchId">[];
+      decode: DecodeInfo;
+      mappingIssues: { code: string; message: string }[];
+    };
+
+/**
+ * Bước 1 của xem trước: đọc tệp, kiểm từng dòng, chống trùng, chạy quy tắc gợi ý. CHỈ ĐỌC DB và chạy CPU, nên
+ * gọi NGOÀI `withWriteTransaction` (không giữ khóa ghi trong lúc phân tích/so khớp quy tắc, IMP-1).
+ */
+export async function planPreview(
   ex: Executor,
   { input, bytes }: PreviewParams,
-): Promise<ImportPreviewVM> {
+): Promise<PreviewPlan> {
   const account = await ex
     .select()
     .from(s.accounts)
@@ -253,6 +276,8 @@ export async function previewImportWrite(
     ...(encoding ? { encoding } : {}),
     ...(delimiter ? { delimiter } : {}),
     ...(seed ? { hasHeader: seed.hasHeader } : {}),
+    // Dừng phân tích sớm với tệp bom nhiều triệu dòng (IMP-5): tiêu đề + MAX + 1 bản ghi là đủ để từ chối.
+    maxRecords: MAX_IMPORT_ROWS + 2,
   });
   if (read.errors.length > 0) {
     const e = read.errors[0]!;
@@ -269,7 +294,7 @@ export async function previewImportWrite(
       file: ["Tệp không có dòng dữ liệu."],
     });
   }
-  if (read.data.length > MAX_IMPORT_ROWS) {
+  if (read.truncated || read.data.length > MAX_IMPORT_ROWS) {
     throw new DomainError("VALIDATION", `Tệp vượt giới hạn ${MAX_IMPORT_ROWS} dòng.`, {
       file: [`Tệp vượt giới hạn ${MAX_IMPORT_ROWS} dòng.`],
     });
@@ -308,7 +333,7 @@ export async function previewImportWrite(
     .where(eq(w3.importBatches.idempotencyKey, key))
     .get();
   if (existingBatch?.status === "committed") {
-    return buildPreviewVM(ex, existingBatch.id, decode);
+    return { kind: "committed", batchId: existingBatch.id, decode };
   }
 
   // 2. Kiểm từng dòng (chỉ khi ánh xạ đủ).
@@ -323,7 +348,7 @@ export async function previewImportWrite(
   const valid = results.flatMap((r) => (r.ok ? [r.row] : []));
 
   // 3. Chống trùng + gợi ý danh mục.
-  const existing = await loadExisting(ex, input.accountId, valid);
+  const { existing, transfers } = await loadExisting(ex, input.accountId, valid);
   const dups = new Map(
     classifyDuplicates(valid, input.accountId, existing).map((d) => [d.line, d]),
   );
@@ -343,9 +368,20 @@ export async function previewImportWrite(
     return found ? { categoryId: found.categoryId, ruleId: found.rule.id } : null;
   };
 
+  // Dòng đã có chuyển nội bộ cùng ngày/số tiền (ví dụ nhập từ sao kê của tài khoản đối ứng): nghi trùng.
+  for (const d of dups.values()) {
+    if (d.verdict !== "new") continue;
+    const row = valid.find((v) => v.line === d.line);
+    const hit = row ? transfers.get(`${row.date}|${row.signedAmount}`) : undefined;
+    if (hit) {
+      d.verdict = "possible_duplicate";
+      d.matches.push({ source: "existing", transactionId: hit, by: "fingerprint" });
+    }
+  }
+
   const sha = sha256Hex(bytes);
   const minMax = dateRangeOf(valid);
-  const batchValues = {
+  const batchValues: InsertBatch = {
     accountId: input.accountId,
     profileId: input.profileId ?? null,
     idempotencyKey: key,
@@ -365,32 +401,9 @@ export async function previewImportWrite(
     maxDate: minMax?.max ?? null,
     committedAt: null,
   };
-  let batchId: string;
-  if (existingBatch) {
-    batchId = existingBatch.id;
-    await ex.delete(w3.importRows).where(eq(w3.importRows.batchId, batchId));
-    await ex.update(w3.importBatches).set(batchValues).where(eq(w3.importBatches.id, batchId));
-  } else {
-    const [row] = await ex.insert(w3.importBatches).values(batchValues).returning();
-    batchId = row!.id;
-    // Bản nháp cũ của cùng tệp (ánh xạ khác) không còn ý nghĩa.
-    await ex
-      .update(w3.importBatches)
-      .set({ status: "abandoned" })
-      .where(
-        and(
-          eq(w3.importBatches.accountId, input.accountId),
-          eq(w3.importBatches.fileSha256, sha),
-          eq(w3.importBatches.status, "draft"),
-          ne(w3.importBatches.id, batchId),
-        ),
-      );
-  }
-
-  const insertRows: (typeof w3.importRows.$inferInsert)[] = results.map((r) => {
+  const rows: Omit<InsertRow, "batchId">[] = results.map((r) => {
     if (!r.ok) {
       return {
-        batchId,
         line: r.line,
         raw: JSON.stringify(r.cells),
         status: "error" as const,
@@ -404,7 +417,6 @@ export async function previewImportWrite(
     const existingMatch = d.matches.find((m) => m.source === "existing");
     const fileMatch = d.matches.find((m) => m.source === "file");
     return {
-      batchId,
       line: row.line,
       raw: JSON.stringify(r.cells),
       date: row.date,
@@ -430,15 +442,85 @@ export async function previewImportWrite(
             : null,
     };
   });
+  return {
+    kind: "draft",
+    batch: batchValues,
+    rows,
+    decode,
+    mappingIssues: mappingIssues.map((i) => ({ code: i.code, message: i.message })),
+  };
+}
+
+const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Bước 2 của xem trước: ghi lô `draft` + các dòng (hoặc dùng lại lô cùng khóa) rồi dựng VM. Gọi trong
+ * `withWriteTransaction`. Cũng dọn rác (IMP-5): dòng của lô đã bỏ và lô nháp quá 7 ngày.
+ */
+export async function persistPreview(ex: Executor, plan: PreviewPlan): Promise<ImportPreviewVM> {
+  if (plan.kind === "committed") return buildPreviewVM(ex, plan.batchId, plan.decode);
+  const { batch: batchValues, rows: planned, decode } = plan;
+  const existingBatch = await ex
+    .select()
+    .from(w3.importBatches)
+    .where(eq(w3.importBatches.idempotencyKey, batchValues.idempotencyKey))
+    .get();
+  if (existingBatch?.status === "committed") {
+    return buildPreviewVM(ex, existingBatch.id, decode);
+  }
+  const sha = batchValues.fileSha256;
+  const accountId = batchValues.accountId;
+  let batchId: string;
+  if (existingBatch) {
+    batchId = existingBatch.id;
+    await ex.delete(w3.importRows).where(eq(w3.importRows.batchId, batchId));
+    await ex.update(w3.importBatches).set(batchValues).where(eq(w3.importBatches.id, batchId));
+  } else {
+    const [row] = await ex.insert(w3.importBatches).values(batchValues).returning();
+    batchId = row!.id;
+    // Bản nháp cũ của cùng tệp (ánh xạ khác) không còn ý nghĩa.
+    await ex
+      .update(w3.importBatches)
+      .set({ status: "abandoned" })
+      .where(
+        and(
+          eq(w3.importBatches.accountId, accountId),
+          eq(w3.importBatches.fileSha256, sha),
+          eq(w3.importBatches.status, "draft"),
+          ne(w3.importBatches.id, batchId),
+        ),
+      );
+  }
+
+  // Dọn rác (IMP-5): dòng của lô đã bỏ; lô nháp quá hạn (xóa cascade dòng).
+  await ex
+    .delete(w3.importRows)
+    .where(
+      inArray(
+        w3.importRows.batchId,
+        ex
+          .select({ id: w3.importBatches.id })
+          .from(w3.importBatches)
+          .where(eq(w3.importBatches.status, "abandoned")),
+      ),
+    );
+  await ex
+    .delete(w3.importBatches)
+    .where(
+      and(
+        eq(w3.importBatches.status, "draft"),
+        lt(w3.importBatches.createdAt, Date.now() - DRAFT_TTL_MS),
+        ne(w3.importBatches.id, batchId),
+      ),
+    );
+
+  const insertRows: InsertRow[] = planned.map((r) => ({ ...r, batchId }));
   for (let i = 0; i < insertRows.length; i += CHUNK) {
     await ex.insert(w3.importRows).values(insertRows.slice(i, i + CHUNK));
   }
 
   const vm = await buildPreviewVM(ex, batchId, decode);
-  return {
-    ...vm,
-    mappingIssues: mappingIssues.map((i) => ({ code: i.code, message: i.message })),
-  };
+  return { ...vm, mappingIssues: plan.mappingIssues };
 }
 
 // ---------------------------------------------------------------------------
@@ -495,9 +577,13 @@ export async function commitImportWrite(
   type Plan = {
     row: w3.ImportRowRow;
     decision: "import" | "keep_both";
-    categoryId: string;
-    type: "income" | "expense" | "refund";
+    /** null với chuyển nội bộ. */
+    categoryId: string | null;
+    type: "income" | "expense" | "refund" | "transfer";
+    /** Tài khoản đối ứng của chuyển nội bộ. */
+    counterId: string | null;
   };
+  const accounts = new Map((await ex.select().from(s.accounts)).map((a) => [a.id, a]));
   const plan: Plan[] = [];
   const skipLines: number[] = [];
   let undecided = 0;
@@ -532,6 +618,18 @@ export async function commitImportWrite(
       continue;
     }
     const direction: "out" | "in" = (row.signedAmount as number) < 0 ? "out" : "in";
+    if (d?.transferAccountId) {
+      // Chuyển nội bộ (D5): không phải chi/thu, không có danh mục.
+      const counter = accounts.get(d.transferAccountId);
+      if (!counter || counter.id === account.id) {
+        errors.add(key(row.line), `Dòng ${row.line}: cần hai tài khoản khác nhau.`);
+      } else if (counter.archivedAt !== null) {
+        errors.add(key(row.line), `Dòng ${row.line}: chọn tài khoản đang dùng.`);
+      } else {
+        plan.push({ row, decision, categoryId: null, type: "transfer", counterId: counter.id });
+      }
+      continue;
+    }
     const categoryId = d?.categoryId ?? row.categoryId ?? row.suggestedCategoryId;
     const cat = categoryId ? cats.get(categoryId) : undefined;
     if (!cat || cat.archivedAt !== null || !compatible(direction, cat)) {
@@ -543,6 +641,7 @@ export async function commitImportWrite(
       decision,
       categoryId: cat.id,
       type: direction === "out" ? "expense" : cat.kind === "income" ? "income" : "refund",
+      counterId: null,
     });
   }
   if (undecided > 0) {
@@ -553,8 +652,21 @@ export async function commitImportWrite(
   }
   errors.throwIfAny("Chưa thể xác nhận nhập");
 
+  /** Tài khoản nguồn/đích của giao dịch sắp ghi: chuyển tiền vào thì nguồn là tài khoản đối ứng. */
+  const ends = (p: Plan) => {
+    if (p.type !== "transfer") return { from: account.id, to: null as string | null };
+    return (p.row.signedAmount as number) < 0
+      ? { from: account.id, to: p.counterId }
+      : { from: p.counterId as string, to: account.id };
+  };
+  /**
+   * Mã ngoài chỉ gắn vào `account_id` của giao dịch (UNIQUE theo tài khoản): với chuyển nội bộ tiền VÀO,
+   * `account_id` là tài khoản đối ứng nên không gắn mã ngoài (chống trùng dựa vào fingerprint + ghép cặp).
+   */
+  const externalIdOf = (p: Plan) => (ends(p).from === account.id ? p.row.externalId : null);
+
   // Kiểm lại ở thời điểm ghi: mã ngoài vừa bị dùng bởi giao dịch khác.
-  const ext = plan.map((p) => p.row.externalId).filter((x): x is string => x !== null);
+  const ext = plan.map(externalIdOf).filter((x): x is string => x !== null);
   for (let i = 0; i < ext.length; i += 500) {
     const hit = await ex
       .select({ externalId: s.transactions.externalId })
@@ -566,7 +678,7 @@ export async function commitImportWrite(
         ),
       );
     for (const h of hit) {
-      for (const p of plan.filter((x) => x.row.externalId === h.externalId)) {
+      for (const p of plan.filter((x) => externalIdOf(x) === h.externalId)) {
         errors.add(
           key(p.row.line),
           `Dòng ${p.row.line}: mã ngoài ${h.externalId} vừa được dùng. Xem trước lại.`,
@@ -577,12 +689,17 @@ export async function commitImportWrite(
   errors.throwIfAny("Dữ liệu đã đổi từ lúc xem trước. Kiểm tra các dòng được đánh dấu.");
 
   // Kiểm nghiệp vụ D5 một lần cho từng dòng (ngày trước ngày số dư đầu, danh mục…).
-  const accInfo: AccountInfo = {
-    id: account.id,
-    type: account.type,
-    openingDate: account.openingDate as LocalDate,
-    archived: false,
-  };
+  const accountInfos = new Map<string, AccountInfo>(
+    [...accounts.values()].map((a) => [
+      a.id,
+      {
+        id: a.id,
+        type: a.type,
+        openingDate: a.openingDate as LocalDate,
+        archived: a.archivedAt !== null,
+      },
+    ]),
+  );
   const catInfo = new Map<string, CategoryInfo>(
     [...cats.values()].map((c) => [
       c.id,
@@ -591,15 +708,18 @@ export async function commitImportWrite(
   );
   for (const p of plan) {
     try {
+      const amount = Math.abs(p.row.signedAmount as number);
+      const { from, to } = ends(p);
       assertValidTransactionDraft(
         {
           type: p.type,
           date: p.row.date as LocalDate,
-          amount: Math.abs(p.row.signedAmount as number),
-          accountId: account.id,
-          splits: [{ categoryId: p.categoryId, amount: Math.abs(p.row.signedAmount as number) }],
+          amount,
+          accountId: from,
+          ...(to ? { toAccountId: to } : {}),
+          splits: p.categoryId ? [{ categoryId: p.categoryId, amount }] : [],
         },
-        { accounts: new Map([[account.id, accInfo]]), categories: catInfo },
+        { accounts: accountInfos, categories: catInfo },
       );
     } catch (error) {
       if (error instanceof DomainError) {
@@ -623,21 +743,27 @@ export async function commitImportWrite(
           type: p.type,
           date: p.row.date as LocalDate,
           amount: Math.abs(p.row.signedAmount as number),
-          accountId: account.id,
+          accountId: ends(p).from,
+          toAccountId: ends(p).to,
           merchant: p.row.description,
           note: p.row.note,
-          externalId: p.row.externalId,
+          externalId: externalIdOf(p),
           idempotencyKey: `import:${batch.idempotencyKey}:${p.row.line}`,
         })),
       );
-      await ex.insert(s.transactionSplits).values(
-        slice.map((p, j) => ({
-          transactionId: txIds[i + j] as string,
-          categoryId: p.categoryId,
-          amount: Math.abs(p.row.signedAmount as number),
-          sortOrder: 0,
-        })),
-      );
+      const withSplits = slice
+        .map((p, j) => ({ p, id: txIds[i + j] as string }))
+        .filter((x) => x.p.categoryId !== null);
+      if (withSplits.length > 0) {
+        await ex.insert(s.transactionSplits).values(
+          withSplits.map(({ p, id }) => ({
+            transactionId: id,
+            categoryId: p.categoryId as string,
+            amount: Math.abs(p.row.signedAmount as number),
+            sortOrder: 0,
+          })),
+        );
+      }
     }
   } catch (error) {
     if (isUniqueViolation(error)) {

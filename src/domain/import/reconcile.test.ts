@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { reconcile, type LedgerEntry, type StatementEntry } from "./reconcile";
+import {
+  detectStatementOrder,
+  reconcile,
+  type LedgerEntry,
+  type StatementEntry,
+} from "./reconcile";
 
 const L = (date: string, signedAmount: number, extra: Partial<LedgerEntry> = {}): LedgerEntry =>
   ({ date, signedAmount, ...extra }) as LedgerEntry;
@@ -182,5 +187,66 @@ describe("reconcile", () => {
       ledgerClosing: -5_400,
       difference: 0,
     });
+  });
+});
+
+describe("sao kê xếp mới nhất trước (IMP-3)", () => {
+  const ledger = [L("2026-12-01", -100, { id: "a" }), L("2026-12-01", -100, { id: "b" })];
+  it("nhận ra thứ tự giảm dần qua chuỗi số dư và lấy dòng sau cùng theo thời gian", () => {
+    const stmt = [S(1, "2026-12-01", -100, 800), S(2, "2026-12-01", -100, 900)];
+    expect(detectStatementOrder(stmt)).toBe("desc");
+    const r = reconcile({
+      from: "2026-12-01",
+      to: "2026-12-01",
+      ledgerOpening: 1000,
+      ledger,
+      statement: stmt,
+    });
+    expect(r.days[0]).toMatchObject({ statementClosing: 800, difference: 0, status: "match" });
+  });
+  it("tệp cũ trước vẫn đúng", () => {
+    const stmt = [S(1, "2026-12-01", -100, 900), S(2, "2026-12-01", -100, 800)];
+    expect(detectStatementOrder(stmt)).toBe("asc");
+    const r = reconcile({
+      from: "2026-12-01",
+      to: "2026-12-01",
+      ledgerOpening: 1000,
+      ledger,
+      statement: stmt,
+    });
+    expect(r.days[0]?.statementClosing).toBe(800);
+  });
+  it("nhiều ngày, mới nhất trước: số dư mỗi ngày là số dư cuối ngày thật", () => {
+    const stmt = [
+      S(1, "2026-12-03", -50, 700),
+      S(2, "2026-12-02", -100, 750),
+      S(3, "2026-12-02", -100, 850),
+      S(4, "2026-12-01", -50, 950),
+    ];
+    expect(detectStatementOrder(stmt)).toBe("desc");
+    const r = reconcile({
+      from: "2026-12-01",
+      to: "2026-12-03",
+      ledgerOpening: 1000,
+      ledger: [
+        L("2026-12-01", -50),
+        L("2026-12-02", -100),
+        L("2026-12-02", -100),
+        L("2026-12-03", -50),
+      ],
+      statement: stmt,
+    });
+    expect(r.days.map((d) => d.statementClosing)).toEqual([950, 750, 700]);
+    expect(r.days.every((d) => d.status === "match")).toBe(true);
+  });
+  it("không có số dư: dựa vào ngày đầu/cuối; một ngày không rõ thì asc", () => {
+    expect(detectStatementOrder([S(1, "2026-12-05", 1, null), S(2, "2026-12-01", 1, null)])).toBe(
+      "desc",
+    );
+    expect(detectStatementOrder([S(1, "2026-12-01", 1, null), S(2, "2026-12-05", 1, null)])).toBe(
+      "asc",
+    );
+    expect(detectStatementOrder([S(1, "2026-12-01", 1, null)])).toBe("asc");
+    expect(detectStatementOrder([])).toBe("asc");
   });
 });

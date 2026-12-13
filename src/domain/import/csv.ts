@@ -14,6 +14,8 @@ export interface CsvRecord {
 
 export interface ParseCsvOptions {
   delimiter?: Delimiter;
+  /** Dừng phân tích khi đã có hơn chừng này bản ghi (tệp bom nhiều triệu dòng); `truncated` = true. */
+  maxRecords?: number;
 }
 
 export type CsvStructureErrorCode = "unterminated_quote" | "empty";
@@ -29,6 +31,8 @@ export interface ParseCsvResult {
   delimiter: Delimiter;
   records: CsvRecord[];
   errors: CsvStructureError[];
+  /** Đã dừng sớm vì vượt `maxRecords`. */
+  truncated: boolean;
 }
 
 /** Đoán dấu phân cách: dấu nào cho số cột ổn định và > 1 trên các dòng đầu (bỏ qua nội dung trong ngoặc kép). */
@@ -78,6 +82,8 @@ export function parseCsv(text: string, options: ParseCsvOptions = {}): ParseCsvR
   const delimiter = options.delimiter ?? detectDelimiter(text);
   const records: CsvRecord[] = [];
   const errors: CsvStructureError[] = [];
+  const maxRecords = options.maxRecords ?? Infinity;
+  let truncated = false;
 
   let cells: string[] = [];
   let field = "";
@@ -98,11 +104,12 @@ export function parseCsv(text: string, options: ParseCsvOptions = {}): ParseCsvR
     endField();
     // Bỏ dòng trống hoàn toàn (một ô rỗng không ngoặc).
     if (recordHasContent) records.push({ line: recordLine, cells });
+    if (records.length > maxRecords) truncated = true;
     cells = [];
     recordHasContent = false;
   };
 
-  for (let i = 0; i < text.length; i++) {
+  for (let i = 0; i < text.length && !truncated; i++) {
     const ch = text[i] as string;
     if (inQuotes) {
       if (ch === '"') {
@@ -146,17 +153,17 @@ export function parseCsv(text: string, options: ParseCsvOptions = {}): ParseCsvR
       field += ch;
     }
   }
-  if (inQuotes) {
+  if (inQuotes && !truncated) {
     errors.push({
       code: "unterminated_quote",
       line: quoteOpenLine,
       message: `Dòng ${quoteOpenLine}: ngoặc kép mở nhưng không đóng.`,
     });
   }
-  if (recordHasContent || cells.length > 0) endRecord();
+  if (!truncated && (recordHasContent || cells.length > 0)) endRecord();
 
   if (records.length === 0 && errors.length === 0) {
     errors.push({ code: "empty", message: "Tệp không có dòng dữ liệu." });
   }
-  return { delimiter, records, errors };
+  return { delimiter, records, errors, truncated };
 }

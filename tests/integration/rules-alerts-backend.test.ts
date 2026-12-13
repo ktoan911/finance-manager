@@ -108,7 +108,7 @@ describe("quy tắc gợi ý danh mục", () => {
       ok: false,
       error: {
         code: "VALIDATION",
-        fieldErrors: { pattern: [expect.stringContaining("lặp lồng")] },
+        fieldErrors: { pattern: [expect.stringContaining("lặp một nhóm")] },
       },
     });
     expect(

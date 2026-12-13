@@ -1,5 +1,5 @@
 /** Đọc ô ngày và ô số tiền trong sao kê Nhật/Việt. Thuần, không phụ thuộc múi giờ máy (D4, D3). */
-import { isLocalDate, makeLocalDate, type LocalDate } from "../dates";
+import { isBusinessDate, isLocalDate, makeLocalDate, type LocalDate } from "../dates";
 import { parseYenInput, type ParseYenError, type Yen } from "../money";
 
 /** Chuyển chữ số, dấu `／－：` và khoảng trắng full-width sang ASCII. */
@@ -24,23 +24,20 @@ export type DateParseError = "empty" | "invalid" | "ambiguous";
 
 export type DateParseResult = { ok: true; value: LocalDate } | { ok: false; error: DateParseError };
 
-const ERAS: Record<string, number> = {
-  令和: 2018,
-  平成: 1988,
-  昭和: 1925,
-  R: 2018,
-  H: 1988,
-  S: 1925,
+/** Năm gốc (năm dương lịch − số năm niên hiệu) và ngày bắt đầu/kết thúc thật của từng niên hiệu. */
+const ERAS: Record<string, { base: number; from: string; to: string }> = {
+  令和: { base: 2018, from: "2019-05-01", to: "9999-12-31" },
+  平成: { base: 1988, from: "1989-01-08", to: "2019-04-30" },
+  昭和: { base: 1925, from: "1926-12-25", to: "1989-01-07" },
 };
+ERAS.R = ERAS["令和"]!;
+ERAS.H = ERAS["平成"]!;
+ERAS.S = ERAS["昭和"]!;
 
 function build(y: number, m: number, d: number): DateParseResult {
-  if (y < 1900 || y > 2999) return { ok: false, error: "invalid" };
-  if (
-    !isLocalDate(
-      `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
-    )
-  )
-    return { ok: false, error: "invalid" };
+  const raw = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  // D4b: ngày nghiệp vụ nằm trong 2000–2100 (cũng loại ngày không có thật).
+  if (!isLocalDate(raw) || !isBusinessDate(raw)) return { ok: false, error: "invalid" };
   return { ok: true, value: makeLocalDate(y, m, d) };
 }
 
@@ -58,10 +55,15 @@ export function parseDateCell(input: string, order: DateOrder = "auto"): DatePar
       s,
     );
   if (era) {
-    const base = ERAS[era[1] as string] as number;
+    const spec = ERAS[era[1] as string] as { base: number; from: string; to: string };
     const eraYear = era[2] === "元" ? 1 : Number(era[2]);
     if (eraYear < 1) return { ok: false, error: "invalid" };
-    return build(base + eraYear, Number(era[3]), Number(era[4]));
+    const result = build(spec.base + eraYear, Number(era[3]), Number(era[4]));
+    // Ngày phải thuộc đúng niên hiệu (平成31年5月1日 là 令和元年, không phải Heisei).
+    if (result.ok && (result.value < spec.from || result.value > spec.to)) {
+      return { ok: false, error: "invalid" };
+    }
+    return result;
   }
 
   // 2026年12月13日 / 26年12月13日
