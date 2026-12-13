@@ -1,0 +1,131 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useRef, useState } from "react";
+import { toast } from "sonner";
+import type { AccountRef, CategoryRef, TransactionResult, TransactionRowVM } from "@/contracts";
+import { addDays, rangeContains, type DateRange, type LocalDate } from "@/domain/dates";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { transactionsHref } from "@/lib/ui/drilldown";
+import { TransactionForm, type TransactionActions } from "./transaction-form";
+
+/**
+ * Ngăn thêm/sửa giao dịch: bên phải 480–560 px trên desktop, toàn màn hình trên mobile.
+ * Đóng khi form bẩn → "Bỏ thay đổi chưa lưu?".
+ */
+export function TransactionSheet({
+  open,
+  onOpenChange,
+  initial,
+  today,
+  accounts,
+  categories,
+  actions,
+  currentRange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  initial?: TransactionRowVM;
+  today: LocalDate;
+  accounts: AccountRef[];
+  categories: CategoryRef[];
+  actions: TransactionActions;
+  /** Khoảng của bộ lọc đang xem (Giao dịch) để báo khi bản ghi nằm ngoài. */
+  currentRange?: DateRange;
+}) {
+  const router = useRouter();
+  const dirtyRef = useRef(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+
+  const requestClose = useCallback(() => {
+    if (dirtyRef.current) setConfirmDiscard(true);
+    else onOpenChange(false);
+  }, [onOpenChange]);
+
+  const onSaved = (result: TransactionResult, mode: "create" | "edit") => {
+    dirtyRef.current = false;
+    onOpenChange(false);
+    setFormKey((k) => k + 1);
+    const date = result.transaction.date;
+    if (currentRange && !rangeContains(currentRange, date)) {
+      toast.success("Đã lưu. Giao dịch nằm ngoài bộ lọc hiện tại.", {
+        action: {
+          label: "Xem giao dịch",
+          onClick: () => router.push(transactionsHref({ time: { kind: "custom", start: date, endExclusive: addDays(date, 1) } })),
+        },
+      });
+    } else {
+      toast.success(mode === "create" ? "Đã thêm giao dịch." : "Đã lưu thay đổi giao dịch.");
+    }
+    router.refresh();
+  };
+
+  const title = initial ? "Sửa giao dịch" : "Thêm giao dịch";
+  return (
+    <>
+      <Sheet
+        open={open}
+        onOpenChange={(o) => {
+          if (o) {
+            dirtyRef.current = false;
+            setFormKey((k) => k + 1);
+            onOpenChange(true);
+          } else requestClose();
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="w-full gap-0 overflow-y-auto sm:max-w-[540px] data-[side=right]:w-full data-[side=right]:sm:max-w-[540px]"
+          onEscapeKeyDown={(e) => {
+            if (dirtyRef.current) {
+              e.preventDefault();
+              setConfirmDiscard(true);
+            }
+          }}
+          onInteractOutside={(e) => {
+            if (dirtyRef.current) {
+              e.preventDefault();
+              setConfirmDiscard(true);
+            }
+          }}
+          data-testid="transaction-sheet"
+        >
+          <SheetHeader className="border-b border-border pr-14">
+            <SheetTitle className="text-block font-[650] lg:text-block-lg">{title}</SheetTitle>
+            <SheetDescription className="sr-only">Nhập số tiền, ngày, tài khoản và danh mục.</SheetDescription>
+          </SheetHeader>
+          <div className="flex flex-1 flex-col p-4">
+            {open ? (
+              <TransactionForm
+                key={formKey}
+                initial={initial}
+                today={today}
+                accounts={accounts}
+                categories={categories}
+                actions={actions}
+                onSaved={onSaved}
+                onCancel={requestClose}
+                onDirtyChange={(d) => (dirtyRef.current = d)}
+              />
+            ) : null}
+          </div>
+        </SheetContent>
+      </Sheet>
+      <ConfirmDialog
+        open={confirmDiscard}
+        onOpenChange={setConfirmDiscard}
+        title="Bỏ thay đổi chưa lưu?"
+        cancelLabel="Quay lại chỉnh sửa"
+        confirmLabel="Bỏ thay đổi"
+        destructive
+        onConfirm={() => {
+          dirtyRef.current = false;
+          setConfirmDiscard(false);
+          onOpenChange(false);
+        }}
+      />
+    </>
+  );
+}
