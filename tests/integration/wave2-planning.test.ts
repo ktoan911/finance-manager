@@ -460,3 +460,85 @@ describe("card schedules and statements (D13.1, D13.3)", () => {
     expect(await t.db.select().from(p.cardSchedules)).toHaveLength(0);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Gợi ý khớp
+// ---------------------------------------------------------------------------
+
+import * as matchingQueries from "@/server/queries/matching";
+import * as plannedActions from "@/server/actions/planned";
+
+describe("match candidates", () => {
+  it("suggests same-amount transactions near the planned date and auto-selects a unique best", async () => {
+    await t.db.insert(s.transactions).values({
+      id: "elec_paid",
+      type: "expense",
+      date: "2026-12-19",
+      amount: 6_800,
+      accountId: FX.accounts.bank,
+      merchant: "Điện lực",
+    });
+    await t.db.insert(s.transactionSplits).values({
+      id: "elec_paid_1",
+      transactionId: "elec_paid",
+      categoryId: FX.categories.utilities,
+      amount: 6_800,
+    });
+    const vm = await matchingQueries.getMatchCandidates({ plannedItemId: "plan_electric_A" });
+    expect(vm.candidates[0]).toMatchObject({ amountMatches: true });
+    expect(vm.candidates[0]!.transaction!.id).toBe("elec_paid");
+    expect(vm.autoSelectedId).toBe("elec_paid");
+    expect(vm.candidates.every((c) => c.transaction!.account.id === FX.accounts.bank)).toBe(true);
+
+    okData(
+      await plannedActions.matchPlannedItem({
+        plannedItemId: "plan_electric_A",
+        transactionId: "elec_paid",
+      }),
+    );
+    const reverse = await matchingQueries.getMatchCandidates({ transactionId: "elec_paid" });
+    expect(reverse.autoSelectedId).toBeNull();
+    expect(
+      reverse.candidates.find((c) => c.plannedItem!.id === "plan_phone_A")?.alreadyMatchedElsewhere,
+    ).toBe(true);
+  });
+
+  it("card payment plans only match transfers into that card", async () => {
+    okData(await cardActions.setCardSchedule(schedule()));
+    const dec = (await cardStatements()).find((x) => x.statementCloseDate === "2026-12-24")!;
+    const plan = await t.db
+      .select()
+      .from(s.plannedItems)
+      .where(eq(s.plannedItems.id, dec.plannedItemId!))
+      .get();
+    await t.db.insert(s.transactions).values([
+      {
+        id: "to_card",
+        type: "transfer",
+        date: "2027-01-10",
+        amount: plan!.amount,
+        accountId: FX.accounts.bank,
+        toAccountId: FX.accounts.card,
+      },
+      {
+        id: "to_pasmo",
+        type: "transfer",
+        date: "2027-01-10",
+        amount: plan!.amount,
+        accountId: FX.accounts.bank,
+        toAccountId: FX.accounts.pasmo,
+      },
+    ]);
+    const vm = await matchingQueries.getMatchCandidates({ plannedItemId: plan!.id });
+    expect(vm.candidates.map((c) => c.transaction!.id)).toEqual(["to_card"]);
+    expect(vm.autoSelectedId).toBe("to_card");
+  });
+
+  it("requires exactly one source and an owner", async () => {
+    await expect(matchingQueries.getMatchCandidates({})).rejects.toThrow();
+    state.authorized = false;
+    await expect(
+      matchingQueries.getMatchCandidates({ plannedItemId: "plan_electric_A" }),
+    ).rejects.toThrow(/login/);
+  });
+});
