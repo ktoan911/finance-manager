@@ -1,0 +1,255 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Ellipsis, TriangleAlert } from "lucide-react";
+import type { CashflowVM, PlannedItemRef } from "@/contracts";
+import type { LocalDate } from "@/domain/dates";
+import { formatYen } from "@/domain/money";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/states/empty-state";
+import { fmtDate } from "@/lib/ui/format";
+import { cn } from "@/lib/utils";
+import { PLAN_SOURCE_LABEL, sourceLabel, sourceOf, type PlanContext, type PlanSource, type PlanSourceFilter } from "./plan-sources";
+import { ChipGroup, SectionHeader, StatusPill, linkClass } from "./w2-ui";
+
+function plannedStatus(p: PlannedItemRef, today: LocalDate) {
+  if (p.overdue) return { text: `Quá hạn từ ${fmtDate(p.date, today)}`, tone: "warn" as const };
+  if (p.direction === "in" && !p.confirmed) return { text: "Thu chưa xác nhận", tone: "muted" as const };
+  if (p.daysFromToday === 0) return { text: "Đến hạn hôm nay", tone: "warn" as const };
+  return { text: "Sắp đến hạn", tone: "muted" as const };
+}
+
+const signedAmount = (p: PlannedItemRef) =>
+  formatYen(p.direction === "out" ? -p.amount : p.amount, { sign: p.direction === "in" ? "always" : "auto" });
+
+/** Tab "Kế hoạch": khoản nhập tay + sinh từ lịch định kỳ/lịch thẻ, lọc theo nguồn, khớp/bỏ khớp. */
+export function PlanTab({
+  vm,
+  plan,
+  onEdit,
+  onMatch,
+  onCancel,
+  onUnmatch,
+  onAdd,
+  initialSource,
+}: {
+  initialSource: PlanSourceFilter;
+  vm: CashflowVM;
+  plan: PlanContext;
+  onEdit: (p: PlannedItemRef) => void;
+  onMatch: (p: PlannedItemRef) => void;
+  onCancel: (p: PlannedItemRef) => void;
+  onUnmatch: (m: PlanContext["matched"][number]) => void;
+  onAdd: () => void;
+}) {
+  const today = vm.today;
+  const [source, setSourceState] = useState<PlanSourceFilter>(initialSource);
+  const setSource = (v: PlanSourceFilter) => {
+    setSourceState(v);
+    const url = new URL(window.location.href);
+    if (v === "all") url.searchParams.delete("nguon");
+    else url.searchParams.set("nguon", v);
+    window.history.replaceState(window.history.state, "", url.toString());
+  };
+  const items = vm.plannedItems.filter((p) => source === "all" || sourceOf(plan, p).kind === source);
+  const unconfirmed = vm.plannedItems.filter((p) => p.direction === "in" && !p.confirmed);
+
+  const sourceCell = (s: PlanSource) =>
+    s.kind === "card" ? (
+      <Link href={`/tai-khoan/${encodeURIComponent(s.cardAccountId)}/the?ky=${s.closeDate}`} className={linkClass}>
+        {sourceLabel(s)}
+      </Link>
+    ) : s.kind === "recurring" ? (
+      <Link href={`/dong-tien?tab=dinh-ky&lan=${encodeURIComponent(`${s.ruleId}:${s.originalDate}`)}`} className={linkClass}>
+        {sourceLabel(s)}
+      </Link>
+    ) : (
+      <span>{sourceLabel(s)}</span>
+    );
+
+  const menu = (p: PlannedItemRef) => {
+    const s = sourceOf(plan, p);
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label={`Thao tác với ${p.label}`}>
+            <Ellipsis aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {s.kind === "manual" ? (
+            <DropdownMenuItem className="min-h-11" onSelect={() => onEdit(p)}>Sửa kế hoạch</DropdownMenuItem>
+          ) : s.kind === "recurring" ? (
+            <DropdownMenuItem className="min-h-11" asChild>
+              <Link href={`/dong-tien?tab=dinh-ky&lan=${encodeURIComponent(`${s.ruleId}:${s.originalDate}`)}`}>Sửa lần này</Link>
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem className="min-h-11" asChild>
+              <Link href={`/tai-khoan/${encodeURIComponent(s.cardAccountId)}/the?ky=${s.closeDate}`}>Xem kỳ sao kê</Link>
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem className="min-h-11" onSelect={() => onMatch(p)}>Khớp với giao dịch</DropdownMenuItem>
+          <DropdownMenuItem className="min-h-11" variant="destructive" onSelect={() => onCancel(p)}>Hủy kế hoạch</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="plan-tab">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ChipGroup
+          label="Nguồn kế hoạch"
+          value={source}
+          onChange={setSource}
+          options={[
+            { value: "all", label: "Tất cả nguồn" },
+            { value: "manual", label: PLAN_SOURCE_LABEL.manual },
+            { value: "recurring", label: PLAN_SOURCE_LABEL.recurring },
+            { value: "card", label: PLAN_SOURCE_LABEL.card },
+          ]}
+        />
+        {vm.overdueCount > 0 ? (
+          <Badge variant="outline" className="gap-1 border-warning/50 text-warning">
+            <TriangleAlert aria-hidden="true" className="size-3" />
+            {vm.overdueCount} khoản quá hạn
+          </Badge>
+        ) : null}
+      </div>
+
+      {vm.plannedItems.length === 0 ? (
+        <EmptyState title="Chưa có khoản đến hạn trong khoảng này." action={<Button type="button" onClick={onAdd}>Thêm kế hoạch</Button>} />
+      ) : items.length === 0 ? (
+        <EmptyState title="Không có khoản khớp bộ lọc." action={<Button type="button" variant="outline" onClick={() => setSource("all")}>Xóa bộ lọc</Button>} />
+      ) : (
+        <>
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
+            <table className="w-full text-sm" data-testid="planned-table">
+              <caption className="sr-only">Khoản kế hoạch trong dự báo</caption>
+              <thead className="bg-muted">
+                <tr>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">Ngày</th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">Khoản</th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">Nguồn</th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">Tài khoản</th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">Số tiền</th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">Trạng thái</th>
+                  <th scope="col" className="w-14 px-2 py-3"><span className="sr-only">Thao tác</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((p) => {
+                  const st = plannedStatus(p, today);
+                  return (
+                    <tr key={p.id} className="border-t border-border">
+                      <td className="num px-4 py-1">{fmtDate(p.date, today)}</td>
+                      <th scope="row" className="px-4 py-1 text-left font-medium">
+                        <button type="button" className="min-h-11 text-left underline-offset-4 hover:underline" onClick={() => onMatch(p)}>
+                          {p.label}
+                        </button>
+                      </th>
+                      <td className="px-4 py-1">{sourceCell(sourceOf(plan, p))}</td>
+                      <td className="px-4 py-1">{p.account.name}</td>
+                      <td className="num px-4 py-1 text-right font-semibold">{signedAmount(p)}</td>
+                      <td className={cn("px-4 py-1", st.tone === "warn" ? "font-medium text-warning" : "text-muted-foreground")}>{st.text}</td>
+                      <td className="px-2 py-1 text-right">{menu(p)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card md:hidden">
+            {items.map((p) => {
+              const st = plannedStatus(p, today);
+              return (
+                <li key={p.id} className="flex items-center gap-2 py-1 pr-1 pl-3">
+                  <button type="button" onClick={() => onMatch(p)} className="flex min-h-12 min-w-0 flex-1 flex-col items-start text-left">
+                    <span className="flex w-full items-baseline justify-between gap-2">
+                      <span className="truncate font-medium">
+                        {p.label} · <span className="num">{fmtDate(p.date, today)}</span>
+                      </span>
+                      <span className="num font-semibold whitespace-nowrap">{signedAmount(p)}</span>
+                    </span>
+                    <span className={cn("text-caption font-medium", st.tone === "warn" ? "text-warning" : "text-muted-foreground")}>
+                      {sourceLabel(sourceOf(plan, p))} · {p.account.name} · {st.text}
+                    </span>
+                  </button>
+                  {menu(p)}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+
+      <section id="ngoai" aria-labelledby="ngoai-title" className="flex scroll-mt-24 flex-col gap-2">
+        <SectionHeader id="ngoai-title" title="Ngoài phép tính dự báo" />
+        <p className="text-sm text-muted-foreground">
+          Thu chưa xác nhận, khoản đã khớp, đã bỏ qua và bản xem trước không cộng vào dự báo.
+        </p>
+        <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card" data-testid="outside-list">
+          {unconfirmed.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+              <span className="min-w-0">
+                <span className="num">{fmtDate(p.date, today)}</span> · {p.label}{" "}
+                <StatusPill>Thu chưa xác nhận</StatusPill>
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="num font-semibold">{signedAmount(p)}</span>
+                {sourceOf(plan, p).kind === "manual" ? (
+                  <Button type="button" variant="outline" size="sm" onClick={() => onEdit(p)}>Xác nhận</Button>
+                ) : null}
+              </span>
+            </li>
+          ))}
+          {plan.matched.map((m) => (
+            <li key={m.plannedItemId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+              <span className="min-w-0">
+                <span className="num">{fmtDate(m.date, today)}</span> · {m.label} <StatusPill tone="positive">Đã khớp</StatusPill>
+              </span>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="num font-semibold">{formatYen(-m.amount)}</span>
+                {m.href ? <Link href={m.href} className={linkClass}>Xem giao dịch đã khớp</Link> : null}
+                <Button type="button" variant="outline" size="sm" onClick={() => onUnmatch(m)} data-testid="unmatch">Bỏ khớp</Button>
+              </span>
+            </li>
+          ))}
+          {plan.occurrencesOutside
+            .filter((o) => o.status !== "matched" || !plan.matched.some((m) => m.plannedItemId === o.plannedItemId))
+            .map((o) => (
+              <li key={o.key} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                <span className="min-w-0">
+                  <span className="num">{fmtDate(o.date, today)}</span> · {o.ruleName}{" "}
+                  <StatusPill tone={o.status === "matched" ? "positive" : "neutral"}>
+                    {o.status === "matched"
+                      ? "Đã khớp"
+                      : o.status === "skipped"
+                        ? "Đã bỏ qua"
+                        : !o.confirmed && o.plannedItemId
+                          ? "Thu chưa xác nhận"
+                          : "Xem trước, chưa tạo kế hoạch"}
+                  </StatusPill>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="num">{formatYen(o.amount)}</span>
+                  <Link href={`/dong-tien?tab=dinh-ky&lan=${encodeURIComponent(o.key)}`} className={linkClass}>Chi tiết</Link>
+                </span>
+              </li>
+            ))}
+          {unconfirmed.length + plan.matched.length + plan.occurrencesOutside.length === 0 ? (
+            <li className="px-3 py-3 text-sm text-muted-foreground">Không có khoản ngoài phép tính.</li>
+          ) : null}
+        </ul>
+      </section>
+    </div>
+  );
+}

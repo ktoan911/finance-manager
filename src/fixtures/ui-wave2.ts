@@ -10,13 +10,17 @@
  */
 import type {
   AccountRef,
-  BudgetMethodConfigVM,
   BudgetPeriodRefVM,
+  CategoryRef,
+  DateRangeVM,
+  PlannedItemRef,
+  TransactionRowVM,
+} from "@/contracts";
+import type {
+  BudgetMethodConfigVM,
   CardOverviewVM,
   CardScheduleVM,
   CardStatementVM,
-  CategoryRef,
-  DateRangeVM,
   GoalDetailVM,
   GoalLedgerEntryVM,
   GoalMovementResult,
@@ -26,7 +30,6 @@ import type {
   KakeiboReflectionVM,
   MatchCandidatesQuery,
   MatchCandidatesVM,
-  PlannedItemRef,
   PreviewBudgetTemplateData,
   PurchaseSimulationVM,
   RecurrenceFrequencyData,
@@ -38,8 +41,7 @@ import type {
   SimulatePurchaseData,
   TemplatePreviewRowVM,
   TemplatePreviewVM,
-  TransactionRowVM,
-} from "@/contracts";
+} from "@/contracts/wave2";
 import { toDateRangeVM, yearOf } from "@/contracts";
 import {
   addDays,
