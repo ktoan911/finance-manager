@@ -1,5 +1,8 @@
 /** View-model ngân sách (D6, D6a). Số liệu luôn từ `computeBudgetPeriod`. */
 import type {
+  BudgetLineDiff,
+  BudgetLineSnapshot,
+  ClosedSnapshotVM,
   AdvanceSummaryVM,
   BudgetLineAmounts,
   BudgetLineVM,
@@ -219,7 +222,10 @@ export function buildBudgetPeriodVM(
   const previous = resolvePreviousPeriod(ds, period);
   const next = resolveNextPeriod(ds, period);
   const comp = computeBudget(ds, period);
-  const lines = lineVMs(ds, comp);
+  const closedSnapshot = closedSnapshotVM(ds, period);
+  const lines = closedSnapshot
+    ? withSnapshotDiff(lineVMs(ds, comp), closedSnapshot)
+    : lineVMs(ds, comp);
   const status = period.row?.status ?? "not_created";
   const nextLabel = rangeVM(ds, next.shape, today).label;
 
@@ -317,5 +323,63 @@ export function buildBudgetPeriodVM(
         .filter((l) => l.remaining < 0)
         .map((l) => ({ category: l.category, remaining: l.remaining })),
     },
+    closedSnapshot,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Kỳ đã chốt: "Số liệu khi chốt" và chênh với "Hiện tại" (D6)
+// ---------------------------------------------------------------------------
+
+const AMOUNT_KEYS = [
+  "base",
+  "adjustments",
+  "transferIn",
+  "transferOut",
+  "advanceIn",
+  "advanceOut",
+  "rolloverIn",
+  "rolloverOut",
+  "adjustedLimit",
+  "spent",
+  "remaining",
+] as const satisfies readonly (keyof BudgetLineAmounts)[];
+
+/** Snapshot bất biến của kỳ đã chốt; `null` nếu kỳ chưa chốt/chưa tạo. */
+export function closedSnapshotVM(ds: DataSet, period: ResolvedPeriod): ClosedSnapshotVM | null {
+  const row = period.row;
+  if (!row || row.status !== "closed" || row.closedAt === null) return null;
+  const order = new Map(ds.categories.map((c, i) => [c.id, i]));
+  // Theo thứ tự danh mục; danh mục lạ rồi tới Chưa phân bổ ở cuối.
+  const rank = (id: string | null) =>
+    id === null ? Number.MAX_SAFE_INTEGER : (order.get(id) ?? 1e9);
+  const lines: BudgetLineSnapshot[] = ds.snapshots
+    .filter((x) => x.periodId === row.id)
+    .sort((a, b) => rank(a.categoryId) - rank(b.categoryId))
+    .map((x) => {
+      const c = x.categoryId ? ds.categoryById.get(x.categoryId) : undefined;
+      const amounts = Object.fromEntries(
+        AMOUNT_KEYS.map((k) => [k, yen(x[k])]),
+      ) as unknown as BudgetLineAmounts;
+      return { ...amounts, categoryId: x.categoryId, category: c ? categoryRef(c) : null };
+    });
+  return { closedAt: new Date(row.closedAt).toISOString(), lines };
+}
+
+/** Chênh "hiện tại − khi chốt" từng cột; `null` nếu không lệch. Danh mục không có trong snapshot so với 0. */
+export function snapshotDiff(
+  live: BudgetLineAmounts,
+  snap: BudgetLineAmounts | undefined,
+): BudgetLineDiff | null {
+  const diff: BudgetLineDiff = {};
+  for (const k of AMOUNT_KEYS) {
+    const d = live[k] - (snap?.[k] ?? 0);
+    if (d !== 0) diff[k] = yen(d);
+  }
+  return Object.keys(diff).length > 0 ? diff : null;
+}
+
+function withSnapshotDiff(lines: BudgetLineVM[], snapshot: ClosedSnapshotVM): BudgetLineVM[] {
+  const byCategory = new Map(snapshot.lines.map((l) => [l.categoryId, l]));
+  return lines.map((l) => ({ ...l, snapshotDiff: snapshotDiff(l, byCategory.get(l.category.id)) }));
 }

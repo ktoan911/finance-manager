@@ -48,6 +48,11 @@ type Result<T> =
   `CLOSED_PERIOD_FLAGGED`, `OVERSPENT_CATEGORIES`, `PLANNED_ITEM_OVERDUE`, `FUTURE_DATE`.
 - `replayed: true`: gửi lại cùng `idempotencyKey` (hoặc chốt/thiết lập kỳ đã có) → trả kết quả gốc, không ghi thêm.
 - `message` là câu tiếng Việt hiển thị được ngay.
+- `ARCHIVED`: mutation tham chiếu tới tài khoản/danh mục đã lưu trữ (giao dịch, chuyển, khoản kế hoạch,
+  hạn mức cơ bản, chuyển/ứng ngân sách). `fieldErrors` chỉ gồm đúng các trường đó (`accountId`,
+  `toAccountId`, `splits.0.categoryId`, `fee.categoryId`, `categoryId`, `items.1.categoryId`,
+  `fromCategoryId`, `toCategoryId`…). Nếu cùng lúc có lỗi dữ liệu khác thì trả `VALIDATION` kèm tất cả
+  các trường. Sửa bản ghi cũ vẫn giữ được tham chiếu đã lưu trữ sẵn có.
 
 Query (cho Server Component) trả thẳng view-model và **ném** (`AppError`, hoặc redirect `/login` từ `requireOwner()`).
 
@@ -118,6 +123,12 @@ export async function createTransaction(
 advanceIn, advanceOut, rolloverIn, rolloverOut, adjustedLimit, spent, remaining` (`BudgetLineAmounts`,
   cũng là cấu trúc `period_snapshots`). Kỳ chưa tạo (D6a): `period.status = "not_created"`,
   `isPreview = true`, `setup.previewAllocations` lấy từ `default_limit`; query **không** tự tạo kỳ.
+- **Kỳ đã chốt** (D6, không sửa báo cáo đã chốt trong im lặng): `BudgetPeriodVM.closedSnapshot`
+  (tùy chọn) = `{ closedAt: ISO string, lines: BudgetLineSnapshot[] }` là "Số liệu khi chốt" bất biến
+  (`BudgetLineSnapshot` = các cột `BudgetLineAmounts` + `categoryId`/`category`, `null` = Chưa phân bổ,
+  xếp cuối); `null` với kỳ đang mở/chưa tạo. Mỗi `BudgetLineVM.snapshotDiff` (tùy chọn) = chênh
+  "Hiện tại − khi chốt" chỉ ở các cột lệch (`BudgetLineDiff`), `null` nếu không lệch, bỏ trống với kỳ
+  chưa chốt. `lines` luôn là số sống; UI hiện song song hai cột khi có cờ xem lại.
 - **Ứng kỳ sau**: `advanceSummary` (Tổng quan và trang Ngân sách) → "Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000".
 - **Bộ lọc ở Tổng quan** (D4a): `time` quyết định `spending`, so sánh kỳ trước và phần thực tế của
   `cashflowSeries`; khối `budget` + `advanceSummary` dùng kỳ đã lưu chứa ngày neo (`filter.anchor`);

@@ -322,7 +322,10 @@ describe("lưu trữ và chặn xóa cứng", () => {
         accountId: w.accounts.cash,
         splits: [{ categoryId: w.categories.dining, amount: 1 }],
       }),
-    ).rejects.toMatchObject({ code: "VALIDATION" });
+    ).rejects.toMatchObject({
+      code: "ARCHIVED",
+      fieldErrors: { accountId: [expect.any(String)], "splits.0.categoryId": [expect.any(String)] },
+    });
 
     const fresh = await withWriteTransaction(t.db, (tx) =>
       accountsRepo.createAccount(tx, {

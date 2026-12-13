@@ -273,6 +273,19 @@ describe("action ngân sách", () => {
       .from(s.budgetMovements)
       .where(eq(s.budgetMovements.kind, "rollover"));
 
+    // Ngay sau khi chốt: có "Số liệu khi chốt", số sống khớp snapshot (không lệch cột nào).
+    const justClosed = await budgetQueries.getBudgetPeriod({ anchor: P });
+    expect(justClosed.closedSnapshot?.closedAt).toBe(
+      new Date(closed.ok ? closed.data.closedAt! : 0).toISOString(),
+    );
+    expect(justClosed.closedSnapshot?.lines).toHaveLength(snapshots.length);
+    expect(justClosed.closedSnapshot?.lines.at(-1)?.categoryId).toBeNull(); // Chưa phân bổ ở cuối
+    expect(justClosed.lines.every((l) => l.snapshotDiff === null)).toBe(true);
+    // Kỳ đang mở thì không có snapshot.
+    const openA = await budgetQueries.getBudgetPeriod({ anchor: A });
+    expect(openA.closedSnapshot).toBeNull();
+    expect(openA.lines.every((l) => l.snapshotDiff === undefined)).toBe(true);
+
     const again = await budgetActions.closePeriod({ periodStart: P });
     expect(again.ok && again.replayed).toBe(true);
     expect(
@@ -302,6 +315,14 @@ describe("action ngân sách", () => {
     const budgetP = await budgetQueries.getBudgetPeriod({ anchor: P });
     expect(budgetP.reviewFlags).toHaveLength(1);
     expect(budgetP.closing.status).toBe("closed");
+    // Hiện tại khác Số liệu khi chốt đúng ở cột đã chi/còn lại; snapshot trong VM không đổi.
+    const editedCat = old.splits[0]!.category.id;
+    expect(budgetP.closedSnapshot).toEqual(justClosed.closedSnapshot);
+    expect(budgetP.lines.find((l) => l.category.id === editedCat)?.snapshotDiff).toEqual({
+      spent: 100,
+      remaining: -100,
+    });
+    expect(budgetP.lines.filter((l) => l.snapshotDiff !== null)).toHaveLength(1);
 
     // Kỳ đã chốt: không sửa base, điều chỉnh có cờ và giải quyết cờ.
     const base = await budgetActions.setBaseAllocations({
@@ -322,6 +343,12 @@ describe("action ngân sách", () => {
     expect(
       after.reviewFlags.find((f) => f.id === budgetP.reviewFlags[0]!.id)?.resolvedAt,
     ).not.toBeNull();
+    // Sau điều chỉnh +100: còn lại về như lúc chốt, chênh nằm ở cột điều chỉnh.
+    expect(after.lines.find((l) => l.category.id === editedCat)?.snapshotDiff).toEqual({
+      adjustments: 100,
+      adjustedLimit: 100,
+      spent: 100,
+    });
   });
 
   it("thiết lập ngân sách kỳ chưa tạo: tạo kỳ + hạn mức mặc định; gọi lại replayed", async () => {
@@ -497,5 +524,123 @@ describe("action giao dịch, tài khoản, kế hoạch, thiết lập", () => 
     });
     expect(JSON.stringify(res)).not.toContain("secret_internal_table");
     spy.mockRestore();
+  });
+});
+
+describe("ARCHIVED: mutation tham chiếu tài khoản/danh mục đã lưu trữ", () => {
+  async function archiveCashAndShopping() {
+    expect((await accountsActions.archiveAccount({ id: FX.accounts.cash })).ok).toBe(true);
+    expect((await categoriesActions.archiveCategory({ id: FX.categories.shopping })).ok).toBe(true);
+  }
+  const archived = (fields: string[]) => ({
+    ok: false,
+    error: {
+      code: "ARCHIVED",
+      fieldErrors: Object.fromEntries(fields.map((f) => [f, [expect.any(String)]])),
+    },
+  });
+
+  it("giao dịch, chuyển, kế hoạch, hạn mức, chuyển/ứng ngân sách → ARCHIVED với đúng trường", async () => {
+    await archiveCashAndShopping();
+    const tx = await transactionsActions.createTransaction({
+      type: "expense",
+      idempotencyKey: key(),
+      date: TODAY,
+      accountId: FX.accounts.cash,
+      amount: 500,
+      splits: [{ categoryId: FX.categories.shopping, amount: 500 }],
+    });
+    expect(tx).toMatchObject(archived(["accountId", "splits.0.categoryId"]));
+    expect(tx.ok ? null : Object.keys(tx.error.fieldErrors ?? {}).sort()).toEqual([
+      "accountId",
+      "splits.0.categoryId",
+    ]);
+
+    const tr = await transactionsActions.createTransfer({
+      idempotencyKey: key(),
+      date: TODAY,
+      fromAccountId: FX.accounts.bank,
+      toAccountId: FX.accounts.cash,
+      amount: 1_000,
+    });
+    expect(tr).toMatchObject(archived(["toAccountId"]));
+
+    const plan = await plannedActions.createPlannedItem({
+      idempotencyKey: key(),
+      date: "2026-12-20",
+      direction: "out",
+      amount: 1_000,
+      accountId: FX.accounts.cash,
+      categoryId: FX.categories.shopping,
+      label: "Mua đồ",
+    });
+    expect(plan).toMatchObject(archived(["accountId", "categoryId"]));
+
+    const base = await budgetActions.setBaseAllocations({
+      periodStart: A,
+      items: [
+        { categoryId: FX.categories.dining, amount: 31_000 },
+        { categoryId: FX.categories.shopping, amount: 1 },
+      ],
+    });
+    expect(base).toMatchObject(archived(["items.1.categoryId"]));
+
+    const transfer = await budgetActions.transferBudget({
+      idempotencyKey: key(),
+      periodStart: A,
+      fromCategoryId: FX.categories.shopping,
+      toCategoryId: FX.categories.dining,
+      amount: 100,
+    });
+    expect(transfer).toMatchObject(archived(["fromCategoryId"]));
+
+    const advance = await budgetActions.advanceBudget({
+      idempotencyKey: key(),
+      toPeriodStart: A,
+      toCategoryId: FX.categories.shopping,
+      fromPeriodStart: B,
+      fromCategoryId: FX.categories.dining,
+      amount: 100,
+    });
+    expect(advance).toMatchObject(archived(["toCategoryId"]));
+    // Không có gì được ghi.
+    expect(
+      (await t.db.select().from(s.budgetAllocations).where(eq(s.budgetAllocations.amount, 31_000)))
+        .length,
+    ).toBe(0);
+  });
+
+  it("lỗi dữ liệu thường vẫn là VALIDATION (kèm cả trường đã lưu trữ)", async () => {
+    await archiveCashAndShopping();
+    const res = await transactionsActions.createTransaction({
+      type: "expense",
+      idempotencyKey: key(),
+      date: TODAY,
+      accountId: FX.accounts.cash,
+      amount: 500,
+      splits: [{ categoryId: FX.categories.income, amount: 500 }],
+    });
+    expect(res).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION", fieldErrors: { accountId: [expect.any(String)] } },
+    });
+  });
+
+  it("sửa khoản kế hoạch cũ đang trỏ tài khoản đã lưu trữ vẫn được (tham chiếu sẵn có)", async () => {
+    const plan = await plannedActions.createPlannedItem({
+      idempotencyKey: key(),
+      date: "2026-12-20",
+      direction: "out",
+      amount: 1_000,
+      accountId: FX.accounts.cash,
+      label: "Tiền chợ",
+    });
+    expect(plan.ok).toBe(true);
+    await archiveCashAndShopping();
+    const upd = await plannedActions.updatePlannedItem({
+      id: plan.ok ? plan.data.plannedItem.id : "",
+      amount: 1_200,
+    });
+    expect(upd.ok && upd.data.plannedItem.amount).toBe(1_200);
   });
 });
