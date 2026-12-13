@@ -270,7 +270,7 @@ export function GoalDetailView({
           {detail.history.length === 0 ? (
             <EmptyState title="Quỹ này chưa có hoạt động." />
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-border bg-card">
+            <div className="overflow-x-auto rounded-xl border border-border bg-card" tabIndex={0} role="region" aria-label="Bảng lịch sử quỹ">
               <table className="w-full text-sm" data-testid="goal-history">
                 <caption className="sr-only">Lịch sử nạp, rút và chuyển dư của quỹ</caption>
                 <thead className="bg-muted">

@@ -203,7 +203,7 @@ export function RecurringTab({
         />
       ) : (
         <>
-          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block" tabIndex={0} role="region" aria-label="Bảng lịch định kỳ">
             <table className="w-full text-sm" data-testid="recurring-table">
               <caption className="sr-only">Lịch định kỳ</caption>
               <thead className="bg-muted">

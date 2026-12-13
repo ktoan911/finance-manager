@@ -312,7 +312,7 @@ export function BudgetMethodsView({
             {preview.methodDetails.filter((d) => d.method === "fifty_thirty_twenty" && isFtt(d.details)).map((d) => {
               const det = d.details as Parameters<typeof isFtt>[0] & { provisional: boolean; groups: { group: string; label: string; ratio: number; amount: number; currentAllocated: number; gap: number }[] };
               return (
-                <div key="ftt" className="overflow-x-auto rounded-xl border border-border bg-card">
+                <div key="ftt" className="overflow-x-auto rounded-xl border border-border bg-card" tabIndex={0} role="region" aria-label="Bảng 50/30/20">
                   <table className="w-full text-sm">
                     <caption className="p-2 text-left font-semibold">
                       50/30/20 {det.provisional ? "· Dự kiến từ lương chưa nhận" : "· Lương thực nhận đã ghi"}
@@ -344,7 +344,7 @@ export function BudgetMethodsView({
             {preview.rows.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border p-4 text-sm">Không có thay đổi để áp dụng.</p>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-border bg-card">
+              <div className="overflow-x-auto rounded-xl border border-border bg-card" tabIndex={0} role="region" aria-label="Bảng xem trước">
                 <table className="w-full text-sm" data-testid="template-rows">
                   <caption className="sr-only">Thay đổi theo danh mục hoặc quỹ</caption>
                   <thead className="bg-muted">

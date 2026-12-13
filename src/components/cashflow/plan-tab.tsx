@@ -107,7 +107,7 @@ export function PlanTab({
 
   const renderList = (items: PlannedItemRef[], caption: string, testId: string) => (
     <>
-            <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
+            <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block" tabIndex={0} role="region" aria-label="Bảng khoản kế hoạch">
               <table className="w-full text-sm" data-testid={testId}>
                 <caption className="sr-only">{caption}</caption>
                 <thead className="bg-muted">
