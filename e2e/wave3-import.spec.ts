@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import { collectConsoleErrors } from "./helpers/a11y";
 import { a11y } from "./helpers/wave3";
 import { loginAsOwner } from "./helpers/auth";
+import { reseed } from "./helpers/db";
+
+test.beforeAll(() => reseed());
 
 test.beforeEach(async ({ page }) => {
   await loginAsOwner(page);
@@ -52,7 +55,11 @@ test("Nhập CSV: chọn tệp, ánh xạ, kiểm tra lỗi và nghi trùng, xá
   const dialog = page.getByRole("alertdialog", { name: "Nhập 4 dòng đã kiểm tra?" });
   await expect(dialog.getByRole("button", { name: "Kiểm tra lại" })).toBeFocused();
   await dialog.getByRole("button", { name: "Xác nhận nhập" }).click();
-  await expect(dialog.getByRole("alert")).toContainText(/Chưa nhập được|Đã nhập/);
+  await expect(page.getByTestId("import-result")).toContainText("Đã nhập 4 giao dịch.");
+  await expect(page.getByRole("link", { name: "Đối soát tài khoản" })).toHaveAttribute(
+    "href",
+    /\/tai-khoan\/.+\/doi-soat\?from=2026-12-01&to=2026-12-05/,
+  );
   expect(errors.filter((e) => !/DevTools/.test(e))).toEqual([]);
 });
 
