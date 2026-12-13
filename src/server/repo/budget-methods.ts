@@ -50,6 +50,9 @@ import {
   computeBudget,
   goalRef,
   loadDataSet,
+  budgetSpan,
+  cashflowSpan,
+  coverRanges,
   resolveNextPeriod,
   resolvePeriod,
   type DataSet,
@@ -263,7 +266,12 @@ export async function loadTemplateContext(
   anchor: LocalDate,
   dsIn?: DataSet,
 ): Promise<TemplateContext> {
-  const ds = dsIn ?? (await loadDataSet(ex));
+  // BE-3: kỳ của ngày neo (và kỳ kế) + từ ngày neo tới hết tầm dự báo ("còn tiêu được").
+  const ds =
+    dsIn ??
+    (await loadDataSet(ex, anchor, (c) =>
+      coverRanges([budgetSpan(c, anchor)], cashflowSpan(c, anchor)),
+    ));
   const period = resolvePeriod(ds, anchor);
   const range = { start: period.shape.start, endExclusive: period.shape.endExclusive };
   const computation = computeBudget(ds, period);

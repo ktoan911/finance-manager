@@ -8,7 +8,7 @@
  */
 import { and, asc, desc, eq, gt, lte } from "drizzle-orm";
 import * as s from "@/db/schema";
-import { planPeriodsToCover, type PeriodShape } from "@/domain/budget";
+import { planPeriodsToCover, transitionProration, type PeriodShape } from "@/domain/budget";
 import type { LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import type { Executor } from "./executor";
@@ -117,12 +117,13 @@ export async function ensurePeriodContaining(ex: Executor, date: LocalDate): Pro
   const found = await findPeriodContainingDate(ex, date);
   if (found) return { period: found, created: [] };
   const existing = await listPeriods(ex);
+  const schedules = await getSchedules(ex);
   const plan = planPeriodsToCover(
     existing.map((p) => ({
       start: p.start as LocalDate,
       endExclusive: p.endExclusive as LocalDate,
     })),
-    await getSchedules(ex),
+    schedules,
     date,
   );
   const created: PeriodRow[] = [];
@@ -142,7 +143,7 @@ export async function ensurePeriodContaining(ex: Executor, date: LocalDate): Pro
       (await ex.select().from(s.budgetPeriods).where(eq(s.budgetPeriods.start, shape.start)).get());
     if (!row) throw new Error("Không tạo được kỳ ngân sách");
     if (inserted[0]) {
-      await seedDefaultAllocations(ex, row.id);
+      await seedDefaultAllocations(ex, row.id, transitionProration(shape, schedules));
       created.push(row);
     }
   }

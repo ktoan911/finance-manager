@@ -16,7 +16,6 @@ import { REPORT_ROW_ID_LIMIT } from "@/contracts/wave3/reports";
 import { SPENDING_GROUPS, type SpendingGroup } from "@/contracts/enums";
 import { SPENDING_GROUP_LABELS } from "@/contracts/defaults";
 import {
-  defaultTimeFilter,
   normalizeTimeFilter,
   resolveTimeFilter,
   type TimeFilter,
@@ -49,7 +48,79 @@ import {
 import { balanceEffects } from "@/domain/transactions";
 import { toCashflowAccount } from "./mappers";
 import { computeAllShares, type SharingState } from "./sharing";
-import { resolvePeriod, resolvePreviousPeriod, type DataSet } from "./views/dataset";
+import { and, eq, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import * as s from "@/db/schema";
+import type { Executor } from "./executor";
+import { groupJoined, loadTransactionsByIds } from "./transactions";
+import { loadCore, resolvePeriod, resolvePreviousPeriod, type CoreData } from "./views/dataset";
+import { defaultFilterFor } from "./views/filter";
+
+/**
+ * Dữ liệu cho báo cáo (BE-3): bảng nhỏ + CHỈ giao dịch trong khoảng báo cáo cần (kỳ đang xem và
+ * `averageCount + 2` kỳ trước, đủ cho so sánh cùng mốc và trung bình), cộng các giao dịch được
+ * liên kết hoàn tiền nằm ngoài khoảng. Ngày bắt đầu có dữ liệu tính bằng SQL.
+ */
+export interface ReportDataSet extends CoreData {
+  transactionRows: s.TransactionRow[];
+  splitsByTx: Map<string, s.TransactionSplitRow[]>;
+  /** Ngày giao dịch sớm nhất trong phạm vi tài khoản của bộ lọc (null nếu chưa có). */
+  scopeDataStart: LocalDate | null;
+}
+type DataSet = ReportDataSet;
+
+/** Bộ lọc đã chuẩn hóa: "Kỳ lương" theo kỳ đã lưu/lịch hiệu lực (D4c), đơn vị mặc định theo kỳ hiện tại. */
+function reportTime(core: CoreData, query: ReportQueryData, today: LocalDate): TimeFilter {
+  const raw = query.time ?? defaultFilterFor(core, today);
+  if (raw.kind === "payPeriod")
+    return { kind: "payPeriod", anchor: resolvePeriod(core, raw.anchor).shape.start };
+  return normalizeTimeFilter(raw, { payDay: core.settings.payDay });
+}
+
+export async function loadReportData(
+  ex: Executor,
+  today: LocalDate,
+  query: ReportQueryData,
+  sharing: SharingState,
+): Promise<ReportDataSet> {
+  const core = await loadCore(ex, today);
+  const time = reportTime(core, query, today);
+  const range = resolveRange(core, time);
+  const previous = previousRanges(core, time, range, Math.min(60, query.averageCount + 2));
+  const start = previous.reduce((m, r) => (r.start < m ? r.start : m), range.start);
+  const t = s.transactions;
+  const scope: SQL | undefined = query.accountIds?.length
+    ? or(inArray(t.accountId, [...query.accountIds]), inArray(t.toAccountId, [...query.accountIds]))
+    : undefined;
+  const linkedIds = [
+    ...new Set(
+      sharing.refundLinks.flatMap((l) => [l.originalTransactionId, l.refundTransactionId]),
+    ),
+  ];
+  const [joined, firstRow] = await Promise.all([
+    ex
+      .select({ t, sp: s.transactionSplits })
+      .from(t)
+      .leftJoin(s.transactionSplits, eq(s.transactionSplits.transactionId, t.id))
+      .where(and(isNull(t.deletedAt), gte(t.date, start), lt(t.date, range.endExclusive))),
+    ex
+      .select({ date: sql<string | null>`min(${t.date})` })
+      .from(t)
+      .where(and(isNull(t.deletedAt), scope)),
+  ]);
+  const entries = groupJoined(joined);
+  const have = new Set(entries.map((e) => e.row.id));
+  const extra = await loadTransactionsByIds(
+    ex,
+    linkedIds.filter((id) => !have.has(id)),
+  );
+  const all = [...entries, ...extra];
+  return {
+    ...core,
+    transactionRows: all.map((e) => e.row),
+    splitsByTx: new Map(all.map((e) => [e.row.id, e.splits])),
+    scopeDataStart: (firstRow[0]?.date ?? null) as LocalDate | null,
+  };
+}
 
 const UNASSIGNED_KEY = "__none__";
 const CARD_PAYMENT_KEY = "__card_payment__";
@@ -59,7 +130,7 @@ const CARD_PAYMENT_LABEL = "Trả thẻ tín dụng";
 // Khoảng thời gian (D4c: kỳ lương dùng mốc đã lưu)
 // ---------------------------------------------------------------------------
 
-function resolveRange(ds: DataSet, time: TimeFilter): DateRange {
+function resolveRange(ds: CoreData, time: TimeFilter): DateRange {
   const ctx = { payDay: ds.settings.payDay };
   if (time.kind === "custom") return { start: time.start, endExclusive: time.endExclusive };
   if (time.kind === "payPeriod") {
@@ -70,7 +141,12 @@ function resolveRange(ds: DataSet, time: TimeFilter): DateRange {
 }
 
 /** Các kỳ trước `range`, mới nhất trước. Kỳ lương theo bản ghi đã lưu/lịch; tùy chọn dịch đúng độ dài. */
-function previousRanges(ds: DataSet, time: TimeFilter, range: DateRange, max: number): DateRange[] {
+function previousRanges(
+  ds: CoreData,
+  time: TimeFilter,
+  range: DateRange,
+  max: number,
+): DateRange[] {
   const ctx = { payDay: ds.settings.payDay };
   const out: DateRange[] = [];
   if (time.kind === "custom") {
@@ -298,9 +374,7 @@ export function buildComparisonReport(
   query: ReportQueryData,
   today: LocalDate,
 ): ComparisonReportVM {
-  const time = normalizeTimeFilter(query.time ?? defaultTimeFilter(today, ds.settings.budgetMode), {
-    payDay: ds.settings.payDay,
-  });
+  const time = reportTime(ds, query, today);
   const range = resolveRange(ds, time);
   const rangeVM = (r: DateRange) => toDateRangeVM(r, Number(today.slice(0, 4)));
 
@@ -335,19 +409,8 @@ export function buildComparisonReport(
   const cur = cmp.days.currentRange;
   const prevUsed = cmp.days.comparisonRange;
 
-  // Ngày dữ liệu sớm nhất (theo phạm vi tài khoản), để loại kỳ thiếu dữ liệu khỏi trung bình.
-  const scopeAccounts = query.accountIds ? new Set(query.accountIds) : null;
-  let dataStart: LocalDate | null = null;
-  for (const t of ds.transactionRows) {
-    if (t.deletedAt !== null) continue;
-    if (
-      scopeAccounts &&
-      !scopeAccounts.has(t.accountId) &&
-      !(t.toAccountId && scopeAccounts.has(t.toAccountId))
-    )
-      continue;
-    if (dataStart === null || t.date < dataStart) dataStart = t.date as LocalDate;
-  }
+  // Ngày dữ liệu sớm nhất (theo phạm vi tài khoản, tính ở SQL), để loại kỳ thiếu dữ liệu khỏi trung bình.
+  const dataStart = ds.scopeDataStart;
   const average = averageOfCompletedPeriods({
     entries,
     candidates: previousList,

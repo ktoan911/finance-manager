@@ -13,7 +13,7 @@ import { yen } from "@/domain/money";
 import { KAKEIBO_QUESTIONS, kakeiboSummary, type KakeiboQuestionId } from "@/domain/planning";
 import type { Executor } from "./executor";
 import { findPeriodContainingDate } from "./periods";
-import { budgetPeriodRefVM, computeBudget, loadDataSet, resolvePeriod } from "./views";
+import { budgetPeriodRefVM, budgetSpan, computeBudget, loadDataSet, resolvePeriod } from "./views";
 
 async function incomeOf(ex: Executor, range: DateRange) {
   const row = await ex
@@ -54,7 +54,8 @@ export async function reflectionVM(
   anchor: LocalDate,
   today: LocalDate,
 ): Promise<KakeiboReflectionVM> {
-  const ds = await loadDataSet(ex);
+  // BE-3: chỉ nạp giao dịch của kỳ đang xem (và kỳ kế).
+  const ds = await loadDataSet(ex, today, (c) => budgetSpan(c, anchor));
   const period = resolvePeriod(ds, anchor);
   const range = { start: period.shape.start, endExclusive: period.shape.endExclusive };
   const comp = computeBudget(ds, period);

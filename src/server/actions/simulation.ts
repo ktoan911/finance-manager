@@ -16,8 +16,13 @@ import { revalidateFinancialPages } from "@/server/action-support";
 import { getToday } from "@/server/clock";
 import { withWriteTransaction } from "@/server/repo";
 import { syncCardStatements } from "@/server/repo/cards";
-import { findPlannedByKey, insertPlannedPurchase, runSimulation } from "@/server/repo/simulation";
-import { loadDataSet, plannedItemResult } from "@/server/repo/views";
+import {
+  findPlannedByKey,
+  insertPlannedPurchase,
+  loadSimulationData,
+  runSimulation,
+} from "@/server/repo/simulation";
+import { loadCore, plannedItemResult } from "@/server/repo/views";
 
 /** "Nếu mua món này?": mô phỏng trên bản tạm, KHÔNG ghi gì. */
 export async function simulatePurchase(
@@ -29,7 +34,13 @@ export async function simulatePurchase(
   if (!parsed.ok) return parsed;
   try {
     const db = await getDb();
-    const run = await runSimulation(db, await loadDataSet(db), parsed.data, getToday());
+    const today = getToday();
+    const run = await runSimulation(
+      db,
+      await loadSimulationData(db, today, parsed.data.date),
+      parsed.data,
+      today,
+    );
     return ok(run.vm);
   } catch (error) {
     return toErr(error);
@@ -61,7 +72,12 @@ export async function savePlannedPurchase(
     const res = await withWriteTransaction(await getDb(), async (tx) => {
       const replay = await findPlannedByKey(tx, d.idempotencyKey);
       if (replay) return { id: replay, replayed: true };
-      const run = await runSimulation(tx, await loadDataSet(tx), draft, today);
+      const run = await runSimulation(
+        tx,
+        await loadSimulationData(tx, today, draft.date),
+        draft,
+        today,
+      );
       if (run.vm.simulationHash !== d.simulationHash) {
         throw new AppError("CONFLICT", "Số liệu đã thay đổi. Hãy xem lại mô phỏng trước khi lưu.");
       }
@@ -76,7 +92,7 @@ export async function savePlannedPurchase(
     revalidateFinancialPages();
     const db = await getDb();
     return ok(
-      { plannedItem: plannedItemResult(await loadDataSet(db), res.id, today) },
+      { plannedItem: plannedItemResult(await loadCore(db, today), res.id, today) },
       { replayed: res.replayed },
     );
   } catch (error) {

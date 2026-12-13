@@ -644,3 +644,142 @@ describe("ARCHIVED: mutation tham chiếu tài khoản/danh mục đã lưu tr�
     expect(upd.ok && upd.data.plannedItem.amount).toBe(1_200);
   });
 });
+
+describe("BE-5/BE-6: gửi lại cùng khóa", () => {
+  it("khóa dùng cho thao tác khác → CONFLICT (tài khoản, danh mục, kế hoạch, điều chỉnh)", async () => {
+    const k = key();
+    expect(
+      (
+        await accountsActions.createAccount({
+          idempotencyKey: k,
+          name: "Ví A",
+          type: "cash",
+          openingDate: TODAY,
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      await accountsActions.createAccount({
+        idempotencyKey: k,
+        name: "Ví B",
+        type: "cash",
+        openingDate: TODAY,
+      }),
+    ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    expect(
+      await categoriesActions.createCategory({
+        idempotencyKey: k,
+        name: "Ví A",
+        kind: "income",
+      }),
+    ).toMatchObject({ ok: true }); // bảng khác: khóa độc lập theo bảng
+    const pk = key();
+    const plan = {
+      idempotencyKey: pk,
+      date: "2026-12-20",
+      direction: "out" as const,
+      amount: 1_000,
+      accountId: FX.accounts.bank,
+      label: "Gym",
+    };
+    expect((await plannedActions.createPlannedItem(plan)).ok).toBe(true);
+    expect(await plannedActions.createPlannedItem({ ...plan, amount: 2_000 })).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    const ak = key();
+    const adj = {
+      idempotencyKey: ak,
+      periodStart: A,
+      categoryId: FX.categories.dining,
+      delta: 500,
+      reason: "Thêm",
+    };
+    expect((await budgetActions.adjustBudget(adj)).ok).toBe(true);
+    expect(await budgetActions.adjustBudget({ ...adj, delta: -500 })).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    expect(await budgetActions.adjustBudget(adj)).toMatchObject({ ok: true, replayed: true });
+  });
+
+  it("gửi lại sau khi trạng thái đổi vẫn trả bản gốc (kế hoạch sau khi lưu trữ tài khoản)", async () => {
+    const plan = {
+      idempotencyKey: key(),
+      date: "2026-12-20",
+      direction: "out" as const,
+      amount: 1_000,
+      accountId: FX.accounts.cash,
+      label: "Chợ",
+    };
+    const first = await plannedActions.createPlannedItem(plan);
+    expect(first.ok).toBe(true);
+    expect((await accountsActions.archiveAccount({ id: FX.accounts.cash })).ok).toBe(true);
+    const again = await plannedActions.createPlannedItem(plan);
+    expect(again).toMatchObject({ ok: true, replayed: true });
+    expect(again.ok && first.ok && again.data.plannedItem.id === first.data.plannedItem.id).toBe(
+      true,
+    );
+  });
+});
+
+describe("FE-4/FE-6: điều hướng kỳ và độ phủ dữ liệu", () => {
+  it("prevAnchor/nextAnchor theo kỳ đã lưu/lịch có hiệu lực; dataStartDate và periodHasData", async () => {
+    const ov = await overviewQueries.getOverview();
+    // Fixture: số dư đầu và giao dịch đầu tiên ở đầu kỳ trước (P).
+    expect(ov.filter.nav).toEqual({
+      prevAnchor: P,
+      nextAnchor: B,
+      dataStartDate: P,
+      periodHasData: "full",
+      previousPeriodHasData: "full",
+    });
+
+    // Kỳ trước P: kỳ so sánh trước nó chưa có dữ liệu.
+    const atP = await overviewQueries.getOverview({ time: { kind: "payPeriod", anchor: P } });
+    expect(atP.filter.nav).toMatchObject({
+      prevAnchor: "2026-09-25",
+      periodHasData: "full",
+      previousPeriodHasData: "none",
+    });
+
+    // Khoảng bắt đầu trước ngày có dữ liệu → partial; hoàn toàn trước → none.
+    const list = await transactionsQueries.listTransactions({
+      time: { kind: "custom", start: "2026-10-20", endExclusive: "2026-11-01" },
+    });
+    expect(list.nav?.periodHasData).toBe("partial");
+    const empty = await transactionsQueries.listTransactions({
+      time: { kind: "month", anchor: "2026-09-10" },
+    });
+    expect(empty.nav).toMatchObject({
+      periodHasData: "none",
+      prevAnchor: "2026-08-01",
+      nextAnchor: "2026-10-01",
+    });
+
+    const cf = await cashflowQueries.getCashflow();
+    expect(cf.historyNav).toMatchObject({ prevAnchor: P, nextAnchor: B, periodHasData: "full" });
+
+    const budget = await budgetQueries.getBudgetPeriod({ anchor: "2026-10-01" });
+    expect(budget.nav).toMatchObject({
+      prevAnchor: "2026-08-25",
+      nextAnchor: P,
+      periodHasData: "none",
+    });
+  });
+
+  it("sau khi đổi ngày lương: nút kỳ sau đi tới kỳ chuyển tiếp theo lịch mới", async () => {
+    expect((await settingsActions.updateSettings({ payDay: 10 })).ok).toBe(true);
+    const atB = await overviewQueries.getOverview({ time: { kind: "payPeriod", anchor: B } });
+    expect(atB.filter.range).toMatchObject({ start: B, endExclusive: "2027-01-25" });
+    expect(atB.filter.nav).toMatchObject({ prevAnchor: A, nextAnchor: "2027-01-25" });
+    const transition = await overviewQueries.getOverview({
+      time: { kind: "payPeriod", anchor: "2027-01-30" },
+    });
+    expect(transition.filter.range).toMatchObject({
+      start: "2027-01-25",
+      endExclusive: "2027-02-10",
+    });
+    expect(transition.filter.nav?.nextAnchor).toBe("2027-02-10");
+  });
+});

@@ -6,7 +6,7 @@
 import { createDb } from "../src/db/create-client";
 import { fixedClock, formatRangeVi, todayInTokyo } from "../src/domain/dates";
 import { formatYen } from "../src/domain/money";
-import { advanceSummaryText, buildOverviewVM, loadDataSet } from "../src/server/repo/views";
+import { advanceSummaryText, buildOverviewVM } from "../src/server/repo/views";
 import { parseDatabaseEnv } from "../src/server/env-schema";
 import { loadProjectEnv } from "./lib/load-env";
 import { isLocalDatabaseUrl, redactUrl } from "./lib/seed-guard";
@@ -22,7 +22,7 @@ async function main() {
   const today = todayInTokyo(now ? fixedClock(now) : undefined);
   const db = await createDb({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
   try {
-    const vm = buildOverviewVM(await loadDataSet(db), today);
+    const vm = await buildOverviewVM(db, today);
     if (process.argv.includes("--json")) {
       console.log(JSON.stringify(vm, null, 2));
       return;
