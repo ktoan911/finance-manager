@@ -1,0 +1,135 @@
+# Quyết định kiến trúc và nghiệp vụ
+
+Người viết: điều phối (Claude Opus 5.5). Mọi agent phải theo tài liệu này. Muốn đổi một quyết định thì hỏi điều phối trước (`ask`), đừng tự đổi.
+Nguồn yêu cầu: `docs/spec/so-tien-spec.md`.
+
+## D0. Vai trò thực tế
+
+| Vai trò trong đặc tả | Thực hiện bởi | Ghi chú |
+|---|---|---|
+| Điều phối & nghiệm thu (Fable) | Claude Opus 5.5 (phiên điều phối Orca) | Chủ dự án đồng ý thay Fable |
+| Kỹ sư | Worker Claude (`claude-opus-5-5`, `claude-sonnet-5-5`) qua Orca, mỗi worker một worktree | |
+| Thiết kế (ChatGPT) | Worker Codex (model GPT của OpenAI) | Chủ dự án đồng ý. Không tạo ảnh bitmap; brief cũng được xuất ở `docs/agents/briefs/design.md` để dán vào ChatGPT nếu muốn |
+| Kiểm định độc lập | Worker Claude riêng (`claude-opus-5-5`), không viết code tính năng | |
+
+Tích hợp: mỗi worker commit trên nhánh của worktree mình. Worker không merge, không push. Điều phối merge vào nhánh `develop`; `main` để chủ dự án tự merge.
+
+## D1. Stack
+
+- Node.js 24 LTS (`.nvmrc`, `engines`), pnpm (khai báo trường `packageManager`). Pin version chính xác, không dùng `^`/`~`. Tránh bản phát hành mới dưới 7 ngày.
+- Next.js bản stable mới nhất, App Router, React, TypeScript `strict` + `noUncheckedIndexedAccess`.
+- Tailwind CSS v4 + shadcn/ui, Recharts, Zod, lucide-react cho icon.
+- Drizzle ORM + `@libsql/client`, migration bằng `drizzle-kit generate` và commit vào `drizzle/`.
+- Vitest cho unit/integration, Playwright cho e2e và ảnh chụp màn hình. ESLint (cấu hình Next), Prettier.
+- Mọi route, action hay page chạm DB đều chạy Node.js runtime, không dùng Edge.
+- Ứng dụng không gọi LLM, không có SDK OpenAI/Anthropic.
+
+## D2. Cấu trúc thư mục và quyền sở hữu
+
+```
+src/
+  app/                  route và page (frontend). app/api/auth/** và app/(auth)/** thuộc auth
+  components/           UI (frontend). components/ui = shadcn
+  contracts/            Zod schema đầu vào, type view-model, kiểu Result: HỢP ĐỒNG CHUNG
+  domain/               logic thuần, không IO: money, dates/periods, budget, cashflow, transactions (backend)
+  db/                   schema Drizzle, client, migrate (backend)
+  server/
+    env.ts              đọc env phía server (import 'server-only' + Zod)
+    auth/               requireOwner(), session (auth)
+    queries/            hàm đọc trả về view-model (backend viết; frontend gọi)
+    actions/            server action 'use server' (backend viết; frontend gọi)
+    repo/               truy cập dữ liệu (backend)
+  fixtures/             bộ dữ liệu hư cấu xác định, dùng chung cho stub, seed, test
+drizzle/                migration đã sinh
+scripts/                seed, migrate, smoke
+tests/                  integration (Vitest)    e2e/  Playwright
+docs/
+```
+
+Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ ký trong `src/contracts/*`. Frontend không import `db/`, `repo/`.
+
+## D3. Tiền
+
+- JPY lưu bằng số nguyên yên (cột `INTEGER`). Mọi số tiền phải qua kiểm tra `Number.isSafeInteger(x) && Math.abs(x) <= 1_000_000_000_000`.
+- Không dùng số thực cho tiền. Khi chia theo tỷ lệ thì dùng phép nguyên rồi làm tròn xuống; phần dư dồn vào phần tử cuối (sinking fund: dồn vào kỳ cuối).
+- Hiển thị: `¥36.000` (nhóm nghìn bằng dấu chấm, giống đặc tả), số âm `−¥4.000` (dấu trừ U+2212), luôn kèm `tabular-nums`.
+
+## D4. Ngày và kỳ
+
+- Ngày nghiệp vụ là ngày địa phương Tokyo, lưu dạng chuỗi `YYYY-MM-DD` (TEXT). Timestamp kỹ thuật lưu UTC (ms epoch, INTEGER).
+- "Hôm nay" lấy từ đồng hồ tiêm được (`Clock`) rồi đổi sang ngày Tokyo bằng `Intl` với `Asia/Tokyo`. Không tự cộng +9 giờ. Test phải cố định được thời điểm.
+- Mọi khoảng ngày đều là nửa mở `[start, endExclusive)`. Hiển thị "25/11–24/12" nghĩa là `[2026-11-25, 2026-12-25)`.
+- Kỳ lương: `[ngàyLương(tháng M), ngàyLương(tháng M+1))`. Ngày lương 29–31 dời về ngày cuối tháng nếu tháng ngắn hơn (xét cả năm nhuận).
+- Tháng dương lịch: `[ngày 1, ngày 1 tháng sau)`. Báo cáo tuần bắt đầu thứ Hai.
+- Kỳ ngân sách được lưu thành bản ghi (`budget_periods`: start, endExclusive, mode) khi được tạo, với ràng buộc UNIQUE(start). Đổi cấu hình ngày lương/chế độ sẽ ghi lịch sử có `effective_from`, và chỉ áp dụng cho các kỳ bắt đầu từ sau kỳ cuối đã tạo. Kỳ đã tạo giữ nguyên mốc. Nếu lịch mới không khớp ranh giới, kỳ đầu tiên theo lịch mới là "kỳ chuyển tiếp", chạy từ hết kỳ cũ đến mốc đầu tiên của lịch mới. Mở lại kỳ cũ thì kỳ đó hiển thị đúng mốc đã lưu.
+
+## D5. Tài khoản và giao dịch
+
+- Loại tài khoản: `cash`, `bank`, `ewallet` (PASMO), `credit_card`. Cờ `include_in_cashflow` mặc định bật với cash/bank/ewallet và tắt với credit_card. Số dư = số dư đầu (kèm ngày) + tổng tác động.
+- Loại giao dịch: `income`, `expense`, `transfer`, `refund`, `adjustment`.
+  - income/expense/refund: một tài khoản, `amount > 0`, có ≥1 dòng tách (category, amount) với tổng dòng tách bằng `amount`. Ràng buộc này kiểm ở Zod và ở tầng ghi, trong cùng transaction DB.
+  - transfer: `from_account` khác `to_account`, `amount > 0`, ghi nguyên tử. Phí chuyển là một giao dịch `expense` riêng, liên kết tới giao dịch chuyển và được tạo trong cùng transaction DB.
+  - adjustment: chỉnh số dư (±), không tính vào báo cáo chi tiêu.
+- Tác động lên số dư: income cộng, expense trừ, refund cộng, transfer trừ bên nguồn và cộng bên đích, adjustment theo dấu.
+- Thẻ tín dụng: quẹt thẻ là `expense` trên tài khoản thẻ, số dư thẻ âm thể hiện dư nợ, chi tiêu được tính vào ngày mua. Trả thẻ là `transfer` từ bank sang thẻ, không phải chi tiêu. Dự báo dòng tiền tính khoản trả thẻ theo ngày thanh toán (kế hoạch), không tính lại từng lần quẹt.
+- PASMO: nạp tiền là `transfer` bank→ewallet, đi tàu là `expense` trên ewallet.
+- Báo cáo chi tiêu theo danh mục = Σ dòng tách expense − Σ dòng tách refund trong khoảng ngày. Transfer không bao giờ tính vào chi tiêu.
+- Xóa mềm (`deleted_at`) với giao dịch. Tài khoản/danh mục đã có lịch sử thì lưu trữ (`archived_at`) thay vì xóa.
+- Thao tác có thể gửi lại phải mang `idempotencyKey` (UUID do client tạo), lưu cột có UNIQUE. Gửi lại trả về kết quả gốc và không tạo bản ghi mới. Dựa vào ràng buộc DB, không dựa vào kiểu "kiểm tra rồi mới chèn".
+
+## D6. Ngân sách = sổ cái (một nguồn tính duy nhất)
+
+- `budget_allocations`: hạn mức cơ bản theo (period, category), UNIQUE.
+- `budget_movements`: chỉ thêm, không sửa. `kind ∈ {adjustment, transfer, advance, rollover, reversal}`. Mỗi bản ghi có `from_period_id/from_category_id`, `to_period_id/to_category_id`, `amount > 0`, `reason`, `idempotency_key` UNIQUE, `reverses_movement_id` (UNIQUE khi khác null, nên mỗi khoản chỉ đảo được một lần), `created_at`.
+  - Category null nghĩa là quỹ "Chưa phân bổ" của kỳ. Đích quỹ mục tiêu thêm `to_goal_id` (Đợt 2 dùng, schema có sẵn).
+  - adjustment: chỉ có một phía (to = tăng, from = giảm), dùng cho điều chỉnh/ngoại lệ.
+- Hàm duy nhất `computeBudgetPeriod(period, data)` trong `src/domain/budget/` trả về theo từng danh mục: `base`, `adjustments` (±), `transferIn`, `transferOut`, `advanceIn` (ứng nhận từ kỳ khác), `advanceOut` (bị kỳ khác ứng, tức phải bù), `rolloverIn`, `rolloverOut`, `adjustedLimit`, `spent`, `remaining`. Ở đây `adjustedLimit = base + adjustments + transferIn − transferOut + advanceIn − advanceOut + rolloverIn − rolloverOut` và `remaining = adjustedLimit − spent`. Dashboard và trang chi tiết đều dùng hàm này.
+- Chuyển ngân sách chỉ làm thay đổi phân bổ; không bao giờ chạm vào giao dịch hay số dư tài khoản.
+- Ứng kỳ sau: kỳ nguồn tương lai được tạo bản ghi nếu chưa có. Nếu làm kỳ nguồn `remaining < 0` thì trả cảnh báo; vẫn cho phép, nhưng UI phải xác nhận lại.
+- Đảo: tạo movement `reversal` tham chiếu bản gốc. Nếu bản gốc chạm kỳ đã chốt thì tạo thêm cờ xem lại.
+- Chốt kỳ: lưu snapshot các dòng danh mục. Chuyển dư chỉ áp dụng cho `remaining > 0` theo chính sách từng danh mục: `carry` sang cùng danh mục kỳ kế, `return_unassigned` về "Chưa phân bổ" kỳ kế, `to_goal` sang quỹ mục tiêu. UNIQUE(from_period, from_category, kind='rollover') nên chạy lại không sinh bản ghi trùng. `remaining < 0` không tự chuyển: UI liệt kê để người dùng bù bằng transfer/advance. Phần đã dùng để bù thì đã nằm trong `transferOut` nên không bị chuyển dư lần nữa.
+- Sau khi chốt, mọi thay đổi giao dịch/movement có ngày thuộc kỳ đã chốt sẽ tạo `period_review_flags` (period, lý do, tham chiếu, created_at, resolved_at). Không âm thầm sửa snapshot hay rollover. Người dùng xử lý bằng movement `adjustment`.
+- **Ca bắt buộc (test tích hợp, chạy trên DB thật):** Kỳ A: Ăn ngoài base 30.000, chi 36.000; transfer 2.000 từ Mua sắm (A); advance 4.000 từ (B, Ăn ngoài). Kết quả: A Ăn ngoài `adjustedLimit 36.000`, `spent 36.000`, `remaining 0`. B Ăn ngoài `base 30.000`, `advanceOut 4.000`, `remaining 26.000`. Gửi lại advance cùng key → vẫn đúng một lần 4.000. Hai lần gửi song song → vẫn một lần.
+
+## D7. Dòng tiền và "Còn tiêu được"
+
+- Phạm vi thanh khoản: tài khoản có `include_in_cashflow` và chưa lưu trữ.
+- `currentBalance` = Σ số dư thanh khoản, tính giao dịch có ngày ≤ hôm nay.
+- `planned_items`: date, direction (`in`/`out`), amount, account, category?, label, `confirmed` (với khoản thu), status (`planned` | `matched` | `cancelled`), `matched_transaction_id` UNIQUE. Khoản matched/cancelled không vào dự báo.
+- `availableUntilPayday = currentBalance + Σ khoản thu confirmed trong [hôm nay, ngày lương kế) − Σ khoản chi planned trong [hôm nay, ngày lương kế) − dự phòng (settings.reserve_amount + số tiền đang giữ cho quỹ chưa bị tính là dòng ra)`. Khoản planned quá hạn (date < hôm nay, chưa match) được tính vào và gắn cờ "quá hạn". Ngày lương kế thuộc kỳ mới nên bị loại (nửa mở).
+- Trả kèm danh sách dòng cấu thành (nhãn, ngày, số tiền, dấu) để UI cho bấm xem. Kết quả âm là thiếu hụt, kèm ngày và khoản gây ra.
+- Dự báo theo ngày: từ hôm nay đến ngày lương kế (+ tầm nhìn cấu hình). Số dư lấy theo **cuối ngày**, tức áp dụng mọi dòng của ngày rồi mới ghi điểm. Trả về điểm thấp nhất (ngày, số tiền), các mốc đến hạn và ngày lương kế.
+
+## D8. Xác thực
+
+- Better Auth (đang được duy trì; Auth.js đã chuyển sang nhóm Better Auth) với Google OAuth, Drizzle adapter, bảng auth nằm cùng DB và cùng migration. Nếu kiểm tra thực tế thấy không phù hợp thì hỏi điều phối.
+- Định danh chủ sở hữu lấy từ env `OWNER_EMAIL` (bắt buộc). Chỉ cho đăng nhập khi Google trả `email_verified === true` và email khớp (không phân biệt hoa thường). Chặn ở hook tạo user/session, và kiểm lại trong `requireOwner()` ở mọi page, query, action, route handler và export.
+- Middleware/proxy chỉ để chuyển hướng UX, không phải ranh giới bảo mật.
+- Đăng nhập dev chỉ bật khi `NODE_ENV !== 'production'` VÀ `AUTH_DEV_LOGIN=1`, và đăng nhập thành `OWNER_EMAIL`. Ứng dụng phải ném lỗi khi khởi động nếu `AUTH_DEV_LOGIN=1` ở production. Có đăng nhập dev thì mới chạy được e2e và chụp màn hình mà không cần Google.
+- Trang tài chính dùng `dynamic = 'force-dynamic'`. Phản hồi dữ liệu tài chính có `Cache-Control: private, no-store`.
+
+## D9. Môi trường
+
+- `src/server/env.ts` dùng `import 'server-only'` + Zod. Các biến `TURSO_DATABASE_URL` (local mặc định `file:./.data/dev.db`), `TURSO_AUTH_TOKEN` (để trống khi local), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL`, `AUTH_DEV_LOGIN`.
+- `.env.example` chỉ chứa placeholder. `.env*` (trừ `.env.example`) và `.data/` nằm trong `.gitignore`.
+- Không biến nào chứa secret được mang tiền tố `NEXT_PUBLIC_`.
+
+## D10. Kiểm thử
+
+- Unit: hàm thuần trong `src/domain` (kỳ lương qua cuối tháng, năm nhuận, ranh giới ngày Tokyo, tiền, ngân sách, dòng tiền).
+- Integration: DB libsql mới cho mỗi bộ test (file tạm hoặc `:memory:`) đã chạy migration; kiểm idempotency, gửi song song, transaction nguyên tử.
+- E2E Playwright: đăng nhập dev + seed fixture; chụp ảnh desktop 1440×900 và mobile 390×844 vào `docs/screenshots/`.
+- Lệnh chuẩn: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e`, `pnpm db:migrate`, `pnpm db:seed`.
+
+## D11. Fixture
+
+- Chỉ dữ liệu hư cấu: ngày lương mẫu 25; tài khoản "Tiền mặt", "Ngân hàng chính", "PASMO", "Thẻ tín dụng". Danh mục gồm Tiền nhà, Ăn ngoài, Siêu thị, Tàu điện, Mua sắm, Tiện ích, Thu nhập. Không dùng tên ngân hàng hay cửa hàng có thật. Cửa hàng dùng tên chung chung như "Siêu thị gần nhà", "Quán cơm A".
+- Bộ fixture sinh theo "hôm nay" (tham số), xoay quanh kỳ hiện tại, và có sẵn ca bắt buộc (kỳ hiện tại = A, kỳ kế = B) để dashboard hiện "Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000".
+
+## D12. Ngôn ngữ
+
+- UI tiếng Việt; tên định danh trong code tiếng Anh. Ngày hiển thị `dd/MM`, kèm năm khi khác năm hiện tại.
+
+## Nhật ký quyết định bổ sung
+
+(Điều phối ghi thêm ở đây khi trả lời câu hỏi của worker.)
