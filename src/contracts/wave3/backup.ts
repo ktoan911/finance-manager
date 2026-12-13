@@ -110,25 +110,24 @@ export const previewRestoreInputSchema = z.object({
 export type PreviewRestoreInput = z.input<typeof previewRestoreInputSchema>;
 
 /**
- * Bước 2: "Xác nhận khôi phục". `fileSha256` + `previewToken` phải khớp bản xem trước (dữ liệu hiện
- * tại đổi → CONFLICT, chạy xem trước lại). Idempotent theo `idempotencyKey` (`restore_runs`).
+ * Bước 2: "Xác nhận khôi phục" (D16.1). Server KHÔNG lưu tệp giữa hai bước (serverless), nên client gửi lại đúng
+ * `content` đã xem trước kèm `previewHash` (sha256 của tệp lúc xem trước, = `RestorePreviewVM.previewHash`).
+ * Server băm lại `content` và so với `previewHash` trước khi ghi; lệch → `CONFLICT`. `previewToken` gắn với dữ liệu
+ * hiện tại (đổi sau xem trước → `CONFLICT`). Idempotent theo `idempotencyKey` (`restore_runs`).
  */
 export const confirmRestoreInputSchema = z.object({
   idempotencyKey: idempotencyKeySchema,
-  fileSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  previewHash: z.string().regex(/^[0-9a-f]{64}$/),
   previewToken: z.string().min(16).max(128),
   confirmReplaceAll: z.literal(true),
-  /**
-   * Nội dung tệp đã xem trước (JSON UTF-8). Nên gửi lại: server không lưu tệp giữa hai bước (chạy serverless,
-   * bộ nhớ đệm có thể mất). Có thì server băm lại và đối chiếu `fileSha256`; không có thì dùng bản đệm ngắn hạn
-   * của bước xem trước, hết hạn → CONFLICT "xem trước lại".
-   */
-  content: z.string().min(2).optional(),
+  content: z.string().min(2),
 });
 export type ConfirmRestoreInput = z.input<typeof confirmRestoreInputSchema>;
 
 export interface RestorePreviewVM {
   fileSha256: string;
+  /** = `fileSha256`; gửi lại làm `previewHash` khi xác nhận (D16.1). */
+  previewHash: string;
   fileSchemaVersion: number;
   appSchemaVersion: number;
   support: "same" | "needs_migration" | "too_new";

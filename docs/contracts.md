@@ -174,3 +174,8 @@ idempotency, rollover một lần mỗi (kỳ, danh mục), `reverses_movement_i
 `period_review_flags`. CHECK khóa enum, `amount > 0`, dạng ngày, hình dạng movement theo `kind`.
 Movement `reversal` chép nguyên các phía + số tiền của bản gốc; engine trừ tác động bản gốc.
 Kết nối: `getDb()` (`src/db/client.ts`, server-only) bật `PRAGMA foreign_keys = ON`.
+
+## Bổ sung D16 (dạng thêm vào, tương thích ngược)
+
+- `updateTransaction`: mỗi dòng trong `splits` có thêm `id?` (cập nhật tại chỗ; không `id` = dòng mới; dòng hiện có vắng mặt = xóa) và có `confirmDetach?: boolean` ở cấp giao dịch. Dòng bị bỏ (hoặc giao dịch đổi sang loại không phải chi) đang có chia tiền / liên kết hoàn tiền → `CONFLICT` với `fieldErrors.detach` là danh sách; gửi lại với `confirmDetach: true` để gỡ. Dòng giữ lại đổi số tiền thì phần của chủ sở hữu trong bộ chia hấp thụ chênh lệch; nếu không đủ (nhỏ hơn phần đã chia người khác hoặc số đã hoàn liên kết) → `CONFLICT`.
+- `confirmRestore`: bắt buộc `content` (tệp đã xem trước) và `previewHash` (= `RestorePreviewVM.previewHash`); server băm lại `content`, lệch → `CONFLICT`. Không còn `fileSha256` trong input.
