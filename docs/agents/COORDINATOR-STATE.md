@@ -32,3 +32,18 @@ Nghiệm thu độc lập 56/56. Đợt 2/3: domain thuần (planning, import, r
 2. Điều phối kiểm `orca account list --json` (rateLimits.claude) và tài nguyên máy (`free -h`, load).
 3. Với từng worker tạm dừng: trả lời `ask` của nó để làm tiếp. Nếu tiến trình cũ không dùng được tài khoản mới thì `worker-stop` rồi `worker-start --task <id> --retry-of <dispatch>` (đọc HANDOFF.md).
 4. Giới hạn tải: tối đa ~6 worker Claude cùng lúc; RAM trống > 3 GB; swap không đầy.
+
+## WIP đã lưu và câu hỏi đang chờ trả lời (reply --id để đánh thức)
+| Worktree | WIP | Message chờ | Ghi chú |
+|---|---|---|---|
+| w1-backend | d65847e | msg_e126e319c206 | BE-1..8 đã commit ở 18868c4; FE-4/6 (prevAnchor/nextAnchor, dataStartDate, periodHasData) viết xong, test riêng đạt, chưa chạy lại toàn bộ |
+| w1-frontend | 1a573e3 | msg_ee4b17bd8865 | FE-1..9 dở |
+| w1-foundation (2A) | d58eb7e | msg_50c887b1fdbc | định kỳ/thẻ/khớp/mô phỏng/seed-wave2 xong; còn getCashflow (chờ BE merge), chưa chạy acceptance/build |
+| w3-import (3A) | 7d8197f | msg_4d55338e5099 | |
+| w1-auth (3B) | 1753b02 | msg_27dd0a4bd96e | code chưa xanh |
+| w2-frontend | 02d9259 | msg_451a0694edc6 | |
+| w3-frontend | 812a559 | msg_5152cdc8d232 | |
+| w4-savings | 59eef7e | msg_0d07046f5e72 | |
+| w1-review-sec (vòng 4) | 75fffcc | msg_bd6705a4db0a | |
+
+Thứ tự đề nghị khi tiếp tục: đánh thức backend W1 trước (merge BE-1..8, mở khóa cho 2A/getCashflow và FE-4/6), frontend W1 (FE-1 bảo mật), 3B (D16.2 chống mất dữ liệu); sau đó các worker còn lại, giữ ≤ 6 worker Claude cùng lúc.
