@@ -21,7 +21,8 @@ export interface DbConfig {
 export function ensureLocalDbDirectory(url: string): void {
   if (!url.startsWith("file:") || url.includes(":memory:")) return;
   const path = url.slice("file:".length).split("?")[0] ?? "";
-  if (path) mkdirSync(dirname(resolve(path)), { recursive: true });
+  // Chỉ có ý nghĩa với DB file local (dev/test); bỏ qua khi Turbopack trace file của bản build.
+  if (path) mkdirSync(dirname(resolve(/*turbopackIgnore: true*/ path)), { recursive: true });
 }
 
 export async function createDb(config: DbConfig): Promise<Db> {

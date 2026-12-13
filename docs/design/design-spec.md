@@ -23,10 +23,10 @@ Trên mỗi trang có dữ liệu theo thời gian, đặt bộ lọc ở hàng 
 
 | Thành phần | Hành vi |
 | --- | --- |
-| Đơn vị thời gian | **Kỳ lương / Tháng / Quý / Năm**, thêm **Tuần** ở Báo cáo khi mở Đợt 3. Kỳ lương mặc định. Trước/sau dịch đúng một đơn vị, tuần bắt đầu thứ Hai. Tháng, quý và năm theo lịch dương. |
+| Đơn vị thời gian | **Kỳ lương / Tháng / Quý / Năm**, thêm **Tuần** ở Báo cáo khi mở Đợt 3. Khi URL chưa có đơn vị, mặc định **Kỳ lương** nếu chế độ ngân sách là kỳ lương, hoặc **Tháng** nếu là tháng dương lịch (D4a). Trước/sau dịch đúng một đơn vị, tuần bắt đầu thứ Hai. Tháng, quý và năm theo lịch dương. |
 | Khoảng hiển thị | Luôn có cả hai đầu, ví dụ **25/11–24/12** tương ứng `[2026-11-25, 2026-12-25)`. Khi qua năm, ghi năm ở cả hai đầu. Với kỳ đã lưu dùng mốc đã lưu, kể cả kỳ chuyển tiếp. Liên kết **Về kỳ hiện tại** đưa ngày neo về hôm nay theo Tokyo, giữ đơn vị đang chọn. |
 | Các số theo thời điểm | **Số dư hiện tại** và **Còn tiêu được đến kỳ lương** có nhãn mốc hôm nay hoặc ngày lương kế. Khi xem kỳ khác, thẻ vẫn ghi mốc thực của các chỉ số hiện tại. Phần lịch sử dùng khoảng đã chọn. Biểu đồ dự báo trên Dòng tiền có phạm vi riêng ghi rõ từ hôm nay đến ngày lương kế và phần mở rộng nếu có. |
-| Kỳ ngân sách | Nếu phạm vi tương ứng đúng một kỳ đã lưu, mở bảng kỳ đó. Nếu phạm vi rộng hoặc lệch mốc, hiện danh sách các kỳ ngân sách giao với khoảng đã chọn, có ngày và trạng thái. Chọn một kỳ để thao tác, với báo cáo tổng hợp vẫn giữ phạm vi ban đầu. Nếu kỳ chưa có, hiện trạng thái có hành động thiết lập. |
+| Kỳ ngân sách | Trên Tổng quan, khối ngân sách và dòng **Bù kỳ sau** luôn dùng kỳ ngân sách đã lưu chứa ngày neo, bất kể đơn vị đang chọn (D4a). Ghi khoảng ngày của kỳ ngay trên khối. Nếu ngày neo chưa thuộc kỳ đã lưu, hiện trạng thái **Chưa có ngân sách** và nút **Thiết lập ngân sách**. Trên trang Ngân sách, nếu phạm vi tương ứng đúng một kỳ đã lưu, mở bảng kỳ đó. Nếu phạm vi rộng hoặc lệch mốc, hiện danh sách các kỳ ngân sách giao với khoảng đã chọn, có ngày và trạng thái. Chọn một kỳ để thao tác, với báo cáo tổng hợp vẫn giữ phạm vi ban đầu. |
 | URL và quay lại | URL giữ đơn vị, ngày neo, khoảng ngày tùy chọn, tài khoản, danh mục, loại và kỳ ngân sách chi tiết nếu có. Ví dụ `?mode=payday&anchor=2026-12-13`. Drill-down thêm một mục vào lịch sử trình duyệt và lưu URL trang nguồn nội bộ. Nút **Về Tổng quan** hoặc nút Quay lại của trình duyệt khôi phục URL, vị trí cuộn và focus vào số liệu đã mở. Tiến/lùi trong bộ lọc cập nhật URL. URL chia sẻ mở đúng bộ lọc khi đã đăng nhập. |
 | Drill-down theo nguồn | **Đã chi trong kỳ**, **Đã chi** của danh mục và thanh so sánh mở Giao dịch với đúng khoảng, danh mục nếu có, gồm chi và hoàn tiền. Khi lọc danh mục, chỉ cộng số tiền dòng tách khớp. **Số dư hiện tại** trước hết mở chi tiết số dư theo tài khoản, có số dư đầu và giao dịch tới hôm nay. **Còn tiêu được** mở bảng cấu thành và từ đó đi đến giao dịch, kế hoạch hoặc cài đặt theo từng dòng. **Bù kỳ sau** mở lịch sử phân bổ gắn với khoản ứng và có đường dẫn tới kỳ nguồn. |
 
@@ -285,9 +285,13 @@ Hiện đúng nhóm theo loại: A cho chi/thu/hoàn, B cho chuyển, C cho đi�
 +------------------------------------+
 ```
 
-Desktop dùng bảng có tiêu đề nhóm và các số chi tiết trong từng ô. Số rút gọn trong bản vẽ chỉ để vừa khung, giao diện ghi đủ **¥36.000**. Mobile dùng nhóm mở rộng theo danh mục với mọi trường của bảng. Hàng đầu ưu tiên **Còn lại**, **Đã chi**, **Hạn mức sau điều chỉnh**. Hàng có số âm hiện **Vượt ¥{số tiền}**. Menu danh mục có **Sửa hạn mức cơ bản** hoặc **Điều chỉnh hạn mức** theo trạng thái kỳ, **Chuyển ngân sách**, **Ứng kỳ sau**. Khi có đối ứng, hiện hai giá trị vào/ra, ứng/phải bù và chuyển dư vào/ra riêng. Dùng đúng số đã tính từ D6 cho Tổng quan và bảng. **Chưa phân bổ** là dòng riêng và có thể chọn làm nguồn/đích theo dữ liệu trả về.
+Desktop dùng bảng có tiêu đề nhóm và các số chi tiết trong từng ô. Số rút gọn trong bản vẽ chỉ để vừa khung, giao diện ghi đủ **¥36.000**. Mobile dùng nhóm mở rộng theo danh mục với mọi trường của bảng. Hàng đầu ưu tiên **Còn lại**, **Đã chi**, **Hạn mức sau điều chỉnh**. Hàng có số âm hiện **Vượt ¥{số tiền}**. Menu danh mục có các thao tác hạn mức theo trạng thái kỳ (D6a), cùng **Chuyển ngân sách** và **Ứng kỳ sau**. Khi có đối ứng, hiện hai giá trị vào/ra, ứng/phải bù và chuyển dư vào/ra riêng. Dùng đúng số đã tính từ D6 cho Tổng quan và bảng. **Chưa phân bổ** là dòng riêng và có thể chọn làm nguồn/đích theo dữ liệu trả về.
 
 Trong ca mẫu, kỳ 25/11–24/12 ghi cơ bản ¥30.000, chuyển vào ¥2.000, ứng ¥4.000, sau điều chỉnh ¥36.000, đã chi ¥36.000, còn ¥0. Kỳ 25/12/2026–24/01/2027 ghi cơ bản ¥30.000, phải bù kỳ trước ¥4.000, còn ¥26.000 trước chi mới. Dùng **Bù kỳ sau** trong kỳ đang hưởng và **Phải bù kỳ trước** trong kỳ nguồn. Lịch sử hiển thị thao tác ứng đó đúng một lần.
+
+### Thiết lập ngân sách cho kỳ chưa tạo
+
+Khi chưa có ngân sách cho kỳ đang xem, nút **Thiết lập ngân sách** mở bản xem trước, ghi rõ khoảng ngày của kỳ. Danh sách điền sẵn hạn mức cơ bản từ **Hạn mức mặc định** của từng danh mục chi đang hoạt động có giá trị mặc định. Nếu chưa có danh mục nào đặt hạn mức mặc định, giải thích rằng người dùng có thể thêm hạn mức sau khi tạo kỳ. **Xác nhận tạo kỳ** tạo kỳ và các hạn mức cơ bản trong cùng thao tác theo D6a, rồi mở bảng của kỳ vừa tạo. Mở trang hoặc xem trước chưa tạo kỳ. Nếu kỳ đã được tạo trong lúc xem trước, mở kỳ hiện có và giữ các hạn mức đã lưu.
 
 ### Thao tác phân bổ, lịch sử và chốt kỳ
 
@@ -324,8 +328,9 @@ Trong ca mẫu, kỳ 25/11–24/12 ghi cơ bản ¥30.000, chuyển vào ¥2.000
 +------------------------------------+
 ```
 
+- **Hạn mức theo danh mục**. Trong kỳ đang mở, menu danh mục có cả **Sửa hạn mức cơ bản** và **Điều chỉnh hạn mức**. **Sửa hạn mức cơ bản** ghi đè hạn mức gốc của danh mục trong kỳ. **Điều chỉnh hạn mức** ghi một khoản `adjustment` có lý do, hiển thị ở cột **Điều chỉnh / Ngoại lệ** và trong lịch sử phân bổ. Với kỳ đã chốt, menu chỉ cho **Điều chỉnh hạn mức** trong nhóm thao tác hạn mức. Xác nhận điều chỉnh tạo cờ **Kỳ đã chốt có thay đổi cần xem lại**. Cả hai hộp thoại có bản xem trước gồm **Hạn mức sau điều chỉnh: trước → sau** và **Còn lại: trước → sau**.
 - **Chuyển ngân sách** cùng kỳ. Chọn nguồn/đích khác nhau, số tiền và lý do, xem số còn lại mới của cả hai bên rồi xác nhận. Dữ liệu phân bổ thay đổi ngay sau khi máy chủ xác nhận.
-- **Ứng kỳ sau** có kỳ nhận theo ngữ cảnh, chọn kỳ nguồn tương lai và danh mục hai phía. Hiện mức trước/sau của kỳ nguồn. Nếu số còn lại mới âm, bước xác nhận riêng ghi danh mục, khoảng kỳ nguồn và số thiếu trước khi có nút **Vẫn ứng ¥{số tiền}**. Nếu dữ liệu đổi trong lúc xác nhận, tải số mới và yêu cầu xác nhận lại theo cảnh báo mới. Thành công cập nhật kỳ nhận, kỳ nguồn và lịch sử.
+- **Ứng kỳ sau** có kỳ nhận theo ngữ cảnh, chọn kỳ nguồn tương lai và danh mục hai phía. Hiện **Còn lại trước** và **Còn lại sau** của kỳ nguồn. Nếu kỳ nguồn chưa được tạo, hiện **Còn lại trước** theo hạn mức mặc định của danh mục nguồn và gắn nhãn **Dự kiến theo hạn mức mặc định**. Kỳ nguồn và hạn mức cơ bản của kỳ được lưu khi xác nhận ứng thành công (D6a). Nếu số còn lại mới âm, bước xác nhận riêng ghi danh mục, khoảng kỳ nguồn và số thiếu trước khi có nút **Vẫn ứng ¥{số tiền}**. Nếu dữ liệu đổi trong lúc xác nhận, tải số mới và yêu cầu xác nhận lại theo cảnh báo mới. Thành công cập nhật kỳ nhận, kỳ nguồn và lịch sử.
 - **Lịch sử phân bổ** có ngày, loại, kỳ/danh mục nguồn và đích, số tiền, lý do, trạng thái. Bấm **Đảo khoản** để xem tác động và xác nhận. Mục gốc giữ lại với nhãn **Đã đảo**, liên kết tới bản ghi đảo. Nếu kỳ đã chốt bị ảnh hưởng, ghi rõ kỳ cần xem lại ngay trong xác nhận.
 - **Chốt kỳ** liệt kê mọi thâm hụt và các khoản dư sẽ đi đâu. **Bù thâm hụt** mở chuyển/ứng từ danh mục đó rồi tính lại xem trước. Nếu tiếp tục khi còn thiếu, xác nhận phải nói rõ số thiếu được ghi trong số liệu chốt và không tự chuyển. Chốt xong chuyển màn hình sang số liệu đã lưu tại thời điểm chốt. Các thao tác lặp hiển thị kết quả hiện có theo D6.
 - **Kỳ đã chốt có thay đổi cần xem lại** hiện ở đầu trang kỳ, có số mục chưa xử lý. **Xem thay đổi** liệt kê lý do và bản ghi liên quan với mức chênh sau chốt. Cho xem cạnh nhau số tại lúc chốt và số sau thay đổi. **Tạo điều chỉnh** mở form số tiền có hướng tăng/giảm, danh mục và lý do. Khi việc xử lý đã được ghi nhận theo dữ liệu trả về, mục đổi trạng thái **Đã xử lý**. Giữ lịch sử số liệu chốt và chuyển dư gốc theo D6.
@@ -393,6 +398,8 @@ Danh sách mặc định hiện các khoản kế hoạch trong phạm vi ngày 
 | Điều hướng  | Cài đặt                                                      |
 |             | Kỳ lương và ngân sách                                        |
 |             | [Ngày lương] [Kiểu kỳ ngân sách] [Tiền dự phòng]              |
+|             | [Dự báo thêm sau ngày lương (ngày): 14]                      |
+|             | Mặc định 14 ngày · {Gợi ý hoặc lỗi nhập}                    |
 |             | Áp dụng từ {ngày} · Kỳ chuyển tiếp {mốc nếu có} [Lưu cài đặt]|
 |             | Danh mục                         [+ Thêm danh mục]          |
 |             | Tên | Loại | Cách xử lý phần dư | Hạn mức mặc định     [⋯]  |
@@ -408,6 +415,9 @@ Danh sách mặc định hiện các khoản kế hoạch trong phạm vi ngày 
 | Kỳ lương và ngân sách              |
 | [Ngày lương] [Kiểu kỳ]              |
 | [Tiền dự phòng]                    |
+| Dự báo thêm sau ngày lương (ngày)  |
+| [14]                               |
+| {Gợi ý hoặc lỗi nhập}              |
 | Áp dụng từ {ngày}                  |
 | [Lưu cài đặt]                      |
 | Danh mục                 [+ Thêm]  |
@@ -420,9 +430,11 @@ Danh sách mặc định hiện các khoản kế hoạch trong phạm vi ngày 
 +------------------------------------+
 ```
 
-Ưu tiên ngày lương, kiểu kỳ và dự phòng, sau đó danh mục. Trước khi lưu đổi lịch, hiện ngày hiệu lực, kỳ cuối giữ nguyên mốc và kỳ chuyển tiếp nếu có. Danh mục mở form tên, loại, hạn mức mặc định và chính sách phần dư cho danh mục chi. Danh mục đã có lịch sử thì lưu trữ và vẫn dùng được trong lọc lịch sử. Chọn giao diện áp dụng ngay theo hệ thống hoặc lựa chọn Sáng/Tối. Ngôn ngữ, tiền và múi giờ là giá trị đọc theo D3/D4/D12. Đăng xuất đưa về trang đăng nhập.
+Ưu tiên ngày lương, kiểu kỳ, dự phòng và **Dự báo thêm sau ngày lương (ngày)**, sau đó danh mục. Trường dự báo mặc định là **14**, nhận số nguyên từ **0 đến 366** theo D7a. Giá trị **0** cho dự báo đến ngày lương kế tiếp. Hiện gợi ý dưới trường và báo lỗi tại chỗ theo [nội dung tiếng Việt](copy-vi.md). Trước khi lưu đổi lịch, hiện ngày hiệu lực, kỳ cuối giữ nguyên mốc và kỳ chuyển tiếp nếu có. Danh mục mở form tên, loại, hạn mức mặc định và chính sách phần dư cho danh mục chi. Danh mục đã có lịch sử thì lưu trữ và vẫn dùng được trong lọc lịch sử. Chọn giao diện áp dụng ngay theo hệ thống hoặc lựa chọn Sáng/Tối. Ngôn ngữ, tiền và múi giờ là giá trị đọc theo D3/D4/D12. Đăng xuất đưa về trang đăng nhập.
 
 ## Vị trí mở rộng Đợt 2–3
+
+Luồng đầy đủ và bản vẽ desktop/mobile nằm ở [Đặc tả Đợt 2](wave2-spec.md) và [Đặc tả Đợt 3](wave3-spec.md).
 
 | Đợt | Điểm vào và bố cục | Luồng chính |
 | --- | --- | --- |
