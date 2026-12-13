@@ -189,10 +189,14 @@ describe("kỳ đã lưu (D4)", () => {
         (await periodsRepo.ensurePeriodContaining(tx, "2026-11-01" as LocalDate)).period,
     );
     expect([older.start, older.endExclusive]).toEqual(["2026-10-25", "2026-11-25"]);
-    // Kỳ chuyển tiếp cũng có hạn mức mặc định (D6a).
+    // Kỳ chuyển tiếp nhận hạn mức mặc định theo tỷ lệ (D6b): 16 ngày / kỳ đầy đủ đầu tiên
+    // [10/01, 10/02) 31 ngày ⇒ floor(30.000 × 16 / 31) = 15.483.
     const transition = created.created[0]!;
     const comp = await budgetRepo.computePeriodBudget(t.db, transition);
-    expect(comp.lines.find((l) => l.categoryId === w.categories.dining)?.base).toBe(30_000);
+    expect(comp.lines.find((l) => l.categoryId === w.categories.dining)?.base).toBe(15_483);
+    const full = created.created[1]!;
+    const fullComp = await budgetRepo.computePeriodBudget(t.db, full);
+    expect(fullComp.lines.find((l) => l.categoryId === w.categories.dining)?.base).toBe(30_000);
   });
 
   it("ngày lương 31 qua tháng 2 năm nhuận", async () => {

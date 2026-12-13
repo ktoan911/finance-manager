@@ -18,11 +18,19 @@ import { parseInput, toErr } from "@/server/action-utils";
 import { revalidateFinancialPages } from "@/server/action-support";
 import { getToday } from "@/server/clock";
 import { accountsRepo, withWriteTransaction } from "@/server/repo";
-import { accountVMs, loadDataSet } from "@/server/repo/views";
+import * as s from "@/db/schema";
+import type { Executor } from "@/server/repo";
+import { accountVMs } from "@/server/repo/views";
 
-async function accountResult(id: string): Promise<AccountResult> {
-  const ds = await loadDataSet(await getDb());
-  const account = accountVMs(ds, getToday()).find((a) => a.id === id);
+/** Kết quả dựng TRONG transaction ghi (BE-7), không nạp giao dịch (số dư bằng SUM ở SQL). */
+async function accountResult(ex: Executor, id: string): Promise<AccountResult> {
+  const [accounts, plannedRows] = await Promise.all([
+    ex.select().from(s.accounts),
+    ex.select().from(s.plannedItems),
+  ]);
+  const account = (await accountVMs(ex, { accounts, plannedRows }, getToday())).find(
+    (a) => a.id === id,
+  );
   if (!account) throw new AppError("NOT_FOUND", "Không tìm thấy tài khoản");
   return { account };
 }
@@ -34,9 +42,9 @@ export async function createAccount(input: CreateAccountInput): Promise<Result<A
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const row = await withWriteTransaction(await getDb(), async (tx) => {
+    const out = await withWriteTransaction(await getDb(), async (tx) => {
       const existing = await accountsRepo.listAccounts(tx, { includeArchived: true });
-      return accountsRepo.createAccount(tx, {
+      const row = await accountsRepo.createAccount(tx, {
         name: d.name,
         type: d.type,
         openingBalance: d.openingBalance,
@@ -45,9 +53,10 @@ export async function createAccount(input: CreateAccountInput): Promise<Result<A
         sortOrder: existing.reduce((m, a) => Math.max(m, a.sortOrder + 1), 0),
         idempotencyKey: d.idempotencyKey,
       });
+      return { replayed: row.replayed, result: await accountResult(tx, row.id) };
     });
-    if (!row.replayed) revalidateFinancialPages();
-    return ok(await accountResult(row.id), { replayed: row.replayed });
+    if (!out.replayed) revalidateFinancialPages();
+    return ok(out.result, { replayed: out.replayed });
   } catch (error) {
     return toErr(error);
   }
@@ -60,9 +69,12 @@ export async function updateAccount(input: UpdateAccountInput): Promise<Result<A
   if (!parsed.ok) return parsed;
   try {
     const { id, ...patch } = parsed.data;
-    await withWriteTransaction(await getDb(), (tx) => accountsRepo.updateAccount(tx, id, patch));
+    const result = await withWriteTransaction(await getDb(), async (tx) => {
+      await accountsRepo.updateAccount(tx, id, patch);
+      return accountResult(tx, id);
+    });
     revalidateFinancialPages();
-    return ok(await accountResult(id));
+    return ok(result);
   } catch (error) {
     return toErr(error);
   }
@@ -76,11 +88,12 @@ export async function archiveAccount(input: ArchiveAccountInput): Promise<Result
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    await withWriteTransaction(await getDb(), (tx) =>
-      accountsRepo.setAccountArchived(tx, d.id, d.archived),
-    );
+    const result = await withWriteTransaction(await getDb(), async (tx) => {
+      await accountsRepo.setAccountArchived(tx, d.id, d.archived);
+      return accountResult(tx, d.id);
+    });
     revalidateFinancialPages();
-    return ok(await accountResult(d.id));
+    return ok(result);
   } catch (error) {
     return toErr(error);
   }

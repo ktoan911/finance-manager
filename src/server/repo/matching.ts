@@ -3,16 +3,17 @@
  * khoản, số tiền và ngày gần. Kế hoạch trả thẻ chỉ khớp transfer từ tài khoản trả sang ĐÚNG thẻ.
  * Không ghi gì; thao tác khớp dùng `matchPlannedItem`/`unmatchPlannedItem` của Đợt 1.
  */
-import { eq } from "drizzle-orm";
+import { and, eq, gte, isNull, lt } from "drizzle-orm";
 import type { MatchCandidateVM, MatchCandidatesVM } from "@/contracts/wave2";
 import * as p from "@/db/planning-schema";
-import type * as s from "@/db/schema";
+import * as s from "@/db/schema";
 import { addDays, diffDays, type LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { formatYen, yen } from "@/domain/money";
 import { balanceEffects } from "@/domain/transactions";
 import type { Executor } from "./executor";
-import { plannedRef, transactionRowVM, type DataSet } from "./views";
+import { groupJoined, loadFeesOf, loadTransactionsByIds } from "./transactions";
+import { plannedRef, transactionRowVM, type CoreData } from "./views";
 
 export interface MatchQuery {
   plannedItemId?: string | undefined;
@@ -92,7 +93,7 @@ function compareRankOnly(a: Ranked, b: Ranked) {
 
 export async function buildMatchCandidates(
   ex: Executor,
-  ds: DataSet,
+  ds: CoreData,
   query: MatchQuery,
   today: LocalDate,
 ): Promise<MatchCandidatesVM> {
@@ -116,8 +117,23 @@ export async function buildMatchCandidates(
       endExclusive: addDays(date, query.searchDays + 1),
     };
     const cardId = cardOfPlan.get(plan.id) ?? null;
-    const ranked: Ranked[] = ds.transactionRows
-      .filter((t) => t.date >= range.start && t.date < range.endExclusive)
+    // BE-3: chỉ nạp giao dịch còn hiệu lực trong cửa sổ tìm kiếm (một câu JOIN dòng tách).
+    const entries = groupJoined(
+      await ex
+        .select({ t: s.transactions, sp: s.transactionSplits })
+        .from(s.transactions)
+        .leftJoin(s.transactionSplits, eq(s.transactionSplits.transactionId, s.transactions.id))
+        .where(
+          and(
+            isNull(s.transactions.deletedAt),
+            gte(s.transactions.date, range.start),
+            lt(s.transactions.date, range.endExclusive),
+          ),
+        ),
+    );
+    const entryById = new Map(entries.map((e) => [e.row.id, e]));
+    const ranked: Ranked[] = entries
+      .map((e) => e.row)
       .filter((t) => compatible(plan, t, cardId))
       .filter((t) => !q || text(t).includes(q))
       .map((t) => ({
@@ -128,8 +144,17 @@ export async function buildMatchCandidates(
         elsewhere: (matchedTx.get(t.id) ?? plan.id) !== plan.id,
       }))
       .sort(compareRanked);
+    const fees = await loadFeesOf(
+      ex,
+      ranked.filter((r) => r.tx.type === "transfer").map((r) => r.tx.id),
+    );
     const candidates: MatchCandidateVM[] = ranked.map((r) => ({
-      transaction: transactionRowVM(ds, r.tx, plan.accountId),
+      transaction: transactionRowVM(
+        ds,
+        entryById.get(r.tx.id)!,
+        fees.get(r.tx.id) ?? null,
+        plan.accountId,
+      ),
       plannedItem: null,
       dayDiff: r.dayDiff,
       amountMatches: r.amountMatches,
@@ -144,8 +169,13 @@ export async function buildMatchCandidates(
     };
   }
 
-  const tx = ds.transactionRows.find((x) => x.id === query.transactionId && x.deletedAt === null);
-  if (!tx) throw new DomainError("NOT_FOUND", "Không tìm thấy giao dịch");
+  const [[txEntry], txFees] = await Promise.all([
+    loadTransactionsByIds(ex, query.transactionId ? [query.transactionId] : []),
+    loadFeesOf(ex, query.transactionId ? [query.transactionId] : []),
+  ]);
+  if (!txEntry || txEntry.row.deletedAt !== null)
+    throw new DomainError("NOT_FOUND", "Không tìm thấy giao dịch");
+  const tx = txEntry.row;
   const date = tx.date as LocalDate;
   const range = {
     start: addDays(date, -query.searchDays),
@@ -165,7 +195,10 @@ export async function buildMatchCandidates(
     }))
     .sort(compareRanked);
   return {
-    source: { plannedItem: null, transaction: transactionRowVM(ds, tx) },
+    source: {
+      plannedItem: null,
+      transaction: transactionRowVM(ds, txEntry, txFees.get(tx.id) ?? null),
+    },
     candidates: ranked.map((r) => ({
       transaction: null,
       plannedItem: plannedRef(ds, r.plan, today),

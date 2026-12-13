@@ -20,7 +20,8 @@ const REGEX_ISSUE_TEXT: Record<string, string> = {
   too_long: "Biểu thức tối đa 80 ký tự",
   backreference: "Biểu thức không được dùng tham chiếu ngược",
   lookaround: "Biểu thức không được dùng lookahead/lookbehind",
-  nested_quantifier: "Biểu thức có lặp lồng nhau, có thể chạy rất chậm",
+  nested_quantifier: "Không được lặp một nhóm ( … ) hoặc đặt lượng từ sai chỗ",
+  too_complex: "Biểu thức quá phức tạp (tối đa 2 lượng từ rộng, 4 nhóm, 8 dấu |)",
   large_repeat: "Số lần lặp tối đa 100",
   syntax: "Biểu thức không hợp lệ",
 };

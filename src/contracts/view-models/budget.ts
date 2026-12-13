@@ -1,7 +1,7 @@
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
 import type { MovementKind, PeriodStatus, ReviewFlagReason, RolloverPolicy } from "../enums";
-import type { CategoryRef, DateRangeVM, GoalRef, PeriodRefVM } from "./common";
+import type { CategoryRef, DateRangeVM, GoalRef, PeriodRefVM, TimeFilterNavVM } from "./common";
 
 /**
  * Các cột của một dòng ngân sách theo D6 — đầu ra của `computeBudgetPeriod` (domain/budget),
@@ -201,4 +201,6 @@ export interface BudgetPeriodVM {
    * (kèm `lines[].snapshotDiff`) khi có cờ xem lại. `null` với kỳ chưa chốt hoặc chưa tạo.
    */
   closedSnapshot?: ClosedSnapshotVM | null;
+  /** Kỳ trước/sau (theo kỳ đã lưu hoặc lịch có hiệu lực) và độ phủ dữ liệu của kỳ (FE-4/FE-6). */
+  nav?: TimeFilterNavVM;
 }

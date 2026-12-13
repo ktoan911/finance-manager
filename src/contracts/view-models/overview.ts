@@ -7,6 +7,7 @@ import type {
   CategoryRef,
   DateRangeVM,
   MoneyComparison,
+  TimeFilterNavVM,
   PeriodRefVM,
   PlannedItemRef,
 } from "./common";
@@ -35,7 +36,13 @@ export interface OverviewVM {
   nextPayday: LocalDate;
   daysUntilPayday: number;
   /** Bộ lọc đã chuẩn hóa + khoảng nửa mở tương ứng. */
-  filter: { time: TimeFilter; range: DateRangeVM; anchor: LocalDate };
+  filter: {
+    time: TimeFilter;
+    range: DateRangeVM;
+    anchor: LocalDate;
+    /** Kỳ trước/sau và độ phủ dữ liệu (D4c, FE-4/FE-6). */
+    nav?: TimeFilterNavVM;
+  };
   /** Ba chỉ số chính, tách riêng (D7). Luôn tính từ hôm nay. */
   headline: {
     /** Con số ưu tiên: "Còn tiêu được đến kỳ lương". Âm = thiếu hụt. */

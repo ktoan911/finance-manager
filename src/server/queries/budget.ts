@@ -4,7 +4,7 @@ import { getDb } from "@/db/client";
 import { isLocalDate } from "@/domain/dates";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
-import { buildBudgetPeriodVM, loadDataSet } from "@/server/repo/views";
+import { buildBudgetPeriodVM } from "@/server/repo/views";
 
 export interface GetBudgetPeriodParams {
   /** Ngày bất kỳ trong kỳ cần xem; bỏ trống = hôm nay. Sai định dạng → hôm nay. */
@@ -19,6 +19,5 @@ export async function getBudgetPeriod(params: GetBudgetPeriodParams = {}): Promi
   await requireOwner();
   const today = getToday();
   const anchor = isLocalDate(params.anchor) ? params.anchor : today;
-  const ds = await loadDataSet(await getDb());
-  return buildBudgetPeriodVM(ds, anchor, today);
+  return buildBudgetPeriodVM(await getDb(), anchor, today);
 }

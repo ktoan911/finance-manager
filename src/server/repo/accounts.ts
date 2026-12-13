@@ -55,6 +55,18 @@ export async function createAccount(
   ex: Executor,
   input: AccountInput,
 ): Promise<s.AccountRow & { replayed: boolean }> {
+  if (input.idempotencyKey) {
+    const original = await ex
+      .select()
+      .from(s.accounts)
+      .where(eq(s.accounts.idempotencyKey, input.idempotencyKey))
+      .get();
+    if (original) {
+      if (original.type !== input.type || original.name !== input.name.trim())
+        throw new DomainError("CONFLICT", "Khóa gửi lại đã được dùng cho thao tác khác");
+      return { ...original, replayed: true };
+    }
+  }
   validate(input).throwIfAny();
   const inserted = await ex
     .insert(s.accounts)

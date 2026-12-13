@@ -13,6 +13,7 @@ import type { BudgetMode } from "@/contracts/enums";
 import {
   addDays,
   calendarMonthContaining,
+  diffDays,
   payPeriodContaining,
   type DateRange,
   type LocalDate,
@@ -147,4 +148,30 @@ export function findPeriodContaining<T extends Pick<PeriodShape, "start" | "endE
   date: LocalDate,
 ): T | undefined {
   return periods.find((p) => p.start <= date && date < p.endExclusive);
+}
+
+export interface TransitionProration {
+  /** Số ngày của kỳ chuyển tiếp. */
+  days: number;
+  /** Số ngày của kỳ đầy đủ đầu tiên theo lịch mới (ngay sau kỳ chuyển tiếp). */
+  fullPeriodDays: number;
+}
+
+/** D6b: tỷ lệ hạn mức của kỳ chuyển tiếp; `null` với kỳ thường. */
+export function transitionProration(
+  shape: Pick<PeriodShape, "start" | "endExclusive" | "isTransition">,
+  schedules: readonly PaySchedule[],
+): TransitionProration | null {
+  if (!shape.isTransition) return null;
+  const full = nextPeriodAfter(shape, schedules);
+  return {
+    days: diffDays(shape.start, shape.endExclusive),
+    fullPeriodDays: diffDays(full.start, full.endExclusive),
+  };
+}
+
+/** D6b: `floor(default_limit × số ngày kỳ chuyển tiếp / số ngày kỳ đầy đủ đầu tiên)`, tối đa bằng hạn mức. */
+export function prorateLimit(limit: number, p: TransitionProration | null): number {
+  if (!p || p.fullPeriodDays <= 0 || p.days >= p.fullPeriodDays) return limit;
+  return Math.floor((limit * p.days) / p.fullPeriodDays);
 }
