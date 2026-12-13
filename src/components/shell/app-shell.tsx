@@ -10,7 +10,12 @@ import { MobileNav } from "./mobile-nav";
 import { QuickAddProvider, useQuickAdd } from "./quick-add-context";
 import { SkipLink } from "./skip-link";
 
-function QuickAddSheet(props: { today: LocalDate; accounts: AccountRef[]; categories: CategoryRef[]; actions: TransactionActions }) {
+function QuickAddSheet(props: {
+  today: LocalDate;
+  accounts: AccountRef[];
+  categories: CategoryRef[];
+  actions: TransactionActions;
+}) {
   const { open, setOpen } = useQuickAdd();
   return <TransactionSheet open={open} onOpenChange={setOpen} {...props} />;
 }

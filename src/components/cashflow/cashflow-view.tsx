@@ -20,7 +20,12 @@ import type { LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { BalanceChart, BalanceLegend, BalanceTable } from "@/components/charts/balance-chart";
 import { ChartFrame } from "@/components/charts/chart-frame";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
@@ -51,7 +56,8 @@ const COMPONENT_LABEL: Record<AvailableComponentVM["kind"], string> = {
 
 function plannedStatus(p: PlannedItemRef, today: LocalDate) {
   if (p.overdue) return { text: `Quá hạn từ ${fmtDate(p.date, today)}`, tone: "warn" as const };
-  if (p.direction === "in" && !p.confirmed) return { text: "Thu chưa xác nhận", tone: "muted" as const };
+  if (p.direction === "in" && !p.confirmed)
+    return { text: "Thu chưa xác nhận", tone: "muted" as const };
   if (p.daysFromToday === 0) return { text: "Đến hạn hôm nay", tone: "warn" as const };
   return { text: "Sắp đến hạn", tone: "muted" as const };
 }
@@ -75,12 +81,21 @@ export function CashflowView({
   const searchParams = useSearchParams();
   const today = vm.today;
   const rows = useMemo(
-    () => buildBalanceRows(vm.series, { today, nextPayday: vm.nextPayday, lowestDate: vm.lowestPoint.date, milestones: vm.milestones }),
+    () =>
+      buildBalanceRows(vm.series, {
+        today,
+        nextPayday: vm.nextPayday,
+        lowestDate: vm.lowestPoint.date,
+        milestones: vm.milestones,
+      }),
     [vm, today],
   );
   const forecastRows = rows.filter((r) => r.forecast !== null);
   const [selected, setSelected] = useState<LocalDate>(vm.lowestPoint.date);
-  const selIndex = Math.max(0, forecastRows.findIndex((r) => r.date === selected));
+  const selIndex = Math.max(
+    0,
+    forecastRows.findIndex((r) => r.date === selected),
+  );
   const selRow = forecastRows[selIndex];
 
   const openParam = searchParams.get("khoan");
@@ -151,7 +166,10 @@ export function CashflowView({
     setMatchPending(true);
     setMatchError(null);
     try {
-      const r = await actions.matchPlannedItem({ plannedItemId: matching.id, transactionId: matchTx });
+      const r = await actions.matchPlannedItem({
+        plannedItemId: matching.id,
+        transactionId: matchTx,
+      });
       if (r.ok) {
         toast.success("Đã khớp kế hoạch với giao dịch.");
         setMatching(null);
@@ -172,15 +190,37 @@ export function CashflowView({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem className="min-h-11" onSelect={() => openForm(p)}>Sửa kế hoạch</DropdownMenuItem>
-        <DropdownMenuItem className="min-h-11" onSelect={() => { setMatchTx(""); setMatchError(null); setMatching(p); }}>Khớp với giao dịch</DropdownMenuItem>
-        <DropdownMenuItem className="min-h-11" variant="destructive" onSelect={() => setCancelling(p)}>Hủy kế hoạch</DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11" onSelect={() => openForm(p)}>
+          Sửa kế hoạch
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="min-h-11"
+          onSelect={() => {
+            setMatchTx("");
+            setMatchError(null);
+            setMatching(p);
+          }}
+        >
+          Khớp với giao dịch
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="min-h-11"
+          variant="destructive"
+          onSelect={() => setCancelling(p)}
+        >
+          Hủy kế hoạch
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 
   const matchCandidates = matching
-    ? candidates.filter((t) => (matching.direction === "out" ? t.type === "expense" || t.type === "transfer" : t.type === "income") && !t.matchedPlannedItemId)
+    ? candidates.filter(
+        (t) =>
+          (matching.direction === "out"
+            ? t.type === "expense" || t.type === "transfer"
+            : t.type === "income") && !t.matchedPlannedItemId,
+      )
     : [];
 
   return (
@@ -201,21 +241,65 @@ export function CashflowView({
           label="Số dư hiện tại"
           testId="cf-balance"
           value={formatYen(vm.currentBalance)}
-          caption={<span className="num">Tính đến {fmtDate(today, today)} · {vm.liquidAccounts.length} tài khoản tính vào dòng tiền</span>}
-          action={<Link href="/tai-khoan" className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">Xem số dư theo tài khoản</Link>}
+          caption={
+            <span className="num">
+              Tính đến {fmtDate(today, today)} · {vm.liquidAccounts.length} tài khoản tính vào dòng
+              tiền
+            </span>
+          }
+          action={
+            <Link
+              href="/tai-khoan"
+              className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Xem số dư theo tài khoản
+            </Link>
+          }
         />
         <KpiCard
           label="Số dư dự kiến theo ngày"
           testId="cf-projected"
-          value={selRow?.forecast != null ? <span className={cn(selRow.forecast < 0 && "text-negative")}>{formatYen(selRow.forecast)}</span> : "—"}
-          caption={selRow ? <span className="num">Dự kiến cuối ngày {fmtDate(selRow.date, today)}, sau các khoản trong ngày.</span> : "Chưa đủ số liệu để dự báo số dư."}
+          value={
+            selRow?.forecast != null ? (
+              <span className={cn(selRow.forecast < 0 && "text-negative")}>
+                {formatYen(selRow.forecast)}
+              </span>
+            ) : (
+              "—"
+            )
+          }
+          caption={
+            selRow ? (
+              <span className="num">
+                Dự kiến cuối ngày {fmtDate(selRow.date, today)}, sau các khoản trong ngày.
+              </span>
+            ) : (
+              "Chưa đủ số liệu để dự báo số dư."
+            )
+          }
           action={
             <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="icon" aria-label="Ngày trước" onClick={() => step(-1)} disabled={selIndex <= 0}>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Ngày trước"
+                onClick={() => step(-1)}
+                disabled={selIndex <= 0}
+              >
                 <ChevronLeft aria-hidden="true" />
               </Button>
-              <span className="num min-w-14 text-center font-semibold" aria-live="polite">{selRow ? fmtDate(selRow.date, today) : "—"}</span>
-              <Button type="button" variant="outline" size="icon" aria-label="Ngày sau" onClick={() => step(1)} disabled={selIndex >= forecastRows.length - 1}>
+              <span className="num min-w-14 text-center font-semibold" aria-live="polite">
+                {selRow ? fmtDate(selRow.date, today) : "—"}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Ngày sau"
+                onClick={() => step(1)}
+                disabled={selIndex >= forecastRows.length - 1}
+              >
                 <ChevronRight aria-hidden="true" />
               </Button>
             </div>
@@ -225,19 +309,42 @@ export function CashflowView({
           label="Còn tiêu được đến kỳ lương"
           testId="cf-available"
           primary
-          value={<span className={cn(vm.availableUntilPayday < 0 && "text-negative")}>{formatYen(vm.availableUntilPayday)}</span>}
-          status={vm.shortfall ? <span className="num font-semibold text-negative">Thiếu {formatYen(vm.shortfall.amount)} ngày {fmtDate(vm.shortfall.date, today)}</span> : null}
-          caption={<span className="num">Đến trước ngày lương {fmtDate(vm.nextPayday, today)}.</span>}
-          action={<a href="#cau-thanh" className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">Xem cách tính</a>}
+          value={
+            <span className={cn(vm.availableUntilPayday < 0 && "text-negative")}>
+              {formatYen(vm.availableUntilPayday)}
+            </span>
+          }
+          status={
+            vm.shortfall ? (
+              <span className="num font-semibold text-negative">
+                Thiếu {formatYen(vm.shortfall.amount)} ngày {fmtDate(vm.shortfall.date, today)}
+              </span>
+            ) : null
+          }
+          caption={
+            <span className="num">Đến trước ngày lương {fmtDate(vm.nextPayday, today)}.</span>
+          }
+          action={
+            <a
+              href="#cau-thanh"
+              className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Xem cách tính
+            </a>
+          }
           className="[&_.text-kpi]:text-kpi-2 lg:[&_.text-kpi]:text-kpi-2-lg"
         />
       </div>
 
       {vm.shortfall ? (
-        <Notice tone="negative" title={`Thiếu ${formatYen(vm.shortfall.amount)} ngày ${fmtDate(vm.shortfall.date, today)}`}>
+        <Notice
+          tone="negative"
+          title={`Thiếu ${formatYen(vm.shortfall.amount)} ngày ${fmtDate(vm.shortfall.date, today)}`}
+        >
           {vm.shortfall.causes.map((c) => (
             <span key={`${c.label}-${c.date}`} className="num block">
-              {c.label} đến hạn ngày {fmtDate(c.date, today)}, cần trả {formatYen(Math.abs(c.amount))}.
+              {c.label} đến hạn ngày {fmtDate(c.date, today)}, cần trả{" "}
+              {formatYen(Math.abs(c.amount))}.
             </span>
           ))}
         </Notice>
@@ -249,21 +356,43 @@ export function CashflowView({
           className="lg:col-span-8"
           summary={
             <span className="num">
-              Thực tế {vm.historyRange.label} · Dự báo từ hôm nay đến {fmtDate(vm.nextPayday, today)}
-              {vm.horizonEndExclusive > vm.nextPayday ? ` và thêm đến ${fmtDate(rows[rows.length - 1]?.date ?? vm.nextPayday, today)}` : ""}. Thấp nhất {fmtDate(vm.lowestPoint.date, today)} · {formatYen(vm.lowestPoint.balance)}.
+              Thực tế {vm.historyRange.label} · Dự báo từ hôm nay đến{" "}
+              {fmtDate(vm.nextPayday, today)}
+              {vm.horizonEndExclusive > vm.nextPayday
+                ? ` và thêm đến ${fmtDate(rows[rows.length - 1]?.date ?? vm.nextPayday, today)}`
+                : ""}
+              . Thấp nhất {fmtDate(vm.lowestPoint.date, today)} ·{" "}
+              {formatYen(vm.lowestPoint.balance)}.
             </span>
           }
           legend={<BalanceLegend />}
-          table={<BalanceTable rows={rows} today={today} onSelect={setSelected} selectedDate={selected} />}
+          table={
+            <BalanceTable
+              rows={rows}
+              today={today}
+              onSelect={setSelected}
+              selectedDate={selected}
+            />
+          }
         >
           {rows.length > 0 ? (
-            <BalanceChart rows={rows} today={today} nextPayday={vm.nextPayday} lowest={vm.lowestPoint} selectedDate={selected} />
+            <BalanceChart
+              rows={rows}
+              today={today}
+              nextPayday={vm.nextPayday}
+              lowest={vm.lowestPoint}
+              selectedDate={selected}
+            />
           ) : (
             <p className="text-sm text-muted-foreground">Chưa đủ số liệu để dự báo số dư.</p>
           )}
         </ChartFrame>
 
-        <section id="cau-thanh" aria-label="Dòng cấu thành" className="flex scroll-mt-24 flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-4 lg:p-5">
+        <section
+          id="cau-thanh"
+          aria-label="Dòng cấu thành"
+          className="flex scroll-mt-24 flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-4 lg:p-5"
+        >
           <h2 className="text-block font-[650] lg:text-block-lg">Dòng cấu thành</h2>
           <p className="text-caption font-medium text-muted-foreground">
             Còn tiêu được = Số dư hiện tại + khoản thu đã xác nhận − khoản phải trả − dự phòng.
@@ -272,9 +401,15 @@ export function CashflowView({
             <caption className="sr-only">Các dòng tạo nên số còn tiêu được đến kỳ lương</caption>
             <thead>
               <tr className="border-b border-border text-muted-foreground">
-                <th scope="col" className="py-2 text-left font-medium">Ngày</th>
-                <th scope="col" className="py-2 text-left font-medium">Khoản</th>
-                <th scope="col" className="py-2 text-right font-medium">Tiền</th>
+                <th scope="col" className="py-2 text-left font-medium">
+                  Ngày
+                </th>
+                <th scope="col" className="py-2 text-left font-medium">
+                  Khoản
+                </th>
+                <th scope="col" className="py-2 text-right font-medium">
+                  Tiền
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -283,30 +418,60 @@ export function CashflowView({
                 const name = (
                   <>
                     {c.label || COMPONENT_LABEL[c.kind]}
-                    {c.overdue ? <Badge variant="outline" className="ml-1 border-warning/50 text-warning">Quá hạn</Badge> : null}
+                    {c.overdue ? (
+                      <Badge variant="outline" className="ml-1 border-warning/50 text-warning">
+                        Quá hạn
+                      </Badge>
+                    ) : null}
                   </>
                 );
                 return (
                   <tr key={i} className="border-b border-border">
-                    <td className="num py-1 text-muted-foreground">{c.date ? fmtDate(c.date, today) : "—"}</td>
+                    <td className="num py-1 text-muted-foreground">
+                      {c.date ? fmtDate(c.date, today) : "—"}
+                    </td>
                     <th scope="row" className="py-1 text-left font-medium">
                       {link.href ? (
-                        <Link href={link.href} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">{name}</Link>
+                        <Link
+                          href={link.href}
+                          className="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
+                        >
+                          {name}
+                        </Link>
                       ) : link.onClick ? (
-                        <button type="button" onClick={link.onClick} className="inline-flex min-h-11 items-center text-left underline-offset-4 hover:underline">{name}</button>
+                        <button
+                          type="button"
+                          onClick={link.onClick}
+                          className="inline-flex min-h-11 items-center text-left underline-offset-4 hover:underline"
+                        >
+                          {name}
+                        </button>
                       ) : (
                         <span className="inline-flex min-h-11 items-center">{name}</span>
                       )}
                     </th>
-                    <td className="num py-1 text-right font-medium">{formatYen(c.amount, { sign: c.kind === "current_balance" ? "auto" : "always" })}</td>
+                    <td className="num py-1 text-right font-medium">
+                      {formatYen(c.amount, {
+                        sign: c.kind === "current_balance" ? "auto" : "always",
+                      })}
+                    </td>
                   </tr>
                 );
               })}
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row" colSpan={2} className="py-2 text-left font-semibold">Tổng còn tiêu được</th>
-                <td className={cn("num py-2 text-right font-bold", vm.availableUntilPayday < 0 && "text-negative")}>{formatYen(vm.availableUntilPayday)}</td>
+                <th scope="row" colSpan={2} className="py-2 text-left font-semibold">
+                  Tổng còn tiêu được
+                </th>
+                <td
+                  className={cn(
+                    "num py-2 text-right font-bold",
+                    vm.availableUntilPayday < 0 && "text-negative",
+                  )}
+                >
+                  {formatYen(vm.availableUntilPayday)}
+                </td>
               </tr>
             </tfoot>
           </table>
@@ -324,7 +489,14 @@ export function CashflowView({
           ) : null}
         </div>
         {vm.plannedItems.length === 0 ? (
-          <EmptyState title="Chưa có khoản đến hạn trong khoảng này." action={<Button type="button" onClick={() => openForm("new")}>Thêm kế hoạch</Button>} />
+          <EmptyState
+            title="Chưa có khoản đến hạn trong khoảng này."
+            action={
+              <Button type="button" onClick={() => openForm("new")}>
+                Thêm kế hoạch
+              </Button>
+            }
+          />
         ) : (
           <>
             <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
@@ -332,13 +504,27 @@ export function CashflowView({
                 <caption className="sr-only">Khoản kế hoạch nhập tay</caption>
                 <thead className="bg-muted">
                   <tr>
-                    <th scope="col" className="px-4 py-3 text-left font-semibold">Ngày</th>
-                    <th scope="col" className="px-4 py-3 text-left font-semibold">Khoản</th>
-                    <th scope="col" className="px-4 py-3 text-left font-semibold">Tài khoản</th>
-                    <th scope="col" className="px-4 py-3 text-left font-semibold">Thu/chi</th>
-                    <th scope="col" className="px-4 py-3 text-right font-semibold">Số tiền</th>
-                    <th scope="col" className="px-4 py-3 text-left font-semibold">Trạng thái</th>
-                    <th scope="col" className="w-14 px-2 py-3"><span className="sr-only">Thao tác</span></th>
+                    <th scope="col" className="px-4 py-3 text-left font-semibold">
+                      Ngày
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-left font-semibold">
+                      Khoản
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-left font-semibold">
+                      Tài khoản
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-left font-semibold">
+                      Thu/chi
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-right font-semibold">
+                      Số tiền
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-left font-semibold">
+                      Trạng thái
+                    </th>
+                    <th scope="col" className="w-14 px-2 py-3">
+                      <span className="sr-only">Thao tác</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -348,12 +534,31 @@ export function CashflowView({
                       <tr key={p.id} className="border-t border-border">
                         <td className="num px-4 py-1">{fmtDate(p.date, today)}</td>
                         <th scope="row" className="px-4 py-1 text-left font-medium">
-                          <button type="button" className="min-h-11 text-left underline-offset-4 hover:underline" onClick={() => openForm(p)}>{p.label}</button>
+                          <button
+                            type="button"
+                            className="min-h-11 text-left underline-offset-4 hover:underline"
+                            onClick={() => openForm(p)}
+                          >
+                            {p.label}
+                          </button>
                         </th>
                         <td className="px-4 py-1">{p.account.name}</td>
                         <td className="px-4 py-1">{p.direction === "in" ? "Thu" : "Chi"}</td>
-                        <td className="num px-4 py-1 text-right font-semibold">{formatYen(p.direction === "out" ? -p.amount : p.amount, { sign: p.direction === "in" ? "always" : "auto" })}</td>
-                        <td className={cn("px-4 py-1", st.tone === "warn" ? "font-medium text-warning" : "text-muted-foreground")}>{st.text}</td>
+                        <td className="num px-4 py-1 text-right font-semibold">
+                          {formatYen(p.direction === "out" ? -p.amount : p.amount, {
+                            sign: p.direction === "in" ? "always" : "auto",
+                          })}
+                        </td>
+                        <td
+                          className={cn(
+                            "px-4 py-1",
+                            st.tone === "warn"
+                              ? "font-medium text-warning"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          {st.text}
+                        </td>
                         <td className="px-2 py-1 text-right">{plannedMenu(p)}</td>
                       </tr>
                     );
@@ -366,12 +571,27 @@ export function CashflowView({
                 const st = plannedStatus(p, today);
                 return (
                   <li key={p.id} className="flex items-center gap-2 py-1 pr-1 pl-3">
-                    <button type="button" onClick={() => openForm(p)} className="flex min-h-12 min-w-0 flex-1 flex-col items-start text-left">
+                    <button
+                      type="button"
+                      onClick={() => openForm(p)}
+                      className="flex min-h-12 min-w-0 flex-1 flex-col items-start text-left"
+                    >
                       <span className="flex w-full items-baseline justify-between gap-2">
-                        <span className="truncate font-medium">{p.label} · <span className="num">{fmtDate(p.date, today)}</span></span>
-                        <span className="num font-semibold">{formatYen(p.direction === "out" ? -p.amount : p.amount, { sign: p.direction === "in" ? "always" : "auto" })}</span>
+                        <span className="truncate font-medium">
+                          {p.label} · <span className="num">{fmtDate(p.date, today)}</span>
+                        </span>
+                        <span className="num font-semibold">
+                          {formatYen(p.direction === "out" ? -p.amount : p.amount, {
+                            sign: p.direction === "in" ? "always" : "auto",
+                          })}
+                        </span>
                       </span>
-                      <span className={cn("text-caption font-medium", st.tone === "warn" ? "text-warning" : "text-muted-foreground")}>
+                      <span
+                        className={cn(
+                          "text-caption font-medium",
+                          st.tone === "warn" ? "text-warning" : "text-muted-foreground",
+                        )}
+                      >
                         {p.account.name} · {st.text}
                       </span>
                     </button>
@@ -413,10 +633,19 @@ export function CashflowView({
         destructive
         onConfirm={cancel}
       >
-        {cancelling ? <p className="num">{formatYen(cancelling.amount)} vào ngày {fmtDate(cancelling.date, today)} sẽ rời dự báo.</p> : null}
+        {cancelling ? (
+          <p className="num">
+            {formatYen(cancelling.amount)} vào ngày {fmtDate(cancelling.date, today)} sẽ rời dự báo.
+          </p>
+        ) : null}
       </ConfirmDialog>
 
-      <ResponsiveDialog open={matching !== null} onOpenChange={(o) => !o && setMatching(null)} title={`Khớp ${matching?.label ?? ""} với giao dịch`} description="Khoản dự kiến sẽ rời dự báo để số liệu không tính lặp.">
+      <ResponsiveDialog
+        open={matching !== null}
+        onOpenChange={(o) => !o && setMatching(null)}
+        title={`Khớp ${matching?.label ?? ""} với giao dịch`}
+        description="Khoản dự kiến sẽ rời dự báo để số liệu không tính lặp."
+      >
         <Field label="Giao dịch thực tế">
           {(p) => (
             <NativeSelect {...p} value={matchTx} onChange={(e) => setMatchTx(e.target.value)}>
@@ -429,11 +658,24 @@ export function CashflowView({
             </NativeSelect>
           )}
         </Field>
-        {matchCandidates.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có giao dịch phù hợp trong 45 ngày gần đây.</p> : null}
+        {matchCandidates.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Chưa có giao dịch phù hợp trong 45 ngày gần đây.
+          </p>
+        ) : null}
         <FormError message={matchError} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={() => setMatching(null)} disabled={matchPending}>Hủy</Button>
-          <Button type="button" onClick={match} disabled={matchPending}>{matchPending ? "Đang xác nhận…" : "Khớp giao dịch"}</Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setMatching(null)}
+            disabled={matchPending}
+          >
+            Hủy
+          </Button>
+          <Button type="button" onClick={match} disabled={matchPending}>
+            {matchPending ? "Đang xác nhận…" : "Khớp giao dịch"}
+          </Button>
         </div>
       </ResponsiveDialog>
     </div>

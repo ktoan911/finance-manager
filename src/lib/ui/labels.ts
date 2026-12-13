@@ -37,7 +37,13 @@ export const TRANSACTION_TYPE_UI: Record<TransactionType, { label: string; icon:
 };
 
 /** Thứ tự trong form: Chi · Thu · Hoàn tiền · Chuyển nội bộ · Điều chỉnh số dư (copy-vi). */
-export const TRANSACTION_TYPE_ORDER: TransactionType[] = ["expense", "income", "refund", "transfer", "adjustment"];
+export const TRANSACTION_TYPE_ORDER: TransactionType[] = [
+  "expense",
+  "income",
+  "refund",
+  "transfer",
+  "adjustment",
+];
 
 export const ROLLOVER_UI: Record<RolloverPolicy, string> = {
   carry: "Giữ sang kỳ kế tiếp",

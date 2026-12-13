@@ -1,6 +1,12 @@
 "use client";
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 /**
@@ -48,7 +54,9 @@ export function ResponsiveDialog({
         <DialogHeader className="pr-10">
           <DialogTitle className="text-block font-[650] lg:text-block-lg">{title}</DialogTitle>
           {description ? (
-            <DialogDescription className="text-sm text-muted-foreground">{description}</DialogDescription>
+            <DialogDescription className="text-sm text-muted-foreground">
+              {description}
+            </DialogDescription>
           ) : (
             <DialogDescription className="sr-only">{title}</DialogDescription>
           )}

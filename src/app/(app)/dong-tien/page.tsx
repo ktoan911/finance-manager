@@ -25,7 +25,10 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pag
     getCashflow({ time: filter }),
     getFormOptions(),
     // Ứng viên để khớp kế hoạch với giao dịch thực tế (45 ngày gần đây).
-    listTransactions({ time: { kind: "custom", start: addDays(ctx.today, -45), endExclusive: addDays(ctx.today, 1) }, pageSize: 200 }),
+    listTransactions({
+      time: { kind: "custom", start: addDays(ctx.today, -45), endExclusive: addDays(ctx.today, 1) },
+      pageSize: 200,
+    }),
   ]);
   return (
     <CashflowView

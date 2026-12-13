@@ -45,7 +45,13 @@ export default defineConfig({
     {
       name: "desktop",
       testIgnore: /csp\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"], ...shared, baseURL: `http://localhost:${DEV_PORT}`, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+      use: {
+        ...devices["Desktop Chrome"],
+        ...shared,
+        baseURL: `http://127.0.0.1:${DEV_PORT}`,
+        viewport: { width: 1440, height: 900 },
+        deviceScaleFactor: 1,
+      },
     },
     {
       name: "mobile",
@@ -53,7 +59,7 @@ export default defineConfig({
       use: {
         ...devices["Desktop Chrome"],
         ...shared,
-        baseURL: `http://localhost:${DEV_PORT}`,
+        baseURL: `http://127.0.0.1:${DEV_PORT}`,
         viewport: { width: 390, height: 844 },
         deviceScaleFactor: 1,
         isMobile: true,
@@ -61,19 +67,29 @@ export default defineConfig({
       },
     },
     ...(hasBuild
-      ? [{ name: "prod-csp", testMatch: /csp\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...shared, baseURL: `http://localhost:${PROD_PORT}` } }]
+      ? [
+          {
+            name: "prod-csp",
+            testMatch: /csp\.spec\.ts/,
+            use: {
+              ...devices["Desktop Chrome"],
+              ...shared,
+              baseURL: `http://127.0.0.1:${PROD_PORT}`,
+            },
+          },
+        ]
       : []),
   ],
   webServer: [
     {
-      command: `pnpm db:migrate && pnpm exec next dev -p ${DEV_PORT}`,
-      url: `http://localhost:${DEV_PORT}/login`,
+      command: `pnpm db:migrate && pnpm exec next dev -H 127.0.0.1 -p ${DEV_PORT}`,
+      url: `http://127.0.0.1:${DEV_PORT}/login`,
       timeout: 180_000,
       reuseExistingServer: !process.env.CI,
       env: {
         ...commonEnv,
         NODE_ENV: "development",
-        BETTER_AUTH_URL: `http://localhost:${DEV_PORT}`,
+        BETTER_AUTH_URL: `http://127.0.0.1:${DEV_PORT}`,
         AUTH_DEV_LOGIN: "1",
         APP_FIXED_NOW: FIXED_NOW,
       },
@@ -81,14 +97,14 @@ export default defineConfig({
     ...(hasBuild
       ? [
           {
-            command: `pnpm exec next start -p ${PROD_PORT}`,
-            url: `http://localhost:${PROD_PORT}/login`,
+            command: `pnpm exec next start -H 127.0.0.1 -p ${PROD_PORT}`,
+            url: `http://127.0.0.1:${PROD_PORT}/login`,
             timeout: 120_000,
             reuseExistingServer: !process.env.CI,
             env: {
               ...commonEnv,
               NODE_ENV: "production",
-              BETTER_AUTH_URL: `http://localhost:${PROD_PORT}`,
+              BETTER_AUTH_URL: `http://127.0.0.1:${PROD_PORT}`,
               AUTH_DEV_LOGIN: "0",
               APP_FIXED_NOW: "",
             },

@@ -15,13 +15,22 @@ export const MoneyInput = forwardRef<
     onValueChange: (raw: string) => void;
     allowNegative?: boolean;
   }
->(function MoneyInput({ value, onValueChange, allowNegative = false, className, onBlur, onFocus, ...props }, ref) {
-  const [focused, setFocused] = useState(false);
+>(function MoneyInput(
+  { value, onValueChange, allowNegative = false, className, onBlur, onFocus, ...props },
+  ref,
+) {
+  // Văn bản hiển thị luôn là chuỗi đã định dạng ("1.200") khi hợp lệ; không đổi chữ lúc focus để
+  // không mất vùng chọn. `parseYenInput` đọc được cả "1.200" lẫn "1200".
   const parsed = parseYenInput(value, { allowNegative });
-  const display = !focused && parsed.ok ? formatYen(parsed.value, { symbol: false }) : value;
+  const formatted = parsed.ok ? formatYen(parsed.value, { symbol: false }) : value;
+  const [focused, setFocused] = useState(false);
+  const display = focused ? value : formatted;
   return (
     <div className="relative">
-      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted-foreground">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted-foreground"
+      >
         ¥
       </span>
       <input
@@ -32,12 +41,13 @@ export const MoneyInput = forwardRef<
         enterKeyHint="next"
         value={display}
         onFocus={(e) => {
+          if (formatted !== value) onValueChange(formatted);
           setFocused(true);
-          if (parsed.ok) onValueChange(String(parsed.value));
           onFocus?.(e);
         }}
         onBlur={(e) => {
           setFocused(false);
+          if (formatted !== value) onValueChange(formatted);
           onBlur?.(e);
         }}
         onChange={(e) => onValueChange(e.target.value)}
@@ -58,7 +68,10 @@ export function readYen(raw: string, allowNegative = false): number | null {
 }
 
 /** Thông điệp lỗi phía client theo copy-vi. */
-export function moneyError(raw: string, opts: { required?: boolean; allowZero?: boolean } = {}): string | undefined {
+export function moneyError(
+  raw: string,
+  opts: { required?: boolean; allowZero?: boolean } = {},
+): string | undefined {
   const { required = true, allowZero = false } = opts;
   const r = parseYenInput(raw);
   if (!r.ok) {

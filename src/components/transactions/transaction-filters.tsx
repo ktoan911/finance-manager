@@ -14,7 +14,13 @@ import {
 import { addDays, type LocalDate, type PeriodKind } from "@/domain/dates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Field, NativeSelect } from "@/components/forms/field";
 import { BACK_PARAM } from "@/lib/ui/drilldown";
 import { ACCOUNT_TYPE_UI, TRANSACTION_TYPE_ORDER, TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
@@ -55,14 +61,34 @@ function FilterFields({
   return (
     <>
       <Field label="Từ ngày">
-        {(p) => <Input {...p} type="date" className="num" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />}
+        {(p) => (
+          <Input
+            {...p}
+            type="date"
+            className="num"
+            value={draft.from}
+            onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+          />
+        )}
       </Field>
       <Field label="Đến ngày" error={error}>
-        {(p) => <Input {...p} type="date" className="num" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />}
+        {(p) => (
+          <Input
+            {...p}
+            type="date"
+            className="num"
+            value={draft.to}
+            onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+          />
+        )}
       </Field>
       <Field label="Tài khoản">
         {(p) => (
-          <NativeSelect {...p} value={draft.accountId} onChange={(e) => setDraft({ ...draft, accountId: e.target.value })}>
+          <NativeSelect
+            {...p}
+            value={draft.accountId}
+            onChange={(e) => setDraft({ ...draft, accountId: e.target.value })}
+          >
             <option value="">Tất cả tài khoản</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
@@ -75,7 +101,11 @@ function FilterFields({
       </Field>
       <Field label="Danh mục">
         {(p) => (
-          <NativeSelect {...p} value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })}>
+          <NativeSelect
+            {...p}
+            value={draft.categoryId}
+            onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })}
+          >
             <option value="">Tất cả danh mục</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -88,7 +118,11 @@ function FilterFields({
       </Field>
       <Field label="Loại giao dịch">
         {(p) => (
-          <NativeSelect {...p} value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value })}>
+          <NativeSelect
+            {...p}
+            value={draft.type}
+            onChange={(e) => setDraft({ ...draft, type: e.target.value })}
+          >
             <option value="">Tất cả giao dịch</option>
             {TRANSACTION_TYPE_ORDER.map((t) => (
               <option key={t} value={t}>
@@ -151,7 +185,11 @@ export function TransactionFilters({
     setError(undefined);
     const time =
       draft.from && draft.to
-        ? { kind: "custom" as const, start: draft.from as LocalDate, endExclusive: addDays(draft.to as LocalDate, 1) }
+        ? {
+            kind: "custom" as const,
+            start: draft.from as LocalDate,
+            endExclusive: addDays(draft.to as LocalDate, 1),
+          }
         : query.time;
     push({
       time,
@@ -165,7 +203,8 @@ export function TransactionFilters({
   const clear = () => {
     const params = new URLSearchParams();
     const back = searchParams.get(BACK_PARAM);
-    if (query.time && query.time.kind !== "custom") transactionQueryToSearchParams({ time: query.time }, params);
+    if (query.time && query.time.kind !== "custom")
+      transactionQueryToSearchParams({ time: query.time }, params);
     if (back) params.set(BACK_PARAM, back);
     setDraft({ from: "", to: "", accountId: "", categoryId: "", type: "" });
     router.push(`${pathname}?${params.toString()}`, { scroll: false });
@@ -180,17 +219,39 @@ export function TransactionFilters({
       remove: () => push({ time: { kind: defaultKind, anchor: today } }),
     });
   }
-  if (query.accountId) chips.push({ label: account?.name ?? "Tài khoản", remove: () => push({ accountId: undefined }) });
-  if (query.categoryId) chips.push({ label: category?.name ?? "Danh mục", remove: () => push({ categoryId: undefined }) });
-  if (query.type) chips.push({ label: TRANSACTION_TYPE_UI[query.type].label, remove: () => push({ type: undefined }) });
+  if (query.accountId)
+    chips.push({
+      label: account?.name ?? "Tài khoản",
+      remove: () => push({ accountId: undefined }),
+    });
+  if (query.categoryId)
+    chips.push({
+      label: category?.name ?? "Danh mục",
+      remove: () => push({ categoryId: undefined }),
+    });
+  if (query.type)
+    chips.push({
+      label: TRANSACTION_TYPE_UI[query.type].label,
+      remove: () => push({ type: undefined }),
+    });
   const count = chips.length;
 
   return (
     <div className="flex flex-col gap-3">
       {/* Desktop */}
-      <form onSubmit={apply} className="hidden flex-wrap items-end gap-3 lg:flex" aria-label="Bộ lọc">
+      <form
+        onSubmit={apply}
+        className="hidden flex-wrap items-end gap-3 lg:flex"
+        aria-label="Bộ lọc"
+      >
         <div className="grid flex-1 grid-cols-5 gap-3">
-          <FilterFields draft={draft} setDraft={setDraft} accounts={accounts} categories={categories} error={error} />
+          <FilterFields
+            draft={draft}
+            setDraft={setDraft}
+            accounts={accounts}
+            categories={categories}
+            error={error}
+          />
         </div>
         <div className="flex gap-2">
           <Button type="submit">Áp dụng</Button>
@@ -204,7 +265,12 @@ export function TransactionFilters({
 
       {/* Mobile */}
       <div className="flex flex-wrap items-center gap-2 lg:hidden">
-        <Button type="button" variant="outline" onClick={() => setSheetOpen(true)} aria-haspopup="dialog">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setSheetOpen(true)}
+          aria-haspopup="dialog"
+        >
           <Filter aria-hidden="true" />
           {count > 0 ? `Bộ lọc (${count})` : "Bộ lọc"}
         </Button>
@@ -215,13 +281,24 @@ export function TransactionFilters({
         ) : null}
       </div>
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <SheetContent
+          side="bottom"
+          className="max-h-[90dvh] overflow-y-auto rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        >
           <SheetHeader>
             <SheetTitle className="text-block font-[650]">Bộ lọc</SheetTitle>
-            <SheetDescription className="sr-only">Lọc giao dịch theo ngày, tài khoản, danh mục và loại.</SheetDescription>
+            <SheetDescription className="sr-only">
+              Lọc giao dịch theo ngày, tài khoản, danh mục và loại.
+            </SheetDescription>
           </SheetHeader>
           <form id={formId} onSubmit={apply} className="grid grid-cols-2 gap-3 px-4">
-            <FilterFields draft={draft} setDraft={setDraft} accounts={accounts} categories={categories} error={error} />
+            <FilterFields
+              draft={draft}
+              setDraft={setDraft}
+              accounts={accounts}
+              categories={categories}
+              error={error}
+            />
             <Button type="submit" className="col-span-2">
               Áp dụng
             </Button>

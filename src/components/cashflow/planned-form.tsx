@@ -15,10 +15,21 @@ import type {
 import type { LocalDate } from "@/domain/dates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
-import { firstError, focusFirstInvalid, useActionForm, type FieldErrors } from "@/hooks/use-action-form";
+import {
+  firstError,
+  focusFirstInvalid,
+  useActionForm,
+  type FieldErrors,
+} from "@/hooks/use-action-form";
 import { ACCOUNT_TYPE_UI } from "@/lib/ui/labels";
 import { cn } from "@/lib/utils";
 
@@ -57,7 +68,9 @@ export function PlannedFormSheet({
   const [confirmed, setConfirmed] = useState(initial?.confirmed ?? false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const all = { ...form.fieldErrors, ...errors };
-  const cats = categories.filter((c) => !c.archived && c.kind === (direction === "in" ? "income" : "expense"));
+  const cats = categories.filter(
+    (c) => !c.archived && c.kind === (direction === "in" ? "income" : "expense"),
+  );
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,7 +91,11 @@ export function PlannedFormSheet({
       categoryId: categoryId || null,
       confirmed: direction === "in" ? confirmed : false,
     };
-    const r = await form.run((key) => (initial ? actions.updatePlannedItem({ id: initial.id, ...common }) : actions.createPlannedItem({ idempotencyKey: key, ...common })));
+    const r = await form.run((key) =>
+      initial
+        ? actions.updatePlannedItem({ id: initial.id, ...common })
+        : actions.createPlannedItem({ idempotencyKey: key, ...common }),
+    );
     if (r?.ok) {
       toast.success("Đã lưu kế hoạch.");
       onOpenChange(false);
@@ -88,21 +105,51 @@ export function PlannedFormSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]" data-testid="planned-sheet">
+      <SheetContent
+        side="right"
+        className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]"
+        data-testid="planned-sheet"
+      >
         <SheetHeader className="border-b border-border pr-14">
-          <SheetTitle className="text-block font-[650] lg:text-block-lg">{initial ? "Sửa kế hoạch" : "Thêm kế hoạch"}</SheetTitle>
+          <SheetTitle className="text-block font-[650] lg:text-block-lg">
+            {initial ? "Sửa kế hoạch" : "Thêm kế hoạch"}
+          </SheetTitle>
           <SheetDescription className="sr-only">Khoản tiền vào hoặc ra dự kiến</SheetDescription>
         </SheetHeader>
         <form ref={formRef} noValidate onSubmit={submit} className="flex flex-1 flex-col gap-4 p-4">
           <Field label="Tên khoản" error={firstError(all, "label")}>
-            {(p) => <Input {...p} value={label} maxLength={80} placeholder="Ví dụ: Tiền nhà" onChange={(e) => setLabel(e.target.value)} autoFocus />}
+            {(p) => (
+              <Input
+                {...p}
+                value={label}
+                maxLength={80}
+                placeholder="Ví dụ: Tiền nhà"
+                onChange={(e) => setLabel(e.target.value)}
+                autoFocus
+              />
+            )}
           </Field>
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium">Thu / Chi</legend>
             <div className="grid grid-cols-2 gap-2">
               {(["out", "in"] as const).map((d) => (
-                <label key={d} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium", direction === d ? "border-primary bg-accent" : "border-input bg-card")}>
-                  <input type="radio" name="planned-direction" checked={direction === d} onChange={() => { setDirection(d); setCategoryId(""); }} className="size-4 accent-[var(--primary)]" />
+                <label
+                  key={d}
+                  className={cn(
+                    "flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium",
+                    direction === d ? "border-primary bg-accent" : "border-input bg-card",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="planned-direction"
+                    checked={direction === d}
+                    onChange={() => {
+                      setDirection(d);
+                      setCategoryId("");
+                    }}
+                    className="size-4 accent-[var(--primary)]"
+                  />
                   {d === "out" ? "Chi" : "Thu"}
                 </label>
               ))}
@@ -110,7 +157,15 @@ export function PlannedFormSheet({
           </fieldset>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Ngày đến hạn" error={firstError(all, "date")}>
-              {(p) => <Input {...p} type="date" className="num" value={date} onChange={(e) => setDate(e.target.value)} />}
+              {(p) => (
+                <Input
+                  {...p}
+                  type="date"
+                  className="num"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                />
+              )}
             </Field>
             <Field label="Số tiền (JPY)" error={firstError(all, "amount")}>
               {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
@@ -120,17 +175,23 @@ export function PlannedFormSheet({
             {(p) => (
               <NativeSelect {...p} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
                 <option value="">Chọn tài khoản</option>
-                {accounts.filter((a) => !a.archived).map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} · {ACCOUNT_TYPE_UI[a.type].label}
-                  </option>
-                ))}
+                {accounts
+                  .filter((a) => !a.archived)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} · {ACCOUNT_TYPE_UI[a.type].label}
+                    </option>
+                  ))}
               </NativeSelect>
             )}
           </Field>
           <Field label="Danh mục (không bắt buộc)" error={firstError(all, "categoryId")}>
             {(p) => (
-              <NativeSelect {...p} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <NativeSelect
+                {...p}
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+              >
                 <option value="">Không chọn</option>
                 {cats.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -142,19 +203,35 @@ export function PlannedFormSheet({
           </Field>
           {direction === "in" ? (
             <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-input bg-card p-3">
-              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-1 size-4 accent-[var(--primary)]" />
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+                className="mt-1 size-4 accent-[var(--primary)]"
+              />
               <span className="text-sm">
                 <span className="block font-medium">Đã xác nhận</span>
-                <span className="text-muted-foreground">Bật khi bạn chắc chắn sẽ nhận khoản này.</span>
+                <span className="text-muted-foreground">
+                  Bật khi bạn chắc chắn sẽ nhận khoản này.
+                </span>
               </span>
             </label>
           ) : null}
           <FormError message={form.formError} />
           <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-border bg-popover pt-3">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="hidden sm:inline-flex">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              className="hidden sm:inline-flex"
+            >
               Hủy
             </Button>
-            <Button type="submit" disabled={form.pending} className="flex-1 sm:ml-auto sm:flex-none">
+            <Button
+              type="submit"
+              disabled={form.pending}
+              className="flex-1 sm:ml-auto sm:flex-none"
+            >
               {form.pending ? "Đang lưu…" : "Lưu kế hoạch"}
             </Button>
           </div>

@@ -34,7 +34,13 @@ export function ChartFrame({
   const tableId = useId();
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
-    <section className={cn("flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:p-5", className)} aria-label={title}>
+    <section
+      className={cn(
+        "flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:p-5",
+        className,
+      )}
+      aria-label={title}
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <Heading className="text-block font-[650] lg:text-block-lg">{title}</Heading>
         {actions}
@@ -42,7 +48,13 @@ export function ChartFrame({
       {summary ? <div className="text-sm text-muted-foreground">{summary}</div> : null}
       {children}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {legend ? <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption font-medium">{legend}</div> : <span />}
+        {legend ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption font-medium">
+            {legend}
+          </div>
+        ) : (
+          <span />
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -79,13 +91,36 @@ export function LegendSwatch({
     <span className="inline-flex items-center gap-1.5">
       <svg width="24" height="12" aria-hidden="true" className="shrink-0">
         {shape === "line" ? (
-          <line x1="1" y1="6" x2="23" y2="6" stroke={color} strokeWidth="2.5" strokeDasharray={dashed ? "5 3" : undefined} />
+          <line
+            x1="1"
+            y1="6"
+            x2="23"
+            y2="6"
+            stroke={color}
+            strokeWidth="2.5"
+            strokeDasharray={dashed ? "5 3" : undefined}
+          />
         ) : shape === "bar" ? (
           <rect x="2" y="2" width="20" height="8" rx="2" fill={color} />
         ) : shape === "bar-outline" ? (
-          <rect x="2.75" y="2.75" width="18.5" height="6.5" rx="2" fill="none" stroke={color} strokeWidth="1.5" strokeDasharray="3 2" />
+          <rect
+            x="2.75"
+            y="2.75"
+            width="18.5"
+            height="6.5"
+            rx="2"
+            fill="none"
+            stroke={color}
+            strokeWidth="1.5"
+            strokeDasharray="3 2"
+          />
         ) : shape === "diamond" ? (
-          <path d="M12 1 L17 6 L12 11 L7 6 Z" fill="var(--card)" stroke={color} strokeWidth="1.75" />
+          <path
+            d="M12 1 L17 6 L12 11 L7 6 Z"
+            fill="var(--card)"
+            stroke={color}
+            strokeWidth="1.75"
+          />
         ) : shape === "circle" ? (
           <circle cx="12" cy="6" r="4.5" fill={color} stroke="var(--card)" strokeWidth="1.5" />
         ) : (

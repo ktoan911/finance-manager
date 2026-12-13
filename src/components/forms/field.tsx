@@ -31,7 +31,8 @@ export function Field({
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
-  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(" ") || undefined;
+  const describedBy =
+    [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(" ") || undefined;
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       <label htmlFor={id} className={cn("text-sm font-medium", labelClassName)}>
@@ -62,7 +63,10 @@ export function NativeSelect({ className, ...props }: React.ComponentProps<"sele
 export function FormError({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="rounded-lg border border-negative/40 bg-negative-surface px-3 py-2 text-sm font-medium text-negative">
+    <p
+      role="alert"
+      className="rounded-lg border border-negative/40 bg-negative-surface px-3 py-2 text-sm font-medium text-negative"
+    >
       {message}
     </p>
   );

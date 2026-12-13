@@ -46,14 +46,38 @@ function sideText(side: BudgetMovementSideVM | null, vm: BudgetPeriodVM): string
 // ---------------------------------------------------------------------------
 
 /** "Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000" kèm tên danh mục; nhiều danh mục thì từng dòng. */
-export function AdvanceSummaryLine({ summary, historyHref, onOpenHistory }: { summary: AdvanceSummaryVM; historyHref?: string; onOpenHistory?: () => void }) {
-  const items = summary.items.length > 0 ? summary.items : [{ category: null, amount: summary.owedToNextPeriod, nextPeriodBase: summary.owedToNextPeriod, nextPeriodRemaining: summary.nextPeriodRemaining }];
+export function AdvanceSummaryLine({
+  summary,
+  historyHref,
+  onOpenHistory,
+}: {
+  summary: AdvanceSummaryVM;
+  historyHref?: string;
+  onOpenHistory?: () => void;
+}) {
+  const items =
+    summary.items.length > 0
+      ? summary.items
+      : [
+          {
+            category: null,
+            amount: summary.owedToNextPeriod,
+            nextPeriodBase: summary.owedToNextPeriod,
+            nextPeriodRemaining: summary.nextPeriodRemaining,
+          },
+        ];
   return (
-    <section aria-label="Bù kỳ sau" className="flex flex-col gap-2 rounded-xl border border-forecast/30 bg-forecast-surface px-4 py-3" data-testid="advance-summary">
+    <section
+      aria-label="Bù kỳ sau"
+      className="flex flex-col gap-2 rounded-xl border border-forecast/30 bg-forecast-surface px-4 py-3"
+      data-testid="advance-summary"
+    >
       {items.map((it, i) => (
         <p key={it.category?.id ?? i} className="num flex flex-wrap items-baseline gap-x-2 text-sm">
           <strong className="text-base text-forecast">Bù kỳ sau {formatYen(it.amount)}</strong>
-          <span aria-hidden="true" className="text-muted-foreground">·</span>
+          <span aria-hidden="true" className="text-muted-foreground">
+            ·
+          </span>
           <strong className="text-base">Kỳ sau còn {formatYen(it.nextPeriodRemaining)}</strong>
           {it.category ? <span className="text-muted-foreground">· {it.category.name}</span> : null}
         </p>
@@ -63,14 +87,21 @@ export function AdvanceSummaryLine({ summary, historyHref, onOpenHistory }: { su
         {onOpenHistory ? (
           <>
             {" · "}
-            <button type="button" onClick={onOpenHistory} className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline">
+            <button
+              type="button"
+              onClick={onOpenHistory}
+              className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline"
+            >
               Xem khoản ứng
             </button>
           </>
         ) : historyHref ? (
           <>
             {" · "}
-            <Link href={historyHref} className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline">
+            <Link
+              href={historyHref}
+              className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline"
+            >
               Xem khoản ứng
             </Link>
           </>
@@ -84,7 +115,15 @@ export function AdvanceSummaryLine({ summary, historyHref, onOpenHistory }: { su
 // Lịch sử phân bổ
 // ---------------------------------------------------------------------------
 
-export function HistoryDialog({ ctx, open, onOpenChange }: { ctx: BudgetContext; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function HistoryDialog({
+  ctx,
+  open,
+  onOpenChange,
+}: {
+  ctx: BudgetContext;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
   const { vm, actions } = ctx;
   const router = useRouter();
   const form = useActionForm();
@@ -93,7 +132,9 @@ export function HistoryDialog({ ctx, open, onOpenChange }: { ctx: BudgetContext;
 
   const confirmReverse = async () => {
     if (!reversing) return;
-    const r = await form.run((key) => actions.reverseMovement({ idempotencyKey: key, movementId: reversing.id, reason: "" }));
+    const r = await form.run((key) =>
+      actions.reverseMovement({ idempotencyKey: key, movementId: reversing.id, reason: "" }),
+    );
     if (r?.ok) {
       toast.success("Đã đảo khoản phân bổ.");
       setReversing(null);
@@ -103,19 +144,29 @@ export function HistoryDialog({ ctx, open, onOpenChange }: { ctx: BudgetContext;
 
   return (
     <>
-      <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Lịch sử phân bổ" description={`Kỳ ${fmtRange(vm.period, vm.today)}`} className="sm:max-w-2xl" testId="history-dialog">
+      <ResponsiveDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Lịch sử phân bổ"
+        description={`Kỳ ${fmtRange(vm.period, vm.today)}`}
+        className="sm:max-w-2xl"
+        testId="history-dialog"
+      >
         {vm.movements.length === 0 ? (
           <p className="text-sm text-muted-foreground">Chưa có thay đổi phân bổ trong kỳ này.</p>
         ) : (
           <ul className="flex flex-col divide-y divide-border">
             {vm.movements.map((m) => {
-              const reversedBy = m.reversedByMovementId ? byId.get(m.reversedByMovementId) : undefined;
+              const reversedBy = m.reversedByMovementId
+                ? byId.get(m.reversedByMovementId)
+                : undefined;
               const day = tokyoDateOf(m.createdAt);
               return (
                 <li key={m.id} className="flex flex-col gap-1 py-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="num text-sm text-muted-foreground">
-                      {fmtDate(day, vm.today)} · <span className="font-medium text-foreground">{KIND_LABEL[m.kind]}</span>
+                      {fmtDate(day, vm.today)} ·{" "}
+                      <span className="font-medium text-foreground">{KIND_LABEL[m.kind]}</span>
                     </span>
                     <span className="num font-semibold">{formatYen(m.amount)}</span>
                   </div>
@@ -127,7 +178,12 @@ export function HistoryDialog({ ctx, open, onOpenChange }: { ctx: BudgetContext;
                   {m.reason ? <p className="text-sm text-muted-foreground">{m.reason}</p> : null}
                   <div className="flex flex-wrap items-center gap-2">
                     {m.reversedByMovementId ? (
-                      <Badge variant="outline">Đã đảo{reversedBy ? ` ngày ${fmtDate(tokyoDateOf(reversedBy.createdAt), vm.today)}` : ""}</Badge>
+                      <Badge variant="outline">
+                        Đã đảo
+                        {reversedBy
+                          ? ` ngày ${fmtDate(tokyoDateOf(reversedBy.createdAt), vm.today)}`
+                          : ""}
+                      </Badge>
                     ) : m.kind === "reversal" ? (
                       <Badge variant="outline">Khoản đảo</Badge>
                     ) : (
@@ -140,7 +196,13 @@ export function HistoryDialog({ ctx, open, onOpenChange }: { ctx: BudgetContext;
                       </Badge>
                     ) : null}
                     {m.canReverse ? (
-                      <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={() => setReversing(m)}>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="ml-auto"
+                        onClick={() => setReversing(m)}
+                      >
                         Đảo khoản
                       </Button>
                     ) : null}
@@ -163,8 +225,12 @@ export function HistoryDialog({ ctx, open, onOpenChange }: { ctx: BudgetContext;
       >
         {reversing ? (
           <>
-            <p className="num">Sổ Tiền sẽ ghi khoản đảo {formatYen(reversing.amount)} và giữ khoản gốc trong lịch sử.</p>
-            {reversing.touchesClosedPeriod ? <p className="font-semibold">Kỳ đã chốt bị ảnh hưởng sẽ cần xem lại.</p> : null}
+            <p className="num">
+              Sổ Tiền sẽ ghi khoản đảo {formatYen(reversing.amount)} và giữ khoản gốc trong lịch sử.
+            </p>
+            {reversing.touchesClosedPeriod ? (
+              <p className="font-semibold">Kỳ đã chốt bị ảnh hưởng sẽ cần xem lại.</p>
+            ) : null}
           </>
         ) : null}
       </ConfirmDialog>
@@ -204,7 +270,13 @@ export function ClosePeriodDialog({
   };
 
   return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title={`Chốt kỳ ${label}?`} description="Xem các khoản dư và nơi chuyển đến trước khi chốt." initialFocus="[data-cancel]">
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Chốt kỳ ${label}?`}
+      description="Xem các khoản dư và nơi chuyển đến trước khi chốt."
+      initialFocus="[data-cancel]"
+    >
       {closing.blockers.length > 0 ? (
         <Notice tone="warning" title="Chưa chốt được kỳ này">
           <ul className="list-disc pl-4">
@@ -219,11 +291,20 @@ export function ClosePeriodDialog({
         {hasShortfall ? (
           <ul className="flex flex-col gap-2">
             {closing.overspent.map((o) => (
-              <li key={o.category.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-over-budget/40 bg-over-budget-surface px-3 py-2">
+              <li
+                key={o.category.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-over-budget/40 bg-over-budget-surface px-3 py-2"
+              >
                 <span className="num text-sm">
-                  <strong>{o.category.name}</strong> thiếu <strong className="text-over-budget">{formatYen(-o.remaining)}</strong>
+                  <strong>{o.category.name}</strong> thiếu{" "}
+                  <strong className="text-over-budget">{formatYen(-o.remaining)}</strong>
                 </span>
-                <Button type="button" size="sm" variant="outline" onClick={() => onCoverShortfall(o.category.id)}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onCoverShortfall(o.category.id)}
+                >
                   Bù thâm hụt
                 </Button>
               </li>
@@ -238,7 +319,10 @@ export function ClosePeriodDialog({
         {closing.rolloverPreview.length > 0 ? (
           <ul className="divide-y divide-border text-sm">
             {closing.rolloverPreview.map((r) => (
-              <li key={r.category.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <li
+                key={r.category.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2"
+              >
                 <span className="flex items-center gap-1">
                   {r.category.name}
                   <ArrowRight aria-label="sang" className="size-4 text-muted-foreground" />
@@ -256,13 +340,22 @@ export function ClosePeriodDialog({
         <p className="flex gap-2 rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-sm text-warning">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span>
-            {closing.overspent.map((o) => `${o.category.name} thiếu ${formatYen(-o.remaining)}`).join(", ")}. Khoản thiếu sẽ nằm trong số liệu chốt và không tự chuyển sang kỳ sau.
+            {closing.overspent
+              .map((o) => `${o.category.name} thiếu ${formatYen(-o.remaining)}`)
+              .join(", ")}
+            . Khoản thiếu sẽ nằm trong số liệu chốt và không tự chuyển sang kỳ sau.
           </span>
         </p>
       ) : null}
       <FormError message={form.formError} />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button type="button" variant="outline" data-cancel onClick={() => onOpenChange(false)} disabled={form.pending}>
+        <Button
+          type="button"
+          variant="outline"
+          data-cancel
+          onClick={() => onOpenChange(false)}
+          disabled={form.pending}
+        >
           Hủy
         </Button>
         <Button type="button" onClick={submit} disabled={form.pending || !closing.canClose}>
@@ -277,14 +370,23 @@ export function ClosePeriodDialog({
 // Cờ xem lại
 // ---------------------------------------------------------------------------
 
-export function ReviewFlagBanner({ ctx, onCreateAdjustment }: { ctx: BudgetContext; onCreateAdjustment: (flagIds: string[]) => void }) {
+export function ReviewFlagBanner({
+  ctx,
+  onCreateAdjustment,
+}: {
+  ctx: BudgetContext;
+  onCreateAdjustment: (flagIds: string[]) => void;
+}) {
   const { vm, actions } = ctx;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const unresolved = vm.reviewFlags.filter((f) => f.resolvedAt === null);
   if (unresolved.length === 0) return null;
-  const closedDay = vm.period.status === "closed" && vm.closing.closedAt ? fmtDate(tokyoDateOf(vm.closing.closedAt), vm.today) : null;
+  const closedDay =
+    vm.period.status === "closed" && vm.closing.closedAt
+      ? fmtDate(tokyoDateOf(vm.closing.closedAt), vm.today)
+      : null;
 
   const resolve = async (id: string) => {
     setPendingId(id);
@@ -312,26 +414,47 @@ export function ReviewFlagBanner({ ctx, onCreateAdjustment }: { ctx: BudgetConte
             <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
               Xem thay đổi
             </Button>
-            <Button type="button" size="sm" onClick={() => onCreateAdjustment(unresolved.map((f) => f.id))}>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => onCreateAdjustment(unresolved.map((f) => f.id))}
+            >
               Tạo điều chỉnh
             </Button>
           </>
         }
       >
-        Có <span className="num font-semibold">{unresolved.length}</span> thay đổi sau khi chốt{closedDay ? ` ngày ${closedDay}` : ""}.
+        Có <span className="num font-semibold">{unresolved.length}</span> thay đổi sau khi chốt
+        {closedDay ? ` ngày ${closedDay}` : ""}.
       </Notice>
-      <ResponsiveDialog open={open} onOpenChange={setOpen} title="Thay đổi sau khi chốt" description={`Kỳ ${fmtRange(vm.period, vm.today)}`}>
+      <ResponsiveDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Thay đổi sau khi chốt"
+        description={`Kỳ ${fmtRange(vm.period, vm.today)}`}
+      >
         <ul className="divide-y divide-border">
           {vm.reviewFlags.map((f) => (
-            <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+            <li
+              key={f.id}
+              className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+            >
               <span>
-                <span className="num text-muted-foreground">{fmtDate(tokyoDateOf(f.createdAt), vm.today)} · </span>
+                <span className="num text-muted-foreground">
+                  {fmtDate(tokyoDateOf(f.createdAt), vm.today)} ·{" "}
+                </span>
                 {f.message}
               </span>
               {f.resolvedAt ? (
                 <Badge variant="secondary">Đã xử lý</Badge>
               ) : (
-                <Button type="button" variant="outline" size="sm" disabled={pendingId === f.id} onClick={() => resolve(f.id)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={pendingId === f.id}
+                  onClick={() => resolve(f.id)}
+                >
                   {pendingId === f.id ? "Đang lưu…" : "Đã xử lý"}
                 </Button>
               )}
@@ -356,9 +479,13 @@ export function BudgetSetupPanel({ ctx }: { ctx: BudgetContext }) {
   const setup = vm.setup;
 
   const submit = async () => {
-    const r = await form.run((key) => actions.setupBudgetPeriod({ idempotencyKey: key, periodStart: vm.period.start }));
+    const r = await form.run((key) =>
+      actions.setupBudgetPeriod({ idempotencyKey: key, periodStart: vm.period.start }),
+    );
     if (r?.ok) {
-      toast.success(r.replayed ? `Ngân sách kỳ ${label} đã có.` : `Đã thiết lập ngân sách cho kỳ ${label}.`);
+      toast.success(
+        r.replayed ? `Ngân sách kỳ ${label} đã có.` : `Đã thiết lập ngân sách cho kỳ ${label}.`,
+      );
       setOpen(false);
       router.refresh();
     }
@@ -376,40 +503,68 @@ export function BudgetSetupPanel({ ctx }: { ctx: BudgetContext }) {
           </Button>
         }
       />
-      <ResponsiveDialog open={open} onOpenChange={setOpen} title={`Thiết lập ngân sách cho kỳ ${label}`} description="Xem trước hạn mức cơ bản lấy từ hạn mức mặc định của các danh mục chi đang dùng." initialFocus="[data-cancel]">
+      <ResponsiveDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Thiết lập ngân sách cho kỳ ${label}`}
+        description="Xem trước hạn mức cơ bản lấy từ hạn mức mặc định của các danh mục chi đang dùng."
+        initialFocus="[data-cancel]"
+      >
         {setup && setup.previewAllocations.length > 0 ? (
           <table className="w-full text-sm">
             <caption className="sr-only">Hạn mức cơ bản sẽ tạo</caption>
             <thead>
               <tr className="border-b border-border">
-                <th scope="col" className="py-2 text-left font-semibold">Danh mục</th>
-                <th scope="col" className="py-2 text-right font-semibold">Hạn mức cơ bản</th>
+                <th scope="col" className="py-2 text-left font-semibold">
+                  Danh mục
+                </th>
+                <th scope="col" className="py-2 text-right font-semibold">
+                  Hạn mức cơ bản
+                </th>
               </tr>
             </thead>
             <tbody>
               {setup.previewAllocations.map((a) => (
                 <tr key={a.category.id} className="border-b border-border">
-                  <th scope="row" className="py-2 text-left font-medium">{a.category.name}</th>
+                  <th scope="row" className="py-2 text-left font-medium">
+                    {a.category.name}
+                  </th>
                   <td className="num py-2 text-right">{formatYen(a.amount)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row" className="py-2 text-left">Tổng</th>
-                <td className="num py-2 text-right font-semibold">{formatYen(setup.previewTotal)}</td>
+                <th scope="row" className="py-2 text-left">
+                  Tổng
+                </th>
+                <td className="num py-2 text-right font-semibold">
+                  {formatYen(setup.previewTotal)}
+                </td>
               </tr>
             </tfoot>
           </table>
         ) : (
-          <p className="text-sm">Chưa có danh mục chi nào đặt hạn mức mặc định. Bạn có thể thêm hạn mức cơ bản sau khi tạo kỳ.</p>
+          <p className="text-sm">
+            Chưa có danh mục chi nào đặt hạn mức mặc định. Bạn có thể thêm hạn mức cơ bản sau khi
+            tạo kỳ.
+          </p>
         )}
         {setup && setup.categoriesWithoutDefault.length > 0 ? (
-          <p className="text-sm text-muted-foreground">Chưa có hạn mức mặc định: {setup.categoriesWithoutDefault.map((c) => c.name).join(", ")}.</p>
+          <p className="text-sm text-muted-foreground">
+            Chưa có hạn mức mặc định: {setup.categoriesWithoutDefault.map((c) => c.name).join(", ")}
+            .
+          </p>
         ) : null}
         <FormError message={form.formError} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" data-cancel onClick={() => setOpen(false)} disabled={form.pending}>
+          <Button
+            type="button"
+            variant="outline"
+            data-cancel
+            onClick={() => setOpen(false)}
+            disabled={form.pending}
+          >
             Hủy
           </Button>
           <Button type="button" onClick={submit} disabled={form.pending}>

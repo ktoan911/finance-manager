@@ -17,7 +17,11 @@ export default async function SetupLayout({ children }: { children: React.ReactN
           Sổ Tiền
         </Link>
       </header>
-      <main id="noi-dung" tabIndex={-1} className="mx-auto w-full max-w-[880px] px-4 py-6 outline-none md:px-6">
+      <main
+        id="noi-dung"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-[880px] px-4 py-6 outline-none md:px-6"
+      >
         {children}
       </main>
     </>

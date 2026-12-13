@@ -113,46 +113,46 @@
      forecast / card 7.49:1
   */
   --radius: 0.625rem;
-  --background: oklch(0.975522 0.006697 97.3510);
+  --background: oklch(0.975522 0.006697 97.351);
   --foreground: oklch(0.283384 0.019946 169.2992);
-  --card: oklch(1.000000 0.000000 0);
+  --card: oklch(1 0 0);
   --card-foreground: oklch(0.283384 0.019946 169.2992);
-  --popover: oklch(1.000000 0.000000 0);
+  --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.283384 0.019946 169.2992);
   --primary: oklch(0.420205 0.073663 179.2226);
-  --primary-foreground: oklch(1.000000 0.000000 0);
+  --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.943644 0.009577 140.5156);
   --secondary-foreground: oklch(0.333927 0.034072 162.0856);
   --muted: oklch(0.953206 0.009286 106.5744);
-  --muted-foreground: oklch(0.460165 0.021613 160.4030);
+  --muted-foreground: oklch(0.460165 0.021613 160.403);
   --accent: oklch(0.934521 0.020263 169.3209);
-  --accent-foreground: oklch(0.373355 0.060730 177.0975);
+  --accent-foreground: oklch(0.373355 0.06073 177.0975);
   --destructive: oklch(0.465149 0.161581 18.6377);
-  --destructive-foreground: oklch(1.000000 0.000000 0);
+  --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.897583 0.014467 148.7643);
   --input: oklch(0.560131 0.023432 160.9533);
   --ring: oklch(0.488103 0.077472 206.9085);
   --sidebar: oklch(0.955447 0.009333 113.1622);
-  --sidebar-foreground: oklch(0.323741 0.025370 162.8841);
+  --sidebar-foreground: oklch(0.323741 0.02537 162.8841);
   --sidebar-primary: oklch(0.420205 0.073663 179.2226);
-  --sidebar-primary-foreground: oklch(1.000000 0.000000 0);
+  --sidebar-primary-foreground: oklch(1 0 0);
   --sidebar-accent: oklch(0.934521 0.020263 169.3209);
-  --sidebar-accent-foreground: oklch(0.373355 0.060730 177.0975);
+  --sidebar-accent-foreground: oklch(0.373355 0.06073 177.0975);
   --sidebar-border: oklch(0.897583 0.014467 148.7643);
   --sidebar-ring: oklch(0.488103 0.077472 206.9085);
   --positive: oklch(0.445934 0.088829 161.2778);
   --positive-surface: oklch(0.953228 0.015717 160.6203);
   --negative: oklch(0.468178 0.156121 18.2409);
   --negative-surface: oklch(0.950009 0.021032 6.6129);
-  --warning: oklch(0.435926 0.094529 63.3130);
+  --warning: oklch(0.435926 0.094529 63.313);
   --warning-surface: oklch(0.952049 0.035327 85.4082);
-  --forecast: oklch(0.462266 0.133442 299.8820);
+  --forecast: oklch(0.462266 0.133442 299.882);
   --forecast-surface: oklch(0.946078 0.020957 304.0278);
   --over-budget: oklch(0.461216 0.155791 10.0687);
   --over-budget-surface: oklch(0.950315 0.021534 351.9029);
-  --chart-1: oklch(0.454280 0.075740 181.2826);
+  --chart-1: oklch(0.45428 0.07574 181.2826);
   --chart-2: oklch(0.505246 0.028438 242.7717);
-  --chart-3: oklch(0.502266 0.122620 48.1428);
+  --chart-3: oklch(0.502266 0.12262 48.1428);
   --chart-4: oklch(0.481205 0.097683 255.5598);
   --chart-5: oklch(0.472914 0.127205 344.7969);
 }
@@ -190,13 +190,13 @@
   */
   --background: oklch(0.221594 0.013094 170.2462);
   --foreground: oklch(0.964978 0.008458 145.5096);
-  --card: oklch(0.260470 0.017996 165.4994);
+  --card: oklch(0.26047 0.017996 165.4994);
   --card-foreground: oklch(0.964978 0.008458 145.5096);
   --popover: oklch(0.306284 0.021624 166.8366);
   --popover-foreground: oklch(0.964978 0.008458 145.5096);
   --primary: oklch(0.826111 0.087246 174.2806);
   --primary-foreground: oklch(0.270986 0.033147 172.7855);
-  --secondary: oklch(0.340089 0.024110 161.5090);
+  --secondary: oklch(0.340089 0.02411 161.509);
   --secondary-foreground: oklch(0.961916 0.013539 145.4691);
   --muted: oklch(0.309562 0.023559 159.6029);
   --muted-foreground: oklch(0.820794 0.022247 158.4844);
@@ -217,17 +217,17 @@
   --sidebar-ring: oklch(0.861601 0.083066 203.3961);
   --positive: oklch(0.861093 0.095929 158.4508);
   --positive-surface: oklch(0.337429 0.034002 165.4127);
-  --negative: oklch(0.815258 0.105720 13.0673);
+  --negative: oklch(0.815258 0.10572 13.0673);
   --negative-surface: oklch(0.321251 0.041897 0.4735);
   --warning: oklch(0.880238 0.108494 78.1251);
   --warning-surface: oklch(0.327852 0.034363 71.5863);
-  --forecast: oklch(0.835440 0.098804 302.2278);
-  --forecast-surface: oklch(0.319890 0.047058 301.4610);
+  --forecast: oklch(0.83544 0.098804 302.2278);
+  --forecast-surface: oklch(0.31989 0.047058 301.461);
   --over-budget: oklch(0.824685 0.107856 358.1648);
-  --over-budget-surface: oklch(0.328800 0.046622 348.5864);
+  --over-budget-surface: oklch(0.3288 0.046622 348.5864);
   --chart-1: oklch(0.814496 0.086053 177.7568);
   --chart-2: oklch(0.784814 0.027954 237.6909);
-  --chart-3: oklch(0.848400 0.098022 56.4248);
+  --chart-3: oklch(0.8484 0.098022 56.4248);
   --chart-4: oklch(0.839952 0.081148 253.7867);
   --chart-5: oklch(0.819692 0.093746 331.1849);
 }
@@ -262,7 +262,22 @@
 
 /* Ngoài @layer để thắng outline-none/ring của shadcn. */
 /* Focus: viền 2 px từ --ring, cách 2 px, khoảng hở cùng màu bề mặt (typography-layout.md) */
-:where(a, button, input, select, textarea, summary, [tabindex], [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="radio"], [role="checkbox"], [role="switch"]):focus-visible {
+:where(
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary,
+  [tabindex],
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="option"],
+  [role="radio"],
+  [role="checkbox"],
+  [role="switch"]
+):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--background);

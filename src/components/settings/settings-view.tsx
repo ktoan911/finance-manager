@@ -25,14 +25,30 @@ import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import { PageHeader } from "@/components/shell/page-header";
 import { Notice } from "@/components/states/notice";
-import { firstError, focusFirstInvalid, useActionForm, type FieldErrors } from "@/hooks/use-action-form";
+import {
+  firstError,
+  focusFirstInvalid,
+  useActionForm,
+  type FieldErrors,
+} from "@/hooks/use-action-form";
 import { authClient } from "@/lib/auth-client";
 import { fmtDateFull } from "@/lib/ui/format";
 import { ROLLOVER_UI } from "@/lib/ui/labels";
@@ -66,13 +82,20 @@ function ScheduleForm({ vm, actions }: { vm: SettingsVM; actions: SettingsAction
     const v: FieldErrors = {};
     const pd = Number(payDay);
     if (!Number.isInteger(pd) || pd < 1 || pd > 31) v.payDay = ["Chọn một ngày từ 1 đến 31."];
-    if (moneyError(reserve, { allowZero: true })) v.reserveAmount = ["Nhập số nguyên yên từ 0 trở lên."];
+    if (moneyError(reserve, { allowZero: true }))
+      v.reserveAmount = ["Nhập số nguyên yên từ 0 trở lên."];
     const ex = Number(extra);
-    if (!/^\d+$/.test(extra) || ex > 366) v.forecastExtraDays = ["Nhập số ngày là số nguyên từ 0 đến 366."];
+    if (!/^\d+$/.test(extra) || ex > 366)
+      v.forecastExtraDays = ["Nhập số ngày là số nguyên từ 0 đến 366."];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
     const r = await form.run(() =>
-      actions.updateSettings({ payDay: pd, budgetMode: mode, reserveAmount: readYen(reserve) ?? 0, forecastExtraDays: ex }),
+      actions.updateSettings({
+        payDay: pd,
+        budgetMode: mode,
+        reserveAmount: readYen(reserve) ?? 0,
+        forecastExtraDays: ex,
+      }),
     );
     if (r?.ok) {
       toast.success(
@@ -86,34 +109,80 @@ function ScheduleForm({ vm, actions }: { vm: SettingsVM; actions: SettingsAction
 
   return (
     <form ref={ref} noValidate onSubmit={submit} className={section} aria-labelledby="ky-luong">
-      <h2 id="ky-luong" className={h2}>Kỳ lương và ngân sách</h2>
+      <h2 id="ky-luong" className={h2}>
+        Kỳ lương và ngân sách
+      </h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Ngày nhận lương" hint="Nếu tháng có ít ngày hơn, Sổ Tiền dùng ngày cuối tháng." error={firstError(all, "payDay")}>
-          {(p) => <Input {...p} type="number" inputMode="numeric" min={1} max={31} className="num" value={payDay} onChange={(e) => setPayDay(e.target.value)} />}
+        <Field
+          label="Ngày nhận lương"
+          hint="Nếu tháng có ít ngày hơn, Sổ Tiền dùng ngày cuối tháng."
+          error={firstError(all, "payDay")}
+        >
+          {(p) => (
+            <Input
+              {...p}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={31}
+              className="num"
+              value={payDay}
+              onChange={(e) => setPayDay(e.target.value)}
+            />
+          )}
         </Field>
         <Field label="Kỳ ngân sách" error={firstError(all, "budgetMode")}>
           {(p) => (
-            <NativeSelect {...p} value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
+            <NativeSelect
+              {...p}
+              value={mode}
+              onChange={(e) => setMode(e.target.value as typeof mode)}
+            >
               <option value="pay_period">Kỳ lương</option>
               <option value="calendar_month">Tháng dương lịch</option>
             </NativeSelect>
           )}
         </Field>
-        <Field label="Tiền dự phòng (JPY)" hint="Số tiền này được trừ khi tính còn tiêu được." error={firstError(all, "reserveAmount")}>
+        <Field
+          label="Tiền dự phòng (JPY)"
+          hint="Số tiền này được trừ khi tính còn tiêu được."
+          error={firstError(all, "reserveAmount")}
+        >
           {(p) => <MoneyInput {...p} value={reserve} onValueChange={setReserve} />}
         </Field>
-        <Field label="Dự báo thêm sau ngày lương (ngày)" hint="Mặc định 14 ngày. Nhập 0 để dự báo đến ngày lương kế tiếp." error={firstError(all, "forecastExtraDays")}>
-          {(p) => <Input {...p} type="number" inputMode="numeric" min={0} max={366} className="num" value={extra} onChange={(e) => setExtra(e.target.value)} />}
+        <Field
+          label="Dự báo thêm sau ngày lương (ngày)"
+          hint="Mặc định 14 ngày. Nhập 0 để dự báo đến ngày lương kế tiếp."
+          error={firstError(all, "forecastExtraDays")}
+        >
+          {(p) => (
+            <Input
+              {...p}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={366}
+              className="num"
+              value={extra}
+              onChange={(e) => setExtra(e.target.value)}
+            />
+          )}
         </Field>
       </div>
-      <Notice tone={scheduleChanged ? "warning" : "info"} role={scheduleChanged ? "status" : undefined}>
+      <Notice
+        tone={scheduleChanged ? "warning" : "info"}
+        role={scheduleChanged ? "status" : undefined}
+      >
         <span className="num">
-          Lịch mới áp dụng từ {fmtDateFull(vm.schedule.nextEffectiveFrom)}. Kỳ đã tạo giữ nguyên ngày bắt đầu và kết thúc. Thay đổi ngày lương chỉ áp dụng cho các kỳ tương lai.
+          Lịch mới áp dụng từ {fmtDateFull(vm.schedule.nextEffectiveFrom)}. Kỳ đã tạo giữ nguyên
+          ngày bắt đầu và kết thúc. Thay đổi ngày lương chỉ áp dụng cho các kỳ tương lai.
         </span>
       </Notice>
       <FormError message={form.formError} />
       <div>
-        <Button type="submit" disabled={form.pending}>{form.pending ? "Đang lưu…" : "Lưu cài đặt"}</Button>
+        <Button type="submit" disabled={form.pending}>
+          {form.pending ? "Đang lưu…" : "Lưu cài đặt"}
+        </Button>
       </div>
     </form>
   );
@@ -136,7 +205,9 @@ function CategoryForm({
   const [kind, setKind] = useState<CategoryKind>(initial?.kind ?? "expense");
   const [group, setGroup] = useState<SpendingGroup | "">(initial?.spendingGroup ?? "flexible");
   const [policy, setPolicy] = useState<RolloverPolicy>(initial?.rolloverPolicy ?? "carry");
-  const [limit, setLimit] = useState(initial?.defaultLimit != null ? String(initial.defaultLimit) : "");
+  const [limit, setLimit] = useState(
+    initial?.defaultLimit != null ? String(initial.defaultLimit) : "",
+  );
   const [errors, setErrors] = useState<FieldErrors>({});
   const all = { ...form.fieldErrors, ...errors };
 
@@ -145,7 +216,8 @@ function CategoryForm({
     const v: FieldErrors = {};
     if (!name.trim()) v.name = ["Nhập tên danh mục."];
     if (kind === "expense" && !group) v.spendingGroup = ["Chọn nhóm chi tiêu."];
-    if (kind === "expense" && limit.trim() && moneyError(limit, { allowZero: true })) v.defaultLimit = ["Nhập hạn mức là số nguyên yên từ 0 trở lên."];
+    if (kind === "expense" && limit.trim() && moneyError(limit, { allowZero: true }))
+      v.defaultLimit = ["Nhập hạn mức là số nguyên yên từ 0 trở lên."];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
     const defaultLimit = kind === "expense" && limit.trim() ? readYen(limit) : null;
@@ -154,7 +226,12 @@ function CategoryForm({
         ? actions.updateCategory({
             id: initial.id,
             name: name.trim(),
-            ...(kind === "expense" ? { spendingGroup: (group || undefined) as SpendingGroup | undefined, rolloverPolicy: policy } : {}),
+            ...(kind === "expense"
+              ? {
+                  spendingGroup: (group || undefined) as SpendingGroup | undefined,
+                  rolloverPolicy: policy,
+                }
+              : {}),
             defaultLimit,
           })
         : actions.createCategory({
@@ -172,11 +249,29 @@ function CategoryForm({
   return (
     <form ref={ref} noValidate onSubmit={submit} className="flex flex-1 flex-col gap-4 p-4">
       <Field label="Tên danh mục" error={firstError(all, "name")}>
-        {(p) => <Input {...p} value={name} maxLength={60} placeholder="Ví dụ: Ăn ngoài" onChange={(e) => setName(e.target.value)} autoFocus />}
-      </Field>
-      <Field label="Loại danh mục" error={firstError(all, "kind")} hint={initial ? "Không đổi được loại danh mục." : undefined}>
         {(p) => (
-          <NativeSelect {...p} value={kind} disabled={Boolean(initial)} onChange={(e) => setKind(e.target.value as CategoryKind)}>
+          <Input
+            {...p}
+            value={name}
+            maxLength={60}
+            placeholder="Ví dụ: Ăn ngoài"
+            onChange={(e) => setName(e.target.value)}
+            autoFocus
+          />
+        )}
+      </Field>
+      <Field
+        label="Loại danh mục"
+        error={firstError(all, "kind")}
+        hint={initial ? "Không đổi được loại danh mục." : undefined}
+      >
+        {(p) => (
+          <NativeSelect
+            {...p}
+            value={kind}
+            disabled={Boolean(initial)}
+            onChange={(e) => setKind(e.target.value as CategoryKind)}
+          >
             <option value="expense">Chi</option>
             <option value="income">Thu</option>
           </NativeSelect>
@@ -186,34 +281,69 @@ function CategoryForm({
         <>
           <Field label="Nhóm chi tiêu" error={firstError(all, "spendingGroup")}>
             {(p) => (
-              <NativeSelect {...p} value={group} onChange={(e) => setGroup(e.target.value as SpendingGroup)}>
+              <NativeSelect
+                {...p}
+                value={group}
+                onChange={(e) => setGroup(e.target.value as SpendingGroup)}
+              >
                 {SPENDING_GROUPS.map((g) => (
-                  <option key={g} value={g}>{SPENDING_GROUP_LABELS[g]}</option>
+                  <option key={g} value={g}>
+                    {SPENDING_GROUP_LABELS[g]}
+                  </option>
                 ))}
               </NativeSelect>
             )}
           </Field>
-          <Field label="Hạn mức mặc định (JPY)" hint="Ví dụ: 30000 · Dùng cho các kỳ ngân sách tạo sau." error={firstError(all, "defaultLimit")}>
+          <Field
+            label="Hạn mức mặc định (JPY)"
+            hint="Ví dụ: 30000 · Dùng cho các kỳ ngân sách tạo sau."
+            error={firstError(all, "defaultLimit")}
+          >
             {(p) => <MoneyInput {...p} value={limit} onValueChange={setLimit} />}
           </Field>
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium">Cách xử lý phần dư</legend>
             <div className="flex flex-col gap-2">
               {(["carry", "return_unassigned", "to_goal"] as const).map((pol) => (
-                <label key={pol} className={cn("flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm", pol === "to_goal" ? "cursor-not-allowed opacity-70" : "cursor-pointer", policy === pol ? "border-primary bg-accent" : "border-input bg-card")}>
-                  <input type="radio" name="rollover" disabled={pol === "to_goal"} checked={policy === pol} onChange={() => setPolicy(pol)} className="size-4 accent-[var(--primary)]" />
+                <label
+                  key={pol}
+                  className={cn(
+                    "flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm",
+                    pol === "to_goal" ? "cursor-not-allowed opacity-70" : "cursor-pointer",
+                    policy === pol ? "border-primary bg-accent" : "border-input bg-card",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="rollover"
+                    disabled={pol === "to_goal"}
+                    checked={policy === pol}
+                    onChange={() => setPolicy(pol)}
+                    className="size-4 accent-[var(--primary)]"
+                  />
                   {ROLLOVER_UI[pol]}
                 </label>
               ))}
             </div>
-            <p className="mt-1.5 text-caption font-medium text-muted-foreground">Khi Quỹ mục tiêu mở ở Đợt 2, bạn có thể chuyển phần dư của danh mục vào quỹ.</p>
+            <p className="mt-1.5 text-caption font-medium text-muted-foreground">
+              Khi Quỹ mục tiêu mở ở Đợt 2, bạn có thể chuyển phần dư của danh mục vào quỹ.
+            </p>
           </fieldset>
         </>
       ) : null}
       <FormError message={form.formError} />
       <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-border bg-popover pt-3">
-        <Button type="button" variant="outline" onClick={onCancel} className="hidden sm:inline-flex">Hủy</Button>
-        <Button type="submit" disabled={form.pending} className="flex-1 sm:ml-auto sm:flex-none">{form.pending ? "Đang lưu…" : "Lưu danh mục"}</Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCancel}
+          className="hidden sm:inline-flex"
+        >
+          Hủy
+        </Button>
+        <Button type="submit" disabled={form.pending} className="flex-1 sm:ml-auto sm:flex-none">
+          {form.pending ? "Đang lưu…" : "Lưu danh mục"}
+        </Button>
       </div>
     </form>
   );
@@ -223,15 +353,37 @@ const emptySubscribe = () => () => {};
 
 function ThemePicker() {
   const { theme, setTheme } = useTheme();
-  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
   const value = mounted ? (theme ?? "system") : "system";
   return (
     <fieldset>
       <legend className="mb-1.5 text-sm font-medium">Giao diện</legend>
       <div className="grid grid-cols-3 gap-2 sm:max-w-md">
-        {([["system", "Theo thiết bị"], ["light", "Sáng"], ["dark", "Tối"]] as const).map(([v, label]) => (
-          <label key={v} className={cn("flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border px-2 text-sm font-medium", value === v ? "border-primary bg-accent" : "border-input bg-card")}>
-            <input type="radio" name="theme" className="sr-only" checked={value === v} onChange={() => setTheme(v)} />
+        {(
+          [
+            ["system", "Theo thiết bị"],
+            ["light", "Sáng"],
+            ["dark", "Tối"],
+          ] as const
+        ).map(([v, label]) => (
+          <label
+            key={v}
+            className={cn(
+              "flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border px-2 text-sm font-medium",
+              value === v ? "border-primary bg-accent" : "border-input bg-card",
+            )}
+          >
+            <input
+              type="radio"
+              name="theme"
+              className="sr-only"
+              checked={value === v}
+              onChange={() => setTheme(v)}
+            />
             {label}
           </label>
         ))}
@@ -289,19 +441,31 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
         </span>
       </th>
       <td className="px-4 py-1">{c.kind === "expense" ? "Chi" : "Thu"}</td>
-      <td className="px-4 py-1 text-muted-foreground">{c.kind === "expense" ? ROLLOVER_UI[c.rolloverPolicy] : "—"}</td>
-      <td className="num px-4 py-1 text-right">{c.defaultLimit != null ? formatYen(c.defaultLimit) : "—"}</td>
+      <td className="px-4 py-1 text-muted-foreground">
+        {c.kind === "expense" ? ROLLOVER_UI[c.rolloverPolicy] : "—"}
+      </td>
+      <td className="num px-4 py-1 text-right">
+        {c.defaultLimit != null ? formatYen(c.defaultLimit) : "—"}
+      </td>
       <td className="px-2 py-1 text-right">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={`Thao tác với ${c.name}`}><Ellipsis aria-hidden="true" /></Button>
+            <Button variant="ghost" size="icon" aria-label={`Thao tác với ${c.name}`}>
+              <Ellipsis aria-hidden="true" />
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem className="min-h-11" onSelect={() => open(c)}>Sửa</DropdownMenuItem>
+            <DropdownMenuItem className="min-h-11" onSelect={() => open(c)}>
+              Sửa
+            </DropdownMenuItem>
             {c.archived ? (
-              <DropdownMenuItem className="min-h-11" onSelect={() => archive(c, false)}>Khôi phục</DropdownMenuItem>
+              <DropdownMenuItem className="min-h-11" onSelect={() => archive(c, false)}>
+                Khôi phục
+              </DropdownMenuItem>
             ) : (
-              <DropdownMenuItem className="min-h-11" onSelect={() => setArchiving(c)}>Lưu trữ</DropdownMenuItem>
+              <DropdownMenuItem className="min-h-11" onSelect={() => setArchiving(c)}>
+                Lưu trữ
+              </DropdownMenuItem>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -316,19 +480,34 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
 
       <section className={section} aria-labelledby="danh-muc">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="danh-muc" className={h2}>Danh mục</h2>
-          <Button type="button" variant="outline" onClick={() => open("new")}><Plus aria-hidden="true" />Thêm danh mục</Button>
+          <h2 id="danh-muc" className={h2}>
+            Danh mục
+          </h2>
+          <Button type="button" variant="outline" onClick={() => open("new")}>
+            <Plus aria-hidden="true" />
+            Thêm danh mục
+          </Button>
         </div>
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-[560px] text-sm">
             <caption className="sr-only">Danh mục thu chi</caption>
             <thead className="bg-muted">
               <tr>
-                <th scope="col" className="px-4 py-2 text-left font-semibold">Tên</th>
-                <th scope="col" className="px-4 py-2 text-left font-semibold">Loại</th>
-                <th scope="col" className="px-4 py-2 text-left font-semibold">Cách xử lý phần dư</th>
-                <th scope="col" className="px-4 py-2 text-right font-semibold">Hạn mức mặc định</th>
-                <th scope="col" className="w-14 px-2 py-2"><span className="sr-only">Thao tác</span></th>
+                <th scope="col" className="px-4 py-2 text-left font-semibold">
+                  Tên
+                </th>
+                <th scope="col" className="px-4 py-2 text-left font-semibold">
+                  Loại
+                </th>
+                <th scope="col" className="px-4 py-2 text-left font-semibold">
+                  Cách xử lý phần dư
+                </th>
+                <th scope="col" className="px-4 py-2 text-right font-semibold">
+                  Hạn mức mặc định
+                </th>
+                <th scope="col" className="w-14 px-2 py-2">
+                  <span className="sr-only">Thao tác</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -340,33 +519,57 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
       </section>
 
       <section className={section} aria-labelledby="giao-dien">
-        <h2 id="giao-dien" className={h2}>Giao diện và vùng</h2>
+        <h2 id="giao-dien" className={h2}>
+          Giao diện và vùng
+        </h2>
         <ThemePicker />
         <p className="text-sm text-muted-foreground">Tiếng Việt · JPY · Asia/Tokyo</p>
       </section>
 
       <section className={section} aria-labelledby="du-lieu">
-        <h2 id="du-lieu" className={h2}>Dữ liệu</h2>
+        <h2 id="du-lieu" className={h2}>
+          Dữ liệu
+        </h2>
         <p className="flex flex-wrap items-center gap-2 text-sm">
           <strong>Sao lưu và khôi phục</strong>
-          <Badge variant="secondary" className="gap-1"><Clock aria-hidden="true" className="size-3" />Sắp có</Badge>
+          <Badge variant="secondary" className="gap-1">
+            <Clock aria-hidden="true" className="size-3" />
+            Sắp có
+          </Badge>
         </p>
-        <p className="text-sm text-muted-foreground">Tải bản sao dữ liệu và xem trước khi khôi phục ở Đợt 3.</p>
+        <p className="text-sm text-muted-foreground">
+          Tải bản sao dữ liệu và xem trước khi khôi phục ở Đợt 3.
+        </p>
       </section>
 
       <section className={section} aria-labelledby="phien">
-        <h2 id="phien" className={h2}>Phiên đăng nhập</h2>
+        <h2 id="phien" className={h2}>
+          Phiên đăng nhập
+        </h2>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm">{vm.owner.name ? `${vm.owner.name} · ` : ""}{vm.owner.email}</p>
-          <Button type="button" variant="outline" onClick={signOut} disabled={signingOut}><LogOut aria-hidden="true" />Đăng xuất</Button>
+          <p className="text-sm">
+            {vm.owner.name ? `${vm.owner.name} · ` : ""}
+            {vm.owner.email}
+          </p>
+          <Button type="button" variant="outline" onClick={signOut} disabled={signingOut}>
+            <LogOut aria-hidden="true" />
+            Đăng xuất
+          </Button>
         </div>
       </section>
 
       <Sheet open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
-        <SheetContent side="right" className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]">
+        <SheetContent
+          side="right"
+          className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]"
+        >
           <SheetHeader className="border-b border-border pr-14">
-            <SheetTitle className="text-block font-[650]">{editing === "new" ? "Thêm danh mục" : "Sửa danh mục"}</SheetTitle>
-            <SheetDescription className="sr-only">Tên, loại, hạn mức mặc định và cách xử lý phần dư</SheetDescription>
+            <SheetTitle className="text-block font-[650]">
+              {editing === "new" ? "Thêm danh mục" : "Sửa danh mục"}
+            </SheetTitle>
+            <SheetDescription className="sr-only">
+              Tên, loại, hạn mức mặc định và cách xử lý phần dư
+            </SheetDescription>
           </SheetHeader>
           {editing ? (
             <CategoryForm
@@ -384,8 +587,17 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
         </SheetContent>
       </Sheet>
 
-      <ConfirmDialog open={archiving !== null} onOpenChange={(o) => !o && setArchiving(null)} title={`Lưu trữ ${archiving?.name ?? ""}?`} confirmLabel="Lưu trữ" pending={pending} onConfirm={() => archiving && archive(archiving, true)}>
-        {archiving ? <p>Lịch sử vẫn xem được. {archiving.name} sẽ thôi xuất hiện khi tạo giao dịch mới.</p> : null}
+      <ConfirmDialog
+        open={archiving !== null}
+        onOpenChange={(o) => !o && setArchiving(null)}
+        title={`Lưu trữ ${archiving?.name ?? ""}?`}
+        confirmLabel="Lưu trữ"
+        pending={pending}
+        onConfirm={() => archiving && archive(archiving, true)}
+      >
+        {archiving ? (
+          <p>Lịch sử vẫn xem được. {archiving.name} sẽ thôi xuất hiện khi tạo giao dịch mới.</p>
+        ) : null}
       </ConfirmDialog>
     </div>
   );

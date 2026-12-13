@@ -1,4 +1,10 @@
-import { formatDateFullVi, formatDateVi, formatRangeVi, type DateRange, type LocalDate } from "@/domain/dates";
+import {
+  formatDateFullVi,
+  formatDateVi,
+  formatRangeVi,
+  type DateRange,
+  type LocalDate,
+} from "@/domain/dates";
 import { formatYen, type FormatYenOptions } from "@/domain/money";
 
 /** `25/12` (cùng năm với `today`) hoặc `24/01/2027` (D12). */
@@ -16,7 +22,8 @@ export function fmtDateFull(date: LocalDate): string {
  */
 export function fmtRange(range: DateRange, today: LocalDate): string {
   const startYear = Number(range.start.slice(0, 4));
-  const lastYear = Number(range.endExclusive.slice(0, 4)) - (range.endExclusive.endsWith("-01-01") ? 1 : 0);
+  const lastYear =
+    Number(range.endExclusive.slice(0, 4)) - (range.endExclusive.endsWith("-01-01") ? 1 : 0);
   if (startYear !== lastYear) {
     // Ép hiện năm ở cả hai đầu.
     return formatRangeVi(range, { referenceYear: 0 });

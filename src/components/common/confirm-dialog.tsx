@@ -51,10 +51,17 @@ export function ConfirmDialog({
       >
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          {children ? <AlertDialogDescription asChild><div className="flex flex-col gap-2 text-sm text-foreground">{children}</div></AlertDialogDescription> : null}
+          {children ? (
+            <AlertDialogDescription asChild>
+              <div className="flex flex-col gap-2 text-sm text-foreground">{children}</div>
+            </AlertDialogDescription>
+          ) : null}
         </AlertDialogHeader>
         {error ? (
-          <p role="alert" className="rounded-lg border border-negative/40 bg-negative-surface px-3 py-2 text-sm font-medium text-negative">
+          <p
+            role="alert"
+            className="rounded-lg border border-negative/40 bg-negative-surface px-3 py-2 text-sm font-medium text-negative"
+          >
             {error}
           </p>
         ) : null}
@@ -68,7 +75,9 @@ export function ConfirmDialog({
               e.preventDefault();
               onConfirm();
             }}
-            className={cn(destructive && "bg-destructive text-destructive-foreground hover:bg-destructive/90")}
+            className={cn(
+              destructive && "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+            )}
           >
             {pending ? (pendingLabel ?? "Đang lưu…") : confirmLabel}
           </AlertDialogAction>

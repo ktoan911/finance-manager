@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { BOTTOM_NAV, isActive, MORE_NAV } from "@/lib/ui/nav";
 
 const itemClass =
-  "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-caption font-medium";
+  "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[0.6875rem] leading-4 font-medium tracking-[-0.01em]";
 
 /** Thanh điều hướng dưới (< 1024 px): bốn mục + "Thêm". */
 export function MobileNav() {
@@ -30,12 +30,12 @@ export function MobileNav() {
         aria-label="Điều hướng chính"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        <ul className="mx-auto flex h-16 max-w-xl items-stretch gap-1 px-2">
+        <ul className="mx-auto flex h-16 max-w-xl items-stretch gap-0.5 px-1">
           {BOTTOM_NAV.map((item) => {
             const active = isActive(pathname, item.href);
             const Icon = item.icon;
             return (
-              <li key={item.href} className="flex flex-1">
+              <li key={item.href} className="flex flex-auto">
                 <Link
                   href={item.href}
                   aria-current={active ? "page" : undefined}
@@ -50,14 +50,20 @@ export function MobileNav() {
                       active && "bg-accent",
                     )}
                   >
-                    <Icon aria-hidden="true" className="size-5" strokeWidth={active ? 2.25 : 1.75} />
+                    <Icon
+                      aria-hidden="true"
+                      className="size-5"
+                      strokeWidth={active ? 2.25 : 1.75}
+                    />
                   </span>
-                  <span className={cn("whitespace-nowrap", active && "font-semibold")}>{item.label}</span>
+                  <span className={cn("whitespace-nowrap", active && "font-semibold")}>
+                    {item.label}
+                  </span>
                 </Link>
               </li>
             );
           })}
-          <li className="flex flex-1">
+          <li className="flex flex-auto">
             <button
               type="button"
               onClick={() => setMoreOpen(true)}
@@ -84,7 +90,10 @@ export function MobileNav() {
       </nav>
 
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-        <SheetContent side="bottom" className="rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <SheetContent
+          side="bottom"
+          className="rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        >
           <SheetHeader>
             <SheetTitle className="text-block">Thêm mục</SheetTitle>
             <SheetDescription className="sr-only">Các mục điều hướng khác</SheetDescription>

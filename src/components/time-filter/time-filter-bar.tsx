@@ -57,7 +57,8 @@ export function TimeFilterBar({
   const prevHref = hrefFor(shiftTimeFilter(filter, -1, ctx));
   const nextHref = hrefFor(shiftTimeFilter(filter, 1, ctx));
   const isCurrent = rangeContains(range, today);
-  const currentKind: PeriodKind = filter.kind === "custom" ? (kinds[0] ?? "payPeriod") : filter.kind;
+  const currentKind: PeriodKind =
+    filter.kind === "custom" ? (kinds[0] ?? "payPeriod") : filter.kind;
   const currentHref = hrefFor({ kind: currentKind, anchor: today });
   const label = fmtRange(range, today);
 

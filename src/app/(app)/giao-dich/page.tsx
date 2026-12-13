@@ -7,14 +7,24 @@ import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { BACK_PARAM, pageNameOf, safeBackHref } from "@/lib/ui/drilldown";
 import { getPageContext, resolvePageFilter, type PageSearchParams } from "@/lib/ui/page-context";
-import { createTransaction, createTransfer, deleteTransaction, updateTransaction, updateTransfer } from "@/server/actions/transactions";
+import {
+  createTransaction,
+  createTransfer,
+  deleteTransaction,
+  updateTransaction,
+  updateTransfer,
+} from "@/server/actions/transactions";
 import { requireOwner } from "@/server/auth/require-owner";
 import { listTransactions } from "@/server/queries/transactions";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Giao dịch" };
 
-export default async function TransactionsPage({ searchParams }: { searchParams: PageSearchParams }) {
+export default async function TransactionsPage({
+  searchParams,
+}: {
+  searchParams: PageSearchParams;
+}) {
   await requireOwner();
   const [params, ctx] = await Promise.all([searchParams, getPageContext()]);
   const { filter } = resolvePageFilter(params, ctx);
@@ -40,7 +50,13 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         today={ctx.today}
         payDay={ctx.payDay}
         defaultKind={ctx.defaultKind}
-        actions={{ createTransaction, createTransfer, updateTransaction, updateTransfer, deleteTransaction }}
+        actions={{
+          createTransaction,
+          createTransfer,
+          updateTransaction,
+          updateTransfer,
+          deleteTransaction,
+        }}
       />
     </div>
   );

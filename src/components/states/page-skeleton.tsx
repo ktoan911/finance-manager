@@ -1,7 +1,13 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** Khung đang tải dùng trong `loading.tsx`: giữ chiều cao các vùng để không nhảy bố cục. */
-export function PageSkeleton({ part, variant = "dashboard" }: { part: string; variant?: "dashboard" | "list" | "table" }) {
+export function PageSkeleton({
+  part,
+  variant = "dashboard",
+}: {
+  part: string;
+  variant?: "dashboard" | "list" | "table";
+}) {
   return (
     <div className="flex flex-col gap-6" aria-busy="true">
       <p role="status" className="sr-only">

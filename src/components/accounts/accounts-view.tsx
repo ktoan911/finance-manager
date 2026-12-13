@@ -22,15 +22,31 @@ import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
 import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/states/empty-state";
-import { firstError, focusFirstInvalid, useActionForm, type FieldErrors } from "@/hooks/use-action-form";
+import {
+  firstError,
+  focusFirstInvalid,
+  useActionForm,
+  type FieldErrors,
+} from "@/hooks/use-action-form";
 import { transactionsHref } from "@/lib/ui/drilldown";
 import { fmtDateFull } from "@/lib/ui/format";
 import { ACCOUNT_TYPE_UI } from "@/lib/ui/labels";
@@ -61,7 +77,9 @@ function AccountForm({
   const [type, setType] = useState<AccountType | "">(initial?.type ?? "");
   const [openingDate, setOpeningDate] = useState<string>(initial?.openingDate ?? today);
   const isCard = type === "credit_card";
-  const [opening, setOpening] = useState(initial ? String(isCard ? -initial.openingBalance : initial.openingBalance) : "");
+  const [opening, setOpening] = useState(
+    initial ? String(isCard ? -initial.openingBalance : initial.openingBalance) : "",
+  );
   const [include, setInclude] = useState(initial?.includeInCashflow ?? true);
   const [touchedInclude, setTouchedInclude] = useState(Boolean(initial));
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -73,7 +91,10 @@ function AccountForm({
     if (!name.trim()) v.name = ["Nhập tên tài khoản."];
     if (!type) v.type = ["Chọn loại tài khoản."];
     const m = moneyError(opening, { allowZero: true });
-    if (m) v.openingBalance = [isCard ? "Nhập dư nợ từ 0 trở lên." : "Nhập số dư đầu bằng số nguyên yên, kể cả 0."];
+    if (m)
+      v.openingBalance = [
+        isCard ? "Nhập dư nợ từ 0 trở lên." : "Nhập số dư đầu bằng số nguyên yên, kể cả 0.",
+      ];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
     const raw = readYen(opening) ?? 0;
@@ -81,8 +102,20 @@ function AccountForm({
     const openingBalance = isCard ? -raw : raw;
     const r = await form.run((_key) =>
       initial
-        ? actions.updateAccount({ id: initial.id, name: name.trim(), openingBalance, openingDate: openingDate as LocalDate, includeInCashflow: include })
-        : actions.createAccount({ name: name.trim(), type: type as AccountType, openingBalance, openingDate: openingDate as LocalDate, includeInCashflow: include }),
+        ? actions.updateAccount({
+            id: initial.id,
+            name: name.trim(),
+            openingBalance,
+            openingDate: openingDate as LocalDate,
+            includeInCashflow: include,
+          })
+        : actions.createAccount({
+            name: name.trim(),
+            type: type as AccountType,
+            openingBalance,
+            openingDate: openingDate as LocalDate,
+            includeInCashflow: include,
+          }),
     );
     if (r?.ok) onDone(initial ? "edit" : "create");
     else focusFirstInvalid(ref.current);
@@ -91,9 +124,22 @@ function AccountForm({
   return (
     <form ref={ref} noValidate onSubmit={submit} className="flex flex-1 flex-col gap-4 p-4">
       <Field label="Tên tài khoản" error={firstError(all, "name")}>
-        {(p) => <Input {...p} value={name} maxLength={60} placeholder="Ví dụ: Ngân hàng chính" onChange={(e) => setName(e.target.value)} autoFocus />}
+        {(p) => (
+          <Input
+            {...p}
+            value={name}
+            maxLength={60}
+            placeholder="Ví dụ: Ngân hàng chính"
+            onChange={(e) => setName(e.target.value)}
+            autoFocus
+          />
+        )}
       </Field>
-      <Field label="Loại tài khoản" error={firstError(all, "type")} hint={initial ? "Không đổi được loại khi tài khoản đã có lịch sử." : undefined}>
+      <Field
+        label="Loại tài khoản"
+        error={firstError(all, "type")}
+        hint={initial ? "Không đổi được loại khi tài khoản đã có lịch sử." : undefined}
+      >
         {(p) => (
           <NativeSelect
             {...p}
@@ -116,9 +162,21 @@ function AccountForm({
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Ngày số dư" error={firstError(all, "openingDate")}>
-          {(p) => <Input {...p} type="date" className="num" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />}
+          {(p) => (
+            <Input
+              {...p}
+              type="date"
+              className="num"
+              value={openingDate}
+              onChange={(e) => setOpeningDate(e.target.value)}
+            />
+          )}
         </Field>
-        <Field label={isCard ? "Dư nợ đầu (JPY)" : "Số dư đầu (JPY)"} error={firstError(all, "openingBalance")} hint={isCard ? "Nhập dư nợ, ví dụ 12000." : "Nhập số dư tại ngày bạn chọn."}>
+        <Field
+          label={isCard ? "Dư nợ đầu (JPY)" : "Số dư đầu (JPY)"}
+          error={firstError(all, "openingBalance")}
+          hint={isCard ? "Nhập dư nợ, ví dụ 12000." : "Nhập số dư tại ngày bạn chọn."}
+        >
           {(p) => <MoneyInput {...p} value={opening} onValueChange={setOpening} />}
         </Field>
       </div>
@@ -134,12 +192,19 @@ function AccountForm({
         />
         <span className="text-sm">
           <span className="block font-medium">Tính vào dòng tiền</span>
-          <span className="text-muted-foreground">Số dư tài khoản đang dùng được cộng vào số dư hiện tại khi bật.</span>
+          <span className="text-muted-foreground">
+            Số dư tài khoản đang dùng được cộng vào số dư hiện tại khi bật.
+          </span>
         </span>
       </label>
       <FormError message={form.formError} />
       <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-border bg-popover pt-3">
-        <Button type="button" variant="outline" onClick={onCancel} className="hidden sm:inline-flex">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCancel}
+          className="hidden sm:inline-flex"
+        >
           Hủy
         </Button>
         <Button type="submit" disabled={form.pending} className="flex-1 sm:ml-auto sm:flex-none">
@@ -192,13 +257,27 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem asChild className="min-h-11">
-          <Link href={transactionsHref({ time: { kind: "year", anchor: today }, accountId: a.id, back: "/tai-khoan" })}>Xem giao dịch</Link>
+          <Link
+            href={transactionsHref({
+              time: { kind: "year", anchor: today },
+              accountId: a.id,
+              back: "/tai-khoan",
+            })}
+          >
+            Xem giao dịch
+          </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem className="min-h-11" onSelect={() => open(a)}>Sửa</DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11" onSelect={() => open(a)}>
+          Sửa
+        </DropdownMenuItem>
         {a.archived ? (
-          <DropdownMenuItem className="min-h-11" onSelect={() => archive(a, false)}>Khôi phục</DropdownMenuItem>
+          <DropdownMenuItem className="min-h-11" onSelect={() => archive(a, false)}>
+            Khôi phục
+          </DropdownMenuItem>
         ) : (
-          <DropdownMenuItem className="min-h-11" onSelect={() => setArchiving(a)}>Lưu trữ</DropdownMenuItem>
+          <DropdownMenuItem className="min-h-11" onSelect={() => setArchiving(a)}>
+            Lưu trữ
+          </DropdownMenuItem>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -206,8 +285,14 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
 
   const balance = (a: AccountVM) => (
     <span className="flex flex-col items-end">
-      <span className={cn("num font-semibold", a.balance < 0 && "text-negative")}>{formatYen(a.balance)}</span>
-      {a.type === "credit_card" && a.balance < 0 ? <span className="num text-caption font-medium text-muted-foreground">Dư nợ {formatYen(-a.balance)}</span> : null}
+      <span className={cn("num font-semibold", a.balance < 0 && "text-negative")}>
+        {formatYen(a.balance)}
+      </span>
+      {a.type === "credit_card" && a.balance < 0 ? (
+        <span className="num text-caption font-medium text-muted-foreground">
+          Dư nợ {formatYen(-a.balance)}
+        </span>
+      ) : null}
     </span>
   );
 
@@ -238,14 +323,21 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
       </dl>
       <Tabs value={tab} onValueChange={(v) => setTab(v as "active" | "archived")}>
         <TabsList>
-          <TabsTrigger value="active" className="min-h-10 px-4">Đang dùng</TabsTrigger>
-          <TabsTrigger value="archived" className="min-h-10 px-4">Đã lưu trữ</TabsTrigger>
+          <TabsTrigger value="active" className="min-h-10 px-4">
+            Đang dùng
+          </TabsTrigger>
+          <TabsTrigger value="archived" className="min-h-10 px-4">
+            Đã lưu trữ
+          </TabsTrigger>
         </TabsList>
       </Tabs>
 
       {list.length === 0 ? (
         tab === "active" ? (
-          <EmptyState title="Chưa có tài khoản đang dùng." action={<Button onClick={() => open("new")}>Thêm tài khoản</Button>} />
+          <EmptyState
+            title="Chưa có tài khoản đang dùng."
+            action={<Button onClick={() => open("new")}>Thêm tài khoản</Button>}
+          />
         ) : (
           <EmptyState title="Chưa có tài khoản đã lưu trữ." />
         )
@@ -256,11 +348,21 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
               <caption className="sr-only">Danh sách tài khoản và số dư</caption>
               <thead className="bg-muted">
                 <tr>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold">Tên</th>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold">Loại</th>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold">Tính vào dòng tiền</th>
-                  <th scope="col" className="px-4 py-3 text-right font-semibold">Số dư</th>
-                  <th scope="col" className="w-14 px-2 py-3"><span className="sr-only">Thao tác</span></th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">
+                    Tên
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">
+                    Loại
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">
+                    Tính vào dòng tiền
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    Số dư
+                  </th>
+                  <th scope="col" className="w-14 px-2 py-3">
+                    <span className="sr-only">Thao tác</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -269,7 +371,11 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
                   return (
                     <tr key={a.id} className="border-t border-border">
                       <th scope="row" className="px-4 py-1 text-left font-medium">
-                        <button type="button" onClick={() => setDetail(a)} className="inline-flex min-h-11 items-center gap-2 underline-offset-4 hover:underline">
+                        <button
+                          type="button"
+                          onClick={() => setDetail(a)}
+                          className="inline-flex min-h-11 items-center gap-2 underline-offset-4 hover:underline"
+                        >
                           <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
                           {a.name}
                         </button>
@@ -287,7 +393,11 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
           <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card md:hidden">
             {list.map((a) => (
               <li key={a.id} className="flex items-center gap-2 py-1 pr-1 pl-3">
-                <button type="button" onClick={() => setDetail(a)} className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 text-left">
+                <button
+                  type="button"
+                  onClick={() => setDetail(a)}
+                  className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 text-left"
+                >
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{a.name}</span>
                     <span className="text-caption font-medium text-muted-foreground">
@@ -305,28 +415,58 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
       )}
 
       <Sheet open={detail !== null} onOpenChange={(o) => !o && setDetail(null)}>
-        <SheetContent side="right" className="w-full data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]">
+        <SheetContent
+          side="right"
+          className="w-full data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]"
+        >
           {detail ? (
             <>
               <SheetHeader className="border-b border-border pr-14">
                 <SheetTitle className="text-block font-[650]">{detail.name}</SheetTitle>
-                <SheetDescription>{ACCOUNT_TYPE_UI[detail.type].label}{detail.archived ? " · Đã lưu trữ" : ""}</SheetDescription>
+                <SheetDescription>
+                  {ACCOUNT_TYPE_UI[detail.type].label}
+                  {detail.archived ? " · Đã lưu trữ" : ""}
+                </SheetDescription>
               </SheetHeader>
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 px-4 text-sm">
-                <dt className="text-muted-foreground">Số dư đầu · {fmtDateFull(detail.openingDate)}</dt>
+                <dt className="text-muted-foreground">
+                  Số dư đầu · {fmtDateFull(detail.openingDate)}
+                </dt>
                 <dd className="num text-right">{formatYen(detail.openingBalance)}</dd>
                 <dt className="text-muted-foreground">Số dư hiện tại · {fmtDateFull(vm.asOf)}</dt>
                 <dd className="num text-right font-semibold">{formatYen(detail.balance)}</dd>
                 <dt className="text-muted-foreground">Số giao dịch</dt>
                 <dd className="num text-right">{detail.transactionCount}</dd>
                 <dt className="text-muted-foreground">Tính vào dòng tiền</dt>
-                <dd className="text-right">{detail.includeInCashflow ? <Badge variant="secondary">Có</Badge> : <Badge variant="outline">Không</Badge>}</dd>
+                <dd className="text-right">
+                  {detail.includeInCashflow ? (
+                    <Badge variant="secondary">Có</Badge>
+                  ) : (
+                    <Badge variant="outline">Không</Badge>
+                  )}
+                </dd>
               </dl>
               <div className="flex flex-wrap gap-2 px-4">
                 <Button asChild variant="outline">
-                  <Link href={transactionsHref({ time: { kind: "year", anchor: vm.asOf }, accountId: detail.id, back: "/tai-khoan" })}>Xem giao dịch</Link>
+                  <Link
+                    href={transactionsHref({
+                      time: { kind: "year", anchor: vm.asOf },
+                      accountId: detail.id,
+                      back: "/tai-khoan",
+                    })}
+                  >
+                    Xem giao dịch
+                  </Link>
                 </Button>
-                <Button onClick={() => { const a = detail; setDetail(null); open(a); }}>Sửa</Button>
+                <Button
+                  onClick={() => {
+                    const a = detail;
+                    setDetail(null);
+                    open(a);
+                  }}
+                >
+                  Sửa
+                </Button>
               </div>
             </>
           ) : null}
@@ -334,10 +474,17 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
       </Sheet>
 
       <Sheet open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
-        <SheetContent side="right" className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]">
+        <SheetContent
+          side="right"
+          className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]"
+        >
           <SheetHeader className="border-b border-border pr-14">
-            <SheetTitle className="text-block font-[650]">{editing === "new" ? "Thêm tài khoản" : "Sửa tài khoản"}</SheetTitle>
-            <SheetDescription className="sr-only">Tên, loại, số dư đầu và phạm vi dòng tiền</SheetDescription>
+            <SheetTitle className="text-block font-[650]">
+              {editing === "new" ? "Thêm tài khoản" : "Sửa tài khoản"}
+            </SheetTitle>
+            <SheetDescription className="sr-only">
+              Tên, loại, số dư đầu và phạm vi dòng tiền
+            </SheetDescription>
           </SheetHeader>
           {editing ? (
             <AccountForm
@@ -367,9 +514,13 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
         {archiving ? (
           <>
             <p>Lịch sử vẫn xem được. {archiving.name} sẽ thôi xuất hiện khi tạo giao dịch mới.</p>
-            {archiving.includeInCashflow ? <p className="font-semibold">Tài khoản này sẽ rời phạm vi tính dòng tiền.</p> : null}
+            {archiving.includeInCashflow ? (
+              <p className="font-semibold">Tài khoản này sẽ rời phạm vi tính dòng tiền.</p>
+            ) : null}
             {archiving.pendingPlannedCount > 0 ? (
-              <p className="font-semibold">Kiểm tra {archiving.pendingPlannedCount} khoản kế hoạch dùng tài khoản này.</p>
+              <p className="font-semibold">
+                Kiểm tra {archiving.pendingPlannedCount} khoản kế hoạch dùng tài khoản này.
+              </p>
             ) : null}
           </>
         ) : null}
@@ -377,4 +528,3 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
     </div>
   );
 }
-

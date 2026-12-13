@@ -48,7 +48,8 @@ export function BalanceChartCard({
         <>
           {rangeNote ? <span className="block">{rangeNote}</span> : null}
           <span className="num">
-            Thấp nhất {fmtDate(lowest.date, today)} · {formatYen(lowest.balance)}. Ngày lương {fmtDate(nextPayday, today)}.
+            Thấp nhất {fmtDate(lowest.date, today)} · {formatYen(lowest.balance)}. Ngày lương{" "}
+            {fmtDate(nextPayday, today)}.
           </span>
         </>
       }

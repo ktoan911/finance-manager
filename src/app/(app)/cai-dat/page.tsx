@@ -11,5 +11,10 @@ export const metadata: Metadata = { title: "Cài đặt" };
 export default async function SettingsPage() {
   await requireOwner();
   const vm = await getSettings();
-  return <SettingsView vm={vm} actions={{ updateSettings, createCategory, updateCategory, archiveCategory }} />;
+  return (
+    <SettingsView
+      vm={vm}
+      actions={{ updateSettings, createCategory, updateCategory, archiveCategory }}
+    />
+  );
 }

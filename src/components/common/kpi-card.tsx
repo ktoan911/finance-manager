@@ -33,7 +33,12 @@ export function KpiCard({
         className,
       )}
     >
-      <h2 className={cn("text-sm font-semibold", primary ? "text-accent-foreground" : "text-muted-foreground")}>
+      <h2
+        className={cn(
+          "text-sm font-semibold",
+          primary ? "text-accent-foreground" : "text-muted-foreground",
+        )}
+      >
         {label}
       </h2>
       <div

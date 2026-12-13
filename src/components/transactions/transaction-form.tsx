@@ -20,7 +20,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
-import { firstError, focusFirstInvalid, useActionForm, type FieldErrors } from "@/hooks/use-action-form";
+import {
+  firstError,
+  focusFirstInvalid,
+  useActionForm,
+  type FieldErrors,
+} from "@/hooks/use-action-form";
 import { ACCOUNT_TYPE_UI, TRANSACTION_TYPE_ORDER, TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
 import { cn } from "@/lib/utils";
 
@@ -68,14 +73,17 @@ function initialState(initial: TransactionRowVM | undefined, today: LocalDate) {
     note: initial.note ?? "",
     splits:
       initial.splits.length > 0
-        ? initial.splits.map((s, i) => ({ key: i, categoryId: s.category.id, amount: String(s.amount) }))
+        ? initial.splits.map((s, i) => ({
+            key: i,
+            categoryId: s.category.id,
+            amount: String(s.amount),
+          }))
         : [{ key: 0, categoryId: "", amount: "" }],
     toAccountId: initial.toAccount?.id ?? "",
     fee: initial.fee ? String(initial.fee.amount) : "",
     feeCategoryId: initial.fee?.category.id ?? "",
     direction: (initial.type === "adjustment" && initial.amount < 0 ? "decrease" : "increase") as
-      | "increase"
-      | "decrease",
+      "increase" | "decrease",
   };
 }
 
@@ -110,13 +118,26 @@ export function TransactionForm({
   const formRef = useRef<HTMLFormElement>(null);
   const form = useActionForm();
 
-  const activeAccounts = accounts.filter((a) => !a.archived || a.id === initial?.account.id || a.id === initial?.toAccount?.id);
-  const expenseCategories = categories.filter((c) => c.kind === "expense" && (!c.archived || initial?.splits.some((s) => s.category.id === c.id)));
-  const incomeCategories = categories.filter((c) => c.kind === "income" && (!c.archived || initial?.splits.some((s) => s.category.id === c.id)));
+  const activeAccounts = accounts.filter(
+    (a) => !a.archived || a.id === initial?.account.id || a.id === initial?.toAccount?.id,
+  );
+  const expenseCategories = categories.filter(
+    (c) =>
+      c.kind === "expense" && (!c.archived || initial?.splits.some((s) => s.category.id === c.id)),
+  );
+  const incomeCategories = categories.filter(
+    (c) =>
+      c.kind === "income" && (!c.archived || initial?.splits.some((s) => s.category.id === c.id)),
+  );
   const lineCategories = state.type === "income" ? incomeCategories : expenseCategories;
 
-  const dirty = useMemo(() => JSON.stringify(state) !== JSON.stringify(initialState(initial, today)), [state, initial, today]);
-  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+  const dirty = useMemo(
+    () => JSON.stringify(state) !== JSON.stringify(initialState(initial, today)),
+    [state, initial, today],
+  );
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   const errors: FieldErrors = { ...form.fieldErrors, ...clientErrors };
   const err = (key: string) => firstError(errors, key);
@@ -131,7 +152,9 @@ export function TransactionForm({
 
   const total = readYen(state.amount);
   const multi = state.splits.length > 1;
-  const allocated = multi ? state.splits.reduce((sum, l) => sum + (readYen(l.amount) ?? 0), 0) : (total ?? 0);
+  const allocated = multi
+    ? state.splits.reduce((sum, l) => sum + (readYen(l.amount) ?? 0), 0)
+    : (total ?? 0);
   const diff = (total ?? 0) - allocated;
   const feeValue = readYen(state.fee);
   const typeLocked = (t: TransactionType) => {
@@ -166,11 +189,14 @@ export function TransactionForm({
     });
   };
   const setLine = (key: number, patch: Partial<SplitLine>) =>
-    setState((s) => ({ ...s, splits: s.splits.map((l) => (l.key === key ? { ...l, ...patch } : l)) }));
+    setState((s) => ({
+      ...s,
+      splits: s.splits.map((l) => (l.key === key ? { ...l, ...patch } : l)),
+    }));
 
   function validate(): FieldErrors {
     const e: FieldErrors = {};
-    const add = (k: string, m: string) => ((e[k] ??= []).push(m));
+    const add = (k: string, m: string) => (e[k] ??= []).push(m);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(state.date)) add("date", "Nhập ngày hợp lệ, ví dụ 13/12/2026.");
     if (state.type === "adjustment") {
       const m = moneyError(state.amount);
@@ -183,25 +209,33 @@ export function TransactionForm({
     if (state.type === "transfer") {
       if (!state.accountId) add("fromAccountId", "Chọn tài khoản đang dùng.");
       if (!state.toAccountId) add("toAccountId", "Chọn tài khoản đang dùng.");
-      if (state.accountId && state.accountId === state.toAccountId) add("toAccountId", "Chọn hai tài khoản khác nhau.");
+      if (state.accountId && state.accountId === state.toAccountId)
+        add("toAccountId", "Chọn hai tài khoản khác nhau.");
       if (state.fee.trim() !== "") {
         const fe = moneyError(state.fee, { allowZero: true });
         if (fe) add("fee.amount", "Nhập phí là số nguyên yên từ 0 trở lên.");
-        else if ((feeValue ?? 0) > 0 && !state.feeCategoryId) add("fee.categoryId", "Chọn danh mục cho khoản phí.");
+        else if ((feeValue ?? 0) > 0 && !state.feeCategoryId)
+          add("fee.categoryId", "Chọn danh mục cho khoản phí.");
       }
       return e;
     }
     if (!state.accountId) add("accountId", "Chọn tài khoản đang dùng.");
     state.splits.forEach((l, i) => {
       if (!l.categoryId) {
-        add(`splits.${i}.categoryId`, state.type === "refund" ? "Chọn danh mục chi nhận khoản hoàn tiền." : `Chọn danh mục cho dòng ${i + 1}.`);
+        add(
+          `splits.${i}.categoryId`,
+          state.type === "refund"
+            ? "Chọn danh mục chi nhận khoản hoàn tiền."
+            : `Chọn danh mục cho dòng ${i + 1}.`,
+        );
       }
       if (multi) {
         const lm = moneyError(l.amount);
         if (lm) add(`splits.${i}.amount`, lm);
       }
     });
-    if (multi && total !== null && diff !== 0) add("splits", "Tổng các dòng phải bằng số tiền giao dịch.");
+    if (multi && total !== null && diff !== 0)
+      add("splits", "Tổng các dòng phải bằng số tiền giao dịch.");
     return e;
   }
 
@@ -219,14 +253,40 @@ export function TransactionForm({
     const note = state.note.trim() || null;
     const result = await form.run<TransactionResult>(async (idempotencyKey) => {
       if (state.type === "transfer") {
-        const fee = (feeValue ?? 0) > 0 ? { amount: feeValue!, categoryId: state.feeCategoryId } : null;
-        const base = { date, fromAccountId: state.accountId, toAccountId: state.toAccountId, amount, fee, note };
-        return initial ? actions.updateTransfer({ id: initial.id, expectedUpdatedAt: initial.updatedAt, ...base }) : actions.createTransfer({ idempotencyKey, ...base });
+        const fee =
+          (feeValue ?? 0) > 0 ? { amount: feeValue!, categoryId: state.feeCategoryId } : null;
+        const base = {
+          date,
+          fromAccountId: state.accountId,
+          toAccountId: state.toAccountId,
+          amount,
+          fee,
+          note,
+        };
+        return initial
+          ? actions.updateTransfer({
+              id: initial.id,
+              expectedUpdatedAt: initial.updatedAt,
+              ...base,
+            })
+          : actions.createTransfer({ idempotencyKey, ...base });
       }
       if (state.type === "adjustment") {
         const signed = state.direction === "decrease" ? -amount : amount;
-        const base = { type: "adjustment" as const, date, accountId: state.accountId, amount: signed, note };
-        return initial ? actions.updateTransaction({ id: initial.id, expectedUpdatedAt: initial.updatedAt, ...base }) : actions.createTransaction({ idempotencyKey, ...base });
+        const base = {
+          type: "adjustment" as const,
+          date,
+          accountId: state.accountId,
+          amount: signed,
+          note,
+        };
+        return initial
+          ? actions.updateTransaction({
+              id: initial.id,
+              expectedUpdatedAt: initial.updatedAt,
+              ...base,
+            })
+          : actions.createTransaction({ idempotencyKey, ...base });
       }
       const splits = multi
         ? state.splits.map((l) => ({ categoryId: l.categoryId, amount: readYen(l.amount) ?? 0 }))
@@ -240,7 +300,13 @@ export function TransactionForm({
         merchant: state.merchant.trim() || null,
         note,
       };
-      return initial ? actions.updateTransaction({ id: initial.id, expectedUpdatedAt: initial.updatedAt, ...base }) : actions.createTransaction({ idempotencyKey, ...base });
+      return initial
+        ? actions.updateTransaction({
+            id: initial.id,
+            expectedUpdatedAt: initial.updatedAt,
+            ...base,
+          })
+        : actions.createTransaction({ idempotencyKey, ...base });
     });
     if (!result) return;
     if (result.ok) onSaved(result.data, mode);
@@ -259,7 +325,13 @@ export function TransactionForm({
   );
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-1 flex-col gap-5" aria-busy={form.pending}>
+    <form
+      ref={formRef}
+      onSubmit={onSubmit}
+      noValidate
+      className="flex flex-1 flex-col gap-5"
+      aria-busy={form.pending}
+    >
       {/* Loại giao dịch: nhóm nút (desktop) / danh sách chọn (mobile) dùng chung trạng thái */}
       <fieldset className="hidden sm:block">
         <legend className="mb-1.5 text-sm font-medium">Loại giao dịch</legend>
@@ -277,7 +349,9 @@ export function TransactionForm({
                 onClick={() => changeType(t)}
                 className={cn(
                   "inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium disabled:opacity-40",
-                  selected ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-muted",
+                  selected
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-input bg-card hover:bg-muted",
                 )}
               >
                 <Icon aria-hidden="true" className="size-4" />
@@ -289,7 +363,11 @@ export function TransactionForm({
       </fieldset>
       <Field label="Loại giao dịch" className="sm:hidden">
         {(p) => (
-          <NativeSelect {...p} value={state.type} onChange={(e) => changeType(e.target.value as TransactionType)}>
+          <NativeSelect
+            {...p}
+            value={state.type}
+            onChange={(e) => changeType(e.target.value as TransactionType)}
+          >
             {TRANSACTION_TYPE_ORDER.map((t) => (
               <option key={t} value={t} disabled={typeLocked(t)}>
                 {TRANSACTION_TYPE_UI[t].label}
@@ -300,12 +378,31 @@ export function TransactionForm({
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Số tiền (JPY)" error={err("amount")} hint={!err("amount") ? "Ví dụ: 1200 · Nhập số nguyên yên." : undefined}>
-          {(p) => <MoneyInput {...p} name="amount" value={state.amount} onValueChange={(v) => set("amount", v)} autoFocus />}
+        <Field
+          label="Số tiền (JPY)"
+          error={err("amount")}
+          hint={!err("amount") ? "Ví dụ: 1200 · Nhập số nguyên yên." : undefined}
+        >
+          {(p) => (
+            <MoneyInput
+              {...p}
+              name="amount"
+              value={state.amount}
+              onValueChange={(v) => set("amount", v)}
+              autoFocus
+            />
+          )}
         </Field>
         <Field label="Ngày giao dịch" error={err("date")}>
           {(p) => (
-            <Input {...p} type="date" name="date" value={state.date} onChange={(e) => set("date", e.target.value)} className="num" />
+            <Input
+              {...p}
+              type="date"
+              name="date"
+              value={state.date}
+              onChange={(e) => set("date", e.target.value)}
+              className="num"
+            />
           )}
         </Field>
       </div>
@@ -315,14 +412,26 @@ export function TransactionForm({
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Tài khoản" error={err("accountId")}>
               {(p) => (
-                <NativeSelect {...p} name="accountId" value={state.accountId} onChange={(e) => set("accountId", e.target.value)}>
+                <NativeSelect
+                  {...p}
+                  name="accountId"
+                  value={state.accountId}
+                  onChange={(e) => set("accountId", e.target.value)}
+                >
                   {accountOptions("Chọn tài khoản")}
                 </NativeSelect>
               )}
             </Field>
             <Field label="Cửa hàng (không bắt buộc)" error={err("merchant")}>
               {(p) => (
-                <Input {...p} name="merchant" value={state.merchant} maxLength={100} placeholder="Ví dụ: Quán cơm A" onChange={(e) => set("merchant", e.target.value)} />
+                <Input
+                  {...p}
+                  name="merchant"
+                  value={state.merchant}
+                  maxLength={100}
+                  placeholder="Ví dụ: Quán cơm A"
+                  onChange={(e) => set("merchant", e.target.value)}
+                />
               )}
             </Field>
           </div>
@@ -330,13 +439,29 @@ export function TransactionForm({
           <fieldset className="flex flex-col gap-3 rounded-xl border border-border p-3">
             <legend className="px-1 text-sm font-medium">Danh mục</legend>
             {state.type === "refund" ? (
-              <p className="text-caption font-medium text-muted-foreground">Giảm tiền đã chi của danh mục trong kỳ nhận lại.</p>
+              <p className="text-caption font-medium text-muted-foreground">
+                Giảm tiền đã chi của danh mục trong kỳ nhận lại.
+              </p>
             ) : null}
             {state.splits.map((line, i) => (
-              <div key={line.key} className={cn("grid items-start gap-2", multi ? "grid-cols-[1fr_8rem_auto]" : "grid-cols-1")}>
-                <Field label={multi ? `Danh mục dòng ${i + 1}` : "Danh mục"} labelClassName={cn(!multi && "sr-only")} error={err(`splits.${i}.categoryId`)}>
+              <div
+                key={line.key}
+                className={cn(
+                  "grid items-start gap-2",
+                  multi ? "grid-cols-[1fr_8rem_auto]" : "grid-cols-1",
+                )}
+              >
+                <Field
+                  label={multi ? `Danh mục dòng ${i + 1}` : "Danh mục"}
+                  labelClassName={cn(!multi && "sr-only")}
+                  error={err(`splits.${i}.categoryId`)}
+                >
                   {(p) => (
-                    <NativeSelect {...p} value={line.categoryId} onChange={(e) => setLine(line.key, { categoryId: e.target.value })}>
+                    <NativeSelect
+                      {...p}
+                      value={line.categoryId}
+                      onChange={(e) => setLine(line.key, { categoryId: e.target.value })}
+                    >
                       <option value="">Chọn danh mục</option>
                       {lineCategories.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -349,9 +474,22 @@ export function TransactionForm({
                 {multi ? (
                   <>
                     <Field label={`Số tiền dòng ${i + 1}`} error={err(`splits.${i}.amount`)}>
-                      {(p) => <MoneyInput {...p} value={line.amount} onValueChange={(v) => setLine(line.key, { amount: v })} />}
+                      {(p) => (
+                        <MoneyInput
+                          {...p}
+                          value={line.amount}
+                          onValueChange={(v) => setLine(line.key, { amount: v })}
+                        />
+                      )}
                     </Field>
-                    <Button type="button" variant="ghost" size="icon" className="mt-7" aria-label={`Xóa dòng ${i + 1}`} onClick={() => removeLine(line.key)}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="mt-7"
+                      aria-label={`Xóa dòng ${i + 1}`}
+                      onClick={() => removeLine(line.key)}
+                    >
                       <X aria-hidden="true" />
                     </Button>
                   </>
@@ -359,12 +497,22 @@ export function TransactionForm({
               </div>
             ))}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={addLine} disabled={state.splits.length >= 20}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={addLine}
+                disabled={state.splits.length >= 20}
+              >
                 <Plus aria-hidden="true" />
                 Tách thêm dòng
               </Button>
               {multi ? (
-                <p className="num text-sm font-medium" aria-live="polite" data-testid="split-summary">
+                <p
+                  className="num text-sm font-medium"
+                  aria-live="polite"
+                  data-testid="split-summary"
+                >
                   Đã chia {formatYen(allocated)}
                   {" · "}
                   {diff > 0 ? (
@@ -377,7 +525,9 @@ export function TransactionForm({
                 </p>
               ) : null}
             </div>
-            {err("splits") ? <p className="text-sm font-medium text-negative">{err("splits")}</p> : null}
+            {err("splits") ? (
+              <p className="text-sm font-medium text-negative">{err("splits")}</p>
+            ) : null}
           </fieldset>
         </>
       ) : null}
@@ -387,33 +537,57 @@ export function TransactionForm({
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Từ tài khoản" error={err("fromAccountId")}>
               {(p) => (
-                <NativeSelect {...p} name="fromAccountId" value={state.accountId} onChange={(e) => set("accountId", e.target.value)}>
+                <NativeSelect
+                  {...p}
+                  name="fromAccountId"
+                  value={state.accountId}
+                  onChange={(e) => set("accountId", e.target.value)}
+                >
                   {accountOptions("Chọn tài khoản")}
                 </NativeSelect>
               )}
             </Field>
             <Field label="Đến tài khoản" error={err("toAccountId")}>
               {(p) => (
-                <NativeSelect {...p} name="toAccountId" value={state.toAccountId} onChange={(e) => set("toAccountId", e.target.value)}>
+                <NativeSelect
+                  {...p}
+                  name="toAccountId"
+                  value={state.toAccountId}
+                  onChange={(e) => set("toAccountId", e.target.value)}
+                >
                   {accountOptions("Chọn tài khoản")}
                 </NativeSelect>
               )}
             </Field>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Phí chuyển (không bắt buộc)" error={err("fee.amount")} hint="Phí được ghi thành khoản chi riêng.">
-              {(p) => <MoneyInput {...p} value={state.fee} onValueChange={(v) => {
-                set("fee", v);
-                if (!state.feeCategoryId) {
-                  const feeCat = expenseCategories.find((c) => c.name === FEE_CATEGORY_NAME);
-                  if (feeCat) setState((s) => ({ ...s, fee: v, feeCategoryId: feeCat.id }));
-                }
-              }} />}
+            <Field
+              label="Phí chuyển (không bắt buộc)"
+              error={err("fee.amount")}
+              hint="Phí được ghi thành khoản chi riêng."
+            >
+              {(p) => (
+                <MoneyInput
+                  {...p}
+                  value={state.fee}
+                  onValueChange={(v) => {
+                    set("fee", v);
+                    if (!state.feeCategoryId) {
+                      const feeCat = expenseCategories.find((c) => c.name === FEE_CATEGORY_NAME);
+                      if (feeCat) setState((s) => ({ ...s, fee: v, feeCategoryId: feeCat.id }));
+                    }
+                  }}
+                />
+              )}
             </Field>
             {(feeValue ?? 0) > 0 ? (
               <Field label="Danh mục phí" error={err("fee.categoryId")}>
                 {(p) => (
-                  <NativeSelect {...p} value={state.feeCategoryId} onChange={(e) => set("feeCategoryId", e.target.value)}>
+                  <NativeSelect
+                    {...p}
+                    value={state.feeCategoryId}
+                    onChange={(e) => set("feeCategoryId", e.target.value)}
+                  >
                     <option value="">Chọn danh mục</option>
                     {expenseCategories.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -437,7 +611,12 @@ export function TransactionForm({
         <>
           <Field label="Tài khoản" error={err("accountId")}>
             {(p) => (
-              <NativeSelect {...p} name="accountId" value={state.accountId} onChange={(e) => set("accountId", e.target.value)}>
+              <NativeSelect
+                {...p}
+                name="accountId"
+                value={state.accountId}
+                onChange={(e) => set("accountId", e.target.value)}
+              >
                 {accountOptions("Chọn tài khoản")}
               </NativeSelect>
             )}
@@ -446,30 +625,63 @@ export function TransactionForm({
             <legend className="mb-1.5 text-sm font-medium">Hướng điều chỉnh</legend>
             <div className="grid grid-cols-2 gap-2">
               {(["increase", "decrease"] as const).map((d) => (
-                <label key={d} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium", state.direction === d ? "border-primary bg-accent" : "border-input bg-card")}>
-                  <input type="radio" name="direction" value={d} checked={state.direction === d} onChange={() => set("direction", d)} className="size-4 accent-[var(--primary)]" />
+                <label
+                  key={d}
+                  className={cn(
+                    "flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium",
+                    state.direction === d ? "border-primary bg-accent" : "border-input bg-card",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="direction"
+                    value={d}
+                    checked={state.direction === d}
+                    onChange={() => set("direction", d)}
+                    className="size-4 accent-[var(--primary)]"
+                  />
                   {d === "increase" ? "Tăng số dư" : "Giảm số dư"}
                 </label>
               ))}
             </div>
             <p className="mt-1.5 text-caption font-medium text-muted-foreground">
-              Số tiền sẽ cập nhật số dư tài khoản. Báo cáo chi tiêu giữ theo giao dịch thu, chi và hoàn tiền.
+              Số tiền sẽ cập nhật số dư tài khoản. Báo cáo chi tiêu giữ theo giao dịch thu, chi và
+              hoàn tiền.
             </p>
           </fieldset>
         </>
       ) : null}
 
       <Field label="Ghi chú (không bắt buộc)" error={err("note")}>
-        {(p) => <Input {...p} name="note" value={state.note} maxLength={500} placeholder="Ví dụ: Bữa trưa" onChange={(e) => set("note", e.target.value)} />}
+        {(p) => (
+          <Input
+            {...p}
+            name="note"
+            value={state.note}
+            maxLength={500}
+            placeholder="Ví dụ: Bữa trưa"
+            onChange={(e) => set("note", e.target.value)}
+          />
+        )}
       </Field>
 
       <FormError message={form.formError} />
 
       <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-border bg-popover pt-3 pb-[env(safe-area-inset-bottom)]">
-        <Button type="button" variant="outline" onClick={onCancel} className="hidden sm:inline-flex">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCancel}
+          className="hidden sm:inline-flex"
+        >
           Hủy
         </Button>
-        <Button type="submit" disabled={form.pending} className="flex-1 sm:ml-auto sm:flex-none" data-testid="submit-transaction">
+        <Button
+          type="submit"
+          disabled={form.pending}
+          className="flex-1 sm:ml-auto sm:flex-none"
+          data-testid="submit-transaction"
+        >
           {form.pending ? "Đang lưu…" : "Lưu giao dịch"}
         </Button>
       </div>

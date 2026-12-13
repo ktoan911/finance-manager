@@ -9,12 +9,21 @@ test.beforeEach(async ({ page }) => {
 test("Giao dịch: danh sách, bộ lọc trên URL, a11y", async ({ page }, info) => {
   await page.goto("/giao-dich");
   await expect(page.getByRole("heading", { level: 1, name: "Giao dịch" })).toBeVisible();
-  const list = info.project.name === "mobile" ? page.getByTestId("transactions-list") : page.getByTestId("transactions-table");
+  const list =
+    info.project.name === "mobile"
+      ? page.getByTestId("transactions-list")
+      : page.getByTestId("transactions-table");
   await expect(list).toBeVisible();
   await expectNoSeriousA11yViolations(page);
   if (info.project.name === "desktop") {
-    await page.getByRole("form", { name: "Bộ lọc" }).getByLabel("Loại giao dịch").selectOption("transfer");
-    await page.getByRole("form", { name: "Bộ lọc" }).getByRole("button", { name: "Áp dụng" }).click();
+    await page
+      .getByRole("form", { name: "Bộ lọc" })
+      .getByLabel("Loại giao dịch")
+      .selectOption("transfer");
+    await page
+      .getByRole("form", { name: "Bộ lọc" })
+      .getByRole("button", { name: "Áp dụng" })
+      .click();
     await expect(page).toHaveURL(/type=transfer/);
     await expect(page.getByRole("button", { name: /Gỡ bộ lọc Chuyển nội bộ/ })).toBeVisible();
   }
@@ -52,7 +61,10 @@ test("Giao dịch: thêm khoản chi bằng ngăn nhập nhanh", async ({ page }
 test("Giao dịch: xóa cần xác nhận, focus vào Hủy", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "Chạy một lần trên desktop");
   await page.goto("/giao-dich");
-  await page.getByRole("button", { name: /^Thao tác với / }).first().click();
+  await page
+    .getByRole("button", { name: /^Thao tác với / })
+    .first()
+    .click();
   await page.getByRole("menuitem", { name: "Xóa giao dịch" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Xóa giao dịch này?" });
   await expect(dialog).toBeVisible();

@@ -36,8 +36,16 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
   const back = pageHref("/", filter);
   const viewingPast = !rangeContains(vm.filter.range, today);
   const available = vm.headline.availableUntilPayday;
-  const spendTime = { kind: "custom" as const, start: vm.spending.range.start, endExclusive: vm.spending.range.endExclusive };
-  const budgetTime = { kind: "custom" as const, start: vm.budget.period.start, endExclusive: vm.budget.period.endExclusive };
+  const spendTime = {
+    kind: "custom" as const,
+    start: vm.spending.range.start,
+    endExclusive: vm.spending.range.endExclusive,
+  };
+  const budgetTime = {
+    kind: "custom" as const,
+    start: vm.budget.period.start,
+    endExclusive: vm.budget.period.endExclusive,
+  };
   const budgetLines = sortByUrgency(vm.budget.lines);
 
   return (
@@ -60,14 +68,18 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           testId="kpi-available"
           className="col-span-2 lg:col-span-6"
           label="Còn tiêu được đến kỳ lương"
-          value={<span className={cn(available < 0 && "text-negative")}>{formatYen(available)}</span>}
+          value={
+            <span className={cn(available < 0 && "text-negative")}>{formatYen(available)}</span>
+          }
           status={
             vm.shortfall ? (
               <span className="num font-semibold text-negative">
                 Thiếu {formatYen(vm.shortfall.amount)} ngày {fmtDate(vm.shortfall.date, today)}
                 {vm.shortfall.causes[0] ? (
                   <span className="block font-medium text-foreground">
-                    {vm.shortfall.causes[0].label} đến hạn ngày {fmtDate(vm.shortfall.causes[0].date, today)}, cần trả {formatYen(Math.abs(vm.shortfall.causes[0].amount))}.
+                    {vm.shortfall.causes[0].label} đến hạn ngày{" "}
+                    {fmtDate(vm.shortfall.causes[0].date, today)}, cần trả{" "}
+                    {formatYen(Math.abs(vm.shortfall.causes[0].amount))}.
                   </span>
                 ) : null}
               </span>
@@ -91,7 +103,15 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           className="col-span-1 lg:col-span-3"
           label="Số dư hiện tại"
           value={formatYen(vm.headline.currentBalance)}
-          caption={<span className="num">Tính đến {fmtDate(today, today)}<span className="hidden lg:inline">, trên các tài khoản đang dùng được chọn tính vào dòng tiền</span>.</span>}
+          caption={
+            <span className="num">
+              Tính đến {fmtDate(today, today)}
+              <span className="hidden lg:inline">
+                , trên các tài khoản đang dùng được chọn tính vào dòng tiền
+              </span>
+              .
+            </span>
+          }
           action={<TextLink href="/tai-khoan">Xem số dư theo tài khoản</TextLink>}
         />
         <KpiCard
@@ -99,7 +119,10 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           className="col-span-1 lg:col-span-3"
           label="Đã chi trong kỳ"
           value={
-            <Link href={transactionsHref({ time: spendTime, back })} className="underline-offset-4 hover:underline focus-visible:underline">
+            <Link
+              href={transactionsHref({ time: spendTime, back })}
+              className="underline-offset-4 hover:underline focus-visible:underline"
+            >
               {formatYen(vm.spending.thisPeriod.current)}
             </Link>
           }
@@ -110,8 +133,18 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
                 : `${vm.spending.thisPeriod.delta > 0 ? "Tăng" : "Giảm"} ${formatYen(Math.abs(vm.spending.thisPeriod.delta))} so với cùng mốc kỳ trước`}
             </span>
           }
-          caption={<span className="num">Tổng chi trừ hoàn tiền trong {fmtRange(vm.spending.range, today)}.<span className="hidden lg:inline"> Khoản trả thẻ và chuyển nội bộ không tính vào chi tiêu.</span></span>}
-          action={<TextLink href={transactionsHref({ time: spendTime, back })}>Xem giao dịch</TextLink>}
+          caption={
+            <span className="num">
+              Tổng chi trừ hoàn tiền trong {fmtRange(vm.spending.range, today)}.
+              <span className="hidden lg:inline">
+                {" "}
+                Khoản trả thẻ và chuyển nội bộ không tính vào chi tiêu.
+              </span>
+            </span>
+          }
+          action={
+            <TextLink href={transactionsHref({ time: spendTime, back })}>Xem giao dịch</TextLink>
+          }
         />
       </div>
 
@@ -122,7 +155,11 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
           today={today}
           nextPayday={vm.nextPayday}
           lowest={vm.headline.lowestProjected}
-          rangeNote={viewingPast ? `Thực tế ${fmtRange(vm.filter.range, today)} · Dự báo từ hôm nay đến ngày lương ${fmtDate(vm.nextPayday, today)}` : undefined}
+          rangeNote={
+            viewingPast
+              ? `Thực tế ${fmtRange(vm.filter.range, today)} · Dự báo từ hôm nay đến ngày lương ${fmtDate(vm.nextPayday, today)}`
+              : undefined
+          }
         />
         <ChartFrame
           title="Ngân sách theo danh mục"
@@ -146,7 +183,14 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
               className="p-4"
               title={`Chưa có ngân sách cho ${fmtRange(vm.budget.period, today)}.`}
               action={
-                <TextLink href={pageHref("/ngan-sach", { kind: ctx.defaultKind, anchor: vm.budget.period.start })}>Thiết lập ngân sách</TextLink>
+                <TextLink
+                  href={pageHref("/ngan-sach", {
+                    kind: ctx.defaultKind,
+                    anchor: vm.budget.period.start,
+                  })}
+                >
+                  Thiết lập ngân sách
+                </TextLink>
               }
             />
           ) : (
@@ -159,23 +203,38 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
       </div>
 
       {vm.advanceSummary ? (
-        <AdvanceSummaryLine summary={vm.advanceSummary} historyHref={`${pageHref("/ngan-sach", { kind: ctx.defaultKind, anchor: vm.budget.period.start })}&lich-su=1`} />
+        <AdvanceSummaryLine
+          summary={vm.advanceSummary}
+          historyHref={`${pageHref("/ngan-sach", { kind: ctx.defaultKind, anchor: vm.budget.period.start })}&lich-su=1`}
+        />
       ) : null}
 
       {vm.shortfall ? (
-        <Notice tone="negative" title={`Thiếu ${formatYen(vm.shortfall.amount)} ngày ${fmtDate(vm.shortfall.date, today)}`}
-          action={vm.shortfall.causes[0]?.plannedItemId ? <TextLink href={`/dong-tien?khoan=${vm.shortfall.causes[0].plannedItemId}`}>Xem {vm.shortfall.causes[0].label.toLowerCase()}</TextLink> : undefined}
+        <Notice
+          tone="negative"
+          title={`Thiếu ${formatYen(vm.shortfall.amount)} ngày ${fmtDate(vm.shortfall.date, today)}`}
+          action={
+            vm.shortfall.causes[0]?.plannedItemId ? (
+              <TextLink href={`/dong-tien?khoan=${vm.shortfall.causes[0].plannedItemId}`}>
+                Xem {vm.shortfall.causes[0].label.toLowerCase()}
+              </TextLink>
+            ) : undefined
+          }
         >
           {vm.shortfall.causes.map((c) => (
             <span key={`${c.label}-${c.date}`} className="num block">
-              {c.label} đến hạn ngày {fmtDate(c.date, today)}, cần trả {formatYen(Math.abs(c.amount))}.
+              {c.label} đến hạn ngày {fmtDate(c.date, today)}, cần trả{" "}
+              {formatYen(Math.abs(c.amount))}.
             </span>
           ))}
         </Notice>
       ) : null}
 
       <div className="grid items-start gap-4 lg:grid-cols-12 desk:gap-6">
-        <section aria-label="Sắp đến hạn" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-5 lg:p-5">
+        <section
+          aria-label="Sắp đến hạn"
+          className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-5 lg:p-5"
+        >
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="text-block font-[650] lg:text-block-lg">Sắp đến hạn</h2>
             <TextLink href="/dong-tien">Xem dòng tiền</TextLink>

@@ -15,17 +15,27 @@ const TONE_TEXT = {
  * Thanh ngang đã chi / hạn mức sau điều chỉnh: phần trong hạn mức `--chart-1`; phần vượt có
  * vạch phân cách, kẻ sọc, `--over-budget` và nhãn "Vượt ¥…" (charts.md).
  */
-export function BudgetBar({ line }: { line: Pick<BudgetLineVM, "adjustedLimit" | "spent" | "remaining"> }) {
+export function BudgetBar({
+  line,
+}: {
+  line: Pick<BudgetLineVM, "adjustedLimit" | "spent" | "remaining">;
+}) {
   const limit = Math.max(line.adjustedLimit, 0);
   const spent = Math.max(line.spent, 0);
   const scale = Math.max(limit, spent, 1);
   const within = Math.min(spent, limit);
   const over = Math.max(spent - limit, 0);
   return (
-    <div className="relative flex h-2.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
+    <div
+      className="relative flex h-2.5 w-full overflow-hidden rounded-full bg-muted"
+      aria-hidden="true"
+    >
       <div className="h-full bg-chart-1" style={{ width: `${(within / scale) * 100}%` }} />
       {over > 0 ? (
-        <div className="stripes-over h-full border-l-2 border-card" style={{ width: `${(over / scale) * 100}%` }} />
+        <div
+          className="stripes-over h-full border-l-2 border-card"
+          style={{ width: `${(over / scale) * 100}%` }}
+        />
       ) : null}
     </div>
   );
@@ -47,7 +57,9 @@ export function BudgetBarList({
           <li key={line.category.id} className="flex flex-col gap-1.5 py-2.5 first:pt-0 last:pb-0">
             <div className="flex items-baseline justify-between gap-2">
               <span className="truncate font-medium">{line.category.name}</span>
-              <span className={cn("num text-sm font-semibold", TONE_TEXT[status.tone])}>{status.text}</span>
+              <span className={cn("num text-sm font-semibold", TONE_TEXT[status.tone])}>
+                {status.text}
+              </span>
             </div>
             <BudgetBar line={line} />
             <p className="text-caption font-medium text-muted-foreground">
@@ -76,20 +88,34 @@ export function BudgetBarTable({ lines }: { lines: BudgetLineVM[] }) {
         <caption className="sr-only">Ngân sách theo danh mục</caption>
         <thead className="bg-muted">
           <tr>
-            <th scope="col" className="px-3 py-2 text-left font-semibold">Danh mục</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">Đã chi</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">Hạn mức sau điều chỉnh</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">Còn lại</th>
-            <th scope="col" className="px-3 py-2 text-left font-semibold">Trạng thái</th>
+            <th scope="col" className="px-3 py-2 text-left font-semibold">
+              Danh mục
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Đã chi
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Hạn mức sau điều chỉnh
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Còn lại
+            </th>
+            <th scope="col" className="px-3 py-2 text-left font-semibold">
+              Trạng thái
+            </th>
           </tr>
         </thead>
         <tbody>
           {lines.map((l) => (
             <tr key={l.category.id} className="border-t border-border">
-              <th scope="row" className="px-3 py-2 text-left font-medium">{l.category.name}</th>
+              <th scope="row" className="px-3 py-2 text-left font-medium">
+                {l.category.name}
+              </th>
               <td className="num px-3 py-2 text-right">{formatYen(l.spent)}</td>
               <td className="num px-3 py-2 text-right">{formatYen(l.adjustedLimit)}</td>
-              <td className={cn("num px-3 py-2 text-right", l.remaining < 0 && "text-over-budget")}>{formatYen(l.remaining)}</td>
+              <td className={cn("num px-3 py-2 text-right", l.remaining < 0 && "text-over-budget")}>
+                {formatYen(l.remaining)}
+              </td>
               <td className="px-3 py-2">{budgetStatusText(l).text}</td>
             </tr>
           ))}

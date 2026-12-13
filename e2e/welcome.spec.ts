@@ -8,7 +8,9 @@ test.beforeEach(async ({ page }) => {
 
 test("Chào mừng: ba bước thiết lập", async ({ page }) => {
   await page.goto("/chao-mung");
-  await expect(page.getByRole("heading", { level: 1, name: "Chào mừng đến Sổ Tiền" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Chào mừng đến Sổ Tiền" }),
+  ).toBeVisible();
   await expectNoSeriousA11yViolations(page);
   await page.getByTestId("start-setup").click();
 

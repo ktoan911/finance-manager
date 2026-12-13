@@ -6,7 +6,13 @@ import { toast } from "sonner";
 import type { AccountRef, CategoryRef, TransactionResult, TransactionRowVM } from "@/contracts";
 import { addDays, rangeContains, type DateRange, type LocalDate } from "@/domain/dates";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { transactionsHref } from "@/lib/ui/drilldown";
 import { TransactionForm, type TransactionActions } from "./transaction-form";
 
@@ -53,7 +59,12 @@ export function TransactionSheet({
       toast.success("Đã lưu. Giao dịch nằm ngoài bộ lọc hiện tại.", {
         action: {
           label: "Xem giao dịch",
-          onClick: () => router.push(transactionsHref({ time: { kind: "custom", start: date, endExclusive: addDays(date, 1) } })),
+          onClick: () =>
+            router.push(
+              transactionsHref({
+                time: { kind: "custom", start: date, endExclusive: addDays(date, 1) },
+              }),
+            ),
         },
       });
     } else {
@@ -94,7 +105,9 @@ export function TransactionSheet({
         >
           <SheetHeader className="border-b border-border pr-14">
             <SheetTitle className="text-block font-[650] lg:text-block-lg">{title}</SheetTitle>
-            <SheetDescription className="sr-only">Nhập số tiền, ngày, tài khoản và danh mục.</SheetDescription>
+            <SheetDescription className="sr-only">
+              Nhập số tiền, ngày, tài khoản và danh mục.
+            </SheetDescription>
           </SheetHeader>
           <div className="flex flex-1 flex-col p-4">
             {open ? (
@@ -107,7 +120,9 @@ export function TransactionSheet({
                 actions={actions}
                 onSaved={onSaved}
                 onCancel={requestClose}
-                onDirtyChange={(d) => (dirtyRef.current = d)}
+                onDirtyChange={(d) => {
+                  dirtyRef.current = d;
+                }}
               />
             ) : null}
           </div>

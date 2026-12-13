@@ -10,5 +10,11 @@ export const metadata: Metadata = { title: "Chào mừng" };
 export default async function WelcomePage() {
   await requireOwner();
   const status = await getAppStatus();
-  return <SetupWizard today={status.today} alreadyCompleted={status.onboardingCompleted} completeOnboarding={completeOnboarding} />;
+  return (
+    <SetupWizard
+      today={status.today}
+      alreadyCompleted={status.onboardingCompleted}
+      completeOnboarding={completeOnboarding}
+    />
+  );
 }

@@ -19,7 +19,12 @@ import { Input } from "@/components/ui/input";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput, moneyError, readYen } from "@/components/forms/money-input";
-import { firstError, focusFirstInvalid, useActionForm, type FieldErrors } from "@/hooks/use-action-form";
+import {
+  firstError,
+  focusFirstInvalid,
+  useActionForm,
+  type FieldErrors,
+} from "@/hooks/use-action-form";
 import { fmtRange } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 import type { BudgetActions } from "./budget-actions";
@@ -31,7 +36,10 @@ export interface BudgetContext {
 }
 
 /** Hàng ngân sách theo id (null = Chưa phân bổ). */
-function lineOf(vm: BudgetPeriodVM, categoryId: string | null): (BudgetLineAmounts & { name: string }) | null {
+function lineOf(
+  vm: BudgetPeriodVM,
+  categoryId: string | null,
+): (BudgetLineAmounts & { name: string }) | null {
   if (categoryId === null) return { ...vm.unassigned, name: UNASSIGNED_LABEL };
   const l = vm.lines.find((x) => x.category.id === categoryId);
   return l ? { ...l, name: l.category.name } : null;
@@ -65,7 +73,17 @@ function CategorySelect({
   );
 }
 
-function BeforeAfter({ label, before, after, note }: { label: string; before: number; after: number; note?: string }) {
+function BeforeAfter({
+  label,
+  before,
+  after,
+  note,
+}: {
+  label: string;
+  before: number;
+  after: number;
+  note?: string;
+}) {
   return (
     <div className="flex flex-col gap-0.5 rounded-lg bg-muted px-3 py-2">
       <span className="text-caption font-medium text-muted-foreground">{label}</span>
@@ -105,7 +123,15 @@ function DialogButtons({
       <Button type="button" variant="outline" onClick={onCancel} data-cancel disabled={pending}>
         {cancelLabel}
       </Button>
-      <Button type={type} onClick={onSubmit} disabled={pending} data-testid={testId} className={cn(destructive && "bg-destructive text-destructive-foreground hover:bg-destructive/90")}>
+      <Button
+        type={type}
+        onClick={onSubmit}
+        disabled={pending}
+        data-testid={testId}
+        className={cn(
+          destructive && "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+        )}
+      >
         {pending ? pendingLabel : submitLabel}
       </Button>
     </div>
@@ -184,7 +210,17 @@ export function TransferBudgetDialog({
   };
 
   return (
-    <ResponsiveDialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : close())} title={step === "form" ? "Chuyển ngân sách" : `Chuyển ${formatYen(value)} từ ${src?.name} sang ${dst?.name}?`} testId="transfer-budget-dialog" initialFocus={step === "confirm" ? "[data-cancel]" : undefined}>
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={(o) => (o ? onOpenChange(true) : close())}
+      title={
+        step === "form"
+          ? "Chuyển ngân sách"
+          : `Chuyển ${formatYen(value)} từ ${src?.name} sang ${dst?.name}?`
+      }
+      testId="transfer-budget-dialog"
+      initialFocus={step === "confirm" ? "[data-cancel]" : undefined}
+    >
       {step === "form" ? (
         <form
           ref={formRef}
@@ -210,13 +246,29 @@ export function TransferBudgetDialog({
               {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
             </Field>
             <Field label="Lý do" error={firstError(all, "reason")}>
-              {(p) => <Input {...p} value={reason} maxLength={200} placeholder="Ví dụ: Bù phần chi ăn ngoài" onChange={(e) => setReason(e.target.value)} />}
+              {(p) => (
+                <Input
+                  {...p}
+                  value={reason}
+                  maxLength={200}
+                  placeholder="Ví dụ: Bù phần chi ăn ngoài"
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              )}
             </Field>
           </div>
           {src && dst && value > 0 ? (
             <div className="grid gap-2 sm:grid-cols-2" aria-live="polite">
-              <BeforeAfter label={`Còn lại trước / sau · ${src.name}`} before={src.remaining} after={src.remaining - value} />
-              <BeforeAfter label={`Còn lại trước / sau · ${dst.name}`} before={dst.remaining} after={dst.remaining + value} />
+              <BeforeAfter
+                label={`Còn lại trước / sau · ${src.name}`}
+                before={src.remaining}
+                after={src.remaining - value}
+              />
+              <BeforeAfter
+                label={`Còn lại trước / sau · ${dst.name}`}
+                before={dst.remaining}
+                after={dst.remaining + value}
+              />
             </div>
           ) : null}
           <FormError message={form.formError} />
@@ -225,12 +277,20 @@ export function TransferBudgetDialog({
       ) : (
         <div className="flex flex-col gap-3 text-sm">
           <p className="num">
-            {src?.name} còn <strong>{formatYen((src?.remaining ?? 0) - value)}</strong>. {dst?.name} còn{" "}
-            <strong>{formatYen((dst?.remaining ?? 0) + value)}</strong>.
+            {src?.name} còn <strong>{formatYen((src?.remaining ?? 0) - value)}</strong>. {dst?.name}{" "}
+            còn <strong>{formatYen((dst?.remaining ?? 0) + value)}</strong>.
           </p>
-          <p className="text-muted-foreground">Số dư tài khoản giữ nguyên vì đây là chuyển phân bổ.</p>
+          <p className="text-muted-foreground">
+            Số dư tài khoản giữ nguyên vì đây là chuyển phân bổ.
+          </p>
           <FormError message={form.formError} />
-          <DialogButtons onCancel={() => setStep("form")} submitLabel="Xác nhận chuyển" pending={form.pending} type="button" onSubmit={submit} />
+          <DialogButtons
+            onCancel={() => setStep("form")}
+            submitLabel="Xác nhận chuyển"
+            pending={form.pending}
+            type="button"
+            onSubmit={submit}
+          />
         </div>
       )}
     </ResponsiveDialog>
@@ -283,8 +343,14 @@ export function AdvanceBudgetDialog({
   const value = readYen(amount) ?? 0;
   const sourceRange = sources.find((r) => r.start === fromPeriod) ?? sources[0]!;
   const sourceLabel = fmtRange(sourceRange, vm.today);
-  const srcName = decode(fromCat) === null ? UNASSIGNED_LABEL : (vm.lines.find((l) => l.category.id === decode(fromCat))?.category.name ?? "");
-  const dstName = decode(toCat) === null ? UNASSIGNED_LABEL : (vm.lines.find((l) => l.category.id === decode(toCat))?.category.name ?? "");
+  const srcName =
+    decode(fromCat) === null
+      ? UNASSIGNED_LABEL
+      : (vm.lines.find((l) => l.category.id === decode(fromCat))?.category.name ?? "");
+  const dstName =
+    decode(toCat) === null
+      ? UNASSIGNED_LABEL
+      : (vm.lines.find((l) => l.category.id === decode(toCat))?.category.name ?? "");
 
   const close = () => {
     onOpenChange(false);
@@ -307,13 +373,16 @@ export function AdvanceBudgetDialog({
   const runPreview = async (): Promise<BudgetEffectVM | null> => {
     setChecking(true);
     try {
-      const r: Result<BudgetMovementResult> = await actions.advanceBudget(input(form.idempotencyKey, true));
+      const r: Result<BudgetMovementResult> = await actions.advanceBudget(
+        input(form.idempotencyKey, true),
+      );
       if (!r.ok) {
         form.setFieldErrors(r.error.fieldErrors ?? {});
         form.setFormError(r.error.fieldErrors ? null : r.error.message);
         return null;
       }
-      const eff = r.data.effects.find((e) => e.periodStart === fromPeriod) ?? r.data.effects[0] ?? null;
+      const eff =
+        r.data.effects.find((e) => e.periodStart === fromPeriod) ?? r.data.effects[0] ?? null;
       setPreview(eff);
       return eff;
     } catch {
@@ -345,9 +414,13 @@ export function AdvanceBudgetDialog({
     const negative = eff && eff.remainingAfter < 0;
     if (negative && !fromShortage) {
       // Dữ liệu đổi trong lúc xác nhận: vẫn đã ghi; báo rõ thiếu hụt mới.
-      toast.warning(`Đã ứng ${formatYen(value)}. Kỳ ${sourceLabel} đang thiếu ${formatYen(-eff.remainingAfter)} ở ${srcName}.`);
+      toast.warning(
+        `Đã ứng ${formatYen(value)}. Kỳ ${sourceLabel} đang thiếu ${formatYen(-eff.remainingAfter)} ở ${srcName}.`,
+      );
     } else if (negative) {
-      toast.success(`Đã ứng ${formatYen(value)}. Kỳ ${sourceLabel} đang thiếu ${formatYen(-eff.remainingAfter)} ở ${srcName}.`);
+      toast.success(
+        `Đã ứng ${formatYen(value)}. Kỳ ${sourceLabel} đang thiếu ${formatYen(-eff.remainingAfter)} ở ${srcName}.`,
+      );
     } else {
       toast.success(`Đã ứng ${formatYen(value)} từ kỳ ${sourceLabel}.`);
     }
@@ -361,7 +434,13 @@ export function AdvanceBudgetDialog({
     <ResponsiveDialog
       open={open}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title={step === "shortage" ? "Kỳ nguồn sẽ thiếu ngân sách" : step === "confirm" ? `Ứng ${formatYen(value)} từ kỳ ${sourceLabel}?` : "Ứng kỳ sau"}
+      title={
+        step === "shortage"
+          ? "Kỳ nguồn sẽ thiếu ngân sách"
+          : step === "confirm"
+            ? `Ứng ${formatYen(value)} từ kỳ ${sourceLabel}?`
+            : "Ứng kỳ sau"
+      }
       testId="advance-budget-dialog"
       initialFocus={step === "form" ? undefined : "[data-cancel]"}
     >
@@ -381,12 +460,20 @@ export function AdvanceBudgetDialog({
           }}
         >
           <p className="num text-sm">
-            <span className="text-muted-foreground">Kỳ nhận</span> <strong>{fmtRange(vm.period, vm.today)}</strong>
+            <span className="text-muted-foreground">Kỳ nhận</span>{" "}
+            <strong>{fmtRange(vm.period, vm.today)}</strong>
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Kỳ nguồn" error={firstError(all, "fromPeriodStart")}>
               {(p) => (
-                <NativeSelect {...p} value={fromPeriod} onChange={(e) => { setFromPeriod(e.target.value); setPreview(null); }}>
+                <NativeSelect
+                  {...p}
+                  value={fromPeriod}
+                  onChange={(e) => {
+                    setFromPeriod(e.target.value);
+                    setPreview(null);
+                  }}
+                >
                   {sources.map((r) => (
                     <option key={r.start} value={r.start}>
                       {fmtRange(r, vm.today)}
@@ -396,16 +483,43 @@ export function AdvanceBudgetDialog({
               )}
             </Field>
             <Field label="Danh mục nguồn" error={firstError(all, "fromCategoryId")}>
-              {(p) => <CategorySelect {...p} vm={vm} value={fromCat} onChange={(v) => { setFromCat(v); setPreview(null); }} />}
+              {(p) => (
+                <CategorySelect
+                  {...p}
+                  vm={vm}
+                  value={fromCat}
+                  onChange={(v) => {
+                    setFromCat(v);
+                    setPreview(null);
+                  }}
+                />
+              )}
             </Field>
             <Field label="Danh mục nhận" error={firstError(all, "toCategoryId")}>
               {(p) => <CategorySelect {...p} vm={vm} value={toCat} onChange={setToCat} />}
             </Field>
             <Field label="Số tiền (JPY)" error={firstError(all, "amount")}>
-              {(p) => <MoneyInput {...p} value={amount} onValueChange={(v) => { setAmount(v); setPreview(null); }} />}
+              {(p) => (
+                <MoneyInput
+                  {...p}
+                  value={amount}
+                  onValueChange={(v) => {
+                    setAmount(v);
+                    setPreview(null);
+                  }}
+                />
+              )}
             </Field>
             <Field label="Lý do" className="sm:col-span-2" error={firstError(all, "reason")}>
-              {(p) => <Input {...p} value={reason} maxLength={200} placeholder="Ví dụ: Bù phần chi ăn ngoài" onChange={(e) => setReason(e.target.value)} />}
+              {(p) => (
+                <Input
+                  {...p}
+                  value={reason}
+                  maxLength={200}
+                  placeholder="Ví dụ: Bù phần chi ăn ngoài"
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              )}
             </Field>
           </div>
           {preview ? (
@@ -417,7 +531,13 @@ export function AdvanceBudgetDialog({
             />
           ) : null}
           <FormError message={form.formError} />
-          <DialogButtons onCancel={close} submitLabel={checking ? "Đang tính…" : "Xem trước"} pending={checking} pendingLabel="Đang tính…" testId="advance-preview" />
+          <DialogButtons
+            onCancel={close}
+            submitLabel={checking ? "Đang tính…" : "Xem trước"}
+            pending={checking}
+            pendingLabel="Đang tính…"
+            testId="advance-preview"
+          />
         </form>
       ) : step === "confirm" ? (
         <div className="flex flex-col gap-3 text-sm">
@@ -430,19 +550,26 @@ export function AdvanceBudgetDialog({
             />
           ) : null}
           <p className="num">
-            {srcName} còn <strong>{formatYen(remainingAfter)}</strong> sau khi ứng. {dstName} kỳ này nhận thêm{" "}
-            <strong>{formatYen(value)}</strong>.
+            {srcName} còn <strong>{formatYen(remainingAfter)}</strong> sau khi ứng. {dstName} kỳ này
+            nhận thêm <strong>{formatYen(value)}</strong>.
           </p>
           <FormError message={form.formError} />
-          <DialogButtons onCancel={() => setStep("form")} submitLabel="Xác nhận ứng" pending={form.pending} type="button" onSubmit={() => submit(false)} testId="advance-confirm" />
+          <DialogButtons
+            onCancel={() => setStep("form")}
+            submitLabel="Xác nhận ứng"
+            pending={form.pending}
+            type="button"
+            onSubmit={() => submit(false)}
+            testId="advance-confirm"
+          />
         </div>
       ) : (
         <div className="flex flex-col gap-3 text-sm" role="alert">
           <p className="flex gap-2 rounded-lg border border-negative/40 bg-negative-surface px-3 py-2 text-negative">
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span className="num">
-              {srcName} kỳ {sourceLabel} sẽ thiếu <strong>{formatYen(-remainingAfter)}</strong> sau khi ứng{" "}
-              <strong>{formatYen(value)}</strong>.
+              {srcName} kỳ {sourceLabel} sẽ thiếu <strong>{formatYen(-remainingAfter)}</strong> sau
+              khi ứng <strong>{formatYen(value)}</strong>.
             </span>
           </p>
           {preview ? (
@@ -454,7 +581,16 @@ export function AdvanceBudgetDialog({
             />
           ) : null}
           <FormError message={form.formError} />
-          <DialogButtons cancelLabel="Quay lại" onCancel={() => setStep("form")} submitLabel={`Vẫn ứng ${formatYen(value)}`} pending={form.pending} type="button" onSubmit={() => submit(true)} destructive testId="advance-confirm" />
+          <DialogButtons
+            cancelLabel="Quay lại"
+            onCancel={() => setStep("form")}
+            submitLabel={`Vẫn ứng ${formatYen(value)}`}
+            pending={form.pending}
+            type="button"
+            onSubmit={() => submit(true)}
+            destructive
+            testId="advance-confirm"
+          />
         </div>
       )}
     </ResponsiveDialog>
@@ -504,7 +640,12 @@ export function BaseLimitDialog({
             return;
           }
           setError(undefined);
-          const r = await form.run(() => actions.setBaseAllocations({ periodStart: vm.period.start, items: [{ categoryId, amount: value }] }));
+          const r = await form.run(() =>
+            actions.setBaseAllocations({
+              periodStart: vm.period.start,
+              items: [{ categoryId, amount: value }],
+            }),
+          );
           if (r?.ok) {
             toast.success("Đã lưu hạn mức cơ bản.");
             onOpenChange(false);
@@ -512,15 +653,27 @@ export function BaseLimitDialog({
           }
         }}
       >
-        <Field label="Hạn mức cơ bản (JPY)" hint="Ví dụ: 30000" error={error ?? firstError(form.fieldErrors, "items.0.amount")}>
+        <Field
+          label="Hạn mức cơ bản (JPY)"
+          hint="Ví dụ: 30000"
+          error={error ?? firstError(form.fieldErrors, "items.0.amount")}
+        >
           {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
         </Field>
         <div className="grid gap-2 sm:grid-cols-2" aria-live="polite">
-          <BeforeAfter label="Hạn mức sau điều chỉnh" before={line.adjustedLimit} after={line.adjustedLimit + delta} />
+          <BeforeAfter
+            label="Hạn mức sau điều chỉnh"
+            before={line.adjustedLimit}
+            after={line.adjustedLimit + delta}
+          />
           <BeforeAfter label="Còn lại" before={line.remaining} after={line.remaining + delta} />
         </div>
         <FormError message={form.formError} />
-        <DialogButtons onCancel={() => onOpenChange(false)} submitLabel="Lưu hạn mức" pending={form.pending} />
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          submitLabel="Lưu hạn mức"
+          pending={form.pending}
+        />
       </form>
     </ResponsiveDialog>
   );
@@ -562,7 +715,11 @@ export function AdjustBudgetDialog({
       description={
         <>
           Khoản điều chỉnh có lý do và được ghi vào lịch sử.
-          {closed ? <strong className="mt-1 block text-warning">Kỳ {fmtRange(vm.period, vm.today)} sẽ cần xem lại.</strong> : null}
+          {closed ? (
+            <strong className="mt-1 block text-warning">
+              Kỳ {fmtRange(vm.period, vm.today)} sẽ cần xem lại.
+            </strong>
+          ) : null}
         </>
       }
     >
@@ -574,7 +731,8 @@ export function AdjustBudgetDialog({
           e.preventDefault();
           const v: FieldErrors = {};
           if (!cat) v.categoryId = ["Chọn danh mục và nhập lý do."];
-          if (moneyError(amount)) v.delta = ["Chọn tăng hoặc giảm hạn mức và nhập số tiền lớn hơn 0."];
+          if (moneyError(amount))
+            v.delta = ["Chọn tăng hoặc giảm hạn mức và nhập số tiền lớn hơn 0."];
           if (!reason.trim()) v.reason = ["Chọn danh mục và nhập lý do."];
           setErrors(v);
           if (Object.keys(v).length) return focusFirstInvalid(formRef.current);
@@ -604,8 +762,20 @@ export function AdjustBudgetDialog({
           <legend className="mb-1.5 text-sm font-medium">Hướng điều chỉnh</legend>
           <div className="grid grid-cols-2 gap-2">
             {(["up", "down"] as const).map((d) => (
-              <label key={d} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium", direction === d ? "border-primary bg-accent" : "border-input bg-card")}>
-                <input type="radio" name="adjust-direction" checked={direction === d} onChange={() => setDirection(d)} className="size-4 accent-[var(--primary)]" />
+              <label
+                key={d}
+                className={cn(
+                  "flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium",
+                  direction === d ? "border-primary bg-accent" : "border-input bg-card",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="adjust-direction"
+                  checked={direction === d}
+                  onChange={() => setDirection(d)}
+                  className="size-4 accent-[var(--primary)]"
+                />
                 {d === "up" ? "Tăng hạn mức" : "Giảm hạn mức"}
               </label>
             ))}
@@ -616,17 +786,32 @@ export function AdjustBudgetDialog({
             {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
           </Field>
           <Field label="Lý do" error={firstError(all, "reason")}>
-            {(p) => <Input {...p} value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />}
+            {(p) => (
+              <Input
+                {...p}
+                value={reason}
+                maxLength={200}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            )}
           </Field>
         </div>
         {line && value > 0 ? (
           <div className="grid gap-2 sm:grid-cols-2" aria-live="polite">
-            <BeforeAfter label="Hạn mức sau điều chỉnh" before={line.adjustedLimit} after={line.adjustedLimit + delta} />
+            <BeforeAfter
+              label="Hạn mức sau điều chỉnh"
+              before={line.adjustedLimit}
+              after={line.adjustedLimit + delta}
+            />
             <BeforeAfter label="Còn lại" before={line.remaining} after={line.remaining + delta} />
           </div>
         ) : null}
         <FormError message={form.formError} />
-        <DialogButtons onCancel={() => onOpenChange(false)} submitLabel="Lưu điều chỉnh" pending={form.pending} />
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          submitLabel="Lưu điều chỉnh"
+          pending={form.pending}
+        />
       </form>
     </ResponsiveDialog>
   );

@@ -23,7 +23,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useQuickAdd } from "@/components/shell/quick-add-context";
 import { TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
 import { fmtDate, fmtDateFull } from "@/lib/ui/format";
@@ -72,7 +78,15 @@ function AmountCell({ t, filteredByAccount }: { t: TransactionRowVM; filteredByA
   );
 }
 
-function RowMenu({ t, onEdit, onDelete }: { t: TransactionRowVM; onEdit: () => void; onDelete: () => void }) {
+function RowMenu({
+  t,
+  onEdit,
+  onDelete,
+}: {
+  t: TransactionRowVM;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -81,7 +95,11 @@ function RowMenu({ t, onEdit, onDelete }: { t: TransactionRowVM; onEdit: () => v
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={onEdit} disabled={Boolean(t.feeOfTransactionId)} className="min-h-11">
+        <DropdownMenuItem
+          onSelect={onEdit}
+          disabled={Boolean(t.feeOfTransactionId)}
+          className="min-h-11"
+        >
           <Pencil aria-hidden="true" />
           Sửa giao dịch
         </DropdownMenuItem>
@@ -119,7 +137,9 @@ export function TransactionList({
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const filteredByAccount = Boolean(vm.query.accountId);
-  const hasFilters = Boolean(vm.query.accountId || vm.query.categoryId || vm.query.type || vm.query.q);
+  const hasFilters = Boolean(
+    vm.query.accountId || vm.query.categoryId || vm.query.type || vm.query.q,
+  );
   const { page, totalPages } = vm.pagination;
   const pageHref = (p: number) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -169,7 +189,8 @@ export function TransactionList({
       />
 
       <p className="text-sm text-muted-foreground" aria-live="polite">
-        <span className="num">{vm.pagination.totalItems}</span> giao dịch · Thu <span className="num font-medium text-foreground">{formatYen(vm.totals.income)}</span> · Chi{" "}
+        <span className="num">{vm.pagination.totalItems}</span> giao dịch · Thu{" "}
+        <span className="num font-medium text-foreground">{formatYen(vm.totals.income)}</span> · Chi{" "}
         <span className="num font-medium text-foreground">{formatYen(vm.totals.spending)}</span>
       </p>
 
@@ -179,11 +200,15 @@ export function TransactionList({
             title="Không có giao dịch khớp bộ lọc."
             action={
               <Button variant="outline" asChild>
-                <Link href={`${pathname}?${(() => {
-                  const p = new URLSearchParams(searchParams.toString());
-                  for (const k of ["account", "category", "type", "q", "page"]) p.delete(k);
-                  return p.toString();
-                })()}`}>Xóa bộ lọc</Link>
+                <Link
+                  href={`${pathname}?${(() => {
+                    const p = new URLSearchParams(searchParams.toString());
+                    for (const k of ["account", "category", "type", "q", "page"]) p.delete(k);
+                    return p.toString();
+                  })()}`}
+                >
+                  Xóa bộ lọc
+                </Link>
               </Button>
             }
           />
@@ -206,20 +231,38 @@ export function TransactionList({
               <caption className="sr-only">Danh sách giao dịch, mới nhất trước</caption>
               <thead className="bg-muted">
                 <tr>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold">Ngày</th>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold">Nội dung</th>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold">Tài khoản</th>
-                  <th scope="col" className="px-4 py-3 text-left font-semibold">Danh mục</th>
-                  <th scope="col" className="px-4 py-3 text-right font-semibold">Số tiền</th>
-                  <th scope="col" className="w-14 px-2 py-3"><span className="sr-only">Thao tác</span></th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">
+                    Ngày
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">
+                    Nội dung
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">
+                    Tài khoản
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">
+                    Danh mục
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    Số tiền
+                  </th>
+                  <th scope="col" className="w-14 px-2 py-3">
+                    <span className="sr-only">Thao tác</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {vm.items.map((t) => (
                   <tr key={t.id} className="border-t border-border">
-                    <td className="num px-4 py-1 text-muted-foreground">{fmtDate(t.date, today)}</td>
+                    <td className="num px-4 py-1 text-muted-foreground">
+                      {fmtDate(t.date, today)}
+                    </td>
                     <th scope="row" className="px-4 py-1 text-left font-medium">
-                      <button type="button" className="min-h-11 text-left underline-offset-4 hover:underline" onClick={() => setViewing(t)}>
+                      <button
+                        type="button"
+                        className="min-h-11 text-left underline-offset-4 hover:underline"
+                        onClick={() => setViewing(t)}
+                      >
                         {describeTransaction(t)}
                       </button>
                     </th>
@@ -241,11 +284,17 @@ export function TransactionList({
           <div className="flex flex-col gap-4 md:hidden" data-testid="transactions-list">
             {groups.map((g) => (
               <section key={g.date} aria-label={fmtDateFull(g.date)}>
-                <h2 className="num mb-1 text-caption font-semibold text-muted-foreground">{fmtDate(g.date, today)}</h2>
+                <h2 className="num mb-1 text-caption font-semibold text-muted-foreground">
+                  {fmtDate(g.date, today)}
+                </h2>
                 <ul className="divide-y divide-border rounded-xl border border-border bg-card">
                   {g.items.map((t) => (
                     <li key={t.id} className="flex items-center gap-2 py-1 pr-1 pl-3">
-                      <button type="button" onClick={() => setViewing(t)} className="flex min-h-12 min-w-0 flex-1 flex-col items-start text-left">
+                      <button
+                        type="button"
+                        onClick={() => setViewing(t)}
+                        className="flex min-h-12 min-w-0 flex-1 flex-col items-start text-left"
+                      >
                         <span className="flex w-full items-baseline justify-between gap-2">
                           <span className="truncate font-medium">{describeTransaction(t)}</span>
                           <AmountCell t={t} filteredByAccount={filteredByAccount} />
@@ -269,7 +318,9 @@ export function TransactionList({
                   <Link href={pageHref(page - 1)}>Trang trước</Link>
                 </Button>
               ) : (
-                <Button variant="outline" disabled>Trang trước</Button>
+                <Button variant="outline" disabled>
+                  Trang trước
+                </Button>
               )}
               <span className="num text-sm text-muted-foreground">
                 Trang {page}/{totalPages}
@@ -279,7 +330,9 @@ export function TransactionList({
                   <Link href={pageHref(page + 1)}>Trang sau</Link>
                 </Button>
               ) : (
-                <Button variant="outline" disabled>Trang sau</Button>
+                <Button variant="outline" disabled>
+                  Trang sau
+                </Button>
               )}
             </nav>
           ) : null}
@@ -292,7 +345,9 @@ export function TransactionList({
           {viewing ? (
             <>
               <DialogHeader>
-                <DialogTitle className="text-lg font-semibold">{describeTransaction(viewing)}</DialogTitle>
+                <DialogTitle className="text-lg font-semibold">
+                  {describeTransaction(viewing)}
+                </DialogTitle>
                 <DialogDescription className="num">
                   {TRANSACTION_TYPE_UI[viewing.type].label} · {fmtDateFull(viewing.date)}
                 </DialogDescription>
@@ -304,13 +359,19 @@ export function TransactionList({
                 <dd className="text-right">{accountText(viewing)}</dd>
                 {viewing.splits.map((s, i) => (
                   <div key={s.id} className="contents">
-                    <dt className="text-muted-foreground">{viewing.splits.length > 1 ? `Dòng ${i + 1} · ${s.category.name}` : s.category.name}</dt>
+                    <dt className="text-muted-foreground">
+                      {viewing.splits.length > 1
+                        ? `Dòng ${i + 1} · ${s.category.name}`
+                        : s.category.name}
+                    </dt>
                     <dd className="num text-right">{formatYen(s.amount)}</dd>
                   </div>
                 ))}
                 {viewing.fee ? (
                   <>
-                    <dt className="text-muted-foreground">Phí chuyển · {viewing.fee.category.name}</dt>
+                    <dt className="text-muted-foreground">
+                      Phí chuyển · {viewing.fee.category.name}
+                    </dt>
                     <dd className="num text-right">{formatYen(viewing.fee.amount)}</dd>
                   </>
                 ) : null}
@@ -328,12 +389,23 @@ export function TransactionList({
                 ) : null}
               </dl>
               <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" onClick={() => { setDeleting(viewing); setViewing(null); }}>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setDeleting(viewing);
+                    setViewing(null);
+                  }}
+                >
                   <Trash2 aria-hidden="true" />
                   Xóa giao dịch
                 </Button>
                 {!viewing.feeOfTransactionId ? (
-                  <Button onClick={() => { setEditing(viewing); setViewing(null); }}>
+                  <Button
+                    onClick={() => {
+                      setEditing(viewing);
+                      setViewing(null);
+                    }}
+                  >
                     <Pencil aria-hidden="true" />
                     Sửa giao dịch
                   </Button>
@@ -374,11 +446,20 @@ export function TransactionList({
         {deleting ? (
           <>
             <p className="num font-medium">
-              {describeTransaction(deleting)} · {fmtDateFull(deleting.date)} · {formatYen(deleting.amount)}
+              {describeTransaction(deleting)} · {fmtDateFull(deleting.date)} ·{" "}
+              {formatYen(deleting.amount)}
             </p>
             <p>Số dư, chi tiêu và ngân sách liên quan sẽ được tính lại.</p>
-            {deleting.fee ? <p className="font-semibold">Khoản phí {formatYen(deleting.fee.amount)} đi kèm cũng sẽ được xóa.</p> : null}
-            {deleting.inClosedPeriod ? <p className="font-semibold">Kỳ đã chốt chứa ngày {fmtDate(deleting.date, today)} sẽ cần xem lại.</p> : null}
+            {deleting.fee ? (
+              <p className="font-semibold">
+                Khoản phí {formatYen(deleting.fee.amount)} đi kèm cũng sẽ được xóa.
+              </p>
+            ) : null}
+            {deleting.inClosedPeriod ? (
+              <p className="font-semibold">
+                Kỳ đã chốt chứa ngày {fmtDate(deleting.date, today)} sẽ cần xem lại.
+              </p>
+            ) : null}
           </>
         ) : null}
       </ConfirmDialog>

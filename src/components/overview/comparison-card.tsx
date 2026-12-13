@@ -1,7 +1,10 @@
 "use client";
 
 import type { CategorySpendComparisonVM, DateRangeVM, TimeFilter } from "@/contracts";
-import { CategoryComparisonBars, CategoryComparisonTable } from "@/components/charts/category-comparison";
+import {
+  CategoryComparisonBars,
+  CategoryComparisonTable,
+} from "@/components/charts/category-comparison";
 import { ChartFrame, LegendSwatch } from "@/components/charts/chart-frame";
 import { transactionsHref } from "@/lib/ui/drilldown";
 
@@ -19,7 +22,11 @@ export function ComparisonCard({
   back: string;
   className?: string;
 }) {
-  const t = (r: DateRangeVM): TimeFilter => ({ kind: "custom", start: r.start, endExclusive: r.endExclusive });
+  const t = (r: DateRangeVM): TimeFilter => ({
+    kind: "custom",
+    start: r.start,
+    endExclusive: r.endExclusive,
+  });
   const noPrevious = items.length > 0 && items.every((c) => c.previous === 0);
   return (
     <ChartFrame
@@ -42,7 +49,11 @@ export function ComparisonCard({
         <p className="text-sm text-muted-foreground">Chưa có giao dịch trong khoảng này.</p>
       ) : (
         <>
-          {noPrevious ? <p className="text-sm text-muted-foreground">Chưa có dữ liệu kỳ trước cho {prevRange.label}.</p> : null}
+          {noPrevious ? (
+            <p className="text-sm text-muted-foreground">
+              Chưa có dữ liệu kỳ trước cho {prevRange.label}.
+            </p>
+          ) : null}
           <CategoryComparisonBars
             items={items}
             hrefThis={(id) => transactionsHref({ time: t(thisRange), categoryId: id, back })}

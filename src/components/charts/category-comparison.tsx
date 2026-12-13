@@ -38,7 +38,9 @@ export function CategoryComparisonBars({
         <div
           className={cn(
             "absolute inset-y-0 rounded-full",
-            kind === "this" ? "bg-chart-1" : "border-[1.5px] border-dashed border-chart-2 bg-chart-2/25",
+            kind === "this"
+              ? "bg-chart-1"
+              : "border-[1.5px] border-dashed border-chart-2 bg-chart-2/25",
           )}
           style={style}
         />
@@ -51,19 +53,32 @@ export function CategoryComparisonBars({
         <li key={c.category.id} className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between gap-2">
             <span className="truncate font-medium">{c.category.name}</span>
-            <span className={cn("num text-sm font-medium", c.delta > 0 ? "text-warning" : "text-muted-foreground")}>
+            <span
+              className={cn(
+                "num text-sm font-medium",
+                c.delta > 0 ? "text-warning" : "text-muted-foreground",
+              )}
+            >
               {deltaText(c)}
             </span>
           </div>
           <div className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-x-2 gap-y-0.5 text-caption font-medium">
             <span className="text-muted-foreground">Kỳ này</span>
             {bar(c.current, "this")}
-            <Link href={hrefThis(c.category.id)} className="num min-h-6 text-right underline-offset-4 hover:underline" aria-label={`${c.category.name} kỳ này ${formatYen(c.current)}, xem giao dịch`}>
+            <Link
+              href={hrefThis(c.category.id)}
+              className="num min-h-6 text-right underline-offset-4 hover:underline"
+              aria-label={`${c.category.name} kỳ này ${formatYen(c.current)}, xem giao dịch`}
+            >
               {formatYen(c.current)}
             </Link>
             <span className="text-muted-foreground">Kỳ trước</span>
             {bar(c.previous, "prev")}
-            <Link href={hrefPrev(c.category.id)} className="num min-h-6 text-right text-muted-foreground underline-offset-4 hover:underline" aria-label={`${c.category.name} kỳ trước ${formatYen(c.previous)}, xem giao dịch`}>
+            <Link
+              href={hrefPrev(c.category.id)}
+              className="num min-h-6 text-right text-muted-foreground underline-offset-4 hover:underline"
+              aria-label={`${c.category.name} kỳ trước ${formatYen(c.previous)}, xem giao dịch`}
+            >
               {formatYen(c.previous)}
             </Link>
           </div>
@@ -80,22 +95,34 @@ export function CategoryComparisonTable({ items }: { items: CategorySpendCompari
         <caption className="sr-only">Chi theo danh mục so với kỳ trước</caption>
         <thead className="bg-muted">
           <tr>
-            <th scope="col" className="px-3 py-2 text-left font-semibold">Danh mục</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">Chi kỳ này</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">Chi kỳ trước</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">Chênh lệch</th>
+            <th scope="col" className="px-3 py-2 text-left font-semibold">
+              Danh mục
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Chi kỳ này
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Chi kỳ trước
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Chênh lệch
+            </th>
           </tr>
         </thead>
         <tbody>
           {items.map((c) => (
             <tr key={c.category.id} className="border-t border-border">
-              <th scope="row" className="px-3 py-2 text-left font-medium">{c.category.name}</th>
+              <th scope="row" className="px-3 py-2 text-left font-medium">
+                {c.category.name}
+              </th>
               <td className="num px-3 py-2 text-right">{formatYen(c.current)}</td>
               <td className="num px-3 py-2 text-right">{formatYen(c.previous)}</td>
               <td className="num px-3 py-2 text-right">
                 {formatYen(c.delta, { sign: "always" })}
                 {c.deltaPct === null ? (
-                  <span className="block text-caption text-muted-foreground">— · Không có mẫu số để tính tỷ lệ.</span>
+                  <span className="block text-caption text-muted-foreground">
+                    — · Không có mẫu số để tính tỷ lệ.
+                  </span>
                 ) : null}
               </td>
             </tr>

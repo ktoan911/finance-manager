@@ -22,7 +22,12 @@ export interface BalanceRow {
  */
 export function buildBalanceRows(
   series: readonly BalancePointVM[],
-  opts: { today: LocalDate; nextPayday: LocalDate; lowestDate: LocalDate | null; milestones?: readonly CashflowMilestoneVM[] },
+  opts: {
+    today: LocalDate;
+    nextPayday: LocalDate;
+    lowestDate: LocalDate | null;
+    milestones?: readonly CashflowMilestoneVM[];
+  },
 ): BalanceRow[] {
   const byDate = new Map<LocalDate, BalanceRow>();
   const get = (date: LocalDate): BalanceRow => {
@@ -48,7 +53,12 @@ export function buildBalanceRows(
     if (p.kind === "actual") row.actual = p.balance;
     else row.forecast = p.balance;
     for (const e of p.events) {
-      if (!row.events.some((x) => x.label === e.label && x.amount === e.amount && x.plannedItemId === e.plannedItemId)) {
+      if (
+        !row.events.some(
+          (x) =>
+            x.label === e.label && x.amount === e.amount && x.plannedItemId === e.plannedItemId,
+        )
+      ) {
         row.events.push(e);
       }
       if (e.plannedItemId) row.hasDue = true;

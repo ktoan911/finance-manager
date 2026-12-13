@@ -38,7 +38,9 @@ export function Notice({
         <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
         <div className="min-w-0 text-sm">
           {title ? <p className="font-semibold">{title}</p> : null}
-          {children ? <div className={cn(title && "mt-0.5", "text-foreground")}>{children}</div> : null}
+          {children ? (
+            <div className={cn(title && "mt-0.5", "text-foreground")}>{children}</div>
+          ) : null}
         </div>
       </div>
       {action ? <div className="flex shrink-0 flex-wrap gap-2">{action}</div> : null}

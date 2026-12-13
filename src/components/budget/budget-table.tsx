@@ -27,13 +27,24 @@ const pair = (a: number, b: number) => (
   </span>
 );
 
-const TONE = { ok: "", warn: "text-warning", over: "text-over-budget", muted: "text-muted-foreground" } as const;
+const TONE = {
+  ok: "",
+  warn: "text-warning",
+  over: "text-over-budget",
+  muted: "text-muted-foreground",
+} as const;
 
-function Remaining({ line }: { line: Pick<BudgetLineAmounts, "adjustedLimit" | "spent" | "remaining"> }) {
+function Remaining({
+  line,
+}: {
+  line: Pick<BudgetLineAmounts, "adjustedLimit" | "spent" | "remaining">;
+}) {
   const status = budgetStatusText(line);
   return (
     <span className="flex flex-col items-end">
-      <span className={cn("num font-semibold", line.remaining < 0 && "text-over-budget")}>{formatYen(line.remaining)}</span>
+      <span className={cn("num font-semibold", line.remaining < 0 && "text-over-budget")}>
+        {formatYen(line.remaining)}
+      </span>
       {line.remaining < 0 || status.tone === "muted" ? (
         <span className={cn("text-caption font-semibold", TONE[status.tone])}>{status.text}</span>
       ) : null}
@@ -121,36 +132,70 @@ export function BudgetTable({
     <>
       <div className="hidden overflow-x-auto rounded-xl border border-border bg-card lg:block">
         <table className="w-full min-w-[960px] text-sm" data-testid="budget-table">
-          <caption className="sr-only">Ngân sách theo danh mục, các cột theo công thức hạn mức sau điều chỉnh</caption>
+          <caption className="sr-only">
+            Ngân sách theo danh mục, các cột theo công thức hạn mức sau điều chỉnh
+          </caption>
           <thead className="bg-muted">
             <tr>
-              <th scope="col" className="w-40 px-3 py-2 text-left font-semibold align-bottom">Danh mục</th>
-              <th scope="col" className={th}>Hạn mức cơ bản</th>
-              <th scope="col" className={th}>Điều chỉnh / Ngoại lệ</th>
-              <th scope="col" className={th}>Chuyển vào / ra</th>
-              <th scope="col" className={th}>Ứng / Phải bù</th>
-              <th scope="col" className={th}>Chuyển dư vào / ra</th>
-              <th scope="col" className={th}>Hạn mức sau điều chỉnh</th>
-              <th scope="col" className={th}>Đã chi</th>
-              <th scope="col" className={th}>Còn lại</th>
-              <th scope="col" className="w-14 px-2 py-2"><span className="sr-only">Thao tác</span></th>
+              <th scope="col" className="w-40 px-3 py-2 text-left font-semibold align-bottom">
+                Danh mục
+              </th>
+              <th scope="col" className={th}>
+                Hạn mức cơ bản
+              </th>
+              <th scope="col" className={th}>
+                Điều chỉnh / Ngoại lệ
+              </th>
+              <th scope="col" className={th}>
+                Chuyển vào / ra
+              </th>
+              <th scope="col" className={th}>
+                Ứng / Phải bù
+              </th>
+              <th scope="col" className={th}>
+                Chuyển dư vào / ra
+              </th>
+              <th scope="col" className={th}>
+                Hạn mức sau điều chỉnh
+              </th>
+              <th scope="col" className={th}>
+                Đã chi
+              </th>
+              <th scope="col" className={th}>
+                Còn lại
+              </th>
+              <th scope="col" className="w-14 px-2 py-2">
+                <span className="sr-only">Thao tác</span>
+              </th>
             </tr>
           </thead>
           <tbody>
             {lines.map((l) => (
-              <tr key={l.category.id} className={cn("border-t border-border", l.remaining < 0 && "bg-over-budget-surface/60")}>
+              <tr
+                key={l.category.id}
+                className={cn(
+                  "border-t border-border",
+                  l.remaining < 0 && "bg-over-budget-surface/60",
+                )}
+              >
                 <th scope="row" className="px-3 py-2 text-left font-medium">
                   {l.category.name}
                   <BudgetBar line={l} />
                 </th>
                 <td className={td}>{formatYen(l.base)}</td>
-                <td className={td}>{formatYen(l.adjustments, { sign: l.adjustments > 0 ? "always" : "auto" })}</td>
+                <td className={td}>
+                  {formatYen(l.adjustments, { sign: l.adjustments > 0 ? "always" : "auto" })}
+                </td>
                 <td className={td}>{pair(l.transferIn, l.transferOut)}</td>
                 <td className={td}>{pair(l.advanceIn, l.advanceOut)}</td>
                 <td className={td}>{pair(l.rolloverIn, l.rolloverOut)}</td>
                 <td className={cn(td, "font-semibold")}>{formatYen(l.adjustedLimit)}</td>
                 <td className={td}>
-                  <Link href={spentHref(l.category.id)} className="underline-offset-4 hover:underline focus-visible:underline" aria-label={`Đã chi ${l.category.name} ${formatYen(l.spent)}, xem giao dịch`}>
+                  <Link
+                    href={spentHref(l.category.id)}
+                    className="underline-offset-4 hover:underline focus-visible:underline"
+                    aria-label={`Đã chi ${l.category.name} ${formatYen(l.spent)}, xem giao dịch`}
+                  >
                     {formatYen(l.spent)}
                   </Link>
                 </td>
@@ -158,28 +203,51 @@ export function BudgetTable({
                   <Remaining line={l} />
                 </td>
                 <td className="px-2 py-1 text-right">
-                  <RowMenu name={l.category.name} closed={closed} preview={preview} onAction={(a) => onAction(a, l.category.id)} spentHref={spentHref(l.category.id)} />
+                  <RowMenu
+                    name={l.category.name}
+                    closed={closed}
+                    preview={preview}
+                    onAction={(a) => onAction(a, l.category.id)}
+                    spentHref={spentHref(l.category.id)}
+                  />
                 </td>
               </tr>
             ))}
             <tr className="border-t border-border bg-muted/40" data-testid="budget-unassigned">
-              <th scope="row" className="px-3 py-2 text-left font-medium">Chưa phân bổ</th>
+              <th scope="row" className="px-3 py-2 text-left font-medium">
+                Chưa phân bổ
+              </th>
               <td className={td}>{formatYen(unassigned.base)}</td>
-              <td className={td}>{formatYen(unassigned.adjustments, { sign: unassigned.adjustments > 0 ? "always" : "auto" })}</td>
+              <td className={td}>
+                {formatYen(unassigned.adjustments, {
+                  sign: unassigned.adjustments > 0 ? "always" : "auto",
+                })}
+              </td>
               <td className={td}>{pair(unassigned.transferIn, unassigned.transferOut)}</td>
               <td className={td}>{pair(unassigned.advanceIn, unassigned.advanceOut)}</td>
               <td className={td}>{pair(unassigned.rolloverIn, unassigned.rolloverOut)}</td>
               <td className={cn(td, "font-semibold")}>{formatYen(unassigned.adjustedLimit)}</td>
               <td className={cn(td, "text-muted-foreground")}>—</td>
-              <td className={cn(td, "font-semibold", unassigned.remaining < 0 && "text-over-budget")}>{formatYen(unassigned.remaining)}</td>
+              <td
+                className={cn(td, "font-semibold", unassigned.remaining < 0 && "text-over-budget")}
+              >
+                {formatYen(unassigned.remaining)}
+              </td>
               <td className="px-2 py-1 text-right">
-                <RowMenu name="Chưa phân bổ" closed={closed} preview={preview} onAction={(a) => onAction(a, null)} />
+                <RowMenu
+                  name="Chưa phân bổ"
+                  closed={closed}
+                  preview={preview}
+                  onAction={(a) => onAction(a, null)}
+                />
               </td>
             </tr>
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-border font-semibold">
-              <th scope="row" className="px-3 py-2 text-left">Tổng danh mục</th>
+              <th scope="row" className="px-3 py-2 text-left">
+                Tổng danh mục
+              </th>
               <td className={td}>{formatYen(totals.base)}</td>
               <td className={td}>{formatYen(totals.adjustments)}</td>
               <td className={td}>{pair(totals.transferIn, totals.transferOut)}</td>
@@ -187,7 +255,9 @@ export function BudgetTable({
               <td className={td}>{pair(totals.rolloverIn, totals.rolloverOut)}</td>
               <td className={td}>{formatYen(totals.adjustedLimit)}</td>
               <td className={td}>{formatYen(totals.spent)}</td>
-              <td className={cn(td, totals.remaining < 0 && "text-over-budget")}>{formatYen(totals.remaining)}</td>
+              <td className={cn(td, totals.remaining < 0 && "text-over-budget")}>
+                {formatYen(totals.remaining)}
+              </td>
               <td />
             </tr>
           </tfoot>
@@ -196,19 +266,44 @@ export function BudgetTable({
 
       {/* < 1024 px: danh sách mở rộng, cùng thứ tự và mọi trường của bảng */}
       <ul className="flex flex-col gap-3 lg:hidden" data-testid="budget-list">
-        {[...lines.map((l) => ({ key: l.category.id, name: l.category.name, line: l as BudgetLineAmounts, categoryId: l.category.id as string | null })),
-          { key: "__unassigned", name: "Chưa phân bổ", line: unassigned as BudgetLineAmounts, categoryId: null }].map(({ key, name, line, categoryId }) => {
+        {[
+          ...lines.map((l) => ({
+            key: l.category.id,
+            name: l.category.name,
+            line: l as BudgetLineAmounts,
+            categoryId: l.category.id as string | null,
+          })),
+          {
+            key: "__unassigned",
+            name: "Chưa phân bổ",
+            line: unassigned as BudgetLineAmounts,
+            categoryId: null,
+          },
+        ].map(({ key, name, line, categoryId }) => {
           const expanded = open[key] ?? false;
           const detailsId = `budget-details-${key}`;
           return (
-            <li key={key} className={cn("rounded-xl border border-border bg-card p-3", line.remaining < 0 && "border-over-budget/50")}>
+            <li
+              key={key}
+              className={cn(
+                "rounded-xl border border-border bg-card p-3",
+                line.remaining < 0 && "border-over-budget/50",
+              )}
+            >
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
                     <h3 className="truncate font-semibold">{name}</h3>
                     <span className="text-sm text-muted-foreground">
                       Còn lại{" "}
-                      <span className={cn("num font-semibold text-foreground", line.remaining < 0 && "text-over-budget")}>{formatYen(line.remaining)}</span>
+                      <span
+                        className={cn(
+                          "num font-semibold text-foreground",
+                          line.remaining < 0 && "text-over-budget",
+                        )}
+                      >
+                        {formatYen(line.remaining)}
+                      </span>
                     </span>
                   </div>
                   {categoryId ? (
@@ -218,16 +313,29 @@ export function BudgetTable({
                       </div>
                       <p className="num text-sm">
                         Đã chi{" "}
-                        <Link href={spentHref(categoryId)} className="font-semibold underline-offset-4 hover:underline">
+                        <Link
+                          href={spentHref(categoryId)}
+                          className="font-semibold underline-offset-4 hover:underline"
+                        >
                           {formatYen(line.spent)}
                         </Link>{" "}
                         / {formatYen(line.adjustedLimit)}
-                        {line.remaining < 0 ? <span className="ml-2 font-semibold text-over-budget">Vượt {formatYen(-line.remaining)}</span> : null}
+                        {line.remaining < 0 ? (
+                          <span className="ml-2 font-semibold text-over-budget">
+                            Vượt {formatYen(-line.remaining)}
+                          </span>
+                        ) : null}
                       </p>
                     </>
                   ) : null}
                 </div>
-                <RowMenu name={name} closed={closed} preview={preview} onAction={(a) => onAction(a, categoryId)} spentHref={categoryId ? spentHref(categoryId) : undefined} />
+                <RowMenu
+                  name={name}
+                  closed={closed}
+                  preview={preview}
+                  onAction={(a) => onAction(a, categoryId)}
+                  spentHref={categoryId ? spentHref(categoryId) : undefined}
+                />
               </div>
               <Button
                 type="button"
@@ -241,7 +349,11 @@ export function BudgetTable({
                 Xem phân bổ
                 {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
               </Button>
-              <dl id={detailsId} hidden={!expanded} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 pt-1 text-sm">
+              <dl
+                id={detailsId}
+                hidden={!expanded}
+                className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 pt-1 text-sm"
+              >
                 <dt className="text-muted-foreground">Hạn mức cơ bản</dt>
                 <dd className="num text-right">{formatYen(line.base)}</dd>
                 <dt className="text-muted-foreground">Điều chỉnh / Ngoại lệ</dt>

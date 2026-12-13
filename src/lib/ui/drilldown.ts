@@ -11,7 +11,8 @@ export const BACK_PARAM = "back";
 
 /** Chỉ chấp nhận đường dẫn nội bộ ("/…", không "//"), tránh mở chuyển hướng ra ngoài. */
 export function safeBackHref(value: string | undefined | null): string | null {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return null;
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\"))
+    return null;
   return value;
 }
 

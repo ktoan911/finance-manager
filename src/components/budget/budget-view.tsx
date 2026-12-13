@@ -19,7 +19,13 @@ import {
   TransferBudgetDialog,
   type BudgetContext,
 } from "./budget-dialogs";
-import { AdvanceSummaryLine, BudgetSetupPanel, ClosePeriodDialog, HistoryDialog, ReviewFlagBanner } from "./budget-panels";
+import {
+  AdvanceSummaryLine,
+  BudgetSetupPanel,
+  ClosePeriodDialog,
+  HistoryDialog,
+  ReviewFlagBanner,
+} from "./budget-panels";
 import { BudgetTable, type BudgetRowAction } from "./budget-table";
 
 type OpenDialog =
@@ -53,8 +59,13 @@ export function BudgetView({
   const closed = vm.period.status === "closed";
   const notCreated = vm.period.status === "not_created";
   const back = `${pathname}?${searchParams.toString()}`;
-  const periodTime = { kind: "custom" as const, start: vm.period.start, endExclusive: vm.period.endExclusive };
-  const spentHref = (categoryId: string) => transactionsHref({ time: periodTime, categoryId, back });
+  const periodTime = {
+    kind: "custom" as const,
+    start: vm.period.start,
+    endExclusive: vm.period.endExclusive,
+  };
+  const spentHref = (categoryId: string) =>
+    transactionsHref({ time: periodTime, categoryId, back });
 
   const open = (d: OpenDialog) => {
     setDialogKey((k) => k + 1);
@@ -78,12 +89,22 @@ export function BudgetView({
         actions={
           <>
             {!notCreated && !closed ? (
-              <Button type="button" variant="outline" onClick={() => open({ kind: "close" })} className="hidden sm:inline-flex">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => open({ kind: "close" })}
+                className="hidden sm:inline-flex"
+              >
                 <LockKeyhole aria-hidden="true" />
                 Chốt kỳ
               </Button>
             ) : null}
-            <Button type="button" variant="outline" onClick={() => open({ kind: "history" })} disabled={notCreated}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => open({ kind: "history" })}
+              disabled={notCreated}
+            >
               <History aria-hidden="true" />
               Lịch sử
             </Button>
@@ -112,7 +133,10 @@ export function BudgetView({
         ) : null}
       </div>
 
-      <ReviewFlagBanner ctx={ctx} onCreateAdjustment={(flagIds) => open({ kind: "adjust", flagIds })} />
+      <ReviewFlagBanner
+        ctx={ctx}
+        onCreateAdjustment={(flagIds) => open({ kind: "adjust", flagIds })}
+      />
       {notCreated ? <BudgetSetupPanel ctx={ctx} /> : null}
       {extraWarnings.map((w) => (
         <Notice key={`${w.code}-${w.categoryId}`} tone="warning" title={w.message}>
@@ -130,22 +154,42 @@ export function BudgetView({
         onAction={onRowAction}
       />
 
-      {vm.advanceSummary ? <AdvanceSummaryLine summary={vm.advanceSummary} onOpenHistory={() => open({ kind: "history" })} /> : null}
+      {vm.advanceSummary ? (
+        <AdvanceSummaryLine
+          summary={vm.advanceSummary}
+          onOpenHistory={() => open({ kind: "history" })}
+        />
+      ) : null}
 
       {!notCreated && !closed ? (
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => open({ kind: "transfer" })} data-testid="open-transfer-budget">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => open({ kind: "transfer" })}
+            data-testid="open-transfer-budget"
+          >
             <ArrowLeftRight aria-hidden="true" />
             Chuyển ngân sách
           </Button>
-          <Button type="button" variant="outline" onClick={() => open({ kind: "advance", categoryId: null })} data-testid="open-advance">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => open({ kind: "advance", categoryId: null })}
+            data-testid="open-advance"
+          >
             <CalendarClock aria-hidden="true" />
             Ứng kỳ sau
           </Button>
           <Button type="button" variant="outline" onClick={() => open({ kind: "adjust" })}>
             Điều chỉnh hạn mức
           </Button>
-          <Button type="button" variant="outline" onClick={() => open({ kind: "close" })} className="sm:hidden">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => open({ kind: "close" })}
+            className="sm:hidden"
+          >
             <LockKeyhole aria-hidden="true" />
             Chốt kỳ
           </Button>
@@ -159,22 +203,59 @@ export function BudgetView({
       ) : null}
 
       <p className="text-caption font-medium text-muted-foreground">
-        Hạn mức sau điều chỉnh = Hạn mức cơ bản + điều chỉnh + chuyển vào − chuyển ra + ứng − phải bù + chuyển dư vào − chuyển dư ra. Còn lại = Hạn mức sau điều chỉnh − đã chi.
+        Hạn mức sau điều chỉnh = Hạn mức cơ bản + điều chỉnh + chuyển vào − chuyển ra + ứng − phải
+        bù + chuyển dư vào − chuyển dư ra. Còn lại = Hạn mức sau điều chỉnh − đã chi.
       </p>
 
       {dialog?.kind === "transfer" ? (
-        <TransferBudgetDialog key={dialogKey} ctx={ctx} open onOpenChange={close} initialFrom={dialog.from} initialTo={dialog.to} />
+        <TransferBudgetDialog
+          key={dialogKey}
+          ctx={ctx}
+          open
+          onOpenChange={close}
+          initialFrom={dialog.from}
+          initialTo={dialog.to}
+        />
       ) : null}
       {dialog?.kind === "advance" ? (
-        <AdvanceBudgetDialog key={dialogKey} ctx={ctx} open onOpenChange={close} initialCategoryId={dialog.categoryId} />
+        <AdvanceBudgetDialog
+          key={dialogKey}
+          ctx={ctx}
+          open
+          onOpenChange={close}
+          initialCategoryId={dialog.categoryId}
+        />
       ) : null}
-      {dialog?.kind === "base" ? <BaseLimitDialog key={dialogKey} ctx={ctx} open onOpenChange={close} categoryId={dialog.categoryId} /> : null}
+      {dialog?.kind === "base" ? (
+        <BaseLimitDialog
+          key={dialogKey}
+          ctx={ctx}
+          open
+          onOpenChange={close}
+          categoryId={dialog.categoryId}
+        />
+      ) : null}
       {dialog?.kind === "adjust" ? (
-        <AdjustBudgetDialog key={dialogKey} ctx={ctx} open onOpenChange={close} categoryId={dialog.categoryId} resolvesReviewFlagIds={dialog.flagIds} />
+        <AdjustBudgetDialog
+          key={dialogKey}
+          ctx={ctx}
+          open
+          onOpenChange={close}
+          categoryId={dialog.categoryId}
+          resolvesReviewFlagIds={dialog.flagIds}
+        />
       ) : null}
-      {dialog?.kind === "history" ? <HistoryDialog key={dialogKey} ctx={ctx} open onOpenChange={close} /> : null}
+      {dialog?.kind === "history" ? (
+        <HistoryDialog key={dialogKey} ctx={ctx} open onOpenChange={close} />
+      ) : null}
       {dialog?.kind === "close" ? (
-        <ClosePeriodDialog key={dialogKey} ctx={ctx} open onOpenChange={close} onCoverShortfall={(categoryId) => open({ kind: "transfer", to: categoryId })} />
+        <ClosePeriodDialog
+          key={dialogKey}
+          ctx={ctx}
+          open
+          onOpenChange={close}
+          onCoverShortfall={(categoryId) => open({ kind: "transfer", to: categoryId })}
+        />
       ) : null}
     </div>
   );

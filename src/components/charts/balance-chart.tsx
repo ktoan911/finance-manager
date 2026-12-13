@@ -101,9 +101,17 @@ export function BalanceChart({
 }) {
   const paydayInData = rows.some((r) => r.date === nextPayday);
   return (
-    <div className={cn("h-60 w-full lg:h-80", className)} aria-hidden="true" data-testid="balance-chart">
+    <div
+      className={cn("h-60 w-full lg:h-80", className)}
+      aria-hidden="true"
+      data-testid="balance-chart"
+    >
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={rows} margin={{ top: 24, right: 12, bottom: 0, left: 4 }} accessibilityLayer={false}>
+        <ComposedChart
+          data={rows}
+          margin={{ top: 24, right: 12, bottom: 0, left: 4 }}
+          accessibilityLayer={false}
+        >
           <CartesianGrid stroke="var(--border)" vertical={false} />
           <XAxis
             dataKey="date"
@@ -138,7 +146,12 @@ export function BalanceChart({
             />
           ) : null}
           {selectedDate ? (
-            <ReferenceLine x={selectedDate} stroke="var(--forecast)" strokeDasharray="2 3" strokeWidth={1} />
+            <ReferenceLine
+              x={selectedDate}
+              stroke="var(--forecast)"
+              strokeDasharray="2 3"
+              strokeWidth={1}
+            />
           ) : null}
           <Tooltip
             cursor={{ stroke: "var(--input)", strokeWidth: 1 }}
@@ -207,7 +220,9 @@ export function BalanceLegend({ showDue = true }: { showDue?: boolean }) {
     <>
       <LegendSwatch label="Thực tế" color={COLOR_ACTUAL} />
       <LegendSwatch label="Dự báo" color={COLOR_FORECAST} dashed />
-      {showDue ? <LegendSwatch label="Ngày đến hạn" color={COLOR_FORECAST} shape="diamond" /> : null}
+      {showDue ? (
+        <LegendSwatch label="Ngày đến hạn" color={COLOR_FORECAST} shape="diamond" />
+      ) : null}
       <LegendSwatch label="Thấp nhất" color={COLOR_FORECAST} shape="circle" />
       <LegendSwatch label="Ngày lương" color="var(--foreground)" shape="vline" />
     </>
@@ -227,15 +242,28 @@ export function BalanceTable({
   selectedDate?: LocalDate | null;
 }) {
   return (
-    <div className="max-h-96 overflow-auto rounded-lg border border-border" tabIndex={0} role="region" aria-label="Bảng số dư theo ngày">
+    <div
+      className="max-h-96 overflow-auto rounded-lg border border-border"
+      tabIndex={0}
+      role="region"
+      aria-label="Bảng số dư theo ngày"
+    >
       <table className="w-full text-sm">
         <caption className="sr-only">Số dư cuối ngày thực tế và dự báo</caption>
         <thead className="sticky top-0 bg-muted">
           <tr className="text-left">
-            <th scope="col" className="px-3 py-2 font-semibold">Ngày</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">Thực tế</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">Dự báo</th>
-            <th scope="col" className="px-3 py-2 font-semibold">Mốc</th>
+            <th scope="col" className="px-3 py-2 font-semibold">
+              Ngày
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Thực tế
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Dự báo
+            </th>
+            <th scope="col" className="px-3 py-2 font-semibold">
+              Mốc
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -244,11 +272,18 @@ export function BalanceTable({
               r.isToday ? "Hôm nay" : null,
               r.isLowest ? "Thấp nhất" : null,
               r.isPayday ? "Ngày lương" : null,
-              ...r.events.map((e) => `${e.label} ${formatYen(e.amount, { sign: "always" })}${e.overdue ? " · Quá hạn" : ""}`),
+              ...r.events.map(
+                (e) =>
+                  `${e.label} ${formatYen(e.amount, { sign: "always" })}${e.overdue ? " · Quá hạn" : ""}`,
+              ),
             ].filter(Boolean);
             const selected = selectedDate === r.date;
             return (
-              <tr key={r.date} className={cn("border-t border-border", selected && "bg-forecast-surface")} aria-selected={onSelect ? selected : undefined}>
+              <tr
+                key={r.date}
+                className={cn("border-t border-border", selected && "bg-forecast-surface")}
+                aria-selected={onSelect ? selected : undefined}
+              >
                 <th scope="row" className="px-3 py-2 text-left font-medium">
                   {onSelect && r.forecast !== null ? (
                     <button
@@ -263,8 +298,15 @@ export function BalanceTable({
                     <span className="num">{fmtDate(r.date, today)}</span>
                   )}
                 </th>
-                <td className="num px-3 py-2 text-right">{r.actual === null ? "—" : formatYen(r.actual)}</td>
-                <td className={cn("num px-3 py-2 text-right", r.forecast !== null && r.forecast < 0 && "text-negative")}>
+                <td className="num px-3 py-2 text-right">
+                  {r.actual === null ? "—" : formatYen(r.actual)}
+                </td>
+                <td
+                  className={cn(
+                    "num px-3 py-2 text-right",
+                    r.forecast !== null && r.forecast < 0 && "text-negative",
+                  )}
+                >
                   {r.forecast === null ? "—" : formatYen(r.forecast)}
                 </td>
                 <td className="px-3 py-2 text-muted-foreground">{marks.join(" · ")}</td>

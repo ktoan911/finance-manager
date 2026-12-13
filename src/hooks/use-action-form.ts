@@ -37,36 +37,51 @@ export function useActionForm() {
    * Gọi `fn`; trả `Result` hoặc `null` khi đang gửi dở / lỗi chưa rõ kết quả.
    * Khi thành công, sinh khóa mới để lần gửi tiếp theo là thao tác mới.
    */
-  const run = useCallback(async <T,>(fn: (key: string) => Promise<Result<T>>): Promise<Result<T> | null> => {
-    if (inFlight.current) return null;
-    inFlight.current = true;
-    setPending(true);
-    setFormError(null);
-    try {
-      const result = await fn(idempotencyKey);
-      if (result.ok) {
-        setFieldErrors({});
-        setWarnings(result.warnings ?? []);
-        setKey(newKey());
-      } else {
-        setFieldErrors(result.error.fieldErrors ?? {});
-        const hasFieldErrors = Object.keys(result.error.fieldErrors ?? {}).some((k) => k !== "_form");
-        setFormError(
-          result.error.fieldErrors?._form?.[0] ?? (hasFieldErrors ? null : result.error.message),
-        );
+  const run = useCallback(
+    async <T>(fn: (key: string) => Promise<Result<T>>): Promise<Result<T> | null> => {
+      if (inFlight.current) return null;
+      inFlight.current = true;
+      setPending(true);
+      setFormError(null);
+      try {
+        const result = await fn(idempotencyKey);
+        if (result.ok) {
+          setFieldErrors({});
+          setWarnings(result.warnings ?? []);
+          setKey(newKey());
+        } else {
+          setFieldErrors(result.error.fieldErrors ?? {});
+          const hasFieldErrors = Object.keys(result.error.fieldErrors ?? {}).some(
+            (k) => k !== "_form",
+          );
+          setFormError(
+            result.error.fieldErrors?._form?.[0] ?? (hasFieldErrors ? null : result.error.message),
+          );
+        }
+        return result;
+      } catch {
+        // Không rõ máy chủ đã ghi hay chưa: giữ khóa để lần thử lại trả về kết quả gốc.
+        setFormError("Chưa xác nhận được kết quả. Thử lại để lấy trạng thái thao tác.");
+        return null;
+      } finally {
+        inFlight.current = false;
+        setPending(false);
       }
-      return result;
-    } catch {
-      // Không rõ máy chủ đã ghi hay chưa: giữ khóa để lần thử lại trả về kết quả gốc.
-      setFormError("Chưa xác nhận được kết quả. Thử lại để lấy trạng thái thao tác.");
-      return null;
-    } finally {
-      inFlight.current = false;
-      setPending(false);
-    }
-  }, [idempotencyKey]);
+    },
+    [idempotencyKey],
+  );
 
-  return { idempotencyKey, pending, fieldErrors, setFieldErrors, formError, setFormError, warnings, run, reset };
+  return {
+    idempotencyKey,
+    pending,
+    fieldErrors,
+    setFieldErrors,
+    formError,
+    setFormError,
+    warnings,
+    run,
+    reset,
+  };
 }
 
 /** Lỗi đầu tiên của một trường (khóa dạng `splits.0.amount`). */
