@@ -34,6 +34,8 @@ import type { DateRange, LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { yen, type Yen } from "@/domain/money";
 import {
+  budgetPeriodsUntil,
+  PlanningInputError,
   resolveIncomeBase,
   type BudgetMethodId,
   type ConflictResolution,
@@ -247,17 +249,28 @@ export interface TemplateContext {
   goalPeriods: Map<string, DateRange[]>;
 }
 
-/** Kỳ từ kỳ `from` tới kỳ chứa `due` (bao gồm), dùng mốc đã lưu nếu có (D4c). */
+/**
+ * Kỳ từ kỳ `from` tới kỳ chứa `due` (bao gồm) theo D4c (W2-5): kỳ đã lưu nếu có, nếu không thì
+ * lịch lương có hiệu lực (`resolveNextPeriod`), kể cả kỳ chuyển tiếp.
+ */
 export function periodsUntil(ds: DataSet, from: ResolvedPeriod, due: LocalDate): DateRange[] {
-  if (due < from.shape.start) return [];
-  const out: DateRange[] = [];
-  let cur = from;
-  for (let i = 0; i < 1200; i++) {
-    out.push({ start: cur.shape.start, endExclusive: cur.shape.endExclusive });
-    if (due < cur.shape.endExclusive) return out;
-    cur = resolveNextPeriod(ds, cur);
+  const resolved = new Map<string, ResolvedPeriod>([[from.shape.start, from]]);
+  const toRange = (r: ResolvedPeriod): DateRange => ({
+    start: r.shape.start,
+    endExclusive: r.shape.endExclusive,
+  });
+  try {
+    return budgetPeriodsUntil(toRange(from), due, (range) => {
+      const cur = resolved.get(range.start)!;
+      const nxt = resolveNextPeriod(ds, cur);
+      resolved.set(nxt.shape.start, nxt);
+      return toRange(nxt);
+    });
+  } catch (error) {
+    if (error instanceof PlanningInputError)
+      throw new DomainError("VALIDATION", "Hạn mục tiêu quá xa");
+    throw error;
   }
-  throw new DomainError("VALIDATION", "Hạn mục tiêu quá xa");
 }
 
 /** Dựng trạng thái kỳ chứa `anchor` (kỳ đã lưu hoặc xem trước D6a). Không ghi gì. */

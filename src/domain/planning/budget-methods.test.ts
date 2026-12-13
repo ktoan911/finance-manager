@@ -316,6 +316,31 @@ describe("sinking funds", () => {
     expect(budgetPeriodsUntil(month, "2027-02-28", "month", { payDay: 25 })).toHaveLength(3);
   });
 
+  it("W2-5: budgetPeriodsUntil follows a supplied next-period resolver (stored + transition)", () => {
+    const stored = [
+      makeRange("2026-11-25", "2026-12-25"),
+      makeRange("2026-12-25", "2027-01-25"),
+      makeRange("2027-01-25", "2027-02-10"),
+    ];
+    const next = (p: DateRange) =>
+      stored.find((x) => x.start === p.endExclusive) ??
+      makeRange(
+        p.endExclusive,
+        `2027-${String(Number(p.endExclusive.slice(5, 7)) + 1).padStart(2, "0")}-10` as never,
+      );
+    const list = budgetPeriodsUntil(stored[0]!, "2027-03-24", next);
+    expect(list.map((r) => r.start)).toEqual([
+      "2026-11-25",
+      "2026-12-25",
+      "2027-01-25",
+      "2027-02-10",
+      "2027-03-10",
+    ]);
+    expect(() =>
+      budgetPeriodsUntil(stored[0]!, "2027-03-24", () => makeRange("2030-01-01", "2030-02-01")),
+    ).toThrow(PlanningInputError);
+  });
+
   it("unknown goal is a programming error", () => {
     expect(() =>
       previewSinkingFunds(baseState(), { funds: [{ goalId: "nope", periods: periods3 }] }),

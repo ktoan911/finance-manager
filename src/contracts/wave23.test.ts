@@ -251,7 +251,13 @@ describe("wave 3 inputs", () => {
 describe("backup (D13.6)", () => {
   it("covers every business table of every schema file, minus documented exclusions", () => {
     const all = [...tableNames(schema), ...tableNames(planningSchema), ...tableNames(importSchema)];
-    const excluded = ["import_rows", "alert_events", "restore_runs", "ledger_reset_guard"];
+    const excluded = [
+      "import_rows",
+      "alert_events",
+      "restore_runs",
+      "ledger_reset_guard",
+      "currency_changes",
+    ];
     expect([...BACKUP_TABLES].sort()).toEqual(all.filter((t) => !excluded.includes(t)).sort());
     for (const authTable of tableNames(authSchema)) expect(BACKUP_TABLES).not.toContain(authTable);
   });

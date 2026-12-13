@@ -68,3 +68,7 @@ export const REVIEW_FLAG_REASONS = [
   "allocation_changed",
 ] as const;
 export type ReviewFlagReason = (typeof REVIEW_FLAG_REASONS)[number];
+
+/** D18: cách đổi đơn vị tiền khi đã có dữ liệu. */
+export const CURRENCY_CHANGE_MODES = ["relabel", "convert"] as const;
+export type CurrencyChangeMode = (typeof CURRENCY_CHANGE_MODES)[number];

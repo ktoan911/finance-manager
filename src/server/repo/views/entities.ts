@@ -293,6 +293,7 @@ export function settingsBlock(ds: Pick<CoreData, "settings">): SettingsVM["setti
     budgetMode: ds.settings.budgetMode,
     reserveAmount: yen(ds.settings.reserveAmount),
     forecastExtraDays: ds.settings.forecastExtraDays,
+    currency: ds.settings.currency,
     onboardingCompleted: ds.settings.onboardingCompleted,
   };
 }
@@ -334,7 +335,11 @@ export async function buildSettingsVM(
 }
 
 export function buildAppStatusVM(ds: Pick<CoreData, "settings">, today: LocalDate): AppStatusVM {
-  return { onboardingCompleted: ds.settings.onboardingCompleted, today };
+  return {
+    onboardingCompleted: ds.settings.onboardingCompleted,
+    currency: ds.settings.currency,
+    today,
+  };
 }
 
 export function plannedItemResult(
