@@ -23,6 +23,8 @@ export const PAGE_NAMES: Record<string, string> = {
   "/dong-tien": "Dòng tiền",
   "/tai-khoan": "Tài khoản",
   "/cai-dat": "Cài đặt",
+  "/bao-cao": "Báo cáo",
+  "/nguoi": "Chi hộ và chia tiền",
 };
 
 export function pageNameOf(href: string): string {

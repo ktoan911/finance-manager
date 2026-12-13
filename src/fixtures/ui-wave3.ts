@@ -22,7 +22,6 @@ import type {
   ImportProfileVM,
   PeopleBalancesVM,
   ReconcileDayVM,
-  ReconciliationQuery,
   ReconciliationRecordVM,
   ReconciliationVM,
   RefundStatusVM,
@@ -50,7 +49,11 @@ import {
   type SpendEntry,
   type SpendingGroupKey,
 } from "@/domain/reports";
+import type { z } from "zod";
+import { reconciliationQuerySchema } from "@/contracts/wave3";
 import { buildFixture, FX, type Fixture } from "./build-fixture";
+
+type ReconciliationQueryData = z.output<typeof reconciliationQuerySchema>;
 
 export interface Wave3FixtureContext {
   today: LocalDate;
@@ -415,7 +418,7 @@ function signedOn(t: Fixture["transactions"][number], accountId: string): number
 }
 
 export function buildReconciliationVM(
-  query: ReconciliationQuery,
+  query: ReconciliationQueryData,
   ctx: Wave3FixtureContext,
 ): ReconciliationVM {
   const fx = buildFixture(ctx.today);
