@@ -226,6 +226,15 @@ describe("card schedules and statements (D13.1, D13.3)", () => {
         .values({ ...schedule, effectiveFrom: "2027-01-01", paymentMonth: "same_month" }),
     );
     await rejects(
+      t.db.insert(plan.cardSchedules).values({
+        ...schedule,
+        effectiveFrom: "2027-01-01",
+        paymentMonth: "same_month",
+        closingDay: 28,
+        paymentDay: 31,
+      }),
+    );
+    await rejects(
       t.db
         .insert(plan.cardSchedules)
         .values({ ...schedule, effectiveFrom: "2027-01-01", paymentAccountId: "card" }),
@@ -272,7 +281,7 @@ describe("card schedules and statements (D13.1, D13.3)", () => {
     );
   });
 
-  it("payment allocations: positive, one row per (payment, statement)", async () => {
+  it("manual payment allocations: positive, one row per (payment, statement|opening)", async () => {
     await t.db
       .insert(plan.cardPaymentAllocations)
       .values({ paymentTransactionId: "pay", statementId: "st1", amount: 6_000 });
@@ -283,8 +292,14 @@ describe("card schedules and statements (D13.1, D13.3)", () => {
     );
     await rejects(
       t.exec(
-        "INSERT INTO card_payment_allocations (id, payment_transaction_id, statement_id, amount, is_manual, created_at, updated_at) VALUES ('x', 'pay', 'st1', 0.5, 0, 0, 0)",
+        "INSERT INTO card_payment_allocations (id, payment_transaction_id, statement_id, amount, created_at, updated_at) VALUES ('x', 'pay', 'st1', 0.5, 0, 0)",
       ),
+    );
+    await t.db
+      .insert(plan.cardPaymentAllocations)
+      .values({ paymentTransactionId: "pay", amount: 2_000 });
+    await rejects(
+      t.db.insert(plan.cardPaymentAllocations).values({ paymentTransactionId: "pay", amount: 1 }),
     );
   });
 });

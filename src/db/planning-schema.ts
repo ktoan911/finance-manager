@@ -247,7 +247,8 @@ export const recurringOccurrences = sqliteTable(
 // ---------------------------------------------------------------------------
 
 /**
- * Lịch thẻ có hiệu lực theo thời gian: bản có `effective_from` lớn nhất ≤ ngày đang xét thắng.
+ * Lịch thẻ có hiệu lực theo thời gian (= `CardScheduleVersion` của domain/planning): áp cho các kỳ
+ * có NGÀY CHỐT ≥ `effective_from`; bản đầu tiên ngoại suy cho quá khứ.
  * Đổi lịch chỉ sinh lại kế hoạch trả thẻ CHƯA khớp, ngày ≥ effective_from (D13.3).
  * Tài khoản phải là `credit_card` (kiểm ở tầng ghi + trigger đề xuất trong schema-changes).
  */
@@ -275,7 +276,7 @@ export const cardSchedules = sqliteTable(
     check("card_schedules_payment_month", enumCheck(t.paymentMonth, CARD_PAYMENT_MONTHS)),
     check(
       "card_schedules_same_month_after_close",
-      sql`${t.paymentMonth} = 'next_month' OR ${t.paymentDay} > ${t.closingDay}`,
+      sql`${t.paymentMonth} = 'next_month' OR (${t.closingDay} <= 27 AND ${t.paymentDay} > ${t.closingDay})`,
     ),
     check("card_schedules_distinct_accounts", sql`${t.cardAccountId} <> ${t.paymentAccountId}`),
     check("card_schedules_effective_from", realDateCheck(t.effectiveFrom)),
@@ -304,6 +305,8 @@ export const cardStatements = sqliteTable(
     statementCloseDate: date("statement_close_date").notNull(),
     /** Ngày trích theo lịch (đã dời cuối tháng). */
     paymentDueDate: date("payment_due_date").notNull(),
+    /** Kỳ đầu sau khi đổi lịch (độ dài có thể khác thường) — `StatementPeriod.transitional`. */
+    isTransitional: integer("is_transitional", { mode: "boolean" }).notNull().default(false),
     /** Người dùng sửa mốc trích của riêng kỳ này (lịch ngân hàng khác ngày tính được). */
     dueDateOverridden: integer("due_date_overridden", { mode: "boolean" }).notNull().default(false),
     status: text("status", { enum: CARD_STATEMENT_STATUSES }).notNull().default("open"),
@@ -328,6 +331,7 @@ export const cardStatements = sqliteTable(
     check("card_statements_due_after_close", sql`${t.paymentDueDate} > ${t.statementCloseDate}`),
     check("card_statements_status", enumCheck(t.status, CARD_STATEMENT_STATUSES)),
     check("card_statements_override_flag", boolCheck(t.dueDateOverridden)),
+    check("card_statements_transitional", boolCheck(t.isTransitional)),
     check("card_statements_closed_obligation", yenCheck(t.closedObligation)),
     check(
       "card_statements_closed_shape",
@@ -339,9 +343,11 @@ export const cardStatements = sqliteTable(
 );
 
 /**
- * Phân bổ một khoản trả (giao dịch `transfer` → thẻ) vào các kỳ sao kê: FIFO tự động cho kỳ cũ
- * nhất còn nợ, sửa tay được (`is_manual`). Σ phân bổ của một giao dịch ≤ số tiền giao dịch
- * (kiểm ở tầng ghi). Trả thẻ không chạm ngân sách/chi tiêu (D13.1).
+ * Phân bổ TAY một khoản trả (giao dịch `transfer` → thẻ) vào kỳ sao kê (= `ManualAllocation`).
+ * Phần còn lại được domain/planning `computeStatementObligations` phân FIFO mỗi lần tính, nên
+ * không lưu kết quả FIFO (tránh lệch khi giao dịch đổi). `statement_id` NULL = dư nợ đầu
+ * (`OPENING_KEY`). Σ phân tay của một giao dịch ≤ số tiền giao dịch (tầng ghi). Trả thẻ không chạm
+ * ngân sách/chi tiêu (D13.1).
  */
 export const cardPaymentAllocations = sqliteTable(
   "card_payment_allocations",
@@ -350,18 +356,19 @@ export const cardPaymentAllocations = sqliteTable(
     paymentTransactionId: text("payment_transaction_id")
       .notNull()
       .references(() => transactions.id, { onDelete: "cascade" }),
-    statementId: text("statement_id")
-      .notNull()
-      .references(() => cardStatements.id, { onDelete: "restrict" }),
+    statementId: text("statement_id").references(() => cardStatements.id, { onDelete: "restrict" }),
     amount: integer("amount").notNull(),
-    isManual: integer("is_manual", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
   },
   (t) => [
     check("card_payment_allocations_amount", positiveYenCheck(t.amount)),
-    check("card_payment_allocations_manual", boolCheck(t.isManual)),
-    unique("card_payment_allocations_payment_statement").on(t.paymentTransactionId, t.statementId),
+    uniqueIndex("card_payment_allocations_payment_statement")
+      .on(t.paymentTransactionId, t.statementId)
+      .where(sql`${t.statementId} IS NOT NULL`),
+    uniqueIndex("card_payment_allocations_payment_opening")
+      .on(t.paymentTransactionId)
+      .where(sql`${t.statementId} IS NULL`),
     index("card_payment_allocations_statement_idx").on(t.statementId),
   ],
 );
