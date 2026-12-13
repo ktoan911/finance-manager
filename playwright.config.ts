@@ -1,0 +1,99 @@
+import { existsSync } from "node:fs";
+import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * E2E Sổ Tiền (D10). Chạy `pnpm test:e2e`.
+ * - Dự án desktop (1440×900) và mobile (390×844) chạy trên `next dev` với đăng nhập dev (D8),
+ *   DB riêng `.data/e2e.db` và "bây giờ" cố định (`APP_FIXED_NOW`) để fixture xác định.
+ * - Dự án `prod-csp` chạy trên bản build (`next start`, NODE_ENV=production) để kiểm CSP nonce;
+ *   chỉ bật khi đã có `.next/BUILD_ID` (chạy `pnpm build` trước).
+ * - Ảnh chụp tài liệu: `SCREENSHOTS=1 pnpm test:e2e --grep @screenshots` → docs/screenshots/.
+ */
+const DEV_PORT = 3200;
+const PROD_PORT = 3201;
+const FIXED_NOW = "2026-12-13T03:00:00Z";
+const hasBuild = existsSync(".next/BUILD_ID");
+
+const commonEnv = {
+  TURSO_DATABASE_URL: "file:./.data/e2e.db",
+  TURSO_AUTH_TOKEN: "",
+  BETTER_AUTH_SECRET: "e2e-only-secret-not-for-production-0123456789",
+  GOOGLE_CLIENT_ID: "e2e-placeholder.apps.googleusercontent.com",
+  GOOGLE_CLIENT_SECRET: "e2e-placeholder",
+  OWNER_EMAIL: "owner@example.test",
+};
+
+const shared = {
+  locale: "vi-VN",
+  timezoneId: "Asia/Tokyo",
+};
+
+export default defineConfig({
+  testDir: "e2e",
+  outputDir: "test-results",
+  fullyParallel: false,
+  workers: 1,
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
+  use: {
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [
+    {
+      name: "desktop",
+      testIgnore: /csp\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], ...shared, baseURL: `http://localhost:${DEV_PORT}`, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+    },
+    {
+      name: "mobile",
+      testIgnore: /csp\.spec\.ts/,
+      use: {
+        ...devices["Desktop Chrome"],
+        ...shared,
+        baseURL: `http://localhost:${DEV_PORT}`,
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 1,
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    ...(hasBuild
+      ? [{ name: "prod-csp", testMatch: /csp\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...shared, baseURL: `http://localhost:${PROD_PORT}` } }]
+      : []),
+  ],
+  webServer: [
+    {
+      command: `pnpm db:migrate && pnpm exec next dev -p ${DEV_PORT}`,
+      url: `http://localhost:${DEV_PORT}/login`,
+      timeout: 180_000,
+      reuseExistingServer: !process.env.CI,
+      env: {
+        ...commonEnv,
+        NODE_ENV: "development",
+        BETTER_AUTH_URL: `http://localhost:${DEV_PORT}`,
+        AUTH_DEV_LOGIN: "1",
+        APP_FIXED_NOW: FIXED_NOW,
+      },
+    },
+    ...(hasBuild
+      ? [
+          {
+            command: `pnpm exec next start -p ${PROD_PORT}`,
+            url: `http://localhost:${PROD_PORT}/login`,
+            timeout: 120_000,
+            reuseExistingServer: !process.env.CI,
+            env: {
+              ...commonEnv,
+              NODE_ENV: "production",
+              BETTER_AUTH_URL: `http://localhost:${PROD_PORT}`,
+              AUTH_DEV_LOGIN: "0",
+              APP_FIXED_NOW: "",
+            },
+          },
+        ]
+      : []),
+  ],
+});
