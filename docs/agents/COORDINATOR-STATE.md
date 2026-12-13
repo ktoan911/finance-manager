@@ -1,0 +1,56 @@
+# Trạng thái điều phối (lưu lúc tạm dừng vì hạn mức Claude ~90%, 2026-12-13 ~22:40 JST)
+
+Run Orca: `run_eb857023268e`. Nhánh tích hợp: `develop` (đã push). `main` chưa đụng.
+
+## Đã merge vào develop
+Đợt 1 đầy đủ: nền móng, auth, backend, frontend, deploy/smoke/CSP, sửa SEC-1..13, FND-1..9, ARCHIVED, closedSnapshot, UI-1..10.
+Nghiệm thu độc lập 56/56. Đợt 2/3: domain thuần (planning, import, reports/sharing/export/backup), data model + migration 0006/0007, backend 2B (quỹ/phương pháp/kakeibo), backend 3A (import/rules/alerts/reconcile), backend 3B (báo cáo/chia tiền/xuất/backup). Thiết kế Đợt 1–3, rà ảnh vòng 1 và vòng 2.
+
+## Worker đang tạm dừng (mỗi worktree có HANDOFF.md + commit wip)
+| Dispatch | Worktree | Việc |
+|---|---|---|
+| ctx_7a4fb510dd93 | w1-backend | Sửa BE-1..8 (D4c, D6b, D9a, lọc SQL, region hnd1, migration 0008 chỉ mục) + prevAnchor/nextAnchor + dataStartDate (FE-4/6) |
+| ctx_652804ee3a2a | w1-frontend | Sửa FE-1 (open redirect, ưu tiên), FE-2,3,5,7,8,9; sau đó FE-4/6 khi backend có trường mới |
+| ctx_9ecf0638644d | w1-foundation | Backend 2A: định kỳ, thẻ, khớp, mô phỏng; mở rộng getCashflow SAU khi BE-3 merge. Tiền giữ quỹ lấy từ goalsRepo.totalHeld()/totalGoalHeld() (đã trừ goal_spendings, gồm rollover to_goal), không trừ lại |
+| ctx_380718bddb1b | w3-import | 3A tiếp: getAlerts không ghi DB + dismissAlert, cảnh báo số dư thấp nhất, seed-wave3 |
+| ctx_e18fa75efa5d | w1-auth | 3B tiếp (D16): restore content+previewHash, updateTransaction giữ id dòng tách (chống mất dữ liệu), wipeBusinessData chung, seed-wave3b |
+| ctx_0d7955404123 | w2-frontend | UI Đợt 2 |
+| ctx_7d497e986733 | w3-frontend | UI Đợt 3 |
+| ctx_fd8834ee55f5 | w4-savings | Domain máy tính lãi tiết kiệm (D15) |
+| ctx_8be15af74a9a | w1-review-sec | Kiểm định vòng 4: backend 3A |
+| ctx_8776d139126a (Codex, vẫn chạy) | w1-design | Ý tưởng + thiết kế máy tính lãi tiết kiệm |
+
+## Việc chưa giao (làm khi tiếp tục)
+- Rà ảnh vòng 2 **chưa đạt**: chặn bởi UI-3 (dải nút phủ nội dung), UI-5 (vùng chạm), UI-11 (so sánh số chốt trên mobile), UI-12 (xác nhận lại khi số nguồn đổi) → giao frontend W1 (docs/design/review-w1-screenshots.md mục Vòng 2).
+- 2B tiếp: gắn nhãn quỹ D14.1 vào BudgetLineVM (views + contract), seed-wave2 (quỹ, cấu hình phương pháp, kakeibo).
+- Gom UNIQUE cho reconciliations vào migration sau 0008.
+- Sau savings domain + ý tưởng Codex: duyệt luật gợi ý, giao backend + UI máy tính tiết kiệm.
+- Điều kiện đưa `main` lên: nghiệm thu Đợt 1 đạt (rà ảnh Đạt + BE-1..8 + FE-1..9 đã sửa, cổng xanh).
+
+## Cách tiếp tục
+1. Chủ dự án đổi tài khoản Claude (`orca account add` + `orca account select --agent claude --account <email>`; phiên điều phối: `/login`).
+2. Điều phối kiểm `orca account list --json` (rateLimits.claude) và tài nguyên máy (`free -h`, load).
+3. Với từng worker tạm dừng: trả lời `ask` của nó để làm tiếp. Nếu tiến trình cũ không dùng được tài khoản mới thì `worker-stop` rồi `worker-start --task <id> --retry-of <dispatch>` (đọc HANDOFF.md).
+4. Giới hạn tải: tối đa ~6 worker Claude cùng lúc; RAM trống > 3 GB; swap không đầy.
+
+## WIP đã lưu và câu hỏi đang chờ trả lời (reply --id để đánh thức)
+| Worktree | WIP | Message chờ | Ghi chú |
+|---|---|---|---|
+| w1-backend | d65847e | msg_e126e319c206 | BE-1..8 đã commit ở 18868c4; FE-4/6 (prevAnchor/nextAnchor, dataStartDate, periodHasData) viết xong, test riêng đạt, chưa chạy lại toàn bộ |
+| w1-frontend | 1a573e3 | msg_ee4b17bd8865 | FE-1..9 dở |
+| w1-foundation (2A) | d58eb7e | msg_50c887b1fdbc | định kỳ/thẻ/khớp/mô phỏng/seed-wave2 xong; còn getCashflow (chờ BE merge), chưa chạy acceptance/build |
+| w3-import (3A) | 7d8197f | msg_4d55338e5099 | |
+| w1-auth (3B) | 1753b02 | msg_27dd0a4bd96e | code chưa xanh |
+| w2-frontend | 02d9259 | msg_451a0694edc6 | |
+| w3-frontend | 812a559 | msg_5152cdc8d232 | |
+| w4-savings | 59eef7e | msg_0d07046f5e72 | |
+| w1-review-sec (vòng 4) | 75fffcc | msg_bd6705a4db0a | |
+
+Thứ tự đề nghị khi tiếp tục: đánh thức backend W1 trước (merge BE-1..8, mở khóa cho 2A/getCashflow và FE-4/6), frontend W1 (FE-1 bảo mật), 3B (D16.2 chống mất dữ liệu); sau đó các worker còn lại, giữ ≤ 6 worker Claude cùng lúc.
+
+## Cập nhật sau khi tạm dừng
+- 2A (ctx_9ecf0638644d) đã gửi worker_done → task đóng ở WIP d58eb7e (lint/typecheck/test 940 qua; chưa chạy acceptance/build). Còn lại phải **giao task mới**: mở rộng getCashflow (goalReserve vào cashflowCore, component goal_hold, occurrence định kỳ ảo, outstanding kế hoạch trả thẻ) sau khi merge BE-1..8; logic khớp nằm ở src/server/repo/matching.ts. Cần merge nhánh ktoan911/w1-foundation@d58eb7e trước.
+- frontend W1 (ctx_652804ee3a2a) và w2-frontend (ctx_0d7955404123) kết thúc lượt khi đang tạm dừng (dispatch vẫn mở): khi tiếp tục dùng `orchestration send --to dispatch:<id>` thay vì reply.
+- 3A (ctx_380718bddb1b) đã **xong** (không dừng): getAlerts chỉ đọc + dismissAlert/restoreAlert, scope cashflow (số dư thấp nhất), seed-wave3; lint/typecheck/test 921/acceptance 56/56/build qua. Khi tích hợp: migration `0008_alert_cashflow_scope.sql` **trùng số** với 0008 của backend W1 → đánh lại số (W1 = 0008, 3A = 0009, sửa `_journal.json` + snapshot, hoặc sinh lại theo D14.3); seed phải xóa dữ liệu Đợt 2/3 trước khi chèn (gộp vào wipeBusinessData theo D16.3).
+- Backend W1 (ctx_7a4fb510dd93) đã **xong** BE-1..8 + FE-4/6 (TimeFilterNavVM ở OverviewVM.filter.nav, TransactionListVM.nav, CashflowVM.historyNav, BudgetPeriodVM.nav); lint/typecheck/test 844/acceptance 56/56/build qua; perf 20k giao dịch: getOverview 36 ms, transferBudget 13 ms/9 câu. **Không có migration 0008** → migration 0008 của 3A không còn trùng số. Khi tiếp tục: merge w1-backend trước, rồi w1-foundation@d58eb7e (2A), w3-import (3A); báo frontend W1 làm FE-4/6 với TimeFilterNavVM; giao task getCashflow cho 2A.
+- Codex (ctx_8776d139126a) đã **xong** thiết kế máy tính lãi tiết kiệm @ c38ac4e (nhánh ktoan911/w1-design): savings-ideas/rules/spec/copy-vi-savings, 6 màn hình, 14 luật. Khi tiếp tục: merge, **duyệt 8 đề xuất sửa D15** (làm tròn/đơn vị gốc tính lãi, biên ngày/ngày thực trả, rút sớm và định giá cuối kỳ, tách kỳ nhập gốc khỏi trả lãi/thuế, mô hình từng lần góp, lãi kỳ tái tục và nơi nhận tiền, dòng góp tương đương/lợi suất có ngày, chứng minh mức góp tối thiểu) → cập nhật D15 → gửi cho worker w4-savings (msg_0d07046f5e72) trước khi nó làm engine.

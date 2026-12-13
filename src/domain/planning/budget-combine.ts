@@ -8,6 +8,8 @@
  * 2. Bảo toàn: Σ hạn mức cơ bản sau + Σ giữ quỹ trong kỳ sau + chưa phân bổ sau
  *    = thu nhập cơ sở + tiền khác vào chưa phân bổ (không đổi so với trước).
  * 3. Mỗi đồng chỉ rời "Chưa phân bổ" một lần: chưa phân bổ sau = trước − Σ chênh lệch các dòng.
+ *
+ * Vượt nguồn (`over_source`) chặn áp dụng khi chưa phân bổ sau < 0 **và** kế hoạch làm nó giảm.
  */
 import { formatYen, sumYen, yen, type Yen } from "../money";
 import {
@@ -151,7 +153,9 @@ export function combineBudgetPreviews(
 
   const unassignedBefore = computeUnassigned(state).amount;
   const unassignedAfter = yen(unassignedBefore - sumYen(rows.map((r) => r.delta)));
-  if (unassignedAfter < 0) {
+  // Chỉ chặn khi kế hoạch làm thiếu nguồn thêm: kế hoạch chỉ giảm phân bổ (ví dụ kỳ tương lai
+  // chưa có lương) vẫn áp dụng được dù chưa phân bổ còn âm.
+  if (unassignedAfter < 0 && unassignedAfter < unassignedBefore) {
     issues.push({
       code: "over_source",
       message: `Nguồn thiếu ${formatYen(-unassignedAfter)}. Giảm số phân bổ hoặc xem lại nguồn thu.`,
