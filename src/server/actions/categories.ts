@@ -56,10 +56,11 @@ export async function createCategory(input: CreateCategoryInput): Promise<Result
         rolloverGoalId: d.rolloverGoalId ?? null,
         defaultLimit: d.defaultLimit ?? null,
         sortOrder: existing.reduce((m, c) => Math.max(m, c.sortOrder + 1), 0),
+        idempotencyKey: d.idempotencyKey,
       });
     });
-    revalidateFinancialPages();
-    return ok(await categoryResult(row.id));
+    if (!row.replayed) revalidateFinancialPages();
+    return ok(await categoryResult(row.id), { replayed: row.replayed });
   } catch (error) {
     return toErr(error);
   }

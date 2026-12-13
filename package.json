@@ -21,6 +21,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "db:overview": "tsx scripts/print-overview.ts",
     "smoke": "tsx scripts/smoke.ts",
     "check:secrets": "bash scripts/check-secrets.sh",
     "format": "prettier --write .",

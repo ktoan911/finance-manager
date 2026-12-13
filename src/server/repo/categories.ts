@@ -33,6 +33,8 @@ export interface CategoryInput {
   rolloverGoalId?: string | null;
   defaultLimit?: number | null;
   sortOrder?: number | null;
+  /** FND-3: gửi lại cùng khóa → trả bản gốc. */
+  idempotencyKey?: string | null;
 }
 
 function validate(kind: CategoryKind, input: Partial<CategoryInput>) {
@@ -53,7 +55,10 @@ function validate(kind: CategoryKind, input: Partial<CategoryInput>) {
   return errors;
 }
 
-export async function createCategory(ex: Executor, input: CategoryInput): Promise<s.CategoryRow> {
+export async function createCategory(
+  ex: Executor,
+  input: CategoryInput,
+): Promise<s.CategoryRow & { replayed: boolean }> {
   const errors = validate(input.kind, input);
   if (input.kind === "expense" && !input.spendingGroup)
     errors.add("spendingGroup", "Danh mục chi cần nhóm chi tiêu");
@@ -69,9 +74,18 @@ export async function createCategory(ex: Executor, input: CategoryInput): Promis
       rolloverGoalId: policy === "to_goal" ? (input.rolloverGoalId ?? null) : null,
       defaultLimit: input.kind === "expense" ? (input.defaultLimit ?? null) : null,
       sortOrder: input.sortOrder ?? 0,
+      idempotencyKey: input.idempotencyKey ?? null,
     })
+    .onConflictDoNothing({ target: s.categories.idempotencyKey })
     .returning();
-  return row!;
+  if (row) return { ...row, replayed: false };
+  const original = await ex
+    .select()
+    .from(s.categories)
+    .where(eq(s.categories.idempotencyKey, input.idempotencyKey!))
+    .get();
+  if (!original) throw new Error("Xung đột idempotency nhưng không tìm thấy bản gốc");
+  return { ...original, replayed: true };
 }
 
 export type CategoryPatch = Partial<Omit<CategoryInput, "kind">>;

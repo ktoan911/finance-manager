@@ -36,6 +36,8 @@ export interface AccountInput {
   openingDate: LocalDate;
   includeInCashflow?: boolean | null;
   sortOrder?: number | null;
+  /** FND-3: gửi lại cùng khóa → trả bản gốc. */
+  idempotencyKey?: string | null;
 }
 
 function validate(input: Partial<AccountInput>, errors = new FieldErrorCollector()) {
@@ -48,9 +50,13 @@ function validate(input: Partial<AccountInput>, errors = new FieldErrorCollector
   return errors;
 }
 
-export async function createAccount(ex: Executor, input: AccountInput): Promise<s.AccountRow> {
+/** Tạo tài khoản; idempotent theo `idempotencyKey` (UNIQUE + on conflict do nothing, FND-3). */
+export async function createAccount(
+  ex: Executor,
+  input: AccountInput,
+): Promise<s.AccountRow & { replayed: boolean }> {
   validate(input).throwIfAny();
-  const [row] = await ex
+  const inserted = await ex
     .insert(s.accounts)
     .values({
       name: input.name.trim(),
@@ -59,9 +65,18 @@ export async function createAccount(ex: Executor, input: AccountInput): Promise<
       openingDate: input.openingDate,
       includeInCashflow: input.includeInCashflow ?? defaultIncludeInCashflow(input.type),
       sortOrder: input.sortOrder ?? 0,
+      idempotencyKey: input.idempotencyKey ?? null,
     })
+    .onConflictDoNothing({ target: s.accounts.idempotencyKey })
     .returning();
-  return row!;
+  if (inserted[0]) return { ...inserted[0], replayed: false };
+  const original = await ex
+    .select()
+    .from(s.accounts)
+    .where(eq(s.accounts.idempotencyKey, input.idempotencyKey!))
+    .get();
+  if (!original) throw new Error("Xung đột idempotency nhưng không tìm thấy bản gốc");
+  return { ...original, replayed: true };
 }
 
 export type AccountPatch = Partial<Omit<AccountInput, "type">>;

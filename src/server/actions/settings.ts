@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   AppError,
   completeOnboardingInputSchema,
@@ -47,14 +47,22 @@ export async function completeOnboarding(
     const d = parsed.data;
     const today = getToday();
     const out = await withWriteTransaction(await getDb(), async (tx) => {
-      const settings = await settingsRepo.getSettings(tx);
-      if (settings.onboardingCompleted) {
+      // Giành quyền thiết lập một cách nguyên tử (không "kiểm rồi mới ghi", FND-3): chỉ một lần
+      // gửi chuyển được onboarding_completed 0 → 1; lần gửi lại/song song nhận CONFLICT.
+      await settingsRepo.getSettings(tx);
+      const claimed = await tx
+        .update(s.settings)
+        .set({
+          payDay: d.payDay,
+          budgetMode: d.budgetMode,
+          onboardingCompleted: true,
+          onboardingCompletedAt: Date.now(),
+        })
+        .where(and(eq(s.settings.id, 1), eq(s.settings.onboardingCompleted, false)))
+        .returning({ id: s.settings.id });
+      if (claimed.length === 0) {
         throw new AppError("CONFLICT", "Đã thiết lập ban đầu trước đó");
       }
-      await tx
-        .update(s.settings)
-        .set({ payDay: d.payDay, budgetMode: d.budgetMode })
-        .where(eq(s.settings.id, 1));
       await settingsRepo.updateSettings(tx, { reserveAmount: d.reserveAmount });
       // Lịch lương gốc áp dụng từ đầu (chưa có kỳ nào được tạo).
       await tx
@@ -94,7 +102,6 @@ export async function completeOnboarding(
       }
       // D6a: kỳ đầu tiên + hạn mức từ default_limit, cùng transaction.
       const { period } = await periodsRepo.ensurePeriodContaining(tx, today);
-      await settingsRepo.updateSettings(tx, { onboardingCompleted: true });
       return { accountIds, categoryIds, firstPeriodStart: period.start as LocalDate };
     });
     revalidateFinancialPages();

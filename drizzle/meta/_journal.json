@@ -36,6 +36,13 @@
       "when": 1797166561997,
       "tag": "0004_ledger_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797166871263,
+      "tag": "0005_account_category_idempotency",
+      "breakpoints": true
     }
   ]
 }

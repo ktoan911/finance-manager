@@ -43,10 +43,11 @@ export async function createAccount(input: CreateAccountInput): Promise<Result<A
         openingDate: d.openingDate,
         includeInCashflow: d.includeInCashflow ?? null,
         sortOrder: existing.reduce((m, a) => Math.max(m, a.sortOrder + 1), 0),
+        idempotencyKey: d.idempotencyKey,
       });
     });
-    revalidateFinancialPages();
-    return ok(await accountResult(row.id));
+    if (!row.replayed) revalidateFinancialPages();
+    return ok(await accountResult(row.id), { replayed: row.replayed });
   } catch (error) {
     return toErr(error);
   }

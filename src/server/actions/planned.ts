@@ -89,6 +89,12 @@ export async function updatePlannedItem(
         throw new AppError("CONFLICT", "Khoản kế hoạch đã được sửa ở nơi khác. Hãy tải lại.");
       }
       const direction = d.direction ?? current.direction;
+      // FND-4: gộp với bản ghi hiện tại rồi kiểm lại; khoản chi không có "đã xác nhận".
+      if (direction === "out" && d.confirmed === true) {
+        throw new AppError("VALIDATION", "Dữ liệu chưa hợp lệ", {
+          confirmed: ["Chỉ khoản thu mới cần xác nhận"],
+        });
+      }
       return plannedRepo.updatePlannedItem(tx, d.id, {
         date: d.date ?? (current.date as LocalDate),
         direction,

@@ -149,6 +149,8 @@ export const accounts = sqliteTable(
     /** D5/D7: mặc định bật với cash/bank/ewallet, tắt với credit_card. */
     includeInCashflow: integer("include_in_cashflow", { mode: "boolean" }).notNull(),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** FND-3/D5: khóa gửi lại (UUID do client tạo); NULL với bản ghi từ seed/thiết lập ban đầu. */
+    idempotencyKey: text("idempotency_key").unique(),
     archivedAt: integer("archived_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -200,6 +202,8 @@ export const categories = sqliteTable(
      */
     defaultLimit: integer("default_limit"),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** FND-3/D5: khóa gửi lại (UUID do client tạo); NULL với bản ghi từ seed/thiết lập ban đầu. */
+    idempotencyKey: text("idempotency_key").unique(),
     archivedAt: integer("archived_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
