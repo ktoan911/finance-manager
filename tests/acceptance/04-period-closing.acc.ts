@@ -80,7 +80,14 @@ describe("9 · Chốt kỳ", () => {
     });
     expect(first.overspent).toEqual([{ categoryId: ids.cat.shopping, remaining: -5_000 }]);
     const snapDining = first.snapshot.find((s) => s.categoryId === ids.cat.dining);
-    expect(snapDining).toMatchObject({ spent: 25_000, remaining: 5_000, rolloverOut: 5_000 });
+    // Snapshot là trạng thái SAU khi chốt (đã gồm rollover): adjustedLimit = 30.000 − 5.000 = 25.000,
+    // remaining = 25.000 − 25.000 = 0 (D6, phân xử của điều phối, xem w1-acceptance-plan.md).
+    expect(snapDining).toMatchObject({
+      spent: 25_000,
+      rolloverOut: 5_000,
+      adjustedLimit: 25_000,
+      remaining: 0,
+    });
 
     const b1 = await getBudgetPeriod({ anchor: B });
     expect(line(b1.lines, CATEGORIES.dining)).toMatchObject({
@@ -124,7 +131,8 @@ describe("9 · Chốt kỳ", () => {
     const replay = expectOk(await closePeriod({ periodStart: A }), "closePeriod (sau khi sửa)");
     expect(replay.snapshot.find((s) => s.categoryId === ids.cat.dining)).toMatchObject({
       spent: 25_000,
-      remaining: 5_000,
+      rolloverOut: 5_000,
+      remaining: 0,
     });
     const b3 = await getBudgetPeriod({ anchor: B });
     expect(line(b3.lines, CATEGORIES.dining).rolloverIn).toBe(5_000);

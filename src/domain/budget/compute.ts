@@ -20,6 +20,8 @@ export interface BudgetMovement {
   toPeriodId: string | null;
   toCategoryId: string | null;
   toGoalId: string | null;
+  /** Chỉ `goal_release` (và reversal của nó): quỹ nguồn. */
+  fromGoalId?: string | null;
   amount: Yen;
   reason: string;
   reversesMovementId: string | null;
@@ -104,12 +106,17 @@ const IN_FIELD: Record<BaseMovementKind, keyof MutableValues> = {
   transfer: "transferIn",
   advance: "advanceIn",
   rollover: "rolloverIn",
+  // D14.1: tiền quỹ hiện ở cột Chuyển vào/ra (có nhãn quỹ).
+  goal_hold: "transferIn",
+  goal_release: "transferIn",
 };
 const OUT_FIELD: Record<BaseMovementKind, keyof MutableValues> = {
   adjustment: "adjustments",
   transfer: "transferOut",
   advance: "advanceOut",
   rollover: "rolloverOut",
+  goal_hold: "transferOut",
+  goal_release: "transferOut",
 };
 
 /** Loại tác động và dấu của movement: reversal trừ đi đúng cột của bản gốc. */

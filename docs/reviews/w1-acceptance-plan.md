@@ -74,4 +74,11 @@ pnpm test:acceptance                          # toàn bộ
 pnpm test:acceptance -- -t "Ca bắt buộc"      # một kịch bản
 ```
 
+## Phân xử của điều phối (sau khi chạy với backend thật, develop `a7659ab`)
+
+Kết quả lần đầu với backend thật (`0a966bc`): 54/56. Hai test đỏ được phân xử như sau:
+
+1. **Kịch bản 9, snapshot sau chốt** (`04-period-closing.acc.ts`). Bản đầu của test kỳ vọng snapshot Ăn ngoài có đồng thời `remaining = 5.000` và `rolloverOut = 5.000`. Kỳ vọng này tự mâu thuẫn với D6: `adjustedLimit = base + … − rolloverOut` và `remaining = adjustedLimit − spent`. Snapshot là trạng thái **sau** khi chốt, tức đã gồm rollover, nên `adjustedLimit = 30.000 − 5.000 = 25.000` và `remaining = 25.000 − 25.000 = 0`. Phần dư 5.000 nằm trong `rolloverOut` (kỳ A) và `rolloverIn` (kỳ B). Backend đúng; test đã sửa thành `rolloverOut 5.000, adjustedLimit 25.000, remaining 0`, cả ở lần chốt đầu và lần gọi lại sau khi sửa giao dịch.
+2. **Kịch bản 12, mã `ARCHIVED`**. Backend trả mã khác với contracts (`ARCHIVED`: "Đã lưu trữ, không dùng cho giao dịch mới"). Test giữ nguyên; backend sẽ sửa.
+
 Khi một test đỏ sau khi backend báo xong, đọc thông báo: `expectOk` in mã lỗi và `fieldErrors` của action. Nếu backend cho rằng test hiểu sai đặc tả, đối chiếu với mục "giả định diễn giải" ở trên và hỏi điều phối; không sửa test chỉ để cho xanh.
