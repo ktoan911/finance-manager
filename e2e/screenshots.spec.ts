@@ -94,3 +94,27 @@ test("@screenshots Chào mừng", async ({ page }) => {
   await page.getByLabel("Số dư đầu (JPY)").nth(1).fill("5000");
   await shot(page, "chao-mung");
 });
+
+test("@screenshots Kỳ đã chốt có thay đổi", async ({ page }, info) => {
+  // Chạy cuối cùng: chốt kỳ trước rồi thêm một khoản có ngày trong kỳ đó.
+  await page.goto("/ngan-sach?range=payPeriod&anchor=2026-10-25");
+  {
+    await page.getByRole("button", { name: "Chốt kỳ" }).first().click();
+    const dialog = page.getByRole("dialog", { name: /Chốt kỳ 25\/10–24\/11/ });
+    await dialog.getByRole("button", { name: /Xác nhận chốt kỳ|Tiếp tục chốt/ }).click();
+    await expect(page.getByText("Đã chốt kỳ 25/10–24/11.")).toBeVisible();
+    if (info.project.name === "mobile") await page.getByTestId("fab-add-transaction").click();
+    else await page.getByRole("button", { name: "Thêm giao dịch" }).first().click();
+    const sheet = page.getByTestId("transaction-sheet");
+    await sheet.getByLabel("Số tiền (JPY)").fill("500");
+    await sheet.getByLabel("Ngày giao dịch").fill("2026-11-10");
+    await sheet.getByLabel("Tài khoản").selectOption({ label: "Tiền mặt · Tiền mặt" });
+    await sheet.getByLabel("Danh mục").selectOption({ label: "Ăn ngoài" });
+    await sheet.getByTestId("submit-transaction").click();
+    await expect(sheet).toBeHidden();
+    await page.goto("/ngan-sach?range=payPeriod&anchor=2026-10-25");
+  }
+  await expect(page.getByTestId("closed-snapshot")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await shot(page, "ngan-sach-da-chot");
+});

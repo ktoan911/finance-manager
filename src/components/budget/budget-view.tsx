@@ -27,6 +27,7 @@ import {
   ReviewFlagBanner,
 } from "./budget-panels";
 import { BudgetTable, type BudgetRowAction } from "./budget-table";
+import { ClosedSnapshotPanel } from "./closed-snapshot";
 
 type OpenDialog =
   | { kind: "transfer"; from?: string | null; to?: string | null }
@@ -153,6 +154,16 @@ export function BudgetView({
         spentHref={spentHref}
         onAction={onRowAction}
       />
+
+      {closed && vm.closedSnapshot ? (
+        <ClosedSnapshotPanel
+          snapshot={vm.closedSnapshot}
+          lines={vm.lines}
+          unassigned={vm.unassigned}
+          today={vm.today}
+          showLive={vm.reviewFlags.some((f) => f.resolvedAt === null)}
+        />
+      ) : null}
 
       {vm.advanceSummary ? (
         <AdvanceSummaryLine
