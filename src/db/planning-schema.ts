@@ -23,6 +23,7 @@ import {
   CARD_PAYMENT_MONTHS,
   CARD_STATEMENT_STATUSES,
   INCOME_BASIS_SOURCES,
+  KAKEIBO_NOTE_STATUSES,
   MATCH_EVENT_ACTIONS,
   RECURRENCE_EXCEPTION_ACTIONS,
   RECURRENCE_FREQUENCIES,
@@ -511,7 +512,7 @@ export const budgetTemplateApplicationItems = sqliteTable(
 
 /**
  * Kakeibo: câu trả lời phản tư + ghi chú cuối kỳ, một bản mỗi kỳ ngân sách. Ghi được cả với
- * kỳ đã chốt (không chạm số liệu). `answers` = JSON `{ [questionKey]: string }`.
+ * kỳ đã chốt (không chạm số liệu).
  */
 export const periodReflections = sqliteTable(
   "period_reflections",
@@ -521,8 +522,11 @@ export const periodReflections = sqliteTable(
       .notNull()
       .unique()
       .references(() => budgetPeriods.id, { onDelete: "restrict" }),
+    /** JSON `{ [KakeiboQuestionId]: string }`. */
     answers: text("answers").notNull().default("{}"),
+    /** "Ghi chú cuối kỳ" (`KakeiboNote.closingNote`). */
     note: text("note"),
+    status: text("status", { enum: KAKEIBO_NOTE_STATUSES }).notNull().default("draft"),
     /** Mục tiêu tiết kiệm người dùng tự đặt cho kỳ (câu "Bạn muốn để dành bao nhiêu?"). */
     savingsTarget: integer("savings_target"),
     createdAt: createdAtColumn(),
@@ -533,8 +537,9 @@ export const periodReflections = sqliteTable(
       "period_reflections_answers",
       sql`json_valid(${t.answers}) AND json_type(${t.answers}) = 'object'`,
     ),
-    check("period_reflections_note", sql`${t.note} IS NULL OR length(${t.note}) <= 4000`),
+    check("period_reflections_note", sql`${t.note} IS NULL OR length(${t.note}) <= 5000`),
     check("period_reflections_savings_target", nonNegativeYenCheck(t.savingsTarget)),
+    check("period_reflections_status", enumCheck(t.status, KAKEIBO_NOTE_STATUSES)),
   ],
 );
 

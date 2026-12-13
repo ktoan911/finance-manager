@@ -9,6 +9,7 @@ import {
   fiftyThirtyTwentyParamsSchema,
   payYourselfFirstParamsSchema,
   saveBudgetMethodConfigInputSchema,
+  saveReflectionInputSchema,
   setCardScheduleInputSchema,
   simulatePurchaseInputSchema,
   updateRecurringSeriesInputSchema,
@@ -135,6 +136,25 @@ describe("wave 2 inputs", () => {
         params: { version: 2 },
       }).success,
     ).toBe(false);
+  });
+
+  it("kakeibo: known question ids only; a final note needs content", () => {
+    const base = { periodStart: "2026-11-25" };
+    expect(saveReflectionInputSchema.parse(base)).toMatchObject({
+      status: "draft",
+      closingNote: "",
+    });
+    expect(saveReflectionInputSchema.safeParse({ ...base, status: "final" }).success).toBe(false);
+    expect(
+      saveReflectionInputSchema.safeParse({
+        ...base,
+        status: "final",
+        answers: { save: "¥20.000" },
+      }).success,
+    ).toBe(true);
+    expect(saveReflectionInputSchema.safeParse({ ...base, answers: { mood: "vui" } }).success).toBe(
+      false,
+    );
   });
 
   it("purchase simulation: cash or card method", () => {

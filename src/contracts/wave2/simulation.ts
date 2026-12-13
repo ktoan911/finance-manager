@@ -1,5 +1,6 @@
 /**
- * "Nếu mua món này?" — mô phỏng trên bản tạm, không ghi gì. Lưu chỉ khi người dùng xác nhận
+ * "Nếu mua món này?" — mô phỏng trên bản tạm, không ghi gì. Trùng `PurchaseDraft`/`PurchaseSimulation`
+ * của src/domain/planning/purchase-simulation.ts. Lưu chỉ khi người dùng xác nhận
  * (giao dịch chi qua `createTransaction` của Đợt 1, hoặc khoản mua dự kiến qua `savePlannedPurchase`).
  */
 import { z } from "zod";
@@ -23,7 +24,8 @@ export const purchaseMethodSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("card"),
     cardAccountId: idSchema,
-    expectedPaymentDate: localDateSchema.optional(),
+    /** Ngày trích nhập tay (thay ngày tính từ lịch thẻ). */
+    paymentDate: localDateSchema.nullish(),
   }),
 ]);
 
@@ -50,9 +52,11 @@ export const savePlannedPurchaseInputSchema = z.object({
 });
 export type SavePlannedPurchaseInput = z.input<typeof savePlannedPurchaseInputSchema>;
 
-export type SimulationMissingPart = "budget_period" | "forecast" | "card_schedule";
+/** = `SimulationGap` của domain/planning. */
+export type SimulationGap = "no_forecast" | "no_budget_period" | "missing_card_schedule";
 
 export interface PurchaseSimulationVM {
+  /** null khi không tính được (gap `no_budget_period`). */
   budget: {
     period: BudgetPeriodRefVM;
     /** Kỳ chưa tạo → số theo hạn mức mặc định (D6a). */
@@ -63,18 +67,21 @@ export interface PurchaseSimulationVM {
     spentAfter: Yen;
     remainingBefore: Yen;
     remainingAfter: Yen;
-  };
-  /** Ngày tiền rời tài khoản thanh khoản (ngày mua, hoặc ngày trích thẻ). */
-  cashOutDate: LocalDate;
+    overBudgetAfter: boolean;
+  } | null;
+  /** Ngày tiền rời tài khoản thanh khoản (ngày mua, hoặc ngày trích thẻ); null nếu chưa tính được. */
+  outflowDate: LocalDate | null;
   cardStatementKey: string | null;
   availableBefore: Yen;
-  availableAfter: Yen;
-  lowestBefore: { date: LocalDate; balance: Yen };
-  lowestAfter: { date: LocalDate; balance: Yen };
+  availableAfter: Yen | null;
+  lowestBefore: { date: LocalDate; balance: Yen } | null;
+  lowestAfter: { date: LocalDate; balance: Yen } | null;
+  /** Ngày đầu tiên số dư dự báo xuống dưới 0, trước/sau. */
+  firstNegative: { before: LocalDate | null; after: LocalDate | null } | null;
   shortfallAfter: { amount: Yen; date: LocalDate } | null;
   /** Ngày tiền ra nằm ngoài tầm dự báo (mở cài đặt D7a). */
-  beyondHorizon: boolean;
-  missing: SimulationMissingPart[];
+  outsideHorizon: boolean;
+  gaps: SimulationGap[];
   seriesBefore: BalancePointVM[];
   seriesAfter: BalancePointVM[];
   simulationHash: string;

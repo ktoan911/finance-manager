@@ -54,6 +54,10 @@ export type IncomeBasisSource = (typeof INCOME_BASIS_SOURCES)[number];
 export const TEMPLATE_ITEM_TARGETS = ["base_limit", "goal_hold"] as const;
 export type TemplateItemTarget = (typeof TEMPLATE_ITEM_TARGETS)[number];
 
+/** Trạng thái ghi chú Kakeibo (= `KakeiboNoteStatus`): "Lưu nháp" / "Lưu ghi chú". */
+export const KAKEIBO_NOTE_STATUSES = ["draft", "final"] as const;
+export type KakeiboNoteStatus = (typeof KAKEIBO_NOTE_STATUSES)[number];
+
 /** Nhật ký khớp kế hoạch–giao dịch. `invalidated` = liên kết mất hiệu lực do sửa/xóa giao dịch. */
 export const MATCH_EVENT_ACTIONS = ["match", "unmatch", "invalidated"] as const;
 export type MatchEventAction = (typeof MATCH_EVENT_ACTIONS)[number];

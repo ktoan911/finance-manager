@@ -372,7 +372,7 @@ describe("budget methods, template applications, kakeibo", () => {
   it("one kakeibo reflection per period", async () => {
     await t.db
       .insert(plan.periodReflections)
-      .values({ periodId: "A", answers: '{"how_much_spent":"Nhiều hơn dự kiến"}' });
+      .values({ periodId: "A", answers: '{"spent_on":"Nhiều hơn dự kiến"}' });
     await rejects(t.db.insert(plan.periodReflections).values({ periodId: "A" }));
   });
 
