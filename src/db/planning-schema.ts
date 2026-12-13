@@ -443,7 +443,7 @@ export const budgetTemplateApplications = sqliteTable(
       .notNull()
       .references(() => budgetPeriods.id, { onDelete: "restrict" }),
     idempotencyKey: text("idempotency_key").notNull().unique(),
-    /** JSON mảng các phương pháp tham gia, ví dụ `["ratio_50_30_20","sinking_fund"]`. */
+    /** JSON mảng các phương pháp tham gia, ví dụ `["fifty_thirty_twenty","sinking_fund"]`. */
     methods: text("methods").notNull(),
     incomeBasisSource: text("income_basis_source", { enum: INCOME_BASIS_SOURCES }).notNull(),
     incomeBasisAmount: integer("income_basis_amount").notNull(),
@@ -495,7 +495,7 @@ export const budgetTemplateApplicationItems = sqliteTable(
     check("budget_template_items_source", enumCheck(t.sourceMethod, BUDGET_METHODS)),
     check(
       "budget_template_items_shape",
-      sql`(${t.target} = 'category_base' AND ${t.categoryId} IS NOT NULL AND ${t.goalId} IS NULL AND ${t.movementId} IS NULL)
+      sql`(${t.target} = 'base_limit' AND ${t.categoryId} IS NOT NULL AND ${t.goalId} IS NULL AND ${t.movementId} IS NULL)
         OR (${t.target} = 'goal_hold' AND ${t.goalId} IS NOT NULL AND ${t.categoryId} IS NULL)`,
     ),
     check("budget_template_items_before", nonNegativeYenCheck(t.beforeAmount)),

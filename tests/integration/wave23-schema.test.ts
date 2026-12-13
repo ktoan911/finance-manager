@@ -308,9 +308,9 @@ describe("budget methods, template applications, kakeibo", () => {
   it("one config per method with a JSON object", async () => {
     await t.db
       .insert(plan.budgetMethodConfigs)
-      .values({ method: "ratio_50_30_20", enabled: true, params: '{"version":1}' });
+      .values({ method: "fifty_thirty_twenty", enabled: true, params: '{"version":1}' });
     await rejects(
-      t.db.insert(plan.budgetMethodConfigs).values({ method: "ratio_50_30_20", params: "{}" }),
+      t.db.insert(plan.budgetMethodConfigs).values({ method: "fifty_thirty_twenty", params: "{}" }),
     );
     await rejects(
       t.db.insert(plan.budgetMethodConfigs).values({ method: "kakeibo", params: "[1,2]" }),
@@ -325,7 +325,7 @@ describe("budget methods, template applications, kakeibo", () => {
       id: "app1",
       periodId: "A",
       idempotencyKey: "k-apply-1",
-      methods: '["ratio_50_30_20","sinking_fund"]',
+      methods: '["fifty_thirty_twenty","sinking_fund"]',
       incomeBasisSource: "planned" as const,
       incomeBasisAmount: 280_000,
       unassignedBefore: 86_000,
@@ -342,9 +342,9 @@ describe("budget methods, template applications, kakeibo", () => {
     );
     const item = {
       applicationId: "app1",
-      target: "category_base" as const,
+      target: "base_limit" as const,
       categoryId: "dining",
-      sourceMethod: "ratio_50_30_20" as const,
+      sourceMethod: "fifty_thirty_twenty" as const,
       beforeAmount: 30_000,
       afterAmount: 28_000,
     };

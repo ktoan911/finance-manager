@@ -25,27 +25,33 @@ export type CardPaymentMonth = (typeof CARD_PAYMENT_MONTHS)[number];
 export const CARD_STATEMENT_STATUSES = ["open", "closed"] as const;
 export type CardStatementStatus = (typeof CARD_STATEMENT_STATUSES)[number];
 
-/** Phương pháp ngân sách (spec §6 Đợt 2). */
+/** Phương pháp ngân sách (spec §6 Đợt 2) = `BUDGET_METHODS` của src/domain/planning/budget-methods.ts. */
 export const BUDGET_METHODS = [
   "envelope",
   "zero_based",
   "pay_yourself_first",
   "sinking_fund",
-  "ratio_50_30_20",
+  "fifty_thirty_twenty",
   "kakeibo",
 ] as const;
 export type BudgetMethod = (typeof BUDGET_METHODS)[number];
 
-/** Nhóm của 50/30/20. */
-export const RATIO_BUCKETS = ["needs", "wants", "savings"] as const;
-export type RatioBucket = (typeof RATIO_BUCKETS)[number];
+/** Nhóm của 50/30/20 = `FIFTY_THIRTY_TWENTY_GROUPS` của domain/planning. */
+export const FIFTY_THIRTY_TWENTY_GROUPS = ["needs", "wants", "savings"] as const;
+export type FiftyThirtyTwentyGroup = (typeof FIFTY_THIRTY_TWENTY_GROUPS)[number];
 
-/** D13.2: nguồn thu nhập cơ sở của mẫu (lương thực tế đã khớp, hoặc lương kế hoạch). */
-export const INCOME_BASIS_SOURCES = ["actual", "planned", "manual"] as const;
+/**
+ * D13.2: nguồn thu nhập cơ sở (= `IncomeSource` của domain/planning): tất cả thực tế đã khớp,
+ * tất cả kế hoạch, lẫn lộn, hoặc không có lương.
+ */
+export const INCOME_BASIS_SOURCES = ["actual", "planned", "mixed", "none"] as const;
 export type IncomeBasisSource = (typeof INCOME_BASIS_SOURCES)[number];
 
-/** Một dòng thay đổi khi áp dụng mẫu: ghi hạn mức cơ bản danh mục, hoặc giữ tiền cho quỹ. */
-export const TEMPLATE_ITEM_TARGETS = ["category_base", "goal_hold"] as const;
+/**
+ * Một dòng thay đổi khi áp dụng mẫu (= `CombinedRow.kind` của domain/planning/budget-combine.ts):
+ * ghi hạn mức cơ bản danh mục, hoặc giữ tiền cho quỹ.
+ */
+export const TEMPLATE_ITEM_TARGETS = ["base_limit", "goal_hold"] as const;
 export type TemplateItemTarget = (typeof TEMPLATE_ITEM_TARGETS)[number];
 
 /** Nhật ký khớp kế hoạch–giao dịch. `invalidated` = liên kết mất hiệu lực do sửa/xóa giao dịch. */
