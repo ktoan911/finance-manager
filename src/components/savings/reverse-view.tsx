@@ -6,12 +6,11 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { SavingsCalcInput, SavingsOverviewVM, SavingsSolveVM } from "@/contracts/savings";
 import { formatRatePercent, formatTerm, STRATEGY_LABEL } from "@/contracts/savings/labels";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
-import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { addMonths, formatDateFullVi, isBusinessDate, type LocalDate } from "@/domain/dates";
-import { formatYen, parseYenInput } from "@/domain/money";
-import { Collapsible, IntInput, SuggestionList } from "./bits";
+import { parseMoneyInput } from "@/domain/money";
+import { Collapsible, IntInput, SavingsMoneyInput, SuggestionList } from "./bits";
 import { parseDraft, type DraftErrors, type SavingsDraft } from "./draft-model";
 import { SaveScenarioDialog, type SaveScenarioAction } from "./save-scenario-dialog";
 import { useSavings, type SavingsCalcActions } from "./savings-context";
@@ -49,7 +48,8 @@ export function ReverseView({
   const pathname = usePathname();
   const search = useSearchParams();
   const mode = search.get("che-do") === "thoi-gian" ? "months" : "monthly";
-  const { draft, setDraft } = useSavings();
+  const { draft, setDraft, currency, money } = useSavings();
+  const formatYen = money;
   const [goalBasis, setGoalBasis] = useState<"full" | "remaining">("full");
   const [maxMonths, setMaxMonths] = useState("240");
   const [vm, setVm] = useState<SavingsSolveVM | null>(null);
@@ -104,14 +104,15 @@ export function ReverseView({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const errs: DraftErrors = {};
-    const t = parseYenInput(draft.target);
-    if (!t.ok || t.value <= 0) errs.target = "Nhập mục tiêu lớn hơn ¥0.";
+    const t = parseMoneyInput(draft.target, currency);
+    if (!t.ok || t.value <= 0) errs.target = `Nhập mục tiêu lớn hơn ${formatYen(0)}.`;
     const parsed = parseDraft(
       cleanForSolve(
         draft,
         mode === "monthly" ? draft.horizonMonths : "1",
         mode === "monthly" ? "0" : draft.monthlyDeposit,
       ),
+      currency,
     );
     Object.assign(errs, parsed.errors);
     const max = Number(maxMonths);
@@ -160,15 +161,18 @@ export function ReverseView({
       : [...found].sort((a, b) => (a.months ?? 0) - (b.months ?? 0))[0];
   let saveInput: SavingsCalcInput | null = null;
   if (bestRow) {
-    saveInput = parseDraft({
-      ...draft,
-      monthlyDeposit: String(bestRow.monthlyDeposit ?? 0),
-      horizonMonths: String(bestRow.months ?? draft.horizonMonths),
-      needAmount: "",
-      needDate: "",
-      earlyWithdrawalDate: "",
-      selected: bestRow.key,
-    }).input;
+    saveInput = parseDraft(
+      {
+        ...draft,
+        monthlyDeposit: String(bestRow.monthlyDeposit ?? 0),
+        horizonMonths: String(bestRow.months ?? draft.horizonMonths),
+        needAmount: "",
+        needDate: "",
+        earlyWithdrawalDate: "",
+        selected: bestRow.key,
+      },
+      currency,
+    ).input;
   }
   const productSummary = `${formatTerm(Number(draft.termMonths) || 1)} · ${draft.rate || "0"}%/năm · không kỳ hạn ${draft.ordinaryRate ? `${draft.ordinaryRate}%` : "chưa nhập"}`;
 
@@ -247,7 +251,8 @@ export function ReverseView({
                     applyGoal(goal.id, "remaining");
                   }}
                 />
-                Tính phần còn thiếu ({formatYen(goal.remainingToTarget)}, bắt đầu với ¥0)
+                Tính phần còn thiếu ({formatYen(goal.remainingToTarget)}, bắt đầu với {formatYen(0)}
+                )
               </label>
               {!goal.targetDate ? (
                 <p className="text-muted-foreground">
@@ -258,18 +263,20 @@ export function ReverseView({
           ) : (
             <span className="hidden sm:block" />
           )}
-          <Field label="Mục tiêu (JPY)" error={errors.target}>
+          <Field label={`Mục tiêu (${currency})`} error={errors.target}>
             {(p) => (
-              <MoneyInput
+              <SavingsMoneyInput
+                currency={currency}
                 {...p}
                 value={draft.target}
                 onValueChange={(v) => setDraft((d) => ({ ...d, target: v }))}
               />
             )}
           </Field>
-          <Field label="Số tiền ban đầu (JPY)" error={errors.initialDeposit}>
+          <Field label={`Số tiền ban đầu (${currency})`} error={errors.initialDeposit}>
             {(p) => (
-              <MoneyInput
+              <SavingsMoneyInput
+                currency={currency}
                 {...p}
                 value={draft.initialDeposit}
                 onValueChange={(v) => setDraft((d) => ({ ...d, initialDeposit: v }))}
@@ -300,9 +307,10 @@ export function ReverseView({
             </Field>
           ) : (
             <>
-              <Field label="Mức góp mỗi tháng (JPY)" error={errors.monthlyDeposit}>
+              <Field label={`Mức góp mỗi tháng (${currency})`} error={errors.monthlyDeposit}>
                 {(p) => (
-                  <MoneyInput
+                  <SavingsMoneyInput
+                    currency={currency}
                     {...p}
                     value={draft.monthlyDeposit}
                     onValueChange={(v) => setDraft((d) => ({ ...d, monthlyDeposit: v }))}

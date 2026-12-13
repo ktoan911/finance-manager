@@ -201,6 +201,7 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
     - hồ sơ thuế lãi tiết kiệm: JPY → Nhật 20,315 %; VND → "Không chịu thuế" (lãi tiền gửi ở Việt Nam hiện không chịu thuế TNCN), kèm nhãn giải thích;
     - ví dụ và placeholder dùng số hợp với đơn vị (VND: "50.000 ₫" thay vì "¥500").
   - Múi giờ nghiệp vụ vẫn là Asia/Tokyo theo đặc tả; không đổi theo đơn vị tiền.
+  - Kịch bản tiết kiệm đã lưu (`savings_scenarios`) **không quy đổi** khi đổi đơn vị: mỗi kịch bản giữ cột `currency` lúc lưu và luôn hiển thị theo đơn vị đó. Nếu khác đơn vị hiện tại, UI hiện nhãn "Lưu theo ¥ / ₫" và cho tính lại theo đơn vị hiện tại thành kịch bản mới (không ghi đè). Bảng lãi và nhắc đáo hạn không có cột tiền cần đổi.
 - 2026-12-13 · **D19 – Dữ liệu suy ra được tính khi đọc** (W2-1/2/3): không dùng cron, không cần "đồng bộ".
   - **Occurrence định kỳ** được tính *ảo* từ luật cho mọi tầm nhìn khi đọc (dự báo, danh sách kế hoạch, Còn tiêu được). Chỉ ghi thành `planned_items` khi người dùng thao tác trên một lần cụ thể (sửa, bỏ qua, khớp, xác nhận). Lần đã ghi thay thế lần ảo cùng `occurrenceKey`.
   - **Nghĩa vụ trả thẻ** theo kỳ sao kê (D13.1) được tính khi đọc từ giao dịch thật của thẻ, gồm cả **dư nợ đầu** (đưa vào kỳ sao kê đầu tiên). Chỉ ghi khi người dùng ghi đè ngày trích, phân bổ tay, hoặc liên kết kế hoạch nhập tay.

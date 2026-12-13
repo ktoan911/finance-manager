@@ -3,11 +3,11 @@
  * thuần dữ liệu (JSON được) để client hiển thị. Mọi phép tính chạy ở server qua `@/domain/savings`.
  *
  * Lãi suất: số nguyên RatePpm (1 = 0,001 %/năm). Tiền: `Yen` nguyên (D3). Ngày: `LocalDate` Tokyo.
- * TODO(D18): khi `settings.currency` có trên develop, VM thêm `currency` và UI dùng `formatMoney`.
+ * D18: VM mang `currency` (đơn vị lúc tính); UI định dạng bằng `formatMoney(amount, vm.currency)`.
  */
 import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
-import type { Yen } from "@/domain/money";
+import type { Currency, Yen } from "@/domain/money";
 import {
   idSchema,
   idempotencyKeySchema,
@@ -310,6 +310,8 @@ export interface SavingsStrategyVM {
 }
 
 export interface SavingsCalcVM {
+  /** D18: đơn vị tiền lúc tính (kịch bản đã lưu giữ đơn vị lúc lưu). */
+  currency: Currency;
   modelVersion: string;
   calculatedOn: LocalDate;
   startDate: LocalDate;
@@ -350,6 +352,7 @@ export interface SavingsSolveRowVM {
 }
 
 export interface SavingsSolveVM {
+  currency: Currency;
   mode: "monthly" | "months";
   target: Yen;
   rows: SavingsSolveRowVM[];
@@ -413,6 +416,10 @@ export interface SavingsReminderVM {
 
 export interface SavingsScenarioSummaryVM {
   id: string;
+  /** Đơn vị lúc lưu (không quy đổi, D18). */
+  currency: Currency;
+  /** Khác đơn vị hiện tại của ứng dụng → nhãn "Lưu theo ¥ / ₫". */
+  currencyDiffers: boolean;
   name: string;
   note: string | null;
   goalId: string | null;
@@ -444,10 +451,12 @@ export interface SavingsScenarioDetailVM extends SavingsScenarioSummaryVM {
 
 export interface SavingsOverviewVM {
   today: LocalDate;
+  /** Đơn vị tiền hiện tại của ứng dụng (D18). */
+  currency: Currency;
   rateTables: SavingsRateTableVM[];
   goals: SavingsGoalOptionVM[];
   scenarios: SavingsScenarioSummaryVM[];
   reminders: SavingsReminderVM[];
-  /** Hồ sơ thuế mặc định theo đơn vị tiền (D18). TODO(D18): đọc từ settings.currency. */
+  /** Hồ sơ thuế mặc định theo đơn vị tiền (D18): JPY → Nhật, VND → Không chịu thuế. */
   defaultTaxKind: TaxKind;
 }

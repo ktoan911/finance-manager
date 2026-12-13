@@ -8,6 +8,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 import type { LocalDate } from "../domain/dates/local-date";
+import { CURRENCIES } from "../domain/money";
 import { goals } from "./schema";
 import {
   createdAtColumn,
@@ -110,6 +111,8 @@ export const savingsScenarios = sqliteTable(
     inputJson: text("input_json").notNull(),
     resultJson: text("result_json").notNull(),
     valuation: text("valuation", { enum: SAVINGS_VALUATIONS }).notNull(),
+    /** D18: đơn vị tiền lúc lưu. Kịch bản là ảnh chụp: không quy đổi khi đổi đơn vị. */
+    currency: text("currency", { enum: CURRENCIES }).notNull().default("JPY"),
     modelVersion: text("model_version").notNull(),
     taxLabel: text("tax_label").notNull(),
     calculatedOn: date("calculated_on").notNull(),
@@ -127,6 +130,7 @@ export const savingsScenarios = sqliteTable(
     check("savings_scenarios_result_chk", jsonCheck(t.resultJson)),
     check("savings_scenarios_snapshot_chk", jsonCheck(t.rateSnapshotJson)),
     check("savings_scenarios_valuation_chk", enumCheck(t.valuation, SAVINGS_VALUATIONS)),
+    check("savings_scenarios_currency_chk", enumCheck(t.currency, CURRENCIES)),
     check("savings_scenarios_calculated_chk", realDateCheck(t.calculatedOn)),
     check("savings_scenarios_start_chk", realDateCheck(t.startDate)),
     check("savings_scenarios_end_chk", realDateCheck(t.endDate)),

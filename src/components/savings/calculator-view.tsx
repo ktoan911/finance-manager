@@ -15,12 +15,11 @@ import {
 } from "./labels-ui";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { DateInput } from "@/components/forms/date-input";
-import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { formatDateFullVi, addMonths, type LocalDate } from "@/domain/dates";
-import { formatYen, parseYenInput } from "@/domain/money";
-import { Collapsible, IntInput, RateInput } from "./bits";
+import { parseMoneyInput } from "@/domain/money";
+import { Collapsible, IntInput, RateInput, SavingsMoneyInput } from "./bits";
 import {
   applyRateTable,
   draftEndDate,
@@ -39,11 +38,11 @@ function firstErrorFocus(errors: DraftErrors) {
 
 /** Lịch góp xem trước: số lần, gốc, ngày đầu/cuối, ghi chú ngày cuối tháng. */
 function SchedulePreview() {
-  const { draft } = useSavings();
+  const { draft, currency, money } = useSavings();
   const end = draftEndDate(draft);
   const h = Number(draft.horizonMonths);
-  const initial = parseYenInput(draft.initialDeposit);
-  const monthly = parseYenInput(draft.monthlyDeposit);
+  const initial = parseMoneyInput(draft.initialDeposit, currency);
+  const monthly = parseMoneyInput(draft.monthlyDeposit, currency);
   if (!end || !initial.ok || !monthly.ok) {
     return (
       <p className="text-sm text-muted-foreground">Nhập số tiền và tầm nhìn để xem lịch góp.</p>
@@ -64,12 +63,12 @@ function SchedulePreview() {
     <div className="flex flex-col gap-1 text-sm" data-testid="schedule-preview">
       <p className="font-semibold">
         {dates.length > 0 ? `${dates.length} lần góp` : "Không có góp hằng tháng"} · Gốc{" "}
-        <span className="num">{formatYen(total)}</span>
+        <span className="num">{money(total)}</span>
       </p>
       {dates.length > 0 ? (
         <p className="text-muted-foreground">
           {dates.length} lần, từ {formatDateFullVi(dates[0]!)} đến {formatDateFullVi(dates.at(-1)!)}
-          . Tổng tiền góp {formatYen(total)}.
+          . Tổng tiền góp {money(total)}.
         </p>
       ) : null}
       {initial.value > 0 && dates.length > 0 ? (
@@ -96,7 +95,7 @@ export function CalculatorView({
   actions: SavingsCalcActions;
 }) {
   const router = useRouter();
-  const { draft, setDraft, setResult, result, stale } = useSavings();
+  const { draft, setDraft, setResult, result, stale, currency, money } = useSavings();
   const [errors, setErrors] = useState<DraftErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -110,7 +109,7 @@ export function CalculatorView({
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = parseDraft(draft);
+    const parsed = parseDraft(draft, currency);
     setErrors(parsed.errors);
     setFormError(null);
     if (!parsed.input) {
@@ -155,9 +154,14 @@ export function CalculatorView({
           aria-label="Dòng góp"
         >
           <h2 className="text-block font-[650] sm:col-span-2">Dòng góp</h2>
-          <Field label="Số tiền ban đầu (JPY)" error={err("initialDeposit")} hint="Có thể là ¥0.">
+          <Field
+            label={`Số tiền ban đầu (${currency})`}
+            error={err("initialDeposit")}
+            hint={`Có thể là ${money(0)}.`}
+          >
             {(p) => (
-              <MoneyInput
+              <SavingsMoneyInput
+                currency={currency}
                 {...p}
                 data-field="initialDeposit"
                 value={draft.initialDeposit}
@@ -181,12 +185,13 @@ export function CalculatorView({
             )}
           </Field>
           <Field
-            label="Số góp mỗi tháng (JPY)"
+            label={`Số góp mỗi tháng (${currency})`}
             error={err("monthlyDeposit")}
             hint="Nhập số nguyên yên."
           >
             {(p) => (
-              <MoneyInput
+              <SavingsMoneyInput
+                currency={currency}
                 {...p}
                 data-field="monthlyDeposit"
                 value={draft.monthlyDeposit}
@@ -430,9 +435,9 @@ export function CalculatorView({
               )}
             </Field>
             <Field
-              label="Đơn vị gốc tính lãi (¥)"
+              label={`Đơn vị gốc tính lãi (${currency === "VND" ? "₫" : "¥"})`}
               error={err("product.interestBaseUnit")}
-              hint="Mặc định ¥1."
+              hint={`Mặc định ${money(1)}.`}
             >
               {(p) => (
                 <IntInput
@@ -448,9 +453,10 @@ export function CalculatorView({
 
         <Collapsible title="Nhu cầu rút tiền (không bắt buộc)" testId="need-section">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Số tiền cần rút (JPY)" error={err("need.amount")}>
+            <Field label={`Số tiền cần rút (${currency})`} error={err("need.amount")}>
               {(p) => (
-                <MoneyInput
+                <SavingsMoneyInput
+                  currency={currency}
                   {...p}
                   data-field="need.amount"
                   value={draft.needAmount}
@@ -492,12 +498,13 @@ export function CalculatorView({
         <Collapsible title="Giả định thêm: mục tiêu, lãi thấp/cao, lạm phát" testId="extra-section">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
-              label="Mục tiêu (JPY)"
+              label={`Mục tiêu (${currency})`}
               error={err("target")}
               hint="Không bắt buộc. Dùng để báo khi chưa đạt."
             >
               {(p) => (
-                <MoneyInput
+                <SavingsMoneyInput
+                  currency={currency}
                   {...p}
                   data-field="target"
                   value={draft.target}

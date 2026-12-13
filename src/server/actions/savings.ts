@@ -24,7 +24,7 @@ import { DomainError } from "@/domain/errors";
 import { parseInput, toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
-import { withWriteTransaction } from "@/server/repo";
+import { settingsRepo, withWriteTransaction, type Executor } from "@/server/repo";
 import * as savingsRepo from "@/server/repo/savings";
 import {
   buildCalcVM,
@@ -38,6 +38,12 @@ import {
  * Máy tính lãi tiết kiệm (D15, D15a). Chỉ mô phỏng: không action nào ở đây tạo giao dịch, đổi số dư
  * hay ngân sách. Ghi duy nhất vào bảng `savings_*` (bảng lãi, kịch bản, nhắc).
  */
+/** D18: đơn vị tiền hiện tại của ứng dụng. */
+async function currencyOf(ex: Executor) {
+  const row = await settingsRepo.readSettings(ex);
+  return row?.currency ?? settingsRepo.DEFAULT_SETTINGS.currency;
+}
+
 function revalidateSavings(): void {
   revalidatePath("/tiet-kiem", "layout");
 }
@@ -49,7 +55,8 @@ export async function calculateSavings(input: SavingsCalcInput): Promise<Result<
   const parsed = parseInput(savingsCalcInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    return ok(buildCalcVM(parsed.data, getToday()));
+    const db = await getDb();
+    return ok(buildCalcVM(parsed.data, getToday(), await currencyOf(db)));
   } catch (error) {
     return toErr(error);
   }
@@ -62,7 +69,8 @@ export async function solveSavings(input: SavingsSolveInput): Promise<Result<Sav
   const parsed = parseInput(savingsSolveInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    return ok(buildSolveVM(parsed.data, getToday()));
+    const db = await getDb();
+    return ok(buildSolveVM(parsed.data, getToday(), await currencyOf(db)));
   } catch (error) {
     return toErr(error);
   }
@@ -123,7 +131,8 @@ export async function saveSavingsScenario(
     const today = getToday();
     const db = await getDb();
     const res = await withWriteTransaction(db, async (tx) => {
-      const vm = buildCalcVM(d.calc, today);
+      const currency = await currencyOf(tx);
+      const vm = buildCalcVM(d.calc, today, currency);
       if (vm.noDeposits) {
         throw new DomainError(
           "VALIDATION",
@@ -147,6 +156,7 @@ export async function saveSavingsScenario(
         inputJson: JSON.stringify(input.calc),
         resultJson: JSON.stringify(vm),
         valuation: d.calc.valuation,
+        currency,
         modelVersion: SAVINGS_MODEL_VERSION,
         taxLabel: taxLabelOf(d.calc.tax),
         calculatedOn: today,

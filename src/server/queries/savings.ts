@@ -6,9 +6,11 @@ import type {
   SavingsScenarioDetailVM,
 } from "@/contracts/savings";
 import { getDb } from "@/db/client";
+import { defaultSavingsTaxProfile } from "@/domain/money";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import { getGoalsList } from "@/server/queries/goals";
+import { settingsRepo } from "@/server/repo";
 import * as savingsRepo from "@/server/repo/savings";
 import { rateTableVM, reminderVM, scenarioSummaryVM } from "@/server/repo/savings-views";
 
@@ -38,26 +40,29 @@ export async function getSavingsOverview(): Promise<SavingsOverviewVM> {
   await requireOwner();
   const db = await getDb();
   const today = getToday();
-  const [tables, scenarios, reminders, counts, goals] = await Promise.all([
+  const [settings, tables, scenarios, reminders, counts, goals] = await Promise.all([
+    settingsRepo.readSettings(db),
     savingsRepo.listRateTables(db),
     savingsRepo.listScenarios(db),
     savingsRepo.listReminders(db),
     savingsRepo.countReminders(db),
     goalOptions(),
   ]);
+  const currency = settings?.currency ?? settingsRepo.DEFAULT_SETTINGS.currency;
   const ctx = {
     tables: new Map(tables.map((t) => [t.table.id, { updatedAt: t.table.updatedAt }])),
     goals: new Map(goals.map((g) => [g.id, g.name])),
     reminderCounts: counts,
+    currency,
   };
   return {
     today,
+    currency,
     rateTables: tables.map(rateTableVM),
     goals,
     scenarios: scenarios.map((s) => scenarioSummaryVM(s, ctx)),
     reminders: reminders.map((r) => reminderVM(r, today)),
-    // TODO(D18): JPY → "japan", VND → "exempt" theo settings.currency khi 2B merge.
-    defaultTaxKind: "japan",
+    defaultTaxKind: defaultSavingsTaxProfile(currency),
   };
 }
 
@@ -67,7 +72,8 @@ export async function getSavingsScenario(params: { id: string }): Promise<Saving
   const db = await getDb();
   const today = getToday();
   const row = await savingsRepo.getScenario(db, String(params.id ?? ""));
-  const [tables, reminders, goals] = await Promise.all([
+  const [settings, tables, reminders, goals] = await Promise.all([
+    settingsRepo.readSettings(db),
     savingsRepo.listRateTables(db),
     savingsRepo.listReminders(db, row.id),
     goalOptions(),
@@ -76,6 +82,7 @@ export async function getSavingsScenario(params: { id: string }): Promise<Saving
     tables: new Map(tables.map((t) => [t.table.id, { updatedAt: t.table.updatedAt }])),
     goals: new Map(goals.map((g) => [g.id, g.name])),
     reminderCounts: new Map([[row.id, reminders.length]]),
+    currency: settings?.currency ?? settingsRepo.DEFAULT_SETTINGS.currency,
   });
   return {
     ...summary,

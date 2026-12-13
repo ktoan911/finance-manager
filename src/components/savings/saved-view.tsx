@@ -12,7 +12,8 @@ import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { formatDateFullVi } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
+import { moneyFor } from "./bits";
+import { currencyBadge } from "./compare-view";
 import { applyRateTable, draftFromInput, parseDraft } from "./draft-model";
 import { SaveScenarioDialog, type SaveScenarioAction } from "./save-scenario-dialog";
 import { useSavings } from "./savings-context";
@@ -30,11 +31,11 @@ export function SavedView({
   actions: SavedActions;
 }) {
   const router = useRouter();
-  const { draft, replaceDraft, result, stale } = useSavings();
+  const { draft, replaceDraft, result, stale, currency } = useSavings();
   const [toDelete, setToDelete] = useState<SavingsScenarioSummaryVM | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [pending, start] = useTransition();
-  const current = result && !stale ? parseDraft(draft).input : null;
+  const current = result && !stale ? parseDraft(draft, currency).input : null;
 
   function copy(s: SavingsScenarioSummaryVM, withNewRates: boolean) {
     let next = draftFromInput(s.input, draft);
@@ -83,9 +84,19 @@ export function SavedView({
               data-testid="scenario-item"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="font-semibold">{s.name}</h3>
+                <h3 className="font-semibold">
+                  {s.name}
+                  {s.currencyDiffers ? (
+                    <span
+                      className="ml-2 rounded border border-border px-1.5 text-caption font-semibold"
+                      data-testid="currency-badge"
+                    >
+                      {currencyBadge(s.currency)}
+                    </span>
+                  ) : null}
+                </h3>
                 <span className="num text-lg font-semibold">
-                  {s.bestFinalTotal !== null ? formatYen(s.bestFinalTotal) : "—"}
+                  {s.bestFinalTotal !== null ? moneyFor(s.currency)(s.bestFinalTotal) : "—"}
                 </span>
               </div>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
@@ -118,7 +129,7 @@ export function SavedView({
                 {s.targetAmount !== null ? (
                   <div>
                     <dt className="text-muted-foreground">Mục tiêu</dt>
-                    <dd className="num">{formatYen(s.targetAmount)}</dd>
+                    <dd className="num">{moneyFor(s.currency)(s.targetAmount)}</dd>
                   </div>
                 ) : null}
                 <div>
@@ -143,7 +154,7 @@ export function SavedView({
                   <Link href={`/tiet-kiem/so-sanh?kich-ban=${s.id}`}>Mở kết quả cũ</Link>
                 </Button>
                 <Button type="button" size="sm" variant="outline" onClick={() => copy(s, false)}>
-                  Sao chép để thử
+                  {s.currencyDiffers ? "Tính lại theo đơn vị hiện tại" : "Sao chép để thử"}
                 </Button>
                 {s.rateTableId ? (
                   <Button type="button" size="sm" variant="outline" onClick={() => copy(s, true)}>
@@ -207,7 +218,7 @@ export function SavedView({
           goals={overview.goals}
           defaultGoalId={draft.goalId}
           save={actions.save}
-          summary={`Gốc ${formatYen(result.totalPrincipal)} · Tính đến ${formatDateFullVi(result.endDate)} · Thuế ${result.taxLabel}`}
+          summary={`Gốc ${moneyFor(result.currency)(result.totalPrincipal)} · Tính đến ${formatDateFullVi(result.endDate)} · Thuế ${result.taxLabel}`}
         />
       ) : null}
     </div>

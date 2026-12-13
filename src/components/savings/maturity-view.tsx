@@ -17,14 +17,12 @@ import type {
 import { formatTerm } from "@/contracts/savings/labels";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { KpiCard } from "@/components/common/kpi-card";
-import { Money } from "@/components/common/money";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { addDays, formatDateFullVi, type LocalDate } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
-import { IntInput } from "./bits";
+import { IntInput, moneyFor } from "./bits";
 import { useSavings } from "./savings-context";
 
 export interface MaturityActions {
@@ -189,6 +187,7 @@ export function MaturityView({
     );
   }
 
+  const formatYen = moneyFor(vm.currency);
   const withBooks = vm.strategies.filter((s) => s.books.length > 0);
   const strategyKey =
     (search.get("chien-luoc") as StrategyValue | null) ??
@@ -299,7 +298,7 @@ export function MaturityView({
       <div className="grid gap-3 sm:grid-cols-3">
         <KpiCard
           label="Tiền về trong tháng"
-          value={<Money value={arriving} />}
+          value={<span className="num">{formatYen(arriving)}</span>}
           caption="Không tính phần được tái tục."
           testId="kpi-arriving"
         />
@@ -310,7 +309,7 @@ export function MaturityView({
         />
         <KpiCard
           label="Còn khóa"
-          value={<Money value={strategy.lockedPrincipal} />}
+          value={<span className="num">{formatYen(strategy.lockedPrincipal)}</span>}
           caption={
             strategy.lockedPrincipal > 0
               ? `Gốc đáo hạn sau ${formatDateFullVi(vm.endDate)}`

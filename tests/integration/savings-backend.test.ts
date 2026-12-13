@@ -338,3 +338,43 @@ describe("bảng lãi, kịch bản, nhắc", () => {
     expect(await businessCounts()).toEqual(before);
   });
 });
+
+describe("D18: đơn vị tiền", () => {
+  it("VND: VM mang currency, câu gợi ý định dạng ₫, hồ sơ thuế mặc định Không chịu thuế; kịch bản giữ đơn vị lúc lưu", async () => {
+    const jpy = must(
+      await actions.saveSavingsScenario({
+        idempotencyKey: crypto.randomUUID(),
+        name: "Bản yên",
+        calc: calc(),
+      }),
+    );
+    await t.db.update(s.settings).set({ currency: "VND" });
+    const overview = await queries.getSavingsOverview();
+    expect(overview.currency).toBe("VND");
+    expect(overview.defaultTaxKind).toBe("exempt");
+    expect(overview.scenarios.find((x) => x.id === jpy.id)).toMatchObject({
+      currency: "JPY",
+      currencyDiffers: true,
+    });
+    const saved = await queries.getSavingsScenario({ id: jpy.id });
+    expect(saved.result.currency).toBe("JPY");
+
+    const vm = must(await actions.calculateSavings(calc()));
+    expect(vm.currency).toBe("VND");
+    const g14 = vm.suggestions.find((x) => x.code === "G14")!;
+    expect(g14.message).toBe("Thuế ước tính 609\u00a0₫. Bạn nhận 2.391\u00a0₫ tiền lãi sau thuế.");
+    expect(g14.message).not.toContain("¥");
+    const vnd = must(
+      await actions.saveSavingsScenario({
+        idempotencyKey: crypto.randomUUID(),
+        name: "Bản đồng",
+        calc: calc(),
+      }),
+    );
+    const list = await queries.getSavingsOverview();
+    expect(list.scenarios.find((x) => x.id === vnd.id)).toMatchObject({
+      currency: "VND",
+      currencyDiffers: false,
+    });
+  });
+});

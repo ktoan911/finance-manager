@@ -12,11 +12,10 @@ import {
   type TooltipContentProps,
 } from "recharts";
 import type { SavingsStrategyVM } from "@/contracts/savings";
-import { axisYen } from "@/components/charts/balance-chart";
 import { ChartFrame, LegendSwatch } from "@/components/charts/chart-frame";
 import { Button } from "@/components/ui/button";
 import { formatDateFullVi } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
+import { formatMoney, type Currency } from "@/domain/money";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 
@@ -47,7 +46,27 @@ function valueOf(m: SavingsStrategyVM["months"][number], mode: Mode): number {
  * Lãi ròng / Rút được, gốc lũy kế là đường tham chiếu, mỗi chiến lược một màu + mẫu nét + nhãn.
  * "Xem bảng số liệu" dùng cùng chuỗi tháng, lọc theo chiến lược, phân trang trước/sau.
  */
-export function StrategyChart({ strategies }: { strategies: SavingsStrategyVM[] }) {
+/** Nhãn trục tiền: desktop đủ số, mobile rút gọn "triệu"/"nghìn" (UI-8), theo đơn vị (D18). */
+function axisMoney(v: number, compact: boolean, currency: Currency): string {
+  if (!compact) return formatMoney(Math.round(v), currency);
+  const abs = Math.abs(v);
+  const sign = v < 0 ? "−" : "";
+  const fmt = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+  const wrap = (body: string) => (currency === "VND" ? `${sign}${body} ₫` : `${sign}¥${body}`);
+  if (abs >= 1_000_000_000) return wrap(`${fmt(abs / 1_000_000_000)} tỷ`);
+  if (abs >= 1_000_000) return wrap(`${fmt(abs / 1_000_000)} triệu`);
+  if (abs >= 1_000) return wrap(`${fmt(Math.round(abs / 1000))} nghìn`);
+  return formatMoney(Math.round(v), currency);
+}
+
+export function StrategyChart({
+  strategies,
+  currency,
+}: {
+  strategies: SavingsStrategyVM[];
+  currency: Currency;
+}) {
+  const formatYen = (v: number) => formatMoney(v, currency);
   const [mode, setMode] = useState<Mode>("total");
   const [filter, setFilter] = useState<string>("all");
   const [page, setPage] = useState(0);
@@ -145,7 +164,12 @@ export function StrategyChart({ strategies }: { strategies: SavingsStrategyVM[] 
           </Button>
         </div>
       </div>
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Bảng số liệu theo tháng (cuộn ngang)">
+      <div
+        className="overflow-x-auto"
+        tabIndex={0}
+        role="region"
+        aria-label="Bảng số liệu theo tháng (cuộn ngang)"
+      >
         <table className="w-full text-sm" data-testid="savings-month-table">
           <caption className="sr-only">Bảng số liệu theo tháng</caption>
           <thead>
@@ -243,7 +267,11 @@ export function StrategyChart({ strategies }: { strategies: SavingsStrategyVM[] 
     >
       <div className={cn("h-64 w-full lg:h-80")} aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart accessibilityLayer={false} data={rows} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
+          <LineChart
+            accessibilityLayer={false}
+            data={rows}
+            margin={{ top: 8, right: 12, bottom: 4, left: 4 }}
+          >
             <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
             <XAxis
               dataKey="date"
@@ -253,7 +281,7 @@ export function StrategyChart({ strategies }: { strategies: SavingsStrategyVM[] 
             />
             <YAxis
               width={isMobile ? 64 : 96}
-              tickFormatter={(v: number) => axisYen(v, isMobile)}
+              tickFormatter={(v: number) => axisMoney(v, isMobile, currency)}
               tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
               domain={["auto", "auto"]}
             />

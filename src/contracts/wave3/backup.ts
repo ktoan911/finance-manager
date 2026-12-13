@@ -58,8 +58,21 @@ export const BACKUP_TABLES = [
   "reimbursement_links",
   "refund_links",
   "reconciliations",
+  // Máy tính tiết kiệm (D15). Tùy chọn khi khôi phục: tệp cũ thiếu nhóm này coi như rỗng.
+  "savings_rate_tables",
+  "savings_rate_rows",
+  "savings_scenarios",
+  "savings_reminders",
 ] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
+
+/** Bảng thêm sau khi đã phát hành schemaVersion 1: tệp cũ thiếu thì coi như rỗng (không cần migrator). */
+export const OPTIONAL_BACKUP_TABLES: readonly BackupTable[] = [
+  "savings_rate_tables",
+  "savings_rate_rows",
+  "savings_scenarios",
+  "savings_reminders",
+];
 
 /** Một hàng: object phẳng, khóa là tên cột snake_case như trong DB, giá trị JSON nguyên thủy. */
 const backupRowSchema = z.record(
@@ -69,7 +82,12 @@ const backupRowSchema = z.record(
 
 export const backupDataSchema = z
   .object(
-    Object.fromEntries(BACKUP_TABLES.map((t) => [t, z.array(backupRowSchema).max(2_000_000)])) as {
+    Object.fromEntries(
+      BACKUP_TABLES.map((t) => {
+        const rows = z.array(backupRowSchema).max(2_000_000);
+        return [t, OPTIONAL_BACKUP_TABLES.includes(t) ? rows.optional() : rows];
+      }),
+    ) as {
       [K in BackupTable]: z.ZodArray<typeof backupRowSchema>;
     },
   )

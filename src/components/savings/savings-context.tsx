@@ -18,6 +18,7 @@ import type {
   TaxKind,
 } from "@/contracts/savings";
 import type { LocalDate } from "@/domain/dates";
+import { formatMoney, type Currency } from "@/domain/money";
 import { defaultDraft, inputKey, parseDraft, type SavingsDraft } from "./draft-model";
 
 /** Server action truyền từ page (D2: UI chỉ gọi action qua chữ ký hợp đồng). */
@@ -28,6 +29,9 @@ export interface SavingsCalcActions {
 
 interface SavingsContextValue {
   today: LocalDate;
+  /** Đơn vị tiền hiện tại của ứng dụng (D18), cho ô nhập và xem trước. */
+  currency: Currency;
+  money: (value: number) => string;
   draft: SavingsDraft;
   setDraft: (update: (d: SavingsDraft) => SavingsDraft) => void;
   replaceDraft: (d: SavingsDraft) => void;
@@ -50,14 +54,18 @@ const STORAGE_KEY = "so-tien:tiet-kiem:nhap";
  */
 export function SavingsProvider({
   today,
+  currency,
   defaultTaxKind,
   children,
 }: {
   today: LocalDate;
+  currency: Currency;
   defaultTaxKind: TaxKind;
   children: React.ReactNode;
 }) {
-  const [draft, setDraftState] = useState<SavingsDraft>(() => defaultDraft(today, defaultTaxKind));
+  const [draft, setDraftState] = useState<SavingsDraft>(() =>
+    defaultDraft(today, defaultTaxKind, currency),
+  );
   const [result, setResultState] = useState<SavingsCalcVM | null>(null);
   const [resultKey, setResultKey] = useState("");
   const [hydrated, setHydrated] = useState(false);
@@ -104,10 +112,12 @@ export function SavingsProvider({
     setResultKey(key);
   }, []);
 
-  const currentKey = useMemo(() => inputKey(parseDraft(draft).input), [draft]);
+  const currentKey = useMemo(() => inputKey(parseDraft(draft, currency).input), [draft, currency]);
   const value = useMemo<SavingsContextValue>(
     () => ({
       today,
+      currency,
+      money: (value: number) => formatMoney(value, currency),
       draft,
       setDraft,
       replaceDraft: (d) => setDraftState(d),
@@ -117,7 +127,7 @@ export function SavingsProvider({
       stale: result !== null && currentKey !== resultKey,
       hydrated,
     }),
-    [today, draft, setDraft, result, resultKey, setResult, currentKey, hydrated],
+    [today, currency, draft, setDraft, result, resultKey, setResult, currentKey, hydrated],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

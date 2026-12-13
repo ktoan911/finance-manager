@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { ChevronDown, CircleAlert, Info, Lightbulb } from "lucide-react";
 import type { SavingsSuggestionVM } from "@/contracts/savings";
 import { Button } from "@/components/ui/button";
+import { formatMoney, parseMoneyInput, type Currency } from "@/domain/money";
 import { cn } from "@/lib/utils";
 
 /** Ô lãi suất (%/năm): bàn phím thập phân, nhận dấu phẩy hoặc chấm, hậu tố "%". */
@@ -209,5 +210,70 @@ export function SuggestionList({
         ))}
       </ol>
     </section>
+  );
+}
+
+/** Bộ định dạng tiền theo đơn vị (D18). */
+export function moneyFor(currency: Currency): (value: number) => string {
+  return (value) => formatMoney(value, currency);
+}
+
+/**
+ * Ô tiền theo đơn vị (D18): JPY có ký hiệu ¥ phía trước, VND có ₫ phía sau. Chấp nhận "36000",
+ * "36.000", "36.000 ₫", "¥36,000", chữ số full-width; định dạng lại khi rời trường.
+ */
+export function SavingsMoneyInput({
+  value,
+  onValueChange,
+  currency,
+  className,
+  onBlur,
+  onFocus,
+  ...props
+}: Omit<React.ComponentProps<"input">, "value" | "onChange" | "type"> & {
+  value: string;
+  onValueChange: (raw: string) => void;
+  currency: Currency;
+}) {
+  const parsed = parseMoneyInput(value, currency);
+  const formatted = parsed.ok ? formatMoney(parsed.value, currency, { symbol: false }) : value;
+  const [focused, setFocused] = useState(false);
+  const display = focused ? value : formatted;
+  const vnd = currency === "VND";
+  return (
+    <div className="relative">
+      <span
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-y-0 flex items-center text-muted-foreground",
+          vnd ? "right-3" : "left-3",
+        )}
+      >
+        {vnd ? "₫" : "¥"}
+      </span>
+      <input
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        value={display}
+        onFocus={(e) => {
+          if (formatted !== value) onValueChange(formatted);
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          if (formatted !== value) onValueChange(formatted);
+          onBlur?.(e);
+        }}
+        onChange={(e) => onValueChange(e.target.value)}
+        className={cn(
+          "num h-11 w-full min-w-0 rounded-lg border border-input bg-card py-1 text-right text-base aria-invalid:border-negative",
+          vnd ? "pr-8 pl-3" : "pr-3 pl-7",
+          className,
+        )}
+        {...props}
+      />
+    </div>
   );
 }

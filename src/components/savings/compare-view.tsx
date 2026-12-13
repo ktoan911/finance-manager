@@ -13,14 +13,12 @@ import type {
 } from "@/contracts/savings";
 import { formatRatePercent, VALUATION_LABEL } from "@/contracts/savings/labels";
 import { KpiCard } from "@/components/common/kpi-card";
-import { Money } from "@/components/common/money";
 import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { formatDateFullVi } from "@/domain/dates";
-import { formatYen } from "@/domain/money";
 import { cn } from "@/lib/utils";
-import { SuggestionList } from "./bits";
+import { moneyFor, SuggestionList } from "./bits";
 import { draftFromInput, inputKey, parseDraft } from "./draft-model";
 import { SaveScenarioDialog, type SaveScenarioAction } from "./save-scenario-dialog";
 import { useSavings, type SavingsCalcActions } from "./savings-context";
@@ -45,6 +43,7 @@ function StrategyDetails({
   vm: SavingsCalcVM;
   scenarioId: string | null;
 }) {
+  const fmt = moneyFor(vm.currency);
   const lockedBooks = s.books.filter((b) => b.status === "locked");
   const earlyMissing = lockedBooks.some((b) => b.earlyBreakPayout === null);
   return (
@@ -60,23 +59,23 @@ function StrategyDetails({
             <dt className="text-muted-foreground">
               Tiền còn trong sổ (còn khóa sau {formatDateFullVi(vm.endDate)})
             </dt>
-            <dd className="num text-right">{formatYen(s.lockedPrincipal)}</dd>
+            <dd className="num text-right">{fmt(s.lockedPrincipal)}</dd>
             <dt className="text-muted-foreground">Tiền đã khả dụng</dt>
-            <dd className="num text-right">{formatYen(s.availableAtEnd)}</dd>
+            <dd className="num text-right">{fmt(s.availableAtEnd)}</dd>
             <dt className="text-muted-foreground">
               Giữ đến đáo hạn ({formatDateFullVi(s.lastMaturityDate)})
             </dt>
-            <dd className="num text-right">{formatYen(s.holdToMaturity.finalTotal)}</dd>
+            <dd className="num text-right">{fmt(s.holdToMaturity.finalTotal)}</dd>
             <dt className="text-muted-foreground">Giả sử rút hết vào ngày xem</dt>
             <dd className="num text-right">
-              {s.atEnd ? formatYen(s.atEnd.finalTotal) : "Chưa tính được"}
+              {s.atEnd ? fmt(s.atEnd.finalTotal) : "Chưa tính được"}
             </dd>
           </>
         ) : null}
         {s.taxByComponent.map((c) => (
           <div key={c.key} className="contents">
             <dt className="text-muted-foreground">{c.label}</dt>
-            <dd className="num text-right">{formatYen(c.amount)}</dd>
+            <dd className="num text-right">{fmt(c.amount)}</dd>
           </div>
         ))}
       </dl>
@@ -106,12 +105,18 @@ function StrategyDetails({
 
 function StrategyRows({ vm, scenarioId }: { vm: SavingsCalcVM; scenarioId: string | null }) {
   const [open, setOpen] = useState<string | null>(null);
+  const fmt = moneyFor(vm.currency);
   const needLabel = vm.needDate
     ? `Rút được ${formatDateFullVi(vm.needDate)}`
     : `Rút được ${formatDateFullVi(vm.endDate)}`;
   return (
     <>
-      <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block" tabIndex={0} role="region" aria-label="Bảng so sánh chiến lược (cuộn ngang)">
+      <div
+        className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block"
+        tabIndex={0}
+        role="region"
+        aria-label="Bảng so sánh chiến lược (cuộn ngang)"
+      >
         <table className="w-full text-sm" data-testid="strategy-table">
           <caption className="sr-only">So sánh chiến lược</caption>
           <thead>
@@ -171,15 +176,15 @@ function StrategyRows({ vm, scenarioId }: { vm: SavingsCalcVM; scenarioId: strin
                         </span>
                       ) : null}
                     </th>
-                    <td className="num p-3 text-right">{formatYen(s.principal)}</td>
-                    <td className="num p-3 text-right">{v ? formatYen(v.grossInterest) : "—"}</td>
-                    <td className="num p-3 text-right">{v ? formatYen(v.tax) : "—"}</td>
-                    <td className="num p-3 text-right">{v ? formatYen(v.netInterest) : "—"}</td>
+                    <td className="num p-3 text-right">{fmt(s.principal)}</td>
+                    <td className="num p-3 text-right">{v ? fmt(v.grossInterest) : "—"}</td>
+                    <td className="num p-3 text-right">{v ? fmt(v.tax) : "—"}</td>
+                    <td className="num p-3 text-right">{v ? fmt(v.netInterest) : "—"}</td>
                     <td className="num p-3 text-right font-semibold">
-                      {v ? formatYen(v.finalTotal) : "Chưa tính được"}
+                      {v ? fmt(v.finalTotal) : "Chưa tính được"}
                     </td>
                     <td className="num p-3 text-right">
-                      {formatYen(vm.needDate ? (s.withdrawableAtNeed ?? 0) : s.withdrawableAtEnd)}
+                      {fmt(vm.needDate ? (s.withdrawableAtNeed ?? 0) : s.withdrawableAtEnd)}
                     </td>
                     <td className="num p-3 text-right">{yieldText(v?.yieldPpm)}</td>
                     <td className="p-3">
@@ -229,20 +234,20 @@ function StrategyRows({ vm, scenarioId }: { vm: SavingsCalcVM; scenarioId: strin
                     </span>
                   ) : null}
                 </span>
-                <span className="num font-semibold">{v ? formatYen(v.finalTotal) : "—"}</span>
+                <span className="num font-semibold">{v ? fmt(v.finalTotal) : "—"}</span>
               </button>
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 px-4 pb-3 text-sm">
                 <dt className="text-muted-foreground">Gốc</dt>
-                <dd className="num text-right">{formatYen(s.principal)}</dd>
+                <dd className="num text-right">{fmt(s.principal)}</dd>
                 <dt className="text-muted-foreground">Lãi trước thuế · Thuế</dt>
                 <dd className="num text-right">
-                  {v ? `${formatYen(v.grossInterest)} · ${formatYen(v.tax)}` : "—"}
+                  {v ? `${fmt(v.grossInterest)} · ${fmt(v.tax)}` : "—"}
                 </dd>
                 <dt className="text-muted-foreground">Lãi ròng</dt>
-                <dd className="num text-right">{v ? formatYen(v.netInterest) : "—"}</dd>
+                <dd className="num text-right">{v ? fmt(v.netInterest) : "—"}</dd>
                 <dt className="text-muted-foreground">{needLabel}</dt>
                 <dd className="num text-right">
-                  {formatYen(vm.needDate ? (s.withdrawableAtNeed ?? 0) : s.withdrawableAtEnd)}
+                  {fmt(vm.needDate ? (s.withdrawableAtNeed ?? 0) : s.withdrawableAtEnd)}
                 </dd>
               </dl>
               {expanded ? (
@@ -257,6 +262,11 @@ function StrategyRows({ vm, scenarioId }: { vm: SavingsCalcVM; scenarioId: strin
       </ul>
     </>
   );
+}
+
+/** D18: nhãn đơn vị lúc lưu khi khác đơn vị hiện tại. */
+export function currencyBadge(currency: "JPY" | "VND"): string {
+  return currency === "VND" ? "Lưu theo ₫" : "Lưu theo ¥";
 }
 
 function FragmentRow({ children }: { children: React.ReactNode }) {
@@ -277,7 +287,8 @@ export function CompareView({
   saved: SavingsScenarioDetailVM | null;
 }) {
   const router = useRouter();
-  const { draft, setDraft, replaceDraft, result, setResult, stale, hydrated, today } = useSavings();
+  const { draft, setDraft, replaceDraft, result, setResult, stale, hydrated, today, currency } =
+    useSavings();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
@@ -291,7 +302,7 @@ export function CompareView({
   function recalc(valuation?: ValuationValue) {
     const next = valuation ? { ...draft, valuation } : draft;
     if (valuation) setDraft((d) => ({ ...d, valuation }));
-    const parsed = parseDraft(next);
+    const parsed = parseDraft(next, currency);
     if (!parsed.input) {
       setError("Chưa tính được với dữ liệu hiện tại. Kiểm tra trường được đánh dấu.");
       return;
@@ -336,11 +347,12 @@ export function CompareView({
     );
   }
 
+  const fmt = moneyFor(vm.currency);
   const ranked = vm.strategies.filter((s) => s.status === "ranked");
   const best = ranked[0];
   const second = ranked[1];
   const ordinary = ranked.find((s) => s.key === "ordinary_only");
-  const parsedNow = parseDraft(draft).input;
+  const parsedNow = parseDraft(draft, currency).input;
   const kpiDate = vm.needDate ?? vm.endDate;
 
   return (
@@ -379,11 +391,37 @@ export function CompareView({
           </div>
         </div>
         <p className="text-sm text-muted-foreground" data-testid="compare-scope">
-          Cùng {vm.depositCount} lần góp · Gốc {formatYen(vm.totalPrincipal)} · Tính đến{" "}
+          Cùng {vm.depositCount} lần góp · Gốc {fmt(vm.totalPrincipal)} · Tính đến{" "}
           {formatDateFullVi(vm.endDate)} · Hồ sơ thuế {vm.taxLabel}
         </p>
         {saved ? (
-          <Notice tone="info" title={`Kịch bản ${saved.name}`}>
+          <Notice
+            tone="info"
+            title={`Kịch bản ${saved.name}`}
+            action={
+              saved.currencyDiffers ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    replaceDraft(draftFromInput(saved.input, draft));
+                    router.push("/tiet-kiem");
+                  }}
+                >
+                  Tính lại theo đơn vị hiện tại
+                </Button>
+              ) : undefined
+            }
+          >
+            {saved.currencyDiffers ? (
+              <span
+                className="mr-2 rounded border border-border px-1.5 text-caption font-semibold"
+                data-testid="currency-badge"
+              >
+                {currencyBadge(saved.currency)}
+              </span>
+            ) : null}
             Tính ngày {formatDateFullVi(saved.calculatedOn)}.{" "}
             {saved.rateTableLabel && saved.rateTableRecordedOn
               ? `Bảng lãi ${saved.rateTableLabel} ghi ngày ${formatDateFullVi(saved.rateTableRecordedOn)}. `
@@ -436,7 +474,9 @@ export function CompareView({
         <KpiCard
           testId="kpi-final"
           label="Tổng cuối sau thuế"
-          value={best?.valuation ? <Money value={best.valuation.finalTotal} /> : "—"}
+          value={
+            best?.valuation ? <span className="num">{fmt(best.valuation.finalTotal)}</span> : "—"
+          }
           caption={
             best
               ? `${best.label} · ${vm.valuationLabel}`
@@ -448,28 +488,30 @@ export function CompareView({
           label={`Rút được vào ${formatDateFullVi(kpiDate)}`}
           value={
             best ? (
-              <Money
-                value={vm.needDate ? (best.withdrawableAtNeed ?? 0) : best.withdrawableAtEnd}
-              />
+              <span className="num">
+                {fmt(vm.needDate ? (best.withdrawableAtNeed ?? 0) : best.withdrawableAtEnd)}
+              </span>
             ) : (
               "—"
             )
           }
-          caption={vm.needAmount ? `Cần ${formatYen(vm.needAmount)}` : "Rút được không mất lãi"}
+          caption={vm.needAmount ? `Cần ${fmt(vm.needAmount)}` : "Rút được không mất lãi"}
         />
         <KpiCard
           testId="kpi-diff"
           label="Chênh lệch"
           value={
             best?.valuation && second?.valuation ? (
-              <Money value={best.valuation.finalTotal - second.valuation.finalTotal} />
+              <span className="num">
+                {fmt(best.valuation.finalTotal - second.valuation.finalTotal)}
+              </span>
             ) : (
               "—"
             )
           }
           caption={
             second
-              ? `${best!.label} so với ${second.label}${ordinary && ordinary !== best && best?.valuation && ordinary.valuation ? ` · hơn không kỳ hạn ${formatYen(best.valuation.finalTotal - ordinary.valuation.finalTotal)}` : ""}`
+              ? `${best!.label} so với ${second.label}${ordinary && ordinary !== best && best?.valuation && ordinary.valuation ? ` · hơn không kỳ hạn ${fmt(best.valuation.finalTotal - ordinary.valuation.finalTotal)}` : ""}`
               : "Chưa đủ hai phương án có cùng dòng tiền để xếp hạng."
           }
         />
@@ -500,7 +542,7 @@ export function CompareView({
         </details>
       </section>
 
-      <StrategyChart strategies={vm.strategies} />
+      <StrategyChart strategies={vm.strategies} currency={vm.currency} />
 
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline">
@@ -523,7 +565,7 @@ export function CompareView({
           goals={overview.goals}
           defaultGoalId={draft.goalId}
           save={actions.save}
-          summary={`Gốc ${formatYen(vm.totalPrincipal)} · Tính đến ${formatDateFullVi(vm.endDate)} · Thuế ${vm.taxLabel} · Mô hình ${vm.modelVersion}`}
+          summary={`Gốc ${fmt(vm.totalPrincipal)} · Tính đến ${formatDateFullVi(vm.endDate)} · Thuế ${vm.taxLabel} · Mô hình ${vm.modelVersion}`}
         />
       ) : null}
     </div>

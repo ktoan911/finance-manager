@@ -14,7 +14,7 @@ import type {
 } from "@/contracts/savings";
 import { parsePercentToPpm, ppmToInput } from "@/contracts/savings/labels";
 import { addMonths, isBusinessDate, type LocalDate } from "@/domain/dates";
-import { MAX_ABS_YEN, parseYenInput } from "@/domain/money";
+import { formatMoney, MAX_ABS_YEN, parseMoneyInput, type Currency } from "@/domain/money";
 
 export interface SavingsDraft {
   startDate: string;
@@ -47,12 +47,18 @@ export interface SavingsDraft {
   selected: StrategyValue | null;
 }
 
-export function defaultDraft(today: LocalDate, taxKind: TaxKind = "japan"): SavingsDraft {
+export function defaultDraft(
+  today: LocalDate,
+  taxKind: TaxKind = "japan",
+  currency: Currency = "JPY",
+): SavingsDraft {
+  const vnd = currency === "VND";
   return {
     startDate: today,
     horizonMonths: "12",
-    initialDeposit: "100.000",
-    monthlyDeposit: "25.000",
+    // Ví dụ hợp với đơn vị (D18).
+    initialDeposit: vnd ? "10.000.000" : "100.000",
+    monthlyDeposit: vnd ? "2.000.000" : "25.000",
     rateTableId: null,
     termMonths: "3",
     rate: "0,3",
@@ -107,8 +113,6 @@ export function applyRateTable(
 
 export type DraftErrors = Record<string, string>;
 
-const MONEY_ERROR = "Nhập số nguyên yên từ ¥0 trở lên.";
-const MONEY_MAX = "Số tiền tối đa có thể nhập là ¥1.000.000.000.000.";
 const RATE_ERROR = "Nhập lãi suất từ 0% trở lên, tối đa ba chữ số sau dấu phẩy.";
 const TAX_ERROR = "Nhập thuế suất từ 0% đến 100%, tối đa ba chữ số sau dấu phẩy.";
 
@@ -116,19 +120,27 @@ function money(
   raw: string,
   errors: DraftErrors,
   key: string,
-  opts: { required: boolean; positive?: boolean },
+  opts: { required: boolean; positive?: boolean; currency: Currency },
 ) {
-  const r = parseYenInput(raw);
+  const c = opts.currency;
+  const MONEY_ERROR = `Nhập số nguyên ${c === "VND" ? "đồng" : "yên"} từ ${formatMoney(0, c)} trở lên.`;
+  const MONEY_MAX = `Số tiền tối đa có thể nhập là ${formatMoney(MAX_ABS_YEN, c)}.`;
+  const r = parseMoneyInput(raw, c);
   if (!r.ok) {
     if (r.error === "empty") {
-      if (opts.required) errors[key] = opts.positive ? "Nhập mục tiêu lớn hơn ¥0." : MONEY_ERROR;
+      if (opts.required) {
+        errors[key] = opts.positive ? `Nhập mục tiêu lớn hơn ${formatMoney(0, c)}.` : MONEY_ERROR;
+      }
       return null;
     }
     errors[key] = r.error === "out_of_range" ? MONEY_MAX : MONEY_ERROR;
     return null;
   }
   if (opts.positive && r.value <= 0) {
-    errors[key] = key === "target" ? "Nhập mục tiêu lớn hơn ¥0." : "Nhập số tiền lớn hơn ¥0.";
+    errors[key] =
+      key === "target"
+        ? `Nhập mục tiêu lớn hơn ${formatMoney(0, c)}.`
+        : `Nhập số tiền lớn hơn ${formatMoney(0, c)}.`;
     return null;
   }
   return r.value as number;
@@ -185,7 +197,7 @@ export interface DraftParse {
  * Kiểm đầu vào như copy-vi-savings.md ("Lỗi và trạng thái dùng chung"), rồi dựng input cho action.
  * Server kiểm lại bằng Zod + domain; lỗi server gắn về cùng khóa trường.
  */
-export function parseDraft(draft: SavingsDraft): DraftParse {
+export function parseDraft(draft: SavingsDraft, currency: Currency = "JPY"): DraftParse {
   const errors: DraftErrors = {};
   if (!isBusinessDate(draft.startDate)) {
     errors.startDate = draft.startDate
@@ -200,8 +212,10 @@ export function parseDraft(draft: SavingsDraft): DraftParse {
     "horizonMonths",
     "Nhập số tháng từ 1 đến 600.",
   );
-  const initial = money(draft.initialDeposit, errors, "initialDeposit", { required: false }) ?? 0;
-  const monthly = money(draft.monthlyDeposit, errors, "monthlyDeposit", { required: false }) ?? 0;
+  const initial =
+    money(draft.initialDeposit, errors, "initialDeposit", { required: false, currency }) ?? 0;
+  const monthly =
+    money(draft.monthlyDeposit, errors, "monthlyDeposit", { required: false, currency }) ?? 0;
   if (!errors.initialDeposit && !errors.monthlyDeposit && horizon !== null) {
     if (initial + monthly * horizon > MAX_ABS_YEN) {
       errors.monthlyDeposit = "Tổng vượt giới hạn tính. Thử giảm số tiền hoặc rút ngắn thời gian.";
@@ -238,7 +252,7 @@ export function parseDraft(draft: SavingsDraft): DraftParse {
     1_000_000,
     errors,
     "product.interestBaseUnit",
-    "Đơn vị gốc tính lãi từ ¥1.",
+    `Đơn vị gốc tính lãi từ ${formatMoney(1, currency)}.`,
   );
   let customTax: number | null = null;
   if (draft.taxKind === "custom")
@@ -255,6 +269,7 @@ export function parseDraft(draft: SavingsDraft): DraftParse {
       const amount = money(draft.needAmount, errors, "need.amount", {
         required: true,
         positive: true,
+        currency,
       });
       if (!isBusinessDate(draft.needDate)) errors["need.date"] = "Nhập ngày theo dd/mm/yyyy.";
       else if (end && (draft.needDate < draft.startDate || draft.needDate > end)) {
@@ -290,7 +305,7 @@ export function parseDraft(draft: SavingsDraft): DraftParse {
   const target =
     draft.target.trim() === ""
       ? null
-      : money(draft.target, errors, "target", { required: true, positive: true });
+      : money(draft.target, errors, "target", { required: true, positive: true, currency });
 
   if (Object.keys(errors).length > 0) return { input: null, errors };
   return {

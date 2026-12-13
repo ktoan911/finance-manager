@@ -1,7 +1,8 @@
 /**
  * Dựng view-model máy tính tiết kiệm từ domain thuần `@/domain/savings` (D15, D15a).
  * Không IO: nhận dữ liệu đã kiểm bằng Zod và "hôm nay", trả VM JSON được.
- * TODO(D18): khi có `formatMoney`/`settings.currency`, thay `formatYen` bằng `formatMoney(…, currency)`.
+ * D18: tiền định dạng bằng `formatMoney(…, currency)`; câu từ domain (định dạng ¥) được đổi đơn vị
+ * bằng `localizeMoneyText`.
  */
 import {
   SAVINGS_MODEL_VERSION,
@@ -47,7 +48,15 @@ import type {
   SavingsScenarioRow,
 } from "@/db/savings-schema";
 import { DomainError } from "@/domain/errors";
-import { formatYen, isYen, yen, YenRangeError, type Yen } from "@/domain/money";
+import {
+  formatMoney,
+  isYen,
+  NBSP,
+  yen,
+  YenRangeError,
+  type Currency,
+  type Yen,
+} from "@/domain/money";
 import {
   compareStrategies,
   customTaxProfile,
@@ -145,6 +154,18 @@ export function translateDomainError(error: unknown): never {
   throw error;
 }
 
+/**
+ * D18: câu từ domain tiết kiệm định dạng tiền bằng `formatYen` (`¥36.000`, `−¥4.000`). Đổi sang
+ * đơn vị hiện tại (`36.000 ₫`). Không đổi số, chỉ đổi ký hiệu.
+ */
+export function localizeMoneyText(text: string, currency: Currency): string {
+  if (currency === "JPY") return text;
+  return text.replace(
+    /(−?)¥(\d{1,3}(?:\.\d{3})*)/g,
+    (_m, sign: string, digits: string) => `${sign}${digits}${NBSP}₫`,
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Gợi ý: "Vì sao có gợi ý này?"
 // ---------------------------------------------------------------------------
@@ -237,10 +258,10 @@ const SKIP_KEYS = new Set([
   "rateSource",
 ]);
 
-function formatValue(key: string, value: unknown): string | null {
+function formatValue(key: string, value: unknown, currency: Currency): string | null {
   if (value === null || value === undefined) return null;
   if (key === "ratePpm" && typeof value === "number") return formatRatePercent(value);
-  if (MONEY_KEYS.has(key) && typeof value === "number") return formatYen(value);
+  if (MONEY_KEYS.has(key) && typeof value === "number") return formatMoney(value, currency);
   if (typeof value === "string" && isLocalDate(value)) return formatDateFullVi(value);
   if (typeof value === "string" && value in STRATEGY_LABEL) {
     return STRATEGY_LABEL[value as StrategyValue];
@@ -249,7 +270,9 @@ function formatValue(key: string, value: unknown): string | null {
   if (Array.isArray(value)) {
     const parts = value
       .map((v) =>
-        typeof v === "object" ? null : formatValue(key === "maturities" ? "date" : key, v),
+        typeof v === "object"
+          ? null
+          : formatValue(key === "maturities" ? "date" : key, v, currency),
       )
       .filter((v): v is string => v !== null);
     return parts.length > 0 ? parts.slice(0, 8).join(", ") + (parts.length > 8 ? "…" : "") : null;
@@ -259,25 +282,29 @@ function formatValue(key: string, value: unknown): string | null {
   return null;
 }
 
-function explain(s: SavingsSuggestion, extra: SavingsWhyItem[]): SavingsSuggestionVM {
+function explain(
+  s: SavingsSuggestion,
+  extra: SavingsWhyItem[],
+  currency: Currency,
+): SavingsSuggestionVM {
   const why: SavingsWhyItem[] = [];
   for (const [key, value] of Object.entries(s.data)) {
     if (SKIP_KEYS.has(key) || key === "components") continue;
     const label = DATA_LABELS[key];
-    const text = formatValue(key, value);
+    const text = formatValue(key, value, currency);
     if (label && text !== null) why.push({ label, value: text });
   }
   if (s.code === "G14" && Array.isArray(s.data.components)) {
     for (const c of s.data.components as { label: string; amount: number }[]) {
-      why.push({ label: c.label, value: formatYen(c.amount) });
+      why.push({ label: c.label, value: formatMoney(c.amount, currency) });
     }
   }
   return {
     code: s.code,
     severity: s.severity,
     severityLabel: SEVERITY_LABEL[s.severity],
-    message: s.message,
-    note: s.note ?? null,
+    message: localizeMoneyText(s.message, currency),
+    note: s.note ? localizeMoneyText(s.note, currency) : null,
     condition: CONDITIONS[s.code] ?? "",
     why: [...why, ...extra],
   };
@@ -372,6 +399,7 @@ function strategyVM(
   key: StrategyKey,
   comparison: StrategyComparison,
   d: SavingsCalcData,
+  currency: Currency,
 ): SavingsStrategyVM {
   const result = comparison.results[key];
   const ranked = comparison.ranked.find((r) => r.strategy === key);
@@ -380,7 +408,7 @@ function strategyVM(
   const v = valuationOf(result, comparison.valuation);
   const status = ranked ? "ranked" : reference ? "reference" : "excluded";
   const statusNote = reference
-    ? `Phương án này chỉ dùng ${formatYen(result.totalPrincipal)} tiền ban đầu. Xem như mốc tham chiếu vì tổng gốc khác với các phương án góp thêm.`
+    ? `Phương án này chỉ dùng ${formatMoney(result.totalPrincipal, currency)} tiền ban đầu. Xem như mốc tham chiếu vì tổng gốc khác với các phương án góp thêm.`
     : excluded?.reason === "not_computable"
       ? "Chưa tính được số rút sớm vì thiếu điều kiện rút và lãi không kỳ hạn. Hàng này không được xếp hạng."
       : excluded?.reason === "ordinary_rate_missing"
@@ -410,7 +438,7 @@ function strategyVM(
     appliedRates: appliedRates(key, d),
     taxByComponent: result.taxByComponent.map((c) => ({ ...c })),
     assumptions: [...result.assumptions],
-    issues: result.issues.map((i) => i.message),
+    issues: result.issues.map((i) => localizeMoneyText(i.message, currency)),
     books: booksVM(result, d.startDate),
     months: result.months.map((m) => ({
       month: m.month,
@@ -440,16 +468,24 @@ function checkDateInHorizon(
 }
 
 /** Tính bốn chiến lược, so sánh và chạy luật gợi ý. Không ghi gì. */
-export function buildCalcVM(d: SavingsCalcData, today: LocalDate): SavingsCalcVM {
+export function buildCalcVM(
+  d: SavingsCalcData,
+  today: LocalDate,
+  currency: Currency = "JPY",
+): SavingsCalcVM {
   try {
-    return buildCalcVMUnsafe(d, today);
+    return buildCalcVMUnsafe(d, today, currency);
   } catch (error) {
     if (error instanceof DomainError) throw error;
     translateDomainError(error);
   }
 }
 
-function buildCalcVMUnsafe(d: SavingsCalcData, today: LocalDate): SavingsCalcVM {
+function buildCalcVMUnsafe(
+  d: SavingsCalcData,
+  today: LocalDate,
+  currency: Currency,
+): SavingsCalcVM {
   const end = horizonEndDate(d.startDate, d.horizonMonths);
   checkDateInHorizon(d.need?.date, d.startDate, end, "need.date");
   checkDateInHorizon(d.earlyWithdrawalDate, d.startDate, end, "earlyWithdrawalDate");
@@ -457,6 +493,7 @@ function buildCalcVMUnsafe(d: SavingsCalcData, today: LocalDate): SavingsCalcVM 
   const deposits = depositSchedule(input);
   const totalPrincipal = yen(deposits.reduce((s, x) => s + x.amount, 0));
   const base: SavingsCalcVM = {
+    currency,
     modelVersion: SAVINGS_MODEL_VERSION,
     calculatedOn: today,
     startDate: d.startDate,
@@ -490,7 +527,7 @@ function buildCalcVMUnsafe(d: SavingsCalcData, today: LocalDate): SavingsCalcVM 
       ...comparison.excluded.map((r) => r.strategy),
       ...comparison.references.map((r) => r.strategy),
     ];
-    const strategies = order.map((k) => strategyVM(k, comparison, d));
+    const strategies = order.map((k) => strategyVM(k, comparison, d, currency));
     const selected = d.selected ?? comparison.best ?? undefined;
     const selectedKey: StrategyKey = selected ?? "ordinary_only";
 
@@ -532,13 +569,20 @@ function buildCalcVMUnsafe(d: SavingsCalcData, today: LocalDate): SavingsCalcVM 
       goal,
     });
     const dateItem: SavingsWhyItem = { label: "Tính đến", value: formatDateFullVi(end) };
-    const principalItem: SavingsWhyItem = { label: "Tổng gốc", value: formatYen(totalPrincipal) };
+    const principalItem: SavingsWhyItem = {
+      label: "Tổng gốc",
+      value: formatMoney(totalPrincipal, currency),
+    };
     return {
       ...base,
       best: comparison.best,
       strategies,
       suggestions: suggestions.map((s) =>
-        explain(s, ["G01", "G02", "G09"].includes(s.code) ? [principalItem, dateItem] : [dateItem]),
+        explain(
+          s,
+          ["G01", "G02", "G09"].includes(s.code) ? [principalItem, dateItem] : [dateItem],
+          currency,
+        ),
       ),
     };
   } catch (error) {
@@ -562,7 +606,11 @@ const SOLVE_STATUS_LABEL: Record<string, string> = {
 };
 
 /** Mức góp tối thiểu / số tháng theo từng chiến lược, kèm G13. Không ghi gì. */
-export function buildSolveVM(d: SavingsSolveData, today: LocalDate): SavingsSolveVM {
+export function buildSolveVM(
+  d: SavingsSolveData,
+  today: LocalDate,
+  currency: Currency = "JPY",
+): SavingsSolveVM {
   void today;
   const base = toDomainBase(d.base);
   const keys: StrategyKey[] = [...STRATEGY_KEYS];
@@ -594,7 +642,7 @@ export function buildSolveVM(d: SavingsSolveData, today: LocalDate): SavingsSolv
                 : isYen(d.base.initialDeposit + monthly * d.horizonMonths)
                   ? yen(d.base.initialDeposit + monthly * d.horizonMonths)
                   : null,
-          message: r.issues[0]?.message ?? null,
+          message: r.issues[0] ? localizeMoneyText(r.issues[0].message, currency) : null,
         });
         if (r.status === "out_of_range" && key !== "lump_sum" && suggestions.length === 0) {
           const g = ruleG13({
@@ -603,7 +651,7 @@ export function buildSolveVM(d: SavingsSolveData, today: LocalDate): SavingsSolv
             finalTotal: yen(0),
             required: r,
           });
-          if (g) suggestions.push(explain(g, []));
+          if (g) suggestions.push(explain(g, [], currency));
         }
       } else {
         const r = monthsToReach(d.target, d.monthlyDeposit, key, base, {
@@ -623,7 +671,7 @@ export function buildSolveVM(d: SavingsSolveData, today: LocalDate): SavingsSolv
           finalTotalBelow: null,
           depositCount: r.result ? r.result.deposits.length : null,
           totalPrincipal: r.result ? r.result.totalPrincipal : null,
-          message: r.issues[0]?.message ?? null,
+          message: r.issues[0] ? localizeMoneyText(r.issues[0].message, currency) : null,
         });
         if (r.status === "not_reached" && key === "separate_books") {
           const limit = r.simulations || d.maxMonths;
@@ -639,7 +687,7 @@ export function buildSolveVM(d: SavingsSolveData, today: LocalDate): SavingsSolv
             /* giữ 0 */
           }
           const g = ruleG13({ target: d.target, horizonMonths: Math.max(1, limit), finalTotal });
-          if (g) suggestions.push(explain(g, []));
+          if (g) suggestions.push(explain(g, [], currency));
         }
       }
     }
@@ -648,6 +696,7 @@ export function buildSolveVM(d: SavingsSolveData, today: LocalDate): SavingsSolv
     translateDomainError(error);
   }
   return {
+    currency,
     mode: d.mode,
     target: d.target,
     rows,
@@ -733,12 +782,15 @@ export function scenarioSummaryVM(
     tables: Map<string, { updatedAt: number }>;
     goals: Map<string, string>;
     reminderCounts: Map<string, number>;
+    currency: Currency;
   },
 ): SavingsScenarioSummaryVM {
   const source = row.rateTableId ? ctx.tables.get(row.rateTableId) : undefined;
   const best = (row.bestStrategy as StrategyValue | null) ?? null;
   return {
     id: row.id,
+    currency: row.currency,
+    currencyDiffers: row.currency !== ctx.currency,
     name: row.name,
     note: row.note,
     goalId: row.goalId,
