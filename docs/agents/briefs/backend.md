@@ -12,6 +12,13 @@ Bạn là **kỹ sư Claude (backend)**. Nền móng đã có: scaffold, schema,
 - `src/contracts/**`: được thêm trường tùy chọn hoặc type mới, nhưng phải liệt kê trong báo cáo. Muốn đổi hay xóa trường sẵn có thì hỏi điều phối bằng `ask` trước, vì frontend đang dùng.
 - Migration: cứ sinh và commit bình thường. Trước khi có DB production, điều phối có thể sinh lại migration từ đầu khi tích hợp (worker auth cũng thêm bảng).
 
+## Khởi động sớm (quan trọng)
+Bạn bắt đầu khi worker nền móng mới xong một phần. Nhánh `develop` đã có: scaffold, `src/domain/money.ts`, `src/domain/dates/`, `src/db/schema.ts` + migration, `src/db/client.ts`, `src/server/env.ts`. Nền móng **vẫn đang viết** `src/contracts/`, stub `src/server/queries|actions`, `src/fixtures/`, CI, README.
+- Làm ngay phần không phụ thuộc hợp đồng: domain thuần (mục 2), repo (mục 1), test integration của nghiệp vụ (mục 5), `docs/calculation-rules.md`. Kiểu dữ liệu domain tự định nghĩa trong `src/domain/**`.
+- Khi điều phối báo "nền móng đã merge", chạy `git merge develop` trong worktree, rồi làm mục 3 (thay thân stub), mục 4 (seed dùng `buildFixture`) và ánh xạ từ type domain sang view-model trong `src/contracts`.
+- Không tạo file trong `src/contracts/`, `src/server/queries/`, `src/server/actions/`, `src/fixtures/` trước khi merge, để tránh xung đột với nền móng.
+- Nếu buộc phải sửa `src/db/schema.ts`, hãy sửa tối thiểu và ghi lại trong báo cáo.
+
 ## Việc cần làm
 1. **Repo** (Drizzle, truy vấn tham số hóa) cho mọi thực thể Đợt 1. Mọi thao tác ghi nhiều bản ghi đều nằm trong `db.transaction`. Idempotency dựa vào ràng buộc UNIQUE (`insert … on conflict do nothing`, rồi đọc lại bản gốc), không dùng kiểu "kiểm tra rồi chèn".
 2. **Domain thuần**:

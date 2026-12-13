@@ -9,6 +9,12 @@ Bạn là **kỹ sư Claude (auth/bảo mật)**. Ứng dụng tài chính một
 ## Phạm vi sở hữu
 `src/server/auth/**`, `src/db/auth-schema.ts`, `src/app/api/auth/**`, `src/app/(auth)/**` (trang đăng nhập + đăng nhập dev), `src/middleware.ts` hoặc `src/proxy.ts` (theo phiên bản Next), `src/lib/auth-client.ts`, `tests/auth/**`, và phần auth trong `.env.example`/`README.md`. Không sửa query/action/domain/UI khác. Backend và frontend đang làm song song.
 
+## Khởi động sớm (quan trọng)
+Bạn bắt đầu khi worker nền móng mới xong một phần. Nhánh `develop` đã có scaffold, `src/db/schema.ts`, `src/db/client.ts`, `drizzle.config.ts` (đã gom `src/db/*schema.ts`), `src/server/env.ts`/`env-schema.ts`. Nền móng **vẫn đang** viết stub `src/server/auth/require-owner.ts` với chữ ký `requireOwner(): Promise<OwnerSession>`, cùng `src/server/queries|actions`.
+- Bạn sở hữu `src/server/auth/require-owner.ts`. Hãy tạo bản thật với đúng chữ ký đó và export type `OwnerSession` (tối thiểu `{ userId: string; email: string; name: string | null }`). Khi tích hợp mà xung đột, bản của bạn thắng.
+- Biến env mới (BETTER_AUTH_*, GOOGLE_*, OWNER_EMAIL, AUTH_DEV_LOGIN) thêm vào `src/server/env-schema.ts` theo đúng kiểu sẵn có, kèm test.
+- Mục 8 (test tĩnh quét actions/queries) có thể chưa có gì để quét. Hãy viết test sao cho chạy đúng khi các file đó xuất hiện; điều phối sẽ chạy lại sau khi merge. Khi điều phối báo "nền móng đã merge", chạy `git merge develop` rồi chạy lại test.
+
 ## Việc cần làm
 1. Kiểm tra thực tế phiên bản Better Auth hiện tại (đang duy trì, tương thích Next App Router + Drizzle SQLite/libSQL). Nếu không phù hợp, `ask` điều phối kèm phương án thay thế.
 2. Better Auth với Google provider, Drizzle adapter; bảng auth ở `src/db/auth-schema.ts`, đưa vào cấu hình drizzle-kit và sinh migration. Session dùng cookie `httpOnly`, `secure` khi production, `sameSite=lax`.

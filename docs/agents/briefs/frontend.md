@@ -13,6 +13,12 @@ Bạn là **kỹ sư Claude (frontend)**. Bạn hiện thực hóa giao diện t
 - `src/contracts/**`: nếu thiếu trường cho UI thì `ask` điều phối, đừng tự sửa. Backend đang implement đúng các chữ ký đó.
 - Được import hàm thuần từ `src/domain/money` và `src/domain/dates` (chẳng hạn `formatYen`, `formatRangeVi`).
 
+## Khởi động sớm (quan trọng)
+Bạn bắt đầu khi worker nền móng mới xong một phần. Nhánh `develop` đã có scaffold Next.js 16 + Tailwind v4 + shadcn/ui, `src/domain/money.ts`, `src/domain/dates/` và đầy đủ `docs/design/`. Nền móng **vẫn đang** viết `src/contracts/` (view-model, TimeFilter, input Zod), stub `src/server/queries|actions` và `src/fixtures/`.
+- Làm ngay phần không phụ thuộc hợp đồng: theme/token/font (mục 1), khung sidebar + mobile nav + sheet (mục 2), component trình bày nhận props thuần (thẻ KPI, bảng ngân sách, biểu đồ Recharts, empty/loading/error state, hộp thoại xác nhận), Playwright + axe setup.
+- Khi điều phối báo "nền móng đã merge", chạy `git merge develop`, rồi nối các trang với `src/server/queries`, các form với `src/server/actions` và bộ lọc với `TimeFilter` trong contracts.
+- Có thể nhận thêm một bản sửa nhỏ cho `docs/design/` (đang được rà soát). Điều phối sẽ báo khi đã merge.
+
 ## Route (đã chốt)
 `/` Tổng quan · `/giao-dich` · `/ngan-sach` · `/dong-tien` · `/quy-muc-tieu` (Sắp có) · `/bao-cao` (Sắp có) · `/tai-khoan` · `/cai-dat` · `/chao-mung` (thiết lập ban đầu; chuyển hướng tới đây khi `onboardingCompleted` là false). `/login` thuộc auth.
 
