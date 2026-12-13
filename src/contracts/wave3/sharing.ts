@@ -57,6 +57,7 @@ export type UpsertCostShareInput = z.input<typeof upsertCostShareInputSchema>;
 export type UpsertCostShareData = z.output<typeof upsertCostShareInputSchema>;
 
 export const deleteCostShareInputSchema = z.object({ splitId: idSchema });
+export type DeleteCostShareInput = z.input<typeof deleteCostShareInputSchema>;
 
 /**
  * Liên kết khoản nhận lại: một giao dịch thu có sẵn (`incomeTransactionId`) trả cho một hoặc nhiều

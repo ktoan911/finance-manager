@@ -118,6 +118,12 @@ export const confirmRestoreInputSchema = z.object({
   fileSha256: z.string().regex(/^[0-9a-f]{64}$/),
   previewToken: z.string().min(16).max(128),
   confirmReplaceAll: z.literal(true),
+  /**
+   * Nội dung tệp đã xem trước (JSON UTF-8). Nên gửi lại: server không lưu tệp giữa hai bước (chạy serverless,
+   * bộ nhớ đệm có thể mất). Có thì server băm lại và đối chiếu `fileSha256`; không có thì dùng bản đệm ngắn hạn
+   * của bước xem trước, hết hạn → CONFLICT "xem trước lại".
+   */
+  content: z.string().min(2).optional(),
 });
 export type ConfirmRestoreInput = z.input<typeof confirmRestoreInputSchema>;
 
