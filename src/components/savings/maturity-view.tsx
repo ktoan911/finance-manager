@@ -379,17 +379,17 @@ export function MaturityView({
                     <dt className="text-muted-foreground">Lãi ròng</dt>
                     <dd className="num">{formatYen(b.netInterest)}</dd>
                   </div>
-                  <div>
-                    <dt className="text-muted-foreground">Số nhận</dt>
-                    <dd className="num">{formatYen(b.payout)}</dd>
-                  </div>
-                  <div>
+                  <div className="-order-1 sm:order-none">
                     <dt className="text-muted-foreground">Về tài khoản</dt>
                     <dd className="num">{formatYen(toAccount(b))}</dd>
                   </div>
-                  <div>
+                  <div className="-order-1 sm:order-none">
                     <dt className="text-muted-foreground">Tiền tái tục</dt>
                     <dd className="num">{formatYen(b.rolledOver)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Tổng khi đáo hạn</dt>
+                    <dd className="num">{formatYen(b.payout)}</dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Ngày đáo hạn kỳ tiếp theo</dt>

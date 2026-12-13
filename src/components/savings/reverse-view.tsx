@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { SavingsCalcInput, SavingsOverviewVM, SavingsSolveVM } from "@/contracts/savings";
-import { formatRatePercent, formatTerm, STRATEGY_LABEL } from "@/contracts/savings/labels";
+import { formatTerm, STRATEGY_LABEL } from "@/contracts/savings/labels";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { addMonths, formatDateFullVi, isBusinessDate, type LocalDate } from "@/d
 import { MoneyInput } from "@/components/forms/money-input";
 import { parseMoneyInput } from "@/domain/money";
 import { Collapsible, IntInput, SuggestionList } from "./bits";
-import { parseDraft, type DraftErrors, type SavingsDraft } from "./draft-model";
+import { inputKey, parseDraft, type DraftErrors, type SavingsDraft } from "./draft-model";
 import { SaveScenarioDialog, type SaveScenarioAction } from "./save-scenario-dialog";
 import { useSavings, type SavingsCalcActions } from "./savings-context";
 
@@ -27,6 +27,7 @@ function cleanForSolve(d: SavingsDraft, horizon: string, monthly: string): Savin
   return {
     ...d,
     horizonMonths: horizon,
+    horizonKind: "months",
     monthlyDeposit: monthly,
     needAmount: "",
     needDate: "",
@@ -49,7 +50,7 @@ export function ReverseView({
   const pathname = usePathname();
   const search = useSearchParams();
   const mode = search.get("che-do") === "thoi-gian" ? "months" : "monthly";
-  const { draft, setDraft, currency, money } = useSavings();
+  const { draft, setDraft, replaceDraft, setResult, currency, money } = useSavings();
   const formatYen = money;
   const [goalBasis, setGoalBasis] = useState<"full" | "remaining">("full");
   const [maxMonths, setMaxMonths] = useState("240");
@@ -114,6 +115,7 @@ export function ReverseView({
         mode === "monthly" ? "0" : draft.monthlyDeposit,
       ),
       currency,
+      true,
     );
     Object.assign(errs, parsed.errors);
     const max = Number(maxMonths);
@@ -145,14 +147,40 @@ export function ReverseView({
     });
   }
 
-  function checkOnCalculator(row: SavingsSolveVM["rows"][number]) {
-    setDraft((d) => ({
-      ...d,
-      monthlyDeposit: row.monthlyDeposit !== null ? String(row.monthlyDeposit) : d.monthlyDeposit,
-      horizonMonths: row.months ? String(row.months) : d.horizonMonths,
+  function draftForResult(row: SavingsSolveVM["rows"][number]): SavingsDraft {
+    return {
+      ...draft,
+      monthlyDeposit:
+        row.monthlyDeposit !== null ? String(row.monthlyDeposit) : draft.monthlyDeposit,
+      horizonMonths: row.months ? String(row.months) : draft.horizonMonths,
+      horizonKind: "months",
       selected: row.key,
-    }));
+    };
+  }
+
+  function checkOnCalculator(row: SavingsSolveVM["rows"][number]) {
+    replaceDraft(draftForResult(row));
     router.push("/tiet-kiem");
+  }
+
+  function compareLiquidity(row: SavingsSolveVM["rows"][number]) {
+    const next = draftForResult(row);
+    const { input } = parseDraft(next, currency);
+    if (!input) {
+      replaceDraft(next);
+      router.push("/tiet-kiem#ngay-can-tien");
+      return;
+    }
+    start(async () => {
+      const response = await actions.calculate(input);
+      if (!response.ok) {
+        setFormError(response.error.message);
+        return;
+      }
+      replaceDraft(next);
+      setResult(response.data, inputKey(input));
+      router.push("/tiet-kiem/so-sanh#so-rut-duoc");
+    });
   }
 
   const found = vm?.rows.filter((r) => r.status === "found" && r.key !== "lump_sum") ?? [];
@@ -167,6 +195,7 @@ export function ReverseView({
         ...draft,
         monthlyDeposit: String(bestRow.monthlyDeposit ?? 0),
         horizonMonths: String(bestRow.months ?? draft.horizonMonths),
+        horizonKind: "months",
         needAmount: "",
         needDate: "",
         earlyWithdrawalDate: "",
@@ -291,7 +320,7 @@ export function ReverseView({
                 /^\d+$/.test(draft.horizonMonths) &&
                 Number(draft.horizonMonths) >= 1 &&
                 Number(draft.horizonMonths) <= 600
-                  ? `Đạt vào ${formatDateFullVi(addMonths(draft.startDate as LocalDate, Number(draft.horizonMonths)))}`
+                  ? `Hạn mục tiêu ${formatDateFullVi(addMonths(draft.startDate as LocalDate, Number(draft.horizonMonths)))}`
                   : undefined
               }
             >
@@ -356,6 +385,18 @@ export function ReverseView({
           data-testid="reverse-result"
         >
           <h2 className="text-block font-[650]">Kết quả</h2>
+          <p className="text-sm text-muted-foreground">Mục tiêu đo bằng tổng cuối sau thuế.</p>
+          {bestRow ? (
+            <Button
+              type="button"
+              variant="link"
+              className="self-start px-0"
+              onClick={() => compareLiquidity(bestRow)}
+              disabled={pending}
+            >
+              Xem số rút được vào ngày cần
+            </Button>
+          ) : null}
           {vm.reachedAtStart ? (
             <Notice tone="info" title="Đã đạt ở ngày bắt đầu">
               Đã đủ ngay ngày bắt đầu. Mức góp ¥0.
@@ -421,10 +462,6 @@ export function ReverseView({
               </li>
             ))}
           </ul>
-          <p className="text-sm text-muted-foreground">
-            Mục tiêu trong lần tính này đo bằng tổng cuối sau thuế. Xem số rút được vào ngày cần ở
-            So sánh. Lãi suất đang dùng: {draft.rate ? `${draft.rate}%` : formatRatePercent(0)}/năm.
-          </p>
           {saveInput ? (
             <div>
               <Button type="button" onClick={() => setSaveOpen(true)}>

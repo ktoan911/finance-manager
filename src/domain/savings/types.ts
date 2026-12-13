@@ -1,6 +1,7 @@
 import { addMonths, isLocalDate, type LocalDate } from "../dates";
 import { isYen, MAX_ABS_YEN, type Yen } from "../money";
 import { ensure, isIntIn, type SavingsIssue } from "./errors";
+import { contributionDates, savingsEndDate } from "./schedule";
 import { assertRatePpm, type RatePpm } from "./rate";
 import { assertTaxProfile, type TaxProfile } from "./tax";
 
@@ -112,10 +113,13 @@ export const STRATEGY_LABELS: Readonly<Record<StrategyKey, string>> = Object.fre
 });
 
 export interface SavingsInput {
-  /** Ngày gửi đầu tiên (ngày Tokyo). Các lần góp neo theo ngày gốc: 31/01 → 28/02 → 31/03. */
+  /** Ngày gửi ban đầu (lịch Tokyo). */
   startDate: LocalDate;
-  /** Tầm nhìn H tháng; ngày xem = `addMonths(startDate, H)`. Góp ở tháng 0..H−1. */
+  /** Tầm nhìn H tháng hoặc số mốc tháng khi có ngày kết thúc riêng. */
   horizonMonths: number;
+  endDate?: LocalDate;
+  firstContributionDate?: LocalDate;
+  contributionDay?: number;
   initialDeposit: Yen;
   monthlyDeposit: Yen;
   product: DepositProduct;
@@ -183,14 +187,32 @@ export function assertSavingsInput(input: SavingsInput): void {
     isYen(input.monthlyDeposit) && input.monthlyDeposit >= 0,
     "monthlyDeposit phải là Yen ≥ 0",
   );
+  const end = savingsEndDate(input);
   ensure(
-    input.initialDeposit + input.monthlyDeposit * input.horizonMonths <= MAX_ABS_YEN,
+    isLocalDate(end) &&
+      end > input.startDate &&
+      end <= addMonths(input.startDate, input.horizonMonths) &&
+      end > addMonths(input.startDate, input.horizonMonths - 1),
+    "Ngày kết thúc phải sau ngày bắt đầu và nằm trong tầm nhìn.",
+  );
+  ensure(
+    input.firstContributionDate === undefined ||
+      (isLocalDate(input.firstContributionDate) && input.firstContributionDate >= input.startDate),
+    "Ngày góp lần đầu phải từ ngày gửi ban đầu trở đi.",
+  );
+  ensure(
+    input.contributionDay === undefined || isIntIn(input.contributionDay, 1, 31),
+    "Ngày góp hằng tháng phải từ 1 đến 31.",
+  );
+  const dates = input.monthlyDeposit > 0 ? contributionDates(input) : [];
+  ensure(
+    input.initialDeposit + input.monthlyDeposit * dates.length <= MAX_ABS_YEN,
     "Tổng tiền góp vượt giới hạn D3",
   );
   const reserve = input.ordinaryReserve ?? 0;
   ensure(isYen(reserve) && reserve >= 0, "ordinaryReserve phải là Yen ≥ 0");
   ensure(
-    reserve <= input.initialDeposit + input.monthlyDeposit,
+    reserve <= input.initialDeposit + (dates[0] === input.startDate ? input.monthlyDeposit : 0),
     "ordinaryReserve không được vượt khoản gửi ngày đầu",
   );
   ensure(

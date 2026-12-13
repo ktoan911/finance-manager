@@ -19,12 +19,16 @@ import { MoneyInput } from "@/components/forms/money-input";
 import { useMoney } from "@/components/providers/currency-provider";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
-import { formatDateFullVi, addMonths, type LocalDate } from "@/domain/dates";
-import { parseMoneyInput } from "@/domain/money";
+import { formatDateFullVi } from "@/domain/dates";
+import { contributionDates } from "@/domain/savings/schedule";
+import { MAX_ABS_YEN, parseMoneyInput } from "@/domain/money";
 import { Collapsible, IntInput, RateInput } from "./bits";
 import {
   applyRateTable,
   draftEndDate,
+  draftFirstContribution,
+  draftContributionDay,
+  draftSchedule,
   inputKey,
   parseDraft,
   type DraftErrors,
@@ -42,21 +46,26 @@ function firstErrorFocus(errors: DraftErrors) {
 function SchedulePreview() {
   const { draft, currency, money } = useSavings();
   const end = draftEndDate(draft);
-  const h = Number(draft.horizonMonths);
-  const initial = parseMoneyInput(draft.initialDeposit, currency);
-  const monthly = parseMoneyInput(draft.monthlyDeposit, currency);
-  if (!end || !initial.ok || !monthly.ok) {
+  const initialInput = parseMoneyInput(draft.initialDeposit || "0", currency);
+  const monthlyInput = parseMoneyInput(draft.monthlyDeposit || "0", currency);
+  if (!end || !initialInput.ok || !monthlyInput.ok) {
     return (
       <p className="text-sm text-muted-foreground">Nhập số tiền và tầm nhìn để xem lịch góp.</p>
     );
   }
-  const dates =
-    monthly.value > 0
-      ? Array.from({ length: h }, (_, k) => addMonths(draft.startDate as LocalDate, k))
-      : [];
-  const total = initial.value + monthly.value * h;
-  const clamped = dates.some((d) => Number(d.slice(8)) !== Number(draft.startDate.slice(8)));
-  if (initial.value === 0 && monthly.value === 0) {
+  const initial = initialInput.value;
+  const monthly = monthlyInput.value;
+  const schedule = draftSchedule(draft, monthly, {});
+  if (!schedule)
+    return <p className="text-sm text-muted-foreground">Kiểm tra ngày góp và ngày kết thúc.</p>;
+  const dates = monthly > 0 ? contributionDates(schedule) : [];
+  const contributionTotal = monthly * dates.length;
+  const total = initial + contributionTotal;
+  if (total > MAX_ABS_YEN)
+    return <p className="text-sm text-muted-foreground">Tổng tiền góp vượt giới hạn tính.</p>;
+  const day = Number(draftContributionDay(draft));
+  const clamped = dates.slice(1).some((d) => Number(d.slice(8)) !== day);
+  if (initial === 0 && monthly === 0) {
     return (
       <p className="text-sm font-medium">Nhập số tiền ban đầu hoặc số góp mỗi tháng để bắt đầu.</p>
     );
@@ -70,13 +79,12 @@ function SchedulePreview() {
       {dates.length > 0 ? (
         <p className="text-muted-foreground">
           {dates.length} lần, từ {formatDateFullVi(dates[0]!)} đến {formatDateFullVi(dates.at(-1)!)}
-          . Tổng tiền góp {money(total)}.
+          . Tổng tiền góp {money(contributionTotal)}.
         </p>
       ) : null}
-      {initial.value > 0 && dates.length > 0 ? (
+      {initial > 0 && dates[0] === schedule.startDate ? (
         <p className="text-muted-foreground">
-          Ngày {formatDateFullVi(draft.startDate as LocalDate)} có cả tiền ban đầu và khoản góp thứ
-          nhất.
+          Ngày {formatDateFullVi(schedule.startDate)} có cả tiền ban đầu và khoản góp thứ nhất.
         </p>
       ) : null}
       {clamped ? (
@@ -84,6 +92,21 @@ function SchedulePreview() {
           Tháng này có ít ngày hơn. Khoản góp chuyển sang ngày cuối tháng.
         </p>
       ) : null}
+      <details>
+        <summary className="min-h-11 cursor-pointer py-2 font-medium">Xem từng khoản góp</summary>
+        <ol className="num max-h-64 overflow-y-auto space-y-1">
+          {initial > 0 ? (
+            <li>
+              {formatDateFullVi(schedule.startDate)} · Gửi ban đầu · {money(initial)}
+            </li>
+          ) : null}
+          {dates.map((date, i) => (
+            <li key={date}>
+              {formatDateFullVi(date)} · Góp lần {i + 1} · {money(monthly)}
+            </li>
+          ))}
+        </ol>
+      </details>
       <p className="text-muted-foreground">Tính tới ngày {formatDateFullVi(end)}</p>
     </div>
   );
@@ -172,11 +195,7 @@ export function CalculatorView({
               />
             )}
           </Field>
-          <Field
-            label="Ngày gửi ban đầu"
-            error={err("startDate")}
-            hint="Ngày Tokyo. Các lần góp cùng ngày mỗi tháng."
-          >
+          <Field label="Ngày gửi ban đầu" error={err("startDate")} hint="Ngày Tokyo.">
             {(p) => (
               <DateInput
                 {...p}
@@ -201,21 +220,74 @@ export function CalculatorView({
               />
             )}
           </Field>
+          <Field label="Ngày góp lần đầu" error={err("firstContributionDate")}>
+            {(p) => (
+              <DateInput
+                {...p}
+                data-field="firstContributionDate"
+                value={draftFirstContribution(draft)}
+                onValueChange={(value) =>
+                  setDraft((d) => ({ ...d, firstContributionDate: value, legacySchedule: false }))
+                }
+              />
+            )}
+          </Field>
           <Field
-            label="Tầm nhìn (tháng)"
-            error={err("horizonMonths")}
-            hint={end ? `Tính tới ngày ${formatDateFullVi(end)}` : "Từ 1 đến 600 tháng."}
+            label="Ngày góp hằng tháng"
+            hint="Từ 1 đến 31. Tháng ngắn góp vào ngày cuối tháng."
+            error={err("contributionDay")}
           >
             {(p) => (
               <IntInput
                 {...p}
-                data-field="horizonMonths"
-                value={draft.horizonMonths}
-                onValueChange={set("horizonMonths")}
-                suffix="tháng"
+                data-field="contributionDay"
+                value={draftContributionDay(draft)}
+                onValueChange={(value) =>
+                  setDraft((d) => ({ ...d, contributionDay: value, legacySchedule: false }))
+                }
               />
             )}
           </Field>
+          <Field label="Tính tới">
+            {(p) => (
+              <NativeSelect
+                {...p}
+                value={draft.horizonKind}
+                onChange={(e) => set("horizonKind")(e.target.value === "date" ? "date" : "months")}
+              >
+                <option value="months">Số tháng</option>
+                <option value="date">Ngày muốn có tiền</option>
+              </NativeSelect>
+            )}
+          </Field>
+          {draft.horizonKind === "date" ? (
+            <Field label="Ngày muốn có tiền" error={err("endDate")}>
+              {(p) => (
+                <DateInput
+                  {...p}
+                  data-field="endDate"
+                  value={draft.endDate}
+                  onValueChange={set("endDate")}
+                />
+              )}
+            </Field>
+          ) : (
+            <Field
+              label="Tầm nhìn (tháng)"
+              error={err("horizonMonths")}
+              hint={end ? `Tính tới ngày ${formatDateFullVi(end)}` : "Từ 1 đến 600 tháng."}
+            >
+              {(p) => (
+                <IntInput
+                  {...p}
+                  data-field="horizonMonths"
+                  value={draft.horizonMonths}
+                  onValueChange={set("horizonMonths")}
+                  suffix="tháng"
+                />
+              )}
+            </Field>
+          )}
         </section>
 
         <section
@@ -452,48 +524,50 @@ export function CalculatorView({
           </div>
         </Collapsible>
 
-        <Collapsible title="Nhu cầu rút tiền (không bắt buộc)" testId="need-section">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={`Số tiền cần rút (${currency})`} error={err("need.amount")}>
-              {(p) => (
-                <MoneyInput
-                  {...p}
-                  data-field="need.amount"
-                  value={draft.needAmount}
-                  onValueChange={set("needAmount")}
-                />
-              )}
-            </Field>
-            <Field
-              label="Ngày cần tiền"
-              error={err("need.date")}
-              hint="Trong khoảng mô phỏng, có thể chọn đúng ngày xem kết quả."
-            >
-              {(p) => (
-                <DateInput
-                  {...p}
-                  data-field="need.date"
-                  value={draft.needDate}
-                  onValueChange={set("needDate")}
-                />
-              )}
-            </Field>
-            <Field
-              label="Xem rút trước hạn vào ngày"
-              error={err("earlyWithdrawalDate")}
-              className="sm:col-span-2"
-            >
-              {(p) => (
-                <DateInput
-                  {...p}
-                  data-field="earlyWithdrawalDate"
-                  value={draft.earlyWithdrawalDate}
-                  onValueChange={set("earlyWithdrawalDate")}
-                />
-              )}
-            </Field>
-          </div>
-        </Collapsible>
+        <div id="ngay-can-tien">
+          <Collapsible title="Nhu cầu rút tiền (không bắt buộc)" testId="need-section">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={`Số tiền cần rút (${currency})`} error={err("need.amount")}>
+                {(p) => (
+                  <MoneyInput
+                    {...p}
+                    data-field="need.amount"
+                    value={draft.needAmount}
+                    onValueChange={set("needAmount")}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Ngày cần tiền"
+                error={err("need.date")}
+                hint="Trong khoảng mô phỏng, có thể chọn đúng ngày xem kết quả."
+              >
+                {(p) => (
+                  <DateInput
+                    {...p}
+                    data-field="need.date"
+                    value={draft.needDate}
+                    onValueChange={set("needDate")}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Xem rút trước hạn vào ngày"
+                error={err("earlyWithdrawalDate")}
+                className="sm:col-span-2"
+              >
+                {(p) => (
+                  <DateInput
+                    {...p}
+                    data-field="earlyWithdrawalDate"
+                    value={draft.earlyWithdrawalDate}
+                    onValueChange={set("earlyWithdrawalDate")}
+                  />
+                )}
+              </Field>
+            </div>
+          </Collapsible>
+        </div>
 
         <Collapsible title="Giả định thêm: mục tiêu, lãi thấp/cao, lạm phát" testId="extra-section">
           <div className="grid gap-4 sm:grid-cols-2">

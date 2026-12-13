@@ -13,6 +13,7 @@
  *
  * Gọi trong `withWriteTransaction`.
  */
+import { createHash } from "node:crypto";
 import { desc, eq, sql } from "drizzle-orm";
 import type { CurrencyChangeMode } from "@/contracts/enums";
 import type { CurrencyChangeExampleVM } from "@/contracts/view-models/settings";
@@ -38,6 +39,7 @@ export interface CurrencyChangeRequest {
   mode: CurrencyChangeMode;
   rateNum?: number;
   rateDen?: number;
+  previewFingerprint?: string;
 }
 
 export interface CurrencyChangeOutcome {
@@ -52,8 +54,11 @@ export interface CurrencyChangeOutcome {
   /** Tổng số bản ghi bị đổi. */
   affectedTotal: number;
   examples: CurrencyChangeExampleVM[];
+  displayAffected: Record<string, number>;
+  isEmpty: boolean;
+  previewFingerprint: string | null;
   /** Kỳ đã chốt nhận cờ xem lại. */
-  flaggedPeriodIds: string[];
+  flaggedPeriodStarts: LocalDate[];
   replayed: boolean;
 }
 
@@ -125,6 +130,88 @@ const SNAPSHOT_PARTS = [
   "rollover_out",
   "spent",
 ] as const;
+
+/** Khóa nhóm, thứ tự làm tròn và dữ liệu chọn ví dụ đi cùng các cột tiền. */
+const SNAPSHOT_CONTEXT: Record<string, readonly string[]> = {
+  accounts: ["name", "sort_order"],
+  goals: ["name", "archived_at"],
+  categories: ["name"],
+  transactions: ["deleted_at", "date", "merchant"],
+  transaction_splits: ["transaction_id", "sort_order"],
+  budget_allocations: ["period_id", "category_id"],
+  budget_movements: ["kind", "to_goal_id", "from_goal_id", "reverses_movement_id"],
+  goal_spendings: ["goal_id", "transaction_id"],
+  alert_thresholds: ["threshold_type"],
+  cost_shares: ["split_id"],
+  cost_share_participants: ["cost_share_id", "sort_order"],
+};
+
+const MONEY_SOURCES = [
+  ...SIMPLE,
+  { table: "transactions", cols: ["amount"] },
+  { table: "transaction_splits", cols: ["amount"] },
+  { table: "budget_allocations", cols: ["amount"] },
+  { table: "period_snapshots", cols: [...SNAPSHOT_PARTS, "adjusted_limit", "remaining"] },
+  { table: "alert_thresholds", cols: ["value"] },
+  { table: "cost_shares", cols: ["total_amount", "my_share"] },
+  { table: "cost_share_participants", cols: ["amount"] },
+  { table: "reconciliations", cols: ["statement_balance", "book_balance", "difference"] },
+  { table: "budget_method_configs", cols: ["params"] },
+] as const;
+
+function configAmounts(raw: Cell): number[] {
+  const amounts: number[] = [];
+  try {
+    convertParams(JSON.parse(String(raw)), (amount) => {
+      amounts.push(amount);
+      return amount;
+    });
+  } catch {
+    // Cấu hình JSON cũ không đọc được cũng bị bỏ qua khi quy đổi.
+  }
+  return amounts;
+}
+
+async function currencySnapshot(ex: Executor, selection: object) {
+  const hash = createHash("sha256").update(JSON.stringify(selection));
+  const displayAffected: Record<string, number> = {};
+  let hasSavedMoney = false;
+  for (const { table, cols } of MONEY_SOURCES) {
+    const rows = await selectRows(ex, table, [...cols, ...(SNAPSHOT_CONTEXT[table] ?? [])]);
+    let total = 0n;
+    let count = 0;
+    for (const row of rows) {
+      if (table === "alert_thresholds" && row.threshold_type !== "amount") continue;
+      const amounts =
+        table === "budget_method_configs"
+          ? configAmounts(row.params!)
+          : cols.map((col) => row[col]).filter((v): v is number => typeof v === "number");
+      if (amounts.some((amount) => amount !== 0)) {
+        hasSavedMoney = true;
+        if (row.deleted_at == null) count++;
+      }
+      for (const amount of amounts) if (Number.isSafeInteger(amount)) total += BigInt(amount);
+    }
+    if (count) displayAffected[table] = count;
+    // Giữ cả từng dòng: thay đổi cân nhau cũng có thể làm khác kết quả làm tròn.
+    hash.update(JSON.stringify([table, rows.length, String(total), rows]));
+  }
+  const closed = await ex
+    .select({
+      id: s.budgetPeriods.id,
+      start: s.budgetPeriods.start,
+      endExclusive: s.budgetPeriods.endExclusive,
+    })
+    .from(s.budgetPeriods)
+    .where(eq(s.budgetPeriods.status, "closed"))
+    .orderBy(desc(s.budgetPeriods.start));
+  const [saved] = await ex.all<{ count: number }>(
+    sql`SELECT count(*) AS count FROM savings_scenarios`,
+  );
+  const isEmpty = !hasSavedMoney && !saved?.count && closed.length === 0;
+  hash.update(JSON.stringify([closed, saved?.count ?? 0]));
+  return { displayAffected, isEmpty, closed, fingerprint: hash.digest("hex") };
+}
 
 class Converter {
   readonly affected: Record<string, number> = {};
@@ -527,7 +614,7 @@ async function previewExamples(
 
 function outcomeFromRow(
   row: s.CurrencyChangeRow,
-  flagged: string[],
+  flagged: LocalDate[],
   replayed: boolean,
 ): CurrencyChangeOutcome {
   let affected: Record<string, number> = {};
@@ -546,7 +633,10 @@ function outcomeFromRow(
     affected,
     affectedTotal: sumValues(affected),
     examples: [],
-    flaggedPeriodIds: flagged,
+    displayAffected: {},
+    isEmpty: false,
+    previewFingerprint: null,
+    flaggedPeriodStarts: flagged,
     replayed,
   };
 }
@@ -576,23 +666,43 @@ export async function changeCurrency(
     return outcomeFromRow(existing, [], true);
   }
 
+  const write = !options.dryRun;
+  if (write && !req.previewFingerprint)
+    throw new DomainError("VALIDATION", "Xem trước thay đổi trước khi xác nhận.");
   const from = (await readSettings(ex))?.currency ?? DEFAULT_SETTINGS.currency;
+  const rateNum = req.mode === "convert" ? (req.rateNum ?? null) : null;
+  const rateDen = req.mode === "convert" ? (req.rateDen ?? null) : null;
+  const { displayAffected, isEmpty, closed, fingerprint } = await currencySnapshot(ex, {
+    from,
+    to: req.to,
+    mode: req.mode,
+    rateNum,
+    rateDen,
+  });
+  const flagged = closed.map((p) => p.start as LocalDate);
+  if (write && req.previewFingerprint && req.previewFingerprint !== fingerprint) {
+    throw new DomainError(
+      "CONFLICT",
+      "Dữ liệu vừa thay đổi. Xem trước lại trước khi xác nhận.",
+      undefined,
+      {
+        currentRecordCount: sumValues(displayAffected),
+        currentFlaggedPeriods: flagged.length,
+        currentCurrency: from,
+      },
+    );
+  }
   if (from === req.to)
     throw new DomainError("VALIDATION", "Ứng dụng đang dùng đơn vị này", {
       to: ["Chọn đơn vị khác đơn vị hiện tại"],
     });
-  const write = !options.dryRun;
-  let affected: Record<string, number> = { settings: 1 };
-  let flagged: string[] = [];
-  let previewConverter: Converter | undefined;
 
+  let affected: Record<string, number> = { settings: 1 };
+  let check: Converter | undefined;
   if (req.mode === "convert") {
-    const num = req.rateNum;
-    const den = req.rateDen;
-    if (!num || !den)
+    if (!rateNum || !rateDen)
       throw new DomainError("VALIDATION", "Nhập tỷ giá quy đổi", { rateNum: ["Nhập tỷ giá"] });
-    // Lượt 1 (không ghi): đếm bản ghi và chặn số tiền bị làm tròn về 0 / vượt giới hạn.
-    const check = new Converter(ex, num, den, false);
+    check = new Converter(ex, rateNum, rateDen, false);
     try {
       await convertAll(check, ex);
     } catch (error) {
@@ -615,17 +725,7 @@ export async function changeCurrency(
         `Có ${zeroedTotal} số tiền sẽ thành 0 sau khi quy đổi. Kiểm tra lại tỷ giá hoặc chọn chỉ đổi ký hiệu.`,
         { rateNum: ["Tỷ giá làm một số khoản thành 0"] },
       );
-    // Lượt 2: ghi (mở khóa sổ cái chỉ-thêm trong cùng transaction).
-    const c = write ? new Converter(ex, num, den, true) : check;
-    previewConverter = check;
-    if (write) {
-      await ex.run(sql`INSERT OR IGNORE INTO ledger_reset_guard (id) VALUES (1)`);
-      await convertAll(c, ex);
-      await ex.run(sql`DELETE FROM ledger_reset_guard`);
-    }
-    affected = { ...c.affected };
-    affected.settings = Math.max(affected.settings ?? 0, 1);
-    if (write) flagged = await flagClosedPeriods(ex, from, req.to);
+    affected = { ...check.affected, settings: 1 };
   }
 
   if (!write) {
@@ -634,15 +734,24 @@ export async function changeCurrency(
       from,
       to: req.to,
       mode: req.mode,
-      rateNum: req.mode === "convert" ? (req.rateNum ?? null) : null,
-      rateDen: req.mode === "convert" ? (req.rateDen ?? null) : null,
+      rateNum,
+      rateDen,
       affected,
       affectedTotal: sumValues(affected),
-      examples: await previewExamples(ex, previewConverter),
-      flaggedPeriodIds: [],
+      displayAffected,
+      isEmpty,
+      previewFingerprint: fingerprint,
+      examples: await previewExamples(ex, check),
+      flaggedPeriodStarts: flagged,
       replayed: false,
     };
   }
+  if (rateNum && rateDen) {
+    await ex.run(sql`INSERT OR IGNORE INTO ledger_reset_guard (id) VALUES (1)`);
+    await convertAll(new Converter(ex, rateNum, rateDen, true), ex);
+    await ex.run(sql`DELETE FROM ledger_reset_guard`);
+  }
+  await flagClosedPeriods(ex, closed, from, req.to, req.mode);
 
   await getSettings(ex);
   await ex.update(s.settings).set({ currency: req.to }).where(eq(s.settings.id, 1));
@@ -661,24 +770,28 @@ export async function changeCurrency(
   return outcomeFromRow(row!, flagged, false);
 }
 
-/** Cờ xem lại cho mọi kỳ đã chốt: số liệu đã chốt được quy đổi theo tỷ giá (D18). */
-async function flagClosedPeriods(ex: Executor, from: Currency, to: Currency): Promise<string[]> {
-  const closed = await ex
-    .select()
-    .from(s.budgetPeriods)
-    .where(eq(s.budgetPeriods.status, "closed"));
+async function flagClosedPeriods(
+  ex: Executor,
+  closed: readonly { id: string; start: string; endExclusive: string }[],
+  from: Currency,
+  to: Currency,
+  mode: CurrencyChangeMode,
+) {
   for (const p of closed) {
     const range = formatRangeVi({
       start: p.start as LocalDate,
       endExclusive: p.endExclusive as LocalDate,
     });
+    const explanation =
+      mode === "convert"
+        ? "Số liệu đã được quy đổi, có thể lệch do làm tròn."
+        : "Các con số giữ nguyên và hiển thị theo đơn vị mới.";
     await ex.insert(s.periodReviewFlags).values({
       periodId: p.id,
       reason: "allocation_changed",
-      message: `Đơn vị tiền đổi từ ${from} sang ${to} theo tỷ giá: số liệu kỳ đã chốt ${range} đã được quy đổi, có thể lệch do làm tròn.`,
+      message: `Đơn vị tiền của kỳ đã chốt ${range} đổi từ ${from} sang ${to}. ${explanation}`,
     });
   }
-  return closed.map((p) => p.id);
 }
 
 /** Lịch sử đổi đơn vị (mới nhất trước). */

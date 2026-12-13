@@ -142,7 +142,13 @@ function SeverityIcon({ severity }: { severity: SavingsSuggestionVM["severity"] 
 }
 
 /** Một gợi ý theo luật (G01–G14) kèm "Vì sao có gợi ý này?". */
-export function SuggestionCard({ s }: { s: SavingsSuggestionVM }) {
+export function SuggestionCard({
+  s,
+  action,
+}: {
+  s: SavingsSuggestionVM;
+  action?: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
@@ -160,6 +166,7 @@ export function SuggestionCard({ s }: { s: SavingsSuggestionVM }) {
           {s.note ? <p className="mt-1 text-sm text-muted-foreground">{s.note}</p> : null}
         </div>
       </div>
+      {action}
       <div>
         <Button
           type="button"

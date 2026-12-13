@@ -117,6 +117,10 @@ export const changeCurrencyInputSchema = z
     mode: z.enum(CURRENCY_CHANGE_MODES),
     rateNum: z.coerce.number().int().positive().max(1_000_000_000).optional(),
     rateDen: z.coerce.number().int().positive().max(1_000_000_000).optional(),
+    previewFingerprint: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
     dryRun: z.boolean().default(false),
   })
   .superRefine((v, ctx) => {

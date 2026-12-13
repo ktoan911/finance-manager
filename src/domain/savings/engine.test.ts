@@ -64,6 +64,37 @@ describe("lịch góp (D15a-B)", () => {
       }).map((d) => d.date),
     ).toEqual(["2028-01-31", "2028-02-29"]);
   });
+
+  it("tách ngày góp lần đầu, giữ mốc 31 và tính khoản đúng ngày kết thúc", () => {
+    const scenario = input({
+      startDate: "2027-01-13",
+      firstContributionDate: "2027-02-10",
+      contributionDay: 31,
+      endDate: "2027-03-31",
+      horizonMonths: 3,
+      initialDeposit: yen(100_000),
+      monthlyDeposit: yen(25_000),
+    });
+    const r = simulateStrategy("ordinary_only", scenario);
+    expect(r.deposits).toEqual([
+      { date: "2027-01-13", amount: 100_000 },
+      { date: "2027-02-10", amount: 25_000 },
+      { date: "2027-03-31", amount: 25_000 },
+    ]);
+    expect(r.months.at(-1)).toMatchObject({ date: "2027-03-31", cumulativePrincipal: 150_000 });
+    expect(withdrawableOn(r, scenario.endDate!)).toBe(150_000);
+    expect(
+      depositSchedule({
+        ...scenario,
+        firstContributionDate: "2027-01-13",
+        endDate: "2027-03-31",
+      }),
+    ).toEqual([
+      { date: "2027-01-13", amount: 125_000 },
+      { date: "2027-02-28", amount: 25_000 },
+      { date: "2027-03-31", amount: 25_000 },
+    ]);
+  });
 });
 
 describe("(c) gửi một lần, kỳ hạn = tầm nhìn, khớp tính tay", () => {

@@ -83,7 +83,7 @@ export function SavingsProvider({
           resultKey?: string;
         };
         // eslint-disable-next-line react-hooks/set-state-in-effect -- khôi phục phiên một lần sau hydrate
-        if (saved.draft) setDraftState((d) => ({ ...d, ...saved.draft }));
+        if (saved.draft) setDraftState((d) => ({ ...d, legacySchedule: true, ...saved.draft }));
         if (saved.result) {
           setResultState(saved.result);
           setResultKey(saved.resultKey ?? "");

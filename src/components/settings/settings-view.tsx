@@ -534,15 +534,8 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
         <CurrencySection
           currency={vm.settings.currency}
           changeCurrency={actions.changeCurrency}
-          samples={[
-            ...vm.categories
-              .filter((c) => !c.archived && c.defaultLimit != null && c.defaultLimit > 0)
-              .slice(0, 3)
-              .map((c) => ({ label: `Hạn mức ${c.name}`, amount: c.defaultLimit as number })),
-            ...(vm.settings.reserveAmount > 0
-              ? [{ label: "Tiền dự phòng", amount: vm.settings.reserveAmount }]
-              : []),
-          ]}
+          history={vm.currencyChanges}
+          budgetMode={vm.settings.budgetMode}
         />
       </section>
 

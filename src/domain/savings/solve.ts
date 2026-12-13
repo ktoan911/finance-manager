@@ -2,6 +2,7 @@ import { type LocalDate } from "../dates";
 import { isYen, MAX_ABS_YEN, YenRangeError, yen, type Yen } from "../money";
 import { valuationOf, type ValuationMode } from "./compare";
 import { horizonEndDate, simulateStrategy } from "./engine";
+import { contributionDates } from "./schedule";
 import { ensure, isIntIn, type SavingsIssue } from "./errors";
 import {
   MAX_HORIZON_MONTHS,
@@ -123,11 +124,19 @@ export function requiredMonthlyDeposit(
       },
     ]);
   }
-  const maxP = Math.floor((MAX_ABS_YEN - base.initialDeposit) / horizonMonths);
+  const contributions = contributionDates({ ...base, horizonMonths }).length;
+  if (!contributions)
+    return done("unreachable", null, [
+      {
+        code: "target_unreachable",
+        message: "Chưa có ngày góp trong tầm nhìn. Chọn ngày góp sớm hơn hoặc kéo dài thời gian.",
+      },
+    ]);
+  const maxP = Math.floor((MAX_ABS_YEN - base.initialDeposit) / contributions);
   if (maxP < 1 || f(maxP).final < target) return done("out_of_range", null, [outOfRange]);
 
   // Bước 2: nghiệm tuyến tính.
-  let Q = Math.min(maxP, Math.ceil((target - f0) / horizonMonths));
+  let Q = Math.min(maxP, Math.ceil((target - f0) / contributions));
   while (f(Q).final < target) Q = Math.min(maxP, Q * 2);
   const fQ = f(Q).final;
   let estimate = Q;
@@ -209,19 +218,24 @@ export function monthsToReach(
     };
   }
   const principalBound =
-    monthly > 0 && strategy !== "lump_sum"
+    monthly > 0 &&
+    strategy !== "lump_sum" &&
+    !base.firstContributionDate &&
+    base.contributionDay == null
       ? Math.ceil((target - base.initialDeposit) / monthly)
       : maxMonths;
   const limit = Math.min(maxMonths, principalBound);
   let simulations = 0;
   for (let H = 1; H <= limit; H++) {
-    if (base.initialDeposit + monthly * H > MAX_ABS_YEN) break;
-    simulations++;
-    const result = simulateStrategy(strategy, {
+    const input = {
       ...base,
+      endDate: undefined,
       horizonMonths: H,
       monthlyDeposit: monthly,
-    });
+    };
+    if (base.initialDeposit + monthly * contributionDates(input).length > MAX_ABS_YEN) break;
+    simulations++;
+    const result = simulateStrategy(strategy, input);
     const v = valuationOf(result, valuation);
     if (v === null) {
       return {

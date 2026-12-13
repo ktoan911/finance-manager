@@ -4,18 +4,19 @@ import { useState } from "react";
 import { FileDown } from "lucide-react";
 import { transactionQueryToSearchParams, type TransactionListQueryData } from "@/contracts";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
+import { useMoney } from "@/components/providers/currency-provider";
 import { Button } from "@/components/ui/button";
 
 /** Cột xuất (= `EXPORT_COLUMNS` của domain/export; chép lại để không kéo domain vào bundle client). */
-const COLUMNS = [
+const columns = (currency: string) => [
   "Mã giao dịch",
   "Ngày",
   "Loại",
   "Tài khoản",
   "Tài khoản nhận",
   "Danh mục",
-  "Số tiền dòng (JPY)",
-  "Tổng giao dịch (JPY)",
+  `Số tiền dòng (${currency})`,
+  `Tổng giao dịch (${currency})`,
   "Nội dung",
   "Ghi chú",
   "Mã ngoài",
@@ -34,6 +35,7 @@ export function ExportCsvButton({
   rangeLabel: string;
   scopeLabel?: string;
 }) {
+  const { currency } = useMoney();
   const [open, setOpen] = useState(false);
   const [enc, setEnc] = useState<"utf-8-bom" | "utf-8">("utf-8-bom");
   const params = transactionQueryToSearchParams({ ...query, page: undefined, pageSize: undefined });
@@ -75,7 +77,7 @@ export function ExportCsvButton({
               <summary className="flex min-h-11 cursor-pointer items-center font-medium">
                 Xem cột xuất
               </summary>
-              <p className="text-muted-foreground">{COLUMNS.join(" · ")}</p>
+              <p className="text-muted-foreground">{columns(currency).join(" · ")}</p>
               <p className="mt-1 text-muted-foreground">
                 Các dòng tách dùng cùng mã giao dịch. Một giao dịch có thể xuất hiện trên nhiều
                 dòng.

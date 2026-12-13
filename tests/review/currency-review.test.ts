@@ -3,6 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
+import type { ChangeCurrencyInput } from "@/contracts";
 import type { Db } from "@/db/create-client";
 import * as s from "@/db/schema";
 import { convertGroupHalfEven } from "@/domain/money";
@@ -42,12 +43,19 @@ function okData<T>(r: { ok: true; data: T } | { ok: false; error: unknown }): T 
   if (!r.ok) throw new Error(JSON.stringify(r.error));
   return r.data;
 }
+async function confirmFresh(input: ChangeCurrencyInput) {
+  const preview = await settingsActions.changeCurrency({ ...input, dryRun: true });
+  return preview.ok
+    ? settingsActions.changeCurrency({
+        ...input,
+        previewFingerprint: preview.data.previewFingerprint!,
+      })
+    : preview;
+}
 const relabelToVnd = async () =>
-  okData(
-    await settingsActions.changeCurrency({ idempotencyKey: key(), to: "VND", mode: "relabel" }),
-  );
+  okData(await confirmFresh({ idempotencyKey: key(), to: "VND", mode: "relabel" }));
 const vndToJpy = () =>
-  settingsActions.changeCurrency({
+  confirmFresh({
     idempotencyKey: key(),
     to: "JPY",
     mode: "convert",
@@ -123,7 +131,7 @@ describe("đạt: JPY → VND (×170) rồi VND → JPY (÷170) trở về đún
       .select({ id: s.transactions.id, a: s.transactions.amount })
       .from(s.transactions);
     okData(
-      await settingsActions.changeCurrency({
+      await confirmFresh({
         idempotencyKey: key(),
         to: "VND",
         mode: "convert",

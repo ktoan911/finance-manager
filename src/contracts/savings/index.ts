@@ -17,7 +17,7 @@ import {
   positiveYenSchema,
 } from "../primitives";
 
-export const SAVINGS_MODEL_VERSION = "D15a-1";
+export const SAVINGS_MODEL_VERSION = "D15a-2";
 
 export const COMPOUNDING_VALUES = ["none", "monthly", "semiannual", "annual"] as const;
 export const MATURITY_VALUES = [
@@ -94,6 +94,9 @@ export type SavingsProductInput = z.input<typeof savingsProductInputSchema>;
 export const savingsCalcInputSchema = z.object({
   startDate: localDateSchema,
   horizonMonths: horizonMonthsSchema,
+  endDate: localDateSchema.optional(),
+  firstContributionDate: localDateSchema.optional(),
+  contributionDay: int(1, 31, "Ngày góp hằng tháng phải từ 1 đến 31.").optional(),
   initialDeposit: nonNegativeYenSchema,
   monthlyDeposit: nonNegativeYenSchema,
   product: savingsProductInputSchema,
@@ -138,7 +141,7 @@ export const savingsSolveInputSchema = z.discriminatedUnion("mode", [
     target: positiveYenSchema,
     monthlyDeposit: nonNegativeYenSchema,
     maxMonths: horizonMonthsSchema.default(600),
-    base: savingsCalcInputSchema.omit({ monthlyDeposit: true, horizonMonths: true }),
+    base: savingsCalcInputSchema.omit({ monthlyDeposit: true, horizonMonths: true, endDate: true }),
   }),
 ]);
 export type SavingsSolveInput = z.input<typeof savingsSolveInputSchema>;
@@ -329,6 +332,7 @@ export interface SavingsCalcVM {
   /** Chưa có dòng góp (cả hai bằng 0): không xếp hạng. */
   noDeposits: boolean;
   best: StrategyValue | null;
+  liquidityStrategy?: StrategyValue;
   /** Hàng theo thứ tự hiển thị: xếp hạng, rồi bị loại, rồi mốc tham chiếu. */
   strategies: SavingsStrategyVM[];
   suggestions: SavingsSuggestionVM[];

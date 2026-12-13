@@ -125,12 +125,17 @@ export function ruleG02(
     ? group.filter((r) => meets(r, need))
     : group;
   const L = (r: RuleRow) => r.withdrawable ?? -1;
+  const note =
+    need && !group.some((r) => meets(r, need))
+      ? `Các phương án trong nhóm chưa đáp ứng nhu cầu rút ${formatYen(need.amount)}.`
+      : undefined;
   const allEqual = group.every((r) => L(r) === L(group[0]!));
   if (allEqual) {
     return {
       code: "G02",
       severity: "advice",
       message: "Các phương án đang ngang nhau về tổng cuối và số rút được.",
+      note,
       data: { tie: true, group: group.map((r) => r.key), threshold },
     };
   }
@@ -141,6 +146,7 @@ export function ruleG02(
     code: "G02",
     severity: "advice",
     message: `Chênh ${formatYen(delta)}. ${chosen.label} cho rút được ${formatYen(L(chosen))} vào ${fmtDate(date)} mà không giảm lãi.`,
+    note,
     data: {
       tie: false,
       chosen: chosen.key,
@@ -293,8 +299,8 @@ export function ruleG06(
   const current = input.ordinaryReserve ?? 0;
   const base = run(current);
   if (withdrawableOn(base, need.date) >= need.amount) return null;
-  const firstDeposit =
-    strategy === "lump_sum" ? input.initialDeposit : input.initialDeposit + input.monthlyDeposit;
+  const first = base.deposits[0];
+  const firstDeposit = first?.date === input.startDate ? first.amount : 0;
   if (firstDeposit <= current) return null;
   const ok = (r: number) => withdrawableOn(run(r), need.date) >= need.amount;
   if (!ok(firstDeposit)) return null;

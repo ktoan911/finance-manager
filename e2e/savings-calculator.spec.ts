@@ -66,6 +66,35 @@ test("điều hướng tới Tiết kiệm và so sánh bốn chiến lược", 
   expect(errors.filter((e) => !/Download the React DevTools/.test(e))).toEqual([]);
 });
 
+test("chọn lịch góp riêng và tính cả khoản đúng ngày kết thúc", async ({ page }) => {
+  await page.goto("/tiet-kiem");
+  await setField(page, "Ngày gửi ban đầu", "13/01/2027");
+  await setField(page, "Ngày góp lần đầu", "13/01/2027");
+  await setField(page, "Ngày góp hằng tháng", "31");
+  await page.getByLabel("Tính tới", { exact: true }).selectOption("date");
+  await setField(page, "Ngày muốn có tiền", "31/03/2027");
+  const preview = page.getByTestId("schedule-preview");
+  await expect(preview).toContainText("3 lần góp · Gốc ¥175.000");
+  await preview.getByText("Xem từng khoản góp").click();
+  await expect(preview).toContainText("28/02/2027 · Góp lần 2");
+  await expect(preview).toContainText("31/03/2027 · Góp lần 3");
+  await calculate(page);
+  await expect(page.getByTestId("compare-scope")).toContainText("Cùng 3 lần góp · Gốc ¥175.000");
+});
+
+test("cảnh báo thiếu tiền dẫn tới phương án đủ tiền rút", async ({ page, isMobile }) => {
+  await page.goto("/tiet-kiem");
+  await page.getByRole("button", { name: "Nhu cầu rút tiền (không bắt buộc)" }).click();
+  await setField(page, "Ngày cần tiền", "13/06/2027");
+  await setField(page, "Số tiền cần rút (JPY)", "200000");
+  await calculate(page);
+  const liquidity = page.getByTestId("kpi-withdrawable");
+  await expect(liquidity).toContainText("Rút được không mất lãi vào 13/06/2027");
+  const warning = page.getByTestId("suggestion-G03");
+  await warning.getByRole("link", { name: "Xem phương án đủ ¥200.000" }).click();
+  await expect(page).toHaveURL(isMobile ? /#the-ordinary_only$/ : /#so-sanh-ordinary_only$/);
+});
+
 test("nhập sai: báo tại trường; lãi 0% cho tổng cuối bằng gốc (G12)", async ({ page }) => {
   await page.goto("/tiet-kiem");
   await setField(page, "Lãi suất năm (%)", "0,1234");
@@ -106,6 +135,9 @@ test("tính ngược: 0%, mục tiêu ¥400.000 với ¥100.000 ban đầu cần
   await page.getByRole("button", { name: "Tính thời gian" }).click();
   await expect(page.getByTestId("solve-ordinary_only")).toContainText("Đạt mục tiêu sau 12 tháng");
   await expectNoSeriousA11yViolations(page);
+  await page.getByRole("button", { name: "Xem số rút được vào ngày cần" }).click();
+  await expect(page).toHaveURL(/\/tiet-kiem\/so-sanh#so-rut-duoc$/);
+  await expect(page.getByTestId("kpi-withdrawable")).toBeVisible();
 });
 
 test("bảng lãi: trùng kỳ hạn báo lỗi, lưu rồi dùng trong Máy tính", async ({ page }, info) => {

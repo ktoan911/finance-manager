@@ -13,12 +13,18 @@ import type {
   ValuationValue,
 } from "@/contracts/savings";
 import { parsePercentToPpm, ppmToInput } from "@/contracts/savings/labels";
-import { addMonths, isBusinessDate, type LocalDate } from "@/domain/dates";
+import { addMonths, isBusinessDate, parseLocalDate, type LocalDate } from "@/domain/dates";
+import { contributionDates, monthlyDate } from "@/domain/savings/schedule";
 import { formatMoney, MAX_ABS_YEN, parseMoneyInput, type Currency } from "@/domain/money";
 
 export interface SavingsDraft {
   startDate: string;
   horizonMonths: string;
+  horizonKind: "months" | "date";
+  endDate: string;
+  firstContributionDate: string | null;
+  contributionDay: string | null;
+  legacySchedule: boolean;
   initialDeposit: string;
   monthlyDeposit: string;
   rateTableId: string | null;
@@ -56,6 +62,11 @@ export function defaultDraft(
   return {
     startDate: today,
     horizonMonths: "12",
+    horizonKind: "months",
+    endDate: "",
+    firstContributionDate: null,
+    contributionDay: null,
+    legacySchedule: false,
     // Ví dụ hợp với đơn vị (D18).
     initialDeposit: vnd ? "10.000.000" : "100.000",
     monthlyDeposit: vnd ? "2.000.000" : "25.000",
@@ -181,11 +192,88 @@ function intIn(
   return Number(t);
 }
 
-/** Ngày kết thúc (ngày xem) theo số tháng, hoặc `null` nếu đầu vào chưa hợp lệ. */
 export function draftEndDate(draft: SavingsDraft): LocalDate | null {
+  if (!isBusinessDate(draft.startDate)) return null;
+  if (draft.horizonKind === "date") {
+    return isBusinessDate(draft.endDate) &&
+      draft.endDate > draft.startDate &&
+      draft.endDate <= addMonths(draft.startDate, 600)
+      ? draft.endDate
+      : null;
+  }
   const h = Number(draft.horizonMonths);
-  if (!isBusinessDate(draft.startDate) || !Number.isInteger(h) || h < 1 || h > 600) return null;
+  if (!/^\d+$/.test(draft.horizonMonths.trim()) || !Number.isInteger(h) || h < 1 || h > 600)
+    return null;
   return addMonths(draft.startDate, h);
+}
+
+export function draftContributionDay(draft: SavingsDraft) {
+  const date = draft.firstContributionDate ?? draft.startDate;
+  return draft.contributionDay ?? (isBusinessDate(date) ? String(parseLocalDate(date).day) : "");
+}
+
+export function draftFirstContribution(draft: SavingsDraft) {
+  if (draft.firstContributionDate !== null) return draft.firstContributionDate;
+  if (draft.legacySchedule || !isBusinessDate(draft.startDate)) return draft.startDate;
+  const day = Number(draftContributionDay(draft));
+  return monthlyDate(
+    draft.startDate,
+    1,
+    day >= 1 && day <= 31 ? day : parseLocalDate(draft.startDate).day,
+  );
+}
+
+export function draftSchedule(
+  draft: SavingsDraft,
+  monthly: number,
+  errors: DraftErrors,
+  allowAfterEnd = false,
+) {
+  const end = draftEndDate(draft);
+  if (!isBusinessDate(draft.startDate)) return null;
+  if (!end) {
+    if (draft.horizonKind === "date")
+      errors.endDate = "Chọn ngày sau ngày gửi ban đầu và trong vòng 600 tháng.";
+    else errors.horizonMonths = "Nhập số tháng từ 1 đến 600.";
+    return null;
+  }
+  const startDate = draft.startDate;
+  const months =
+    draft.horizonKind === "date"
+      ? (parseLocalDate(end).year - parseLocalDate(startDate).year) * 12 +
+        parseLocalDate(end).month -
+        parseLocalDate(startDate).month
+      : Number(draft.horizonMonths);
+  const horizonMonths = end > addMonths(startDate, months) ? months + 1 : months;
+  const legacy = draft.legacySchedule && draft.horizonKind === "months";
+  const first = draftFirstContribution(draft);
+  const day = draftContributionDay(draft);
+  let firstContributionDate: LocalDate | undefined;
+  let contributionDay: number | undefined;
+  if (!legacy && (monthly > 0 || allowAfterEnd)) {
+    if (!isBusinessDate(first) || first < startDate || (!allowAfterEnd && first > end)) {
+      errors.firstContributionDate = "Ngày góp lần đầu phải nằm trong khoảng mô phỏng.";
+      return null;
+    }
+    const parsedDay = intIn(
+      day,
+      1,
+      31,
+      errors,
+      "contributionDay",
+      "Ngày góp hằng tháng phải từ 1 đến 31.",
+    );
+    if (parsedDay === null) return null;
+    firstContributionDate = first;
+    contributionDay = parsedDay;
+  }
+  return {
+    startDate,
+    horizonMonths,
+    endDate: draft.horizonKind === "date" ? end : undefined,
+    firstContributionDate,
+    contributionDay,
+  };
 }
 
 export interface DraftParse {
@@ -197,30 +285,24 @@ export interface DraftParse {
  * Kiểm đầu vào như copy-vi-savings.md ("Lỗi và trạng thái dùng chung"), rồi dựng input cho action.
  * Server kiểm lại bằng Zod + domain; lỗi server gắn về cùng khóa trường.
  */
-export function parseDraft(draft: SavingsDraft, currency: Currency = "JPY"): DraftParse {
+export function parseDraft(
+  draft: SavingsDraft,
+  currency: Currency = "JPY",
+  forSolve = false,
+): DraftParse {
   const errors: DraftErrors = {};
   if (!isBusinessDate(draft.startDate)) {
     errors.startDate = draft.startDate
       ? "Chọn ngày từ 01/01/2000 đến 31/12/2100."
       : "Nhập ngày theo dd/mm/yyyy.";
   }
-  const horizon = intIn(
-    draft.horizonMonths,
-    1,
-    600,
-    errors,
-    "horizonMonths",
-    "Nhập số tháng từ 1 đến 600.",
-  );
   const initial =
     money(draft.initialDeposit, errors, "initialDeposit", { required: false, currency }) ?? 0;
   const monthly =
     money(draft.monthlyDeposit, errors, "monthlyDeposit", { required: false, currency }) ?? 0;
-  if (!errors.initialDeposit && !errors.monthlyDeposit && horizon !== null) {
-    if (initial + monthly * horizon > MAX_ABS_YEN) {
-      errors.monthlyDeposit = "Tổng vượt giới hạn tính. Thử giảm số tiền hoặc rút ngắn thời gian.";
-    }
-  }
+  const schedule = draftSchedule(draft, monthly, errors, forSolve);
+  if (schedule && initial + monthly * contributionDates(schedule).length > MAX_ABS_YEN)
+    errors.monthlyDeposit = "Tổng vượt giới hạn tính. Thử giảm số tiền hoặc rút ngắn thời gian.";
   const term = intIn(
     draft.termMonths,
     1,
@@ -307,12 +389,11 @@ export function parseDraft(draft: SavingsDraft, currency: Currency = "JPY"): Dra
       ? null
       : money(draft.target, errors, "target", { required: true, positive: true, currency });
 
-  if (Object.keys(errors).length > 0) return { input: null, errors };
+  if (!schedule || Object.keys(errors).length > 0) return { input: null, errors };
   return {
     errors,
     input: {
-      startDate: draft.startDate,
-      horizonMonths: horizon!,
+      ...schedule,
       initialDeposit: initial,
       monthlyDeposit: monthly,
       product: {
@@ -351,6 +432,11 @@ export function draftFromInput(input: SavingsCalcInput, base: SavingsDraft): Sav
     ...base,
     startDate: String(input.startDate),
     horizonMonths: num(input.horizonMonths),
+    horizonKind: input.endDate ? "date" : "months",
+    endDate: num(input.endDate),
+    firstContributionDate: input.firstContributionDate ?? null,
+    contributionDay: input.contributionDay === undefined ? null : num(input.contributionDay),
+    legacySchedule: !input.firstContributionDate && input.contributionDay === undefined,
     initialDeposit: yenText(input.initialDeposit),
     monthlyDeposit: yenText(input.monthlyDeposit),
     rateTableId: (input.rateTableId as string | null | undefined) ?? null,
