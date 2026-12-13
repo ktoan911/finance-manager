@@ -13,7 +13,7 @@ import {
   type BudgetPeriodVM,
   type MovementKind,
 } from "@/contracts";
-import { tokyoDateOf } from "@/domain/dates";
+import { tokyoDateOf, type LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,7 +39,8 @@ const KIND_LABEL: Record<MovementKind, string> = {
 function sideText(side: BudgetMovementSideVM | null, vm: BudgetPeriodVM): string {
   if (!side) return "—";
   const name = side.goal ? side.goal.name : side.category ? side.category.name : UNASSIGNED_LABEL;
-  if (side.period && side.period.start !== vm.period.start) return `${name} · ${side.period.label}`;
+  if (side.period && side.period.start !== vm.period.start)
+    return `${name} · ${fmtRange(side.period, vm.today)}`;
   return name;
 }
 
@@ -50,10 +51,12 @@ function sideText(side: BudgetMovementSideVM | null, vm: BudgetPeriodVM): string
 /** "Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000" kèm tên danh mục; nhiều danh mục thì từng dòng. */
 export function AdvanceSummaryLine({
   summary,
+  today,
   historyHref,
   onOpenHistory,
 }: {
   summary: AdvanceSummaryVM;
+  today: LocalDate;
   historyHref?: string;
   onOpenHistory?: () => void;
 }) {
@@ -85,7 +88,7 @@ export function AdvanceSummaryLine({
         </p>
       ))}
       <p className="num text-caption font-medium text-muted-foreground">
-        Kỳ sau {summary.nextPeriod.label}
+        Kỳ sau {fmtRange(summary.nextPeriod, today)}
         {onOpenHistory ? (
           <>
             {" · "}

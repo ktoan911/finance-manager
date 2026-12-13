@@ -35,6 +35,7 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pag
       vm={vm}
       options={options}
       candidates={recent.items}
+      range={range}
       actions={{ createPlannedItem, updatePlannedItem, cancelPlannedItem, matchPlannedItem }}
       filter={<TimeFilterBar filter={filter} range={range} today={ctx.today} payDay={ctx.payDay} />}
     />

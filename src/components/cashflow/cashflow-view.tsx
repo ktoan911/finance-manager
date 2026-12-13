@@ -16,7 +16,7 @@ import type {
   Result,
   TransactionRowVM,
 } from "@/contracts";
-import type { LocalDate } from "@/domain/dates";
+import { addDays, rangeContains, type DateRange, type LocalDate } from "@/domain/dates";
 import { formatYen } from "@/domain/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,7 +36,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { buildBalanceRows } from "@/lib/ui/balance-series";
-import { fmtDate } from "@/lib/ui/format";
+import { fmtDate, fmtRange } from "@/lib/ui/format";
 import { describeTransaction } from "@/components/transactions/transaction-list";
 import { cn } from "@/lib/utils";
 import { PlannedFormSheet, type PlannedActions } from "./planned-form";
@@ -69,12 +69,15 @@ export function CashflowView({
   candidates,
   actions,
   filter,
+  range,
 }: {
   vm: CashflowVM;
   options: FormOptionsVM;
   candidates: TransactionRowVM[];
   actions: CashflowActions;
   filter: React.ReactNode;
+  /** Khoảng của bộ lọc (nửa mở). */
+  range: DateRange;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -223,6 +226,117 @@ export function CashflowView({
       )
     : [];
 
+  // UI-2: danh sách theo đúng khoảng của bộ lọc; khoản quá hạn tách nhóm riêng (kể cả ngoài khoảng).
+  const overdueItems = vm.plannedItems.filter((p) => p.overdue);
+  const rangeItems = vm.plannedItems.filter((p) => !p.overdue && rangeContains(range, p.date));
+  const laterCount = vm.plannedItems.filter(
+    (p) => !p.overdue && p.date >= range.endExclusive,
+  ).length;
+
+  const plannedList = (items: PlannedItemRef[], caption: string, testId: string) => (
+    <>
+      <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
+        <table className="w-full text-sm" data-testid={testId}>
+          <caption className="sr-only">{caption}</caption>
+          <thead className="bg-muted">
+            <tr>
+              <th scope="col" className="px-4 py-3 text-left font-semibold">
+                Ngày
+              </th>
+              <th scope="col" className="px-4 py-3 text-left font-semibold">
+                Khoản
+              </th>
+              <th scope="col" className="px-4 py-3 text-left font-semibold">
+                Tài khoản
+              </th>
+              <th scope="col" className="px-4 py-3 text-left font-semibold">
+                Thu/chi
+              </th>
+              <th scope="col" className="px-4 py-3 text-right font-semibold">
+                Số tiền
+              </th>
+              <th scope="col" className="px-4 py-3 text-left font-semibold">
+                Trạng thái
+              </th>
+              <th scope="col" className="w-14 px-2 py-3">
+                <span className="sr-only">Thao tác</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((p) => {
+              const st = plannedStatus(p, today);
+              return (
+                <tr key={p.id} className="border-t border-border">
+                  <td className="num px-4 py-1">{fmtDate(p.date, today)}</td>
+                  <th scope="row" className="px-4 py-1 text-left font-medium">
+                    <button
+                      type="button"
+                      className="min-h-11 text-left underline-offset-4 hover:underline"
+                      onClick={() => openForm(p)}
+                    >
+                      {p.label}
+                    </button>
+                  </th>
+                  <td className="px-4 py-1">{p.account.name}</td>
+                  <td className="px-4 py-1">{p.direction === "in" ? "Thu" : "Chi"}</td>
+                  <td className="num px-4 py-1 text-right font-semibold">
+                    {formatYen(p.direction === "out" ? -p.amount : p.amount, {
+                      sign: p.direction === "in" ? "always" : "auto",
+                    })}
+                  </td>
+                  <td
+                    className={cn(
+                      "px-4 py-1",
+                      st.tone === "warn" ? "font-medium text-warning" : "text-muted-foreground",
+                    )}
+                  >
+                    {st.text}
+                  </td>
+                  <td className="px-2 py-1 text-right">{plannedMenu(p)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card md:hidden">
+        {items.map((p) => {
+          const st = plannedStatus(p, today);
+          return (
+            <li key={p.id} className="flex items-center gap-2 py-1 pr-1 pl-3">
+              <button
+                type="button"
+                onClick={() => openForm(p)}
+                className="flex min-h-12 min-w-0 flex-1 flex-col items-start text-left"
+              >
+                <span className="flex w-full items-baseline justify-between gap-2">
+                  <span className="truncate font-medium">
+                    {p.label} · <span className="num">{fmtDate(p.date, today)}</span>
+                  </span>
+                  <span className="num font-semibold whitespace-nowrap">
+                    {formatYen(p.direction === "out" ? -p.amount : p.amount, {
+                      sign: p.direction === "in" ? "always" : "auto",
+                    })}
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    "text-caption font-medium",
+                    st.tone === "warn" ? "text-warning" : "text-muted-foreground",
+                  )}
+                >
+                  {p.account.name} · {st.text}
+                </span>
+              </button>
+              {plannedMenu(p)}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-5 lg:gap-6">
       <PageHeader
@@ -356,7 +470,7 @@ export function CashflowView({
           className="lg:col-span-8"
           summary={
             <span className="num">
-              Thực tế {vm.historyRange.label} · Dự báo từ hôm nay đến{" "}
+              Thực tế {fmtRange(vm.historyRange, today)} · Dự báo từ hôm nay đến{" "}
               {fmtDate(vm.nextPayday, today)}
               {vm.horizonEndExclusive > vm.nextPayday
                 ? ` và thêm đến ${fmtDate(rows[rows.length - 1]?.date ?? vm.nextPayday, today)}`
@@ -488,120 +602,33 @@ export function CashflowView({
             </Badge>
           ) : null}
         </div>
-        {vm.plannedItems.length === 0 ? (
-          <EmptyState
-            title="Chưa có khoản đến hạn trong khoảng này."
-            action={
-              <Button type="button" onClick={() => openForm("new")}>
-                Thêm kế hoạch
-              </Button>
-            }
-          />
-        ) : (
-          <>
-            <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
-              <table className="w-full text-sm" data-testid="planned-table">
-                <caption className="sr-only">Khoản kế hoạch nhập tay</caption>
-                <thead className="bg-muted">
-                  <tr>
-                    <th scope="col" className="px-4 py-3 text-left font-semibold">
-                      Ngày
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-left font-semibold">
-                      Khoản
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-left font-semibold">
-                      Tài khoản
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-left font-semibold">
-                      Thu/chi
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-right font-semibold">
-                      Số tiền
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-left font-semibold">
-                      Trạng thái
-                    </th>
-                    <th scope="col" className="w-14 px-2 py-3">
-                      <span className="sr-only">Thao tác</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {vm.plannedItems.map((p) => {
-                    const st = plannedStatus(p, today);
-                    return (
-                      <tr key={p.id} className="border-t border-border">
-                        <td className="num px-4 py-1">{fmtDate(p.date, today)}</td>
-                        <th scope="row" className="px-4 py-1 text-left font-medium">
-                          <button
-                            type="button"
-                            className="min-h-11 text-left underline-offset-4 hover:underline"
-                            onClick={() => openForm(p)}
-                          >
-                            {p.label}
-                          </button>
-                        </th>
-                        <td className="px-4 py-1">{p.account.name}</td>
-                        <td className="px-4 py-1">{p.direction === "in" ? "Thu" : "Chi"}</td>
-                        <td className="num px-4 py-1 text-right font-semibold">
-                          {formatYen(p.direction === "out" ? -p.amount : p.amount, {
-                            sign: p.direction === "in" ? "always" : "auto",
-                          })}
-                        </td>
-                        <td
-                          className={cn(
-                            "px-4 py-1",
-                            st.tone === "warn"
-                              ? "font-medium text-warning"
-                              : "text-muted-foreground",
-                          )}
-                        >
-                          {st.text}
-                        </td>
-                        <td className="px-2 py-1 text-right">{plannedMenu(p)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card md:hidden">
-              {vm.plannedItems.map((p) => {
-                const st = plannedStatus(p, today);
-                return (
-                  <li key={p.id} className="flex items-center gap-2 py-1 pr-1 pl-3">
-                    <button
-                      type="button"
-                      onClick={() => openForm(p)}
-                      className="flex min-h-12 min-w-0 flex-1 flex-col items-start text-left"
-                    >
-                      <span className="flex w-full items-baseline justify-between gap-2">
-                        <span className="truncate font-medium">
-                          {p.label} · <span className="num">{fmtDate(p.date, today)}</span>
-                        </span>
-                        <span className="num font-semibold whitespace-nowrap">
-                          {formatYen(p.direction === "out" ? -p.amount : p.amount, {
-                            sign: p.direction === "in" ? "always" : "auto",
-                          })}
-                        </span>
-                      </span>
-                      <span
-                        className={cn(
-                          "text-caption font-medium",
-                          st.tone === "warn" ? "text-warning" : "text-muted-foreground",
-                        )}
-                      >
-                        {p.account.name} · {st.text}
-                      </span>
-                    </button>
-                    {plannedMenu(p)}
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
+        {overdueItems.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            <h3 className="font-semibold text-warning">Quá hạn</h3>
+            {plannedList(overdueItems, "Khoản kế hoạch quá hạn", "planned-overdue")}
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-2">
+          <h3 className="num font-semibold">Trong khoảng {fmtRange(range, today)}</h3>
+          {rangeItems.length === 0 ? (
+            <EmptyState
+              title="Chưa có khoản đến hạn trong khoảng này."
+              action={
+                <Button type="button" onClick={() => openForm("new")}>
+                  Thêm kế hoạch
+                </Button>
+              }
+            />
+          ) : (
+            plannedList(rangeItems, "Khoản kế hoạch trong khoảng đã chọn", "planned-table")
+          )}
+          {laterCount > 0 ? (
+            <p className="text-caption font-medium text-muted-foreground">
+              {laterCount} khoản sau {fmtDate(addDays(range.endExclusive, -1), today)} nằm trong
+              bảng số liệu của biểu đồ dự báo.
+            </p>
+          ) : null}
+        </div>
         <Notice tone="info" title="Khoản định kỳ · Sắp có">
           <span className="inline-flex items-center gap-1">
             <Clock aria-hidden="true" className="size-4" />

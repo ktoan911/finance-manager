@@ -30,7 +30,7 @@ export function UpcomingList({ items, today }: { items: PlannedItemRef[]; today:
       <caption className="sr-only">Khoản kế hoạch sắp đến hạn</caption>
       <thead>
         <tr className="border-b border-border text-muted-foreground">
-          <th scope="col" className="py-2 text-left font-medium">
+          <th scope="col" className="py-2 pr-3 text-left font-medium">
             Ngày
           </th>
           <th scope="col" className="py-2 text-left font-medium">
@@ -44,7 +44,7 @@ export function UpcomingList({ items, today }: { items: PlannedItemRef[]; today:
       <tbody>
         {sorted.map((p) => (
           <tr key={p.id} className="border-b border-border last:border-0">
-            <td className="num py-1 align-middle">{fmtDate(p.date, today)}</td>
+            <td className="num py-1 pr-3 align-middle">{fmtDate(p.date, today)}</td>
             <th scope="row" className="py-1 text-left font-medium">
               <Link
                 href={`/dong-tien?khoan=${encodeURIComponent(p.id)}`}
@@ -61,7 +61,7 @@ export function UpcomingList({ items, today }: { items: PlannedItemRef[]; today:
                 ) : null}
               </Link>
             </th>
-            <td className="num py-1 text-right align-middle font-semibold">
+            <td className="num py-1 pl-3 text-right align-middle font-semibold">
               {formatYen(p.direction === "out" ? -p.amount : p.amount, {
                 sign: p.direction === "in" ? "always" : "auto",
               })}

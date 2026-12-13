@@ -46,7 +46,7 @@ function Remaining({
         {formatYen(line.remaining)}
       </span>
       {line.remaining < 0 || status.tone === "muted" ? (
-        <span className={cn("text-caption font-semibold", TONE[status.tone])}>{status.text}</span>
+        <span className={cn("text-caption font-semibold whitespace-nowrap", TONE[status.tone])}>{status.text}</span>
       ) : null}
     </span>
   );
@@ -193,7 +193,7 @@ export function BudgetTable({
                 <td className={td}>
                   <Link
                     href={spentHref(l.category.id)}
-                    className="underline-offset-4 hover:underline focus-visible:underline"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-end underline-offset-4 hover:underline focus-visible:underline"
                     aria-label={`Đã chi ${l.category.name} ${formatYen(l.spent)}, xem giao dịch`}
                   >
                     {formatYen(l.spent)}
@@ -315,7 +315,7 @@ export function BudgetTable({
                         Đã chi{" "}
                         <Link
                           href={spentHref(categoryId)}
-                          className="font-semibold underline-offset-4 hover:underline"
+                          className="inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
                         >
                           {formatYen(line.spent)}
                         </Link>{" "}
