@@ -495,7 +495,7 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
             Thêm danh mục
           </Button>
         </div>
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div className="relative overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-[560px] text-sm">
             <caption className="sr-only">Danh mục thu chi</caption>
             <thead className="bg-muted">

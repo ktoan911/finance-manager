@@ -1,15 +1,16 @@
 import type { TimeFilterNavVM } from "@/contracts";
 import type { LocalDate } from "@/domain/dates";
-import { fmtDate } from "@/lib/ui/format";
+import { fmtDateFull } from "@/lib/ui/format";
 import { Notice } from "./notice";
 
 /**
  * FE-4: "kỳ thiếu dữ liệu" theo `nav.periodHasData` thay vì hiện ¥0 như thể không chi gì.
  * `none`: khoảng nằm trước ngày bắt đầu ghi sổ; `partial`: chỉ có dữ liệu từ `dataStartDate`.
  */
-export function DataCoverageNotice({ nav, today }: { nav?: TimeFilterNavVM; today: LocalDate }) {
+export function DataCoverageNotice({ nav }: { nav?: TimeFilterNavVM; today: LocalDate }) {
   if (!nav || nav.periodHasData === "full") return null;
-  const start = nav.dataStartDate ? fmtDate(nav.dataStartDate, today) : null;
+  // UI-15: ghi đủ năm ngày bắt đầu ghi sổ (có thể khác năm với khoảng đang xem).
+  const start = nav.dataStartDate ? fmtDateFull(nav.dataStartDate) : null;
   if (nav.periodHasData === "none") {
     return (
       <Notice tone="info" role="status" title="Kỳ này chưa có dữ liệu">

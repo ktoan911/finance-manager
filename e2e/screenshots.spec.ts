@@ -158,3 +158,41 @@ test("@screenshots Kỳ đã chốt có thay đổi", async ({ page }, info) => 
   await page.waitForLoadState("networkidle");
   await shot(page, "ngan-sach-da-chot");
 });
+
+// --- D18: đơn vị tiền (chạy cuối vì đổi dữ liệu; nạp lại seed trước và sau) -------------------
+test.describe("@screenshots đơn vị tiền", () => {
+  test.beforeEach(() => reseed());
+  test.afterAll(() => reseed());
+
+  test("@screenshots currency chào mừng", async ({ page }) => {
+    await page.goto("/chao-mung");
+    await page.getByTestId("start-setup").click();
+    await page.getByRole("radio", { name: /Đồng Việt Nam \(VND\)/ }).check();
+    await shot(page, "currency-chao-mung");
+  });
+
+  test("@screenshots currency đổi đơn vị", async ({ page }) => {
+    await page.goto("/cai-dat");
+    await page.getByTestId("open-change-currency").click();
+    const dialog = page.getByTestId("change-currency-dialog");
+    await dialog.getByRole("radio", { name: /Quy đổi theo tỷ giá/ }).check();
+    await dialog.getByTestId("rate-input").fill("180");
+    await shot(page, "currency-doi-don-vi", { fullPage: false });
+    await dialog.getByTestId("currency-preview").click();
+    await expect(dialog.getByTestId("currency-preview-panel")).toBeVisible();
+    await dialog.getByText("Xem số bản ghi theo nhóm").click();
+    await shot(page, "currency-xem-truoc", { fullPage: false });
+    await dialog.getByTestId("currency-continue").click();
+    await expect(dialog.getByTestId("currency-confirm")).toBeVisible();
+    await shot(page, "currency-xac-nhan", { fullPage: false });
+    await dialog.getByTestId("currency-confirm").click();
+    await expect(page.getByText(/Đã đổi đơn vị tiền sang/)).toBeVisible();
+    await page.goto("/");
+    await expect(page.getByTestId("advance-summary")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await shot(page, "currency-tong-quan");
+    await page.goto("/ngan-sach");
+    await page.waitForLoadState("networkidle");
+    await shot(page, "currency-ngan-sach");
+  });
+});

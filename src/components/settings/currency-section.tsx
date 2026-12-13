@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Download, TriangleAlert } from "lucide-react";
 import type { ChangeCurrencyInput, ChangeCurrencyResult, Result } from "@/contracts";
@@ -75,6 +75,11 @@ export function CurrencySection({
   const [stale, setStale] = useState(false);
   const [checking, setChecking] = useState(false);
   const [showRounding, setShowRounding] = useState(false);
+  const backRef = useRef<HTMLButtonElement>(null);
+  // Hộp xác nhận nhạy cảm: focus khởi đầu vào "Quay lại" (currency-spec bước 3).
+  useEffect(() => {
+    if (step === "confirm") backRef.current?.focus();
+  }, [step]);
 
   const reset = () => {
     setStep("choose");
@@ -475,6 +480,7 @@ export function CurrencySection({
                 type="button"
                 variant="outline"
                 data-cancel
+                ref={backRef}
                 disabled={form.pending}
                 onClick={() => setStep("preview")}
               >

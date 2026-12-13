@@ -19,7 +19,7 @@ import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
 import { pageHref, transactionsHref } from "@/lib/ui/drilldown";
-import { fmtDate, fmtRange, shortfallText } from "@/lib/ui/format";
+import { fmtDate, fmtDateFull, fmtRange, shortfallText } from "@/lib/ui/format";
 import { getPageContext, resolvePageFilter, type PageSearchParams } from "@/lib/ui/page-context";
 import { sortByUrgency } from "@/lib/ui/budget-status";
 import { requireOwner } from "@/server/auth/require-owner";
@@ -52,6 +52,16 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
   const noData = vm.filter.nav?.periodHasData === "none";
   const noSpend = notStarted || noData;
   const comparable = hasComparableData(vm.filter.nav);
+  // UI-15: không vẽ số dư "thực tế" trước ngày bắt đầu ghi sổ (không có căn cứ); kỳ không có dữ
+  // liệu thì chỉ còn đường dự báo từ hôm nay, kèm lời giải thích.
+  const dataStart = vm.filter.nav?.dataStartDate ?? null;
+  const chartSeries = vm.cashflowSeries.filter(
+    (p) =>
+      p.kind !== "actual" ||
+      p.date === today ||
+      (!noData && (dataStart === null || p.date >= dataStart)),
+  );
+  const noActual = noData;
   const budgetTime = {
     kind: "custom" as const,
     start: vm.budget.period.start,
@@ -190,14 +200,16 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pag
       <div className="grid items-start gap-4 lg:grid-cols-12 desk:gap-6">
         <BalanceChartCard
           className="lg:col-span-8"
-          series={vm.cashflowSeries}
+          series={chartSeries}
           today={today}
           nextPayday={vm.nextPayday}
           lowest={vm.headline.lowestProjected}
           rangeNote={
-            viewingPast
-              ? `Thực tế ${fmtRange(vm.filter.range, today)} · Dự báo từ hôm nay đến ngày lương ${fmtDate(vm.nextPayday, today)}`
-              : undefined
+            noActual
+              ? `Chưa có số dư thực tế cho kỳ này. Dự báo từ hôm nay ${fmtDateFull(today)} đến ngày lương ${fmtDateFull(vm.nextPayday)}.`
+              : viewingPast
+                ? `Thực tế ${fmtRange(vm.filter.range, today)} · Dự báo từ hôm nay đến ngày lương ${fmtDate(vm.nextPayday, today)}`
+                : undefined
           }
         />
         <div className="flex flex-col gap-4 lg:col-span-4 desk:gap-6">

@@ -233,6 +233,11 @@
 }
 
 @layer base {
+  /* Vùng cuộn ngang của bảng là khối chứa cho phần tử sr-only (position: absolute) bên trong,
+     để chúng không kéo rộng trang trên mobile. */
+  :where(.overflow-x-auto, .overflow-auto) {
+    position: relative;
+  }
   * {
     @apply border-border;
   }
