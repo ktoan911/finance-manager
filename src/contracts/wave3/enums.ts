@@ -37,7 +37,11 @@ export type ImportRowDecision = (typeof IMPORT_ROW_DECISIONS)[number];
 export const CATEGORY_RULE_MATCH_TYPES = ["contains", "startsWith", "exact", "regex"] as const;
 export type CategoryRuleMatchType = (typeof CATEGORY_RULE_MATCH_TYPES)[number];
 
-export const ALERT_SCOPES = ["category", "total"] as const;
+/**
+ * `category`/`total`: theo hạn mức ngân sách của kỳ. `cashflow`: số dư thanh khoản thấp nhất dự kiến
+ * (D7) rơi xuống dưới ngưỡng tiền; chỉ dùng loại ngưỡng `amount`, không gắn danh mục.
+ */
+export const ALERT_SCOPES = ["category", "total", "cashflow"] as const;
 export type AlertScope = (typeof ALERT_SCOPES)[number];
 
 /** `percent`: % của hạn mức sau điều chỉnh (dương); `amount`: số yên đã chi ròng. */

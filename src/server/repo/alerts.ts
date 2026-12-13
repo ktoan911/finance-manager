@@ -6,10 +6,15 @@
  *   đã chi vượt cả hạn mức (chi > hạn mức) trong lúc đã đạt ngưỡng. Hạn mức ≤ 0 → không đủ cơ sở
  *   (`unsupportedReason: "limit_not_positive"`, mức `below`).
  * - `amount`: `reached` khi đã chi đúng bằng ngưỡng, `exceeded` khi vượt ngưỡng.
- * - Chưa đạt → `below`. Mỗi (ngưỡng, kỳ) có tối đa một `alert_events`: UNIQUE + on conflict, nên gọi lặp
- *   hay song song không sinh trùng. Đưa về `below` thì xóa sự kiện để lần đạt sau có mốc mới.
+ * - `cashflow` (ngưỡng tiền): số dư thanh khoản thấp nhất dự kiến (D7) < ngưỡng → `exceeded`, = ngưỡng →
+ *   `reached`. `spent` = số tiền thấp hơn ngưỡng.
+ * - Chưa đạt → `below`.
+ *
+ * Tính cảnh báo là THUẦN (chỉ đọc): render trang không ghi gì. `alert_events` chỉ được ghi bởi action
+ * `dismissAlert`/`restoreAlert` (UNIQUE ngưỡng × kỳ + on conflict ⇒ idempotent theo khóa tự nhiên).
+ * Cảnh báo đã ẩn hiện lại khi mức thay đổi so với lúc ẩn.
  */
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { AlertThresholdInput, AlertThresholdVM, AlertVM } from "@/contracts/wave3/rules";
 import * as s from "@/db/schema";
 import * as w3 from "@/db/import-schema";
@@ -18,8 +23,10 @@ import { DomainError, FieldErrorCollector } from "@/domain/errors";
 import { yen } from "@/domain/money";
 import type { Executor } from "./executor";
 import { isUniqueViolation } from "./executor";
+import { ensurePeriodContaining } from "./periods";
 import {
   budgetPeriodRefVM,
+  cashflowCore,
   categoryRef,
   computeBudget,
   loadDataSet,
@@ -54,10 +61,13 @@ async function categoryMap(ex: Executor) {
 
 async function validate(
   ex: Executor,
-  input: Pick<AlertThresholdInput, "scope" | "categoryId">,
+  input: Pick<AlertThresholdInput, "scope" | "categoryId"> & { thresholdType?: string },
   keepCategoryId?: string | null,
 ) {
   const errors = new FieldErrorCollector();
+  if (input.scope === "cashflow" && "thresholdType" in input && input.thresholdType !== "amount") {
+    errors.add("thresholdType", "Cảnh báo số dư thấp nhất chỉ dùng ngưỡng theo số tiền");
+  }
   if (input.scope === "category" && input.categoryId) {
     const cat = await ex
       .select()
@@ -179,14 +189,36 @@ export interface AlertsSnapshot {
   thresholds: AlertThresholdVM[];
 }
 
+/** Ngưỡng dòng tiền: số dư thấp nhất dự kiến so với ngưỡng (hàm thuần). */
+export function evaluateCashflowThreshold(
+  value: number,
+  lowestBalance: number,
+): Evaluation & { shortBy: number } {
+  const level: Level =
+    lowestBalance < value ? "exceeded" : lowestBalance === value ? "reached" : "below";
+  return {
+    level,
+    usedPct: null,
+    unsupportedReason: null,
+    shortBy: Math.max(0, value - lowestBalance),
+  };
+}
+
+export const alertKeyOf = (thresholdId: string, periodStart: string) =>
+  `${thresholdId}:${periodStart}`;
+
+export function parseAlertKey(key: string): { thresholdId: string; periodStart: LocalDate } {
+  const i = key.lastIndexOf(":");
+  return { thresholdId: key.slice(0, i), periodStart: key.slice(i + 1) as LocalDate };
+}
+
 /**
- * Tính cảnh báo cho kỳ hiện tại và đồng bộ `alert_events` (cần transaction ghi). Kỳ chưa được tạo thì
- * vẫn tính theo hạn mức mặc định nhưng không ghi sự kiện (không có `period_id`).
+ * Cảnh báo hiện hành của kỳ ngân sách đang chạy. CHỈ ĐỌC: dùng được trong query/render. Kỳ chưa được tạo
+ * vẫn tính (theo hạn mức mặc định) và trả `period.status = "not_created"`.
  */
-export async function refreshAlerts(
+export async function computeAlerts(
   ex: Executor,
   today: LocalDate,
-  now: number,
   preloaded?: DataSet,
 ): Promise<AlertsSnapshot> {
   const ds = preloaded ?? (await loadDataSet(ex));
@@ -197,51 +229,118 @@ export async function refreshAlerts(
   const lineByCat = new Map(comp.lines.map((l) => [l.categoryId, l]));
   const periodVM = budgetPeriodRefVM(ds, period, today);
   const periodId = period.row?.id ?? null;
-
   const events = periodId
     ? await ex.select().from(w3.alertEvents).where(eq(w3.alertEvents.periodId, periodId))
     : [];
   const eventByThreshold = new Map(events.map((e) => [e.thresholdId, e]));
+  const needCashflow = thresholds.some((t) => t.scope === "cashflow" && t.enabled);
+  const lowest = needCashflow ? cashflowCore(ds, today).forecast.lowest : null;
 
-  const alerts: AlertVM[] = [];
-  for (const t of thresholds) {
-    const values = t.scope === "total" ? comp.totals : lineByCat.get(t.categoryId);
-    const spent = values?.spent ?? 0;
-    const limit = values ? values.adjustedLimit : null;
-    const ev = t.enabled
-      ? evaluateThreshold(t.thresholdType, t.value, spent, limit)
-      : ({ level: "below", usedPct: null, unsupportedReason: null } as Evaluation);
-    const existing = eventByThreshold.get(t.id);
-
-    if (periodId && ev.level !== "below") {
-      await ex
-        .insert(w3.alertEvents)
-        .values({
-          thresholdId: t.id,
-          periodId,
-          level: ev.level,
-          spentAtTrigger: spent,
-          limitAtTrigger: limit,
-          firstReachedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: [w3.alertEvents.thresholdId, w3.alertEvents.periodId],
-          set: { level: ev.level, spentAtTrigger: spent, limitAtTrigger: limit, updatedAt: now },
-        });
-    } else if (periodId && existing && ev.level === "below") {
-      await ex.delete(w3.alertEvents).where(eq(w3.alertEvents.id, existing.id));
+  const alerts: AlertVM[] = thresholds.map((t) => {
+    let spent = 0;
+    let limit: number | null = null;
+    let ev: Evaluation = { level: "below", usedPct: null, unsupportedReason: null };
+    if (t.scope === "cashflow") {
+      if (t.enabled && lowest) {
+        const c = evaluateCashflowThreshold(t.value, lowest.balance);
+        ev = c;
+        spent = c.shortBy;
+      }
+    } else {
+      const values = t.scope === "total" ? comp.totals : lineByCat.get(t.categoryId);
+      spent = values?.spent ?? 0;
+      limit = values ? values.adjustedLimit : null;
+      if (t.enabled) ev = evaluateThreshold(t.thresholdType, t.value, spent, limit);
     }
-    alerts.push({
+    const event = eventByThreshold.get(t.id);
+    const dismissed =
+      ev.level !== "below" && event?.dismissedAt != null && event.level === ev.level;
+    return {
+      alertKey: alertKeyOf(t.id, period.shape.start),
       threshold: thresholdVM(t, cats),
       period: periodVM,
       level: ev.level,
       spent: yen(spent),
       adjustedLimit: limit === null ? null : yen(limit),
       usedPct: ev.usedPct,
-      firstReachedAt:
-        ev.level === "below" ? null : (existing?.firstReachedAt ?? (periodId ? now : null)),
+      firstReachedAt: ev.level === "below" ? null : (event?.firstReachedAt ?? null),
       unsupportedReason: ev.unsupportedReason,
-    });
-  }
+      dismissed,
+      dismissedAt: dismissed ? (event?.dismissedAt ?? null) : null,
+      ...(t.scope === "cashflow" ? { lowestProjected: t.enabled && lowest ? lowest : null } : {}),
+    };
+  });
   return { alerts, thresholds: thresholds.map((t) => thresholdVM(t, cats)) };
+}
+
+async function findAlert(ex: Executor, today: LocalDate, key: string): Promise<AlertVM> {
+  const { thresholdId, periodStart } = parseAlertKey(key);
+  const snapshot = await computeAlerts(ex, today);
+  const alert = snapshot.alerts.find((a) => a.threshold.id === thresholdId);
+  if (!alert) throw new DomainError("NOT_FOUND", "Không tìm thấy cảnh báo");
+  if (alert.alertKey !== alertKeyOf(thresholdId, periodStart)) {
+    throw new DomainError("CONFLICT", "Cảnh báo này thuộc kỳ khác. Hãy tải lại.");
+  }
+  return alert;
+}
+
+/** Ẩn cảnh báo đang đạt/vượt ở mức hiện tại. Gọi trong transaction ghi. Gửi lại → `replayed`. */
+export async function dismissAlertWrite(
+  ex: Executor,
+  key: string,
+  today: LocalDate,
+  now: number,
+): Promise<{ alert: AlertVM; replayed: boolean }> {
+  const before = await findAlert(ex, today, key);
+  if (before.level === "below") {
+    throw new DomainError("CONFLICT", "Cảnh báo chưa đạt ngưỡng nên không cần ẩn.");
+  }
+  if (before.dismissed) return { alert: before, replayed: true };
+  const { period } = await ensurePeriodContaining(ex, today);
+  await ex
+    .insert(w3.alertEvents)
+    .values({
+      thresholdId: before.threshold.id,
+      periodId: period.id,
+      level: before.level,
+      spentAtTrigger: before.spent,
+      limitAtTrigger: before.adjustedLimit,
+      firstReachedAt: now,
+      dismissedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [w3.alertEvents.thresholdId, w3.alertEvents.periodId],
+      set: {
+        level: before.level,
+        spentAtTrigger: before.spent,
+        limitAtTrigger: before.adjustedLimit,
+        dismissedAt: now,
+        updatedAt: now,
+      },
+    });
+  return { alert: await findAlert(ex, today, key), replayed: false };
+}
+
+/** Hiện lại cảnh báo đã ẩn. Chưa ẩn → `replayed` (không làm gì). */
+export async function restoreAlertWrite(
+  ex: Executor,
+  key: string,
+  today: LocalDate,
+  now: number,
+): Promise<{ alert: AlertVM; replayed: boolean }> {
+  const before = await findAlert(ex, today, key);
+  if (!before.dismissed) return { alert: before, replayed: true };
+  const period = resolvePeriod(await loadDataSet(ex), today).row;
+  if (period) {
+    await ex
+      .update(w3.alertEvents)
+      .set({ dismissedAt: null, updatedAt: now })
+      .where(
+        and(
+          eq(w3.alertEvents.thresholdId, before.threshold.id),
+          eq(w3.alertEvents.periodId, period.id),
+        ),
+      );
+  }
+  return { alert: await findAlert(ex, today, key), replayed: false };
 }
