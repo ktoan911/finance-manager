@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { CircleCheck, Loader2 } from "lucide-react";
 import {
+  ADVISOR_DEFAULT_VARIANT,
   ADVISOR_VARIANT_LABELS,
   ADVISOR_VARIANTS,
   type AdvisorVariant,
@@ -22,7 +23,9 @@ import {
   BUCKET_COLORS,
   BUCKET_LABELS,
   bucketSegments,
+  pct,
   planChanges,
+  ratioRows,
   savingsBreakdown,
 } from "@/lib/advisor/plan-ui";
 import { cn } from "@/lib/utils";
@@ -50,10 +53,13 @@ export function AllocationPlanner({
 }) {
   const money = useMoney();
   const groupName = useId();
+  // D25b: mặc định 50/30/20 (đánh giá cũ chưa có thì biến thể đầu tiên của đánh giá).
   const [variant, setVariant] = useState<AdvisorVariant>(
     review.appliedVariant && review.appliedVariant !== "target"
       ? review.appliedVariant
-      : "balanced",
+      : review.plans.some((p) => p.variant === ADVISOR_DEFAULT_VARIANT)
+        ? ADVISOR_DEFAULT_VARIANT
+        : (review.plans[0]?.variant ?? ADVISOR_DEFAULT_VARIANT),
   );
   /** Phương án tính lại (Theo mục tiêu, hoặc sau CONFLICT) đè lên phương án trong đánh giá. */
   const [fresh, setFresh] = useState<Partial<Record<AdvisorVariant, AllocationPlanVM>>>({});
@@ -123,7 +129,10 @@ export function AllocationPlanner({
 
       <fieldset className="flex flex-col gap-2">
         <legend className="sr-only">Chọn phương án</legend>
-        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" data-testid="plan-variants">
+        <div
+          className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:grid-cols-4"
+          data-testid="plan-variants"
+        >
           {ADVISOR_VARIANTS.map((v) => (
             <label key={v} className="relative flex">
               <input
@@ -134,6 +143,9 @@ export function AllocationPlanner({
                 onChange={() => {
                   setVariant(v);
                   setPlanError(null);
+                  // Đánh giá cũ thiếu biến thể này (ví dụ 50/30/20): lập tại chỗ.
+                  if (v !== "target" && !fresh[v] && !review.plans.some((p) => p.variant === v))
+                    void replan(v);
                 }}
                 className="peer sr-only"
               />
@@ -177,6 +189,10 @@ export function AllocationPlanner({
         <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
           Nhập số muốn tiết kiệm mỗi kỳ hoặc chọn quỹ ưu tiên rồi bấm “Lập phương án”.
         </p>
+      ) : planning ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          Đang lập phương án…
+        </p>
       ) : (
         <p className="text-sm text-muted-foreground">Chưa có phương án cho biến thể này.</p>
       )}
@@ -188,6 +204,7 @@ export function AllocationPlanner({
           reviewPeriodStart={review.period.start}
           request={requests[plan.variant] ?? request(plan.variant)}
           apply={actions.apply}
+          planAction={actions.plan}
           replan={() => replan(plan.variant, true)}
           applied={review.status === "applied" && review.appliedVariant === plan.variant}
           onApplied={onApplied}
@@ -373,10 +390,111 @@ function SavingsSummary({ plan }: { plan: AllocationPlanVM }) {
           .
         </p>
       ) : null}
+      {plan.carryoverSavings && plan.carryoverSavings > 0 ? (
+        <p className="num text-sm" data-testid="plan-carryover">
+          Cộng tiền thừa kỳ trước{" "}
+          <span className="font-semibold text-positive">{money.format(plan.carryoverSavings)}</span>
+          {plan.carryoverProjected ? (
+            <span className="ml-1.5 rounded-full border border-border px-1.5 type-caption text-muted-foreground">
+              Dự kiến
+            </span>
+          ) : null}
+          <span className="block type-caption text-muted-foreground">
+            Chuyển thẳng sang tiết kiệm, ngoài phần 20 %, không thành hạn mức tiêu
+            {plan.carryoverProjected ? "; số chính xác khi kỳ trước chốt" : ""}.
+          </span>
+        </p>
+      ) : null}
       <p className="type-caption text-pretty text-muted-foreground">
         Ngân sách chưa tiêu đến cuối kỳ được tính là tiết kiệm của kỳ sau, không thành tiền tiêu
         thêm.
       </p>
+    </div>
+  );
+}
+
+/**
+ * D25b §2: tỷ lệ nhu cầu · sở thích · tiết kiệm của phương án so với mục tiêu 50/30/20. Thanh
+ * ngang có vạch mục tiêu; chữ và số luôn đi kèm (không chỉ dựa vào màu).
+ */
+function RatioBars({ plan }: { plan: AllocationPlanVM }) {
+  const rows = ratioRows(plan);
+  if (rows.length === 0) return null;
+  const needs = rows[0]!;
+  return (
+    <div className="flex flex-col gap-2" data-testid="plan-ratios">
+      <p className="text-sm font-semibold">Tỷ lệ trên thu nhập · mục tiêu 50/30/20</p>
+      <ul className="flex flex-col gap-2">
+        {rows.map((r) => (
+          <li key={r.key} className="flex flex-col gap-1">
+            <span className="num flex justify-between gap-3 text-sm">
+              <span>{r.label}</span>
+              <span>
+                <span className={cn("font-semibold", r.off && "text-warning")}>
+                  {pct(r.actual)}
+                </span>
+                <span className="text-muted-foreground"> / mục tiêu {pct(r.target)}</span>
+              </span>
+            </span>
+            <span aria-hidden="true" className="relative h-2 overflow-hidden rounded-full bg-muted">
+              <span
+                className="absolute inset-y-0 left-0 rounded-full"
+                style={{
+                  width: `${Math.min(100, r.actual)}%`,
+                  background:
+                    r.key === "needs"
+                      ? BUCKET_COLORS.essential
+                      : r.key === "wants"
+                        ? BUCKET_COLORS.flexible
+                        : BUCKET_COLORS.savings,
+                }}
+              />
+              <span
+                className="absolute inset-y-0 w-0.5 bg-foreground"
+                style={{ left: `${r.target}%` }}
+              />
+            </span>
+          </li>
+        ))}
+      </ul>
+      {needs.actual > needs.target + 0.5 ? (
+        <p className="num type-caption text-pretty text-muted-foreground">
+          Nhu cầu đang chiếm {pct(needs.actual)} thu nhập (vượt 50 %); phần vượt lấy từ sở thích để
+          giữ đủ phần tiết kiệm.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** D25b §3: khoản đặc biệt của kỳ và nguồn lấy (sở thích trước, rồi tiết kiệm; không lấy nhu cầu). */
+function SpecialItems({ plan }: { plan: AllocationPlanVM }) {
+  const money = useMoney();
+  const items = plan.specialItems ?? [];
+  if (items.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="plan-special">
+      <p className="text-sm font-semibold">Khoản đặc biệt kỳ này</p>
+      <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-sm">
+        {items.map((it) => (
+          <li key={it.id} className="flex flex-col gap-0.5 px-3 py-2">
+            <span className="num flex justify-between gap-3">
+              <span className="font-medium">{it.name}</span>
+              <span className="font-semibold">{money.format(it.amount)}</span>
+            </span>
+            <span className="num type-caption text-muted-foreground">
+              {it.category?.name ?? "Khoản đặc biệt tháng này"} · lấy từ sở thích{" "}
+              {money.format(it.fromWants)}
+              {it.fromSavings > 0 ? (
+                <span className="font-semibold text-warning">
+                  {" "}
+                  + tiết kiệm {money.format(it.fromSavings)}
+                </span>
+              ) : null}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -399,6 +517,8 @@ export function PlanView({
   return (
     <div className="flex flex-col gap-4" data-testid="plan-view">
       <SavingsSummary plan={plan} />
+      <RatioBars plan={plan} />
+      <SpecialItems plan={plan} />
 
       {plan.dataStatus === "insufficient_data" && !hideDataNote ? (
         <Notice tone="info" title="Chưa đủ dữ liệu">
@@ -494,6 +614,18 @@ export function PlanView({
                         Trung vị {money.format(l.baseline)}
                       </span>
                     ) : null}
+                    {(l.special ?? 0) > 0 || (l.spentSoFar ?? 0) > 0 ? (
+                      <span className="num block type-caption font-normal text-muted-foreground">
+                        {[
+                          (l.special ?? 0) > 0
+                            ? `gồm ${money.format(l.special!)} khoản đặc biệt`
+                            : null,
+                          (l.spentSoFar ?? 0) > 0 ? `đã chi ${money.format(l.spentSoFar!)}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    ) : null}
                     {l.reason && l.reason !== g.sharedReason ? (
                       <span
                         className="mt-0.5 block max-w-[32ch] type-caption font-normal text-pretty text-muted-foreground"
@@ -562,6 +694,7 @@ function ApplyPlan({
   reviewPeriodStart,
   request,
   apply,
+  planAction,
   replan,
   applied,
   onApplied,
@@ -570,6 +703,7 @@ function ApplyPlan({
   reviewPeriodStart: string;
   request: PlanAllocationInput;
   apply: AdvisorActions["apply"];
+  planAction: AdvisorActions["plan"];
   replan: () => Promise<AllocationPlanVM | null>;
   applied: boolean;
   onApplied?: (result: ApplyAllocationPlanResult) => void;
@@ -582,7 +716,30 @@ function ApplyPlan({
   const [error, setError] = useState<string | null>(null);
   // Một khóa cho một lần xác nhận phương án này (gửi lại do mạng chập chờn không ghi hai lần).
   const [idempotencyKey, setKey] = useState(() => crypto.randomUUID());
-  const changes = planChanges(plan);
+  /**
+   * D25b (#1 #2): khi mở hộp xác nhận, lập lại phương án với cùng tham số để có `applyPreview`
+   * (nạp ngay / nạp khi có tiền / đã nạp lần trước) và `planHash` mới nhất. Lỗi thì dùng phương án
+   * đang hiện (server vẫn so hash khi áp dụng).
+   */
+  const [live, setLive] = useState<AllocationPlanVM | null>(null);
+  const [loadingLive, setLoadingLive] = useState(false);
+  const current = live ?? plan;
+  const changes = planChanges(current);
+
+  async function openConfirm() {
+    setError(null);
+    setOpen(true);
+    if (plan.applyPreview) return;
+    setLoadingLive(true);
+    try {
+      const res = await planAction(request);
+      if (res.ok && res.data.plan.variant === plan.variant) setLive(res.data.plan);
+    } catch {
+      // Giữ phương án đang hiện.
+    } finally {
+      setLoadingLive(false);
+    }
+  }
 
   async function confirm() {
     setPending(true);
@@ -592,7 +749,7 @@ function ApplyPlan({
         ...request,
         moneyEpoch,
         idempotencyKey,
-        planHash: plan.planHash,
+        planHash: current.planHash,
         reviewPeriodStart,
       });
       if (res.ok) {
@@ -629,10 +786,7 @@ function ApplyPlan({
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
-          onClick={() => {
-            setError(null);
-            setOpen(true);
-          }}
+          onClick={() => void openConfirm()}
           disabled={!plan.canApply}
           data-testid="apply-plan"
         >
@@ -653,12 +807,15 @@ function ApplyPlan({
         onOpenChange={setOpen}
         title={`Áp dụng phương án ${plan.label} cho kỳ ${plan.targetPeriod.label}?`}
         confirmLabel="Xác nhận áp dụng"
-        pendingLabel="Đang áp dụng…"
-        pending={pending}
+        pending={pending || loadingLive}
+        pendingLabel={loadingLive ? "Đang kiểm tra…" : "Đang áp dụng…"}
         onConfirm={() => void confirm()}
         error={error}
       >
         <div className="flex flex-col gap-3" data-testid="apply-changes">
+          {current.applyPreview ? (
+            <ApplyPreview preview={current.applyPreview} plan={current} />
+          ) : null}
           {!plan.targetPeriod.exists ? (
             <p>Kỳ {plan.targetPeriod.label} chưa có nên sẽ được tạo trước.</p>
           ) : null}
@@ -687,7 +844,7 @@ function ApplyPlan({
               </p>
             ) : null}
           </div>
-          {changes.goals.length > 0 ? (
+          {changes.goals.length > 0 && !current.applyPreview ? (
             <div>
               <p className="font-semibold">Nạp quỹ từ Chưa phân bổ</p>
               <ul className="mt-1 flex flex-col gap-0.5">
@@ -706,6 +863,68 @@ function ApplyPlan({
           </p>
         </div>
       </ConfirmDialog>
+    </div>
+  );
+}
+
+/**
+ * D25b (#1 #2): áp dụng sẽ làm gì với quỹ. Nạp chỉ lấy từ Chưa phân bổ đang có (không bao giờ làm
+ * âm); phần thiếu "nạp khi có tiền"; áp dụng lại chỉ ghi phần chênh.
+ */
+function ApplyPreview({
+  preview,
+  plan,
+}: {
+  preview: NonNullable<AllocationPlanVM["applyPreview"]>;
+  plan: AllocationPlanVM;
+}) {
+  const money = useMoney();
+  const nameOf = (goalId: string) =>
+    plan.goals.find((g) => g.goal.id === goalId)?.goal.name ?? "Quỹ";
+  const goals = preview.goals.filter((g) => g.target > 0 || g.alreadyHeld > 0);
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="apply-preview">
+      {preview.previouslyApplied ? (
+        <p className="text-muted-foreground">
+          Kỳ này đã áp dụng một lần; lần này chỉ ghi phần chênh.
+        </p>
+      ) : null}
+      {goals.length > 0 ? (
+        <>
+          <p className="font-semibold">Nạp quỹ</p>
+          <ul className="flex flex-col gap-1">
+            {goals.map((g) => (
+              <li key={g.goalId} className="flex flex-col">
+                <span className="num flex justify-between gap-3">
+                  <span>{nameOf(g.goalId)}</span>
+                  <span className="font-semibold">{money.format(g.target)}</span>
+                </span>
+                <span className="num type-caption text-muted-foreground">
+                  {[
+                    g.alreadyHeld > 0 ? `đã nạp lần trước ${money.format(g.alreadyHeld)}` : null,
+                    g.holdNow > 0
+                      ? `nạp ngay ${money.format(g.holdNow)}`
+                      : g.holdNow < 0
+                        ? `nhả về Chưa phân bổ ${money.format(-g.holdNow)}`
+                        : null,
+                    g.pendingAfter > 0 ? `nạp khi có tiền ${money.format(g.pendingAfter)}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "không đổi"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <p className="num text-muted-foreground">
+        Chưa phân bổ hiện có {money.format(preview.unassignedAvailable)} · nạp ngay{" "}
+        {money.format(preview.holdNowTotal)}
+        {preview.pendingTotal > 0
+          ? ` · ${money.format(preview.pendingTotal)} nạp khi có tiền (Sổ Tiền tự nạp khi Chưa phân bổ có thêm tiền)`
+          : ""}
+        .
+      </p>
     </div>
   );
 }
