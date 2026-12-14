@@ -9,6 +9,7 @@
  *    cao, vượt trung vị), rồi thiết yếu (giữ ≥ 95 % trung vị). Hết dư địa mà vẫn thiếu → không
  *    khả thi: tiết kiệm = mức tối đa khả thi, kèm danh sách cắt theo tác động.
  * 4. Làm tròn hạn mức không cố định theo bước bằng largest-remainder; phần lẻ vào "phần dư".
+ *    Danh mục có chi thật (trung vị > 0) tối thiểu một bước, không về 0.
  * 5. Chia tiết kiệm: quỹ (ưu tiên → hạn gần → tên) theo số cần/kỳ, rồi dự phòng, còn lại tự do.
  * Bất biến khi thu nhập > 0: Σ hạn mức + Σ nạp quỹ + tiết kiệm + khoản cam kết khác ≤ thu nhập.
  */
@@ -463,6 +464,16 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
   flexIdx.forEach((x, k) => {
     proposed[x.i] = rounded[k]!;
   });
+  // 4a. Danh mục có chi thật trong lịch sử (trung vị > 0) không bị làm tròn về 0: tối thiểu một
+  // bước. Phần thêm lấy từ phần dư/tiết kiệm (bước 5); chỉ khi còn chỗ trong thu nhập.
+  let spare = income - other - proposed.reduce((a, b) => a + b, 0);
+  for (const x of [...flexIdx].sort((a, b) => cmpStr(a.r.c.id, b.r.c.id))) {
+    const c = x.r.c;
+    if (proposed[x.i]! > 0 || c.periods === 0 || c.median <= 0) continue;
+    if (income > 0 && spare < step) continue;
+    proposed[x.i] = step;
+    spare -= step;
+  }
   if (income <= 0) {
     for (let i = 0; i < rows.length; i++) proposed[i] = rows[i]!.baseline;
   }
