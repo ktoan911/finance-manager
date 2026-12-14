@@ -46,6 +46,14 @@ Ví dụ, **Ăn ngoài** có hạn mức cơ bản **¥30.000** và đã chi **�
 
 Nếu kỳ sau có hạn mức gốc ¥30.000 và chưa chi gì, phần còn dùng của kỳ sau là **¥26.000**. Trong **Tổng quan** hoặc **Ngân sách**, bấm **Xem khoản ứng** ở dòng **Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000** để mở lịch sử. Muốn hoàn tác một khoản phân bổ đã ghi, mở **Ngân sách → Lịch sử phân bổ → Đảo khoản** và xem tác động trước khi xác nhận.
 
+### Chuyển giữa các hũ
+
+Mỗi **hũ** là một chỗ giữ tiền theo mục đích: hạn mức còn lại của một danh mục (ví dụ **Mua sắm**), **Chưa phân bổ / Tiết kiệm** (gồm tiền thừa kỳ trước) và từng **quỹ mục tiêu**. Bấm **Chuyển giữa các hũ** ở **Ngân sách**, **Quỹ mục tiêu** hoặc **Trang chủ**, chọn **Từ hũ**, **Đến hũ** (mỗi hũ có số còn bên cạnh, nút ⇅ đổi chỗ hai bên), nhập số tiền và lý do nếu muốn, xem số trước → sau rồi bấm **Chuyển**. Ví dụ, chuyển ¥1.000 từ **Mua sắm** sang **Quỹ du lịch**: Mua sắm còn ¥6.200 → ¥5.200, quỹ giữ ¥0 → ¥1.000.
+
+- Không chuyển được quá số còn của hũ nguồn. Sổ Tiền báo "Tối đa ¥X" và nói rõ hũ đó còn bao nhiêu.
+- Đây chỉ là chuyển phân bổ, số dư tài khoản giữ nguyên. Muốn chuyển tiền thật giữa ngân hàng và PASMO, dùng **Thêm giao dịch → Chuyển nội bộ**.
+- Ngay sau khi chuyển, bấm **Hoàn tác** trên thông báo để trả lại như cũ. Lần chuyển hiện trong lịch sử của danh mục và quỹ liên quan với nhãn **Chuyển hũ: A → B**.
+
 Khi kết thúc kỳ, bấm **Chốt kỳ**. Kiểm tra thâm hụt, bù từ danh mục khác hoặc kỳ sau nếu cần, rồi xem nơi chuyển phần dư trước khi xác nhận. Khoản thiếu còn lại được ghi trong số liệu chốt. Nếu giao dịch hoặc phân bổ liên quan thay đổi sau đó, mở **Xem thay đổi** ở cờ **Kỳ đã chốt có thay đổi cần xem lại**. Đối chiếu số lúc chốt với số mới. Nếu cần sửa hạn mức của kỳ đã chốt, chọn **Tạo điều chỉnh** để ghi lý do và giữ dấu vết.
 
 ## 4. Ghi thẻ tín dụng và PASMO

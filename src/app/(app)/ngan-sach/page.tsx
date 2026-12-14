@@ -14,7 +14,8 @@ import {
   setupBudgetPeriod,
   transferBudget,
 } from "@/server/actions/budget";
-import { getLatestMonthlyReview } from "@/server/queries/advisor";
+import { getAdvisorHint } from "@/server/queries/advisor";
+import { listJars, transferBetweenJars, undoJarTransfer } from "@/server/actions/jars";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getBudgetPeriod } from "@/server/queries/budget";
 
@@ -26,18 +27,19 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
   const [params, ctx] = await Promise.all([searchParams, getPageContext()]);
   // Trang Ngân sách thao tác trên đúng một kỳ ngân sách: chỉ dùng đơn vị theo chế độ ngân sách.
   const { filter, range } = resolvePageFilter(params, ctx, [ctx.defaultKind]);
-  const [vm, review] = await Promise.all([
+  const [vm, hint] = await Promise.all([
     getBudgetPeriod({ anchor: filter.kind === "custom" ? filter.start : filter.anchor }),
-    getLatestMonthlyReview(),
+    getAdvisorHint(),
   ]);
-  // D26: gợi ý hạn mức kỳ tới theo phương án Cân bằng của đánh giá tháng mới nhất.
-  const advice = review?.plans.find((p) => p.variant === "balanced") ?? null;
+  // D25b #4: gợi ý tính trực tiếp từ số hiện tại (phương án mặc định), kèm trạng thái đã áp dụng.
+  const advice = hint.plan;
   const historyOpen = params["lich-su"] === "1";
   return (
     <BudgetView
       vm={vm}
       payDay={ctx.payDay}
       initialHistoryOpen={historyOpen}
+      jarActions={{ listJars, transferBetweenJars, undoJarTransfer }}
       actions={{
         setupBudgetPeriod,
         setBaseAllocations,
@@ -60,7 +62,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
             key={range.start}
           />
           <AlertsBanner context="budget" />
-          {advice ? <BudgetAdviceHint plan={advice} /> : null}
+          {advice ? <BudgetAdviceHint plan={advice} applied={hint.applied} /> : null}
         </>
       }
     />

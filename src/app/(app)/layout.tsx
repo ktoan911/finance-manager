@@ -8,7 +8,7 @@ import {
   updateTransfer,
 } from "@/server/actions/transactions";
 import { askAssistant, executeAssistantProposal } from "@/server/actions/assistant";
-import { undoAdvisorAction } from "@/server/actions/advisor-d25b-bridge";
+import { undoAdvisorAction } from "@/server/actions/advisor";
 import { requireOwner } from "@/server/auth/require-owner";
 import { isAiEnabled } from "@/server/ai/provider";
 import { getServerEnv } from "@/server/env";

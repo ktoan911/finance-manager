@@ -177,6 +177,16 @@ export async function buildPreviewVM(
       duplicates,
       suggestedCategory: cat ? categoryRef(cat) : null,
       suggestedByRule: rule ? { id: rule.id, name: rule.name } : null,
+      // UX #13: nguồn gợi ý để UI ghi rõ (quy tắc / cột danh mục trong tệp / lịch sử cửa hàng).
+      suggestedBy: !cat
+        ? null
+        : rule
+          ? "rule"
+          : r.categoryName &&
+              r.categoryName.normalize("NFKC").trim().toLowerCase() ===
+                cat.name.normalize("NFKC").trim().toLowerCase()
+            ? "file"
+            : "history",
       suggestedTransfer:
         r.status === "error"
           ? null

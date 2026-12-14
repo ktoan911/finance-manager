@@ -60,6 +60,23 @@ export const PROPOSAL_KINDS = [
   "endRecurringRule",
   /** D24a đợt 3: áp dụng cả phương án phân bổ của bộ tính tư vấn (D25). */
   "applyAllocationPlan",
+  // UX #14 parity (báo cáo UX mục 5).
+  "updateTransfer",
+  "adjustBudget",
+  "advanceBudget",
+  "closePeriod",
+  "reverseMovement",
+  "releaseFromGoal",
+  "archiveGoal",
+  "resumeRecurringRule",
+  "skipOccurrence",
+  "modifyOccurrence",
+  "createPlannedItem",
+  "updatePlannedItem",
+  "cancelPlannedItem",
+  "matchPlannedItem",
+  "upsertCostShare",
+  "updateSettings",
 ] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 
@@ -75,11 +92,36 @@ export interface AssistantProposal {
   /** Các dòng mô tả cho thẻ xác nhận. */
   details: string[];
   input: Record<string, unknown>;
+  /**
+   * UX #15: thẻ giao dịch sửa được trước khi xác nhận (ngày, tài khoản, cửa hàng, danh mục và số
+   * tiền từng dòng). Lựa chọn hợp lệ do server gửi kèm; action đích vẫn kiểm lại bằng Zod.
+   */
+  edit?: ProposalEditOptions;
+}
+
+export interface ProposalEditOptions {
+  kind: "transaction";
+  accounts: { id: string; name: string }[];
+  categories: { id: string; name: string }[];
+}
+
+/**
+ * UX #14: thẻ dự phòng "Mở form điền sẵn" cho thao tác chưa có công cụ ghi riêng. Không ghi gì:
+ * chỉ dẫn tới đúng trang, kèm dữ liệu điền sẵn trong query (`?ai=1&…`) cho form đọc nếu hỗ trợ.
+ */
+export interface AssistantFormLink {
+  id: string;
+  title: string;
+  details: string[];
+  /** Đường dẫn trong app (bắt đầu bằng "/"). */
+  href: string;
 }
 
 export interface AssistantReply {
   message: string;
   proposals: AssistantProposal[];
+  /** UX #14: thẻ "Mở form điền sẵn". */
+  forms?: AssistantFormLink[];
   /** Tên công cụ đọc dữ liệu đã dùng (hiện nhỏ dưới câu trả lời). */
   toolsUsed: string[];
   /**
@@ -102,4 +144,25 @@ export interface ExecuteProposalResult {
   message: string;
   /** Trang nên làm mới / mở để xem kết quả. */
   href: string | null;
+}
+
+/**
+ * UX #13: gợi ý danh mục bằng AI cho các dòng CSV còn trống sau quy tắc và lịch sử cửa hàng. Chỉ gửi
+ * số dòng, tên trên sao kê và số tiền có dấu. Kết quả là gợi ý; người dùng xem rồi mới xác nhận nhập.
+ */
+export const suggestImportCategoriesInputSchema = z.object({
+  rows: z
+    .array(
+      z.object({
+        line: z.number().int().min(1),
+        description: z.string().trim().min(1).max(500),
+        amount: z.number().int(),
+      }),
+    )
+    .min(1)
+    .max(80),
+});
+export type SuggestImportCategoriesInput = z.input<typeof suggestImportCategoriesInputSchema>;
+export interface SuggestImportCategoriesResult {
+  suggestions: { line: number; categoryId: string }[];
 }

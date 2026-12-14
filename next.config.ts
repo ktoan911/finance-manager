@@ -12,7 +12,9 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    // Micro chỉ cho chính trang (nhập bằng giọng nói trong trợ lý, Web Speech API); trình duyệt
+    // vẫn hỏi quyền người dùng. Không iframe/nguồn ngoài nào dùng được.
+    value: "camera=(), microphone=(self), geolocation=(), payment=(), usb=()",
   },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   ...(isProd

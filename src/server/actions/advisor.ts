@@ -7,10 +7,21 @@
  */
 import { err, ok, type Result } from "@/contracts";
 import {
+  ADVISOR_DEFAULT_VARIANT,
   applyAllocationPlanInputSchema,
   dismissMonthlyReviewInputSchema,
   planAllocationInputSchema,
   regenerateMonthlyReviewInputSchema,
+  savePeriodPlanInputSchema,
+  undoAdvisorActionInputSchema,
+  updateAdvisorSettingsInputSchema,
+  type AdvisorActionVM,
+  type AdvisorAutoRunResult,
+  type AdvisorSettingsVM,
+  type SavePeriodPlanInput,
+  type SavePeriodPlanResult,
+  type UndoAdvisorActionInput,
+  type UpdateAdvisorSettingsInput,
   type AdvisorNarrativeVM,
   type AdvisorPlanResult,
   type ApplyAllocationPlanInput,
@@ -32,10 +43,19 @@ import { resolveAiProvider } from "@/server/ai/provider";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import { getServerEnv } from "@/server/env";
+import { AdvisorApplyReplay, applicationByKey, applyPlan } from "@/server/repo/advisor-apply";
+import { runAutoAllocate, runAutomation, undoAction } from "@/server/repo/advisor-auto";
 import {
-  AdvisorApplyReplay,
-  applicationByKey,
-  applyPlan,
+  actionsByIds,
+  actionVMs,
+  loadPeriodPlan,
+  periodPlanVM,
+  saveAdvisorSettings,
+  settingsVM,
+  writePeriodPlan,
+} from "@/server/repo/advisor-store";
+import type { Executor } from "@/server/repo/executor";
+import {
   assessmentOf,
   claimRegenerate,
   computeReview,
@@ -53,6 +73,7 @@ import {
 } from "@/server/repo/advisor";
 import { withWriteTransaction } from "@/server/repo/executor";
 import { loadCore, resolvePeriod, resolvePreviousPeriod } from "@/server/repo/views";
+import type { LocalDate } from "@/domain/dates";
 
 async function narrate(comp: ReviewComputation): Promise<AdvisorNarrativeVM> {
   const provider = resolveAiProvider(getServerEnv());
@@ -79,34 +100,45 @@ export async function ensureMonthlyReview(): Promise<Result<EnsureMonthlyReviewR
   try {
     const db = await getDb();
     const today = getToday();
+    // D25b §4: tự phân bổ/nạp khi có tiền (lười, không cron) trước khi đọc.
+    const autoActions = await runAutomationVMs(db, today);
     const core = await loadCore(db, today);
-    const reviewed = resolvePreviousPeriod(core, resolvePeriod(core, today));
+    const current = resolvePeriod(core, today);
+    const periodPlan = periodPlanVM(
+      core,
+      current.shape,
+      await loadPeriodPlan(db, current.shape.start),
+      today,
+    );
+    const extra = { autoActions, periodPlan };
+    const reviewed = resolvePreviousPeriod(core, current);
     const first = core.firstTransactionDate;
-    if (!first || first >= reviewed.shape.endExclusive) return ok({ review: null, created: false });
+    if (!first || first >= reviewed.shape.endExclusive)
+      return ok({ review: null, created: false, ...extra });
 
     const existing = await findReview(db, reviewed.shape.start);
     if (existing && !isStale(existing, core))
-      return ok({ review: reviewVM(existing, Date.now()), created: false });
+      return ok({ review: reviewVM(existing, Date.now()), created: false, ...extra });
 
     const comp = await computeReview(db, today, reviewed.shape.start);
-    if (!comp) return ok({ review: null, created: false });
+    if (!comp) return ok({ review: null, created: false, ...extra });
     if (existing) {
       const narrative = await narrate(comp);
       const row = await withWriteTransaction(db, (tx) =>
         rewriteReview(tx, existing.id, comp, narrative),
       );
-      return ok({ review: reviewVM(row, Date.now()), created: false });
+      return ok({ review: reviewVM(row, Date.now()), created: false, ...extra });
     }
     const inserted = await withWriteTransaction(db, (tx) => insertReview(tx, comp));
     if (!inserted.created)
-      return ok({ review: reviewVM(inserted.row, Date.now()), created: false });
+      return ok({ review: reviewVM(inserted.row, Date.now()), created: false, ...extra });
     // Chỉ tiến trình vừa chèn mới gọi AI (một request), rồi ghi lời diễn giải.
     const narrative = await narrate(comp);
     const row =
       (await withWriteTransaction(db, (tx) =>
         setReviewNarrative(tx, inserted.row.id, narrative),
       )) ?? inserted.row;
-    return ok({ review: reviewVM(row, Date.now()), created: true });
+    return ok({ review: reviewVM(row, Date.now()), created: true, ...extra });
   } catch (error) {
     return toErr(error);
   }
@@ -190,7 +222,9 @@ export async function planAllocation(
     });
     const assessment = assessmentOf(data);
     const plan = planOf(data, assessment, d);
-    const vm = planVM(data, plan, assessment?.dataStatus ?? "insufficient_data");
+    const vm = planVM(data, plan, assessment?.dataStatus ?? "insufficient_data", {
+      withPreview: true,
+    });
     let whatIf: AdvisorPlanResult["goalWhatIf"] = null;
     if (d.goalWhatIf) {
       const goal = d.goalWhatIf.goalId
@@ -251,6 +285,165 @@ export async function applyAllocationPlan(
       if (!existing) throw new DomainError("CONFLICT", "Không áp dụng được, vui lòng thử lại");
       return ok({ ...existing, href: href(existing.periodStart) }, { replayed: true });
     }
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// D25b: kế hoạch tháng, cài đặt tự động, nhật ký "AI đã làm"
+// ---------------------------------------------------------------------------
+
+type Db = Awaited<ReturnType<typeof getDb>>;
+
+async function actionVMsOf(db: Db | Executor, ids: readonly string[], today: LocalDate) {
+  if (ids.length === 0) return [];
+  const rows = await actionsByIds(db, ids);
+  const order = new Map(ids.map((id, i) => [id, i]));
+  rows.sort((x, y) => (order.get(x.id) ?? 0) - (order.get(y.id) ?? 0));
+  const epoch = (await loadCore(db, today)).settings.moneyEpoch;
+  return actionVMs(db, rows, today, epoch);
+}
+
+async function runAutomationVMs(db: Db, today: LocalDate): Promise<AdvisorActionVM[]> {
+  const ids = await withWriteTransaction(db, (tx) => runAutomation(tx, today));
+  return actionVMsOf(db, ids, today);
+}
+
+/**
+ * Lưu câu trả lời "Tháng này có khoản nào cần dùng tiền không?" (ghi đè danh sách). Tự động bật và
+ * kỳ là kỳ hiện tại ⇒ tự áp dụng lại phương án mặc định (chỉ ghi phần chênh), trả `autoActions`.
+ */
+export async function savePeriodPlan(
+  input: SavePeriodPlanInput,
+): Promise<Result<SavePeriodPlanResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(savePeriodPlanInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const d = parsed.data;
+    const db = await getDb();
+    const today = getToday();
+    const ids = await withMoneyWriteTransaction(db, d, async (tx) => {
+      const core = await loadCore(tx, today);
+      const current = resolvePeriod(core, today);
+      const start = d.periodStart ?? current.shape.start;
+      const period = resolvePeriod(core, start);
+      if (period.shape.start !== start)
+        throw new DomainError("VALIDATION", "Ngày không phải ngày bắt đầu kỳ", {
+          periodStart: [`Kỳ chứa ngày này bắt đầu từ ${period.shape.start}`],
+        });
+      if (period.row?.status === "closed")
+        throw new DomainError("PERIOD_CLOSED", "Kỳ này đã chốt, không sửa kế hoạch tháng được.");
+      const existing = await loadPeriodPlan(tx, start);
+      const known = new Set(existing.items.map((x) => x.id));
+      const fieldErrors: Record<string, string[]> = {};
+      d.items.forEach((x, i) => {
+        if (x.id && !known.has(x.id)) fieldErrors[`items.${i}.id`] = ["Khoản không thuộc kỳ này"];
+        if (x.categoryId) {
+          const c = core.categoryById.get(x.categoryId);
+          if (!c || c.kind !== "expense" || c.archivedAt !== null)
+            fieldErrors[`items.${i}.categoryId`] = ["Chọn danh mục chi đang dùng"];
+        }
+      });
+      if (Object.keys(fieldErrors).length > 0)
+        throw new DomainError("VALIDATION", "Dữ liệu chưa hợp lệ", fieldErrors);
+      const items = d.noSpecial ? [] : d.items;
+      await writePeriodPlan(
+        tx,
+        start,
+        items.length === 0 ? "none" : "answered",
+        items.map((x) => ({
+          id: x.id,
+          name: x.name,
+          maxAmount: x.maxAmount,
+          categoryId: x.categoryId ?? null,
+        })),
+      );
+      if (start !== current.shape.start) return { start, ids: [] as string[] };
+      const id = await runAutoAllocate(tx, today, { force: true });
+      return { start, ids: id ? [id] : [] };
+    });
+    const data = await loadAdvisorData(db, today, { targetStart: ids.start });
+    const assessment = assessmentOf(data);
+    const plan = planOf(data, assessment, {
+      variant: data.lastApplication?.variant ?? ADVISOR_DEFAULT_VARIANT,
+    });
+    const allocation = planVM(data, plan, assessment?.dataStatus ?? "insufficient_data", {
+      withPreview: true,
+    });
+    const periodPlan = periodPlanVM(data.core, data.target.shape, data.periodPlan, today);
+    revalidateFinancialPages();
+    return ok({
+      plan: periodPlan,
+      allocation,
+      autoActions: await actionVMsOf(db, ids.ids, today),
+      warnings: plan.notes.filter((n) => n.includes("từ tiết kiệm") || n.includes("không đủ")),
+    });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Bật/tắt "AI tự phân bổ và tự bù" và danh sách danh mục giữ chuyển dư `carry`. */
+export async function updateAdvisorSettings(
+  input: UpdateAdvisorSettingsInput,
+): Promise<Result<AdvisorSettingsVM>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(updateAdvisorSettingsInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const db = await getDb();
+    const vm = await withWriteTransaction(db, async (tx) => {
+      const ids = parsed.data.keepCarryCategoryIds;
+      if (ids && ids.length > 0) {
+        const core = await loadCore(tx, getToday());
+        const bad = ids.filter((id) => core.categoryById.get(id)?.kind !== "expense");
+        if (bad.length > 0)
+          throw new DomainError("VALIDATION", "Danh mục không hợp lệ", {
+            keepCarryCategoryIds: ["Chỉ chọn danh mục chi"],
+          });
+      }
+      return settingsVM(await saveAdvisorSettings(tx, parsed.data));
+    });
+    revalidateFinancialPages();
+    return ok(vm);
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Hoàn tác một chạm một việc "AI đã làm" (đảo movement, khôi phục hạn mức cũ). */
+export async function undoAdvisorAction(
+  input: UndoAdvisorActionInput,
+): Promise<Result<AdvisorActionVM>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(undoAdvisorActionInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const db = await getDb();
+    const today = getToday();
+    const row = await withWriteTransaction(db, (tx) => undoAction(tx, parsed.data.id));
+    revalidateFinancialPages();
+    const [vm] = await actionVMsOf(db, [row.id], today);
+    return ok(vm!);
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Chạy việc tự động tới hạn (tự phân bổ sau 3 ngày, nạp quỹ khi có tiền). Tắt tự động ⇒ rỗng. */
+export async function runAdvisorAutomation(): Promise<Result<AdvisorAutoRunResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  try {
+    const db = await getDb();
+    const autoActions = await runAutomationVMs(db, getToday());
+    if (autoActions.length > 0) revalidateFinancialPages();
+    return ok({ autoActions });
   } catch (error) {
     return toErr(error);
   }
