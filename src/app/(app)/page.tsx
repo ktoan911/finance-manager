@@ -98,6 +98,7 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
           {periodPlan ? (
             <PeriodPlanCard
               plan={periodPlan}
+              today={today}
               categories={options.categories}
               save={savePeriodPlan}
               undo={undoAdvisorAction}

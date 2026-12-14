@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CircleCheck, Loader2 } from "lucide-react";
 import {
@@ -109,6 +109,16 @@ export function AllocationPlanner({
       setPlanning(false);
     }
   }
+
+  // D25b: phương án trong đánh giá đã lưu là ảnh chụp lúc tạo. Khi mở, lập lại biến thể đang chọn
+  // để có số hiện tại (khoản đặc biệt của kế hoạch tháng, tiền thừa kỳ trước, xem trước áp dụng).
+  const refreshed = useRef(false);
+  useEffect(() => {
+    if (refreshed.current || variant === "target") return;
+    refreshed.current = true;
+    void replan(variant);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy một lần khi mở
+  }, []);
 
   return (
     <section aria-labelledby={`${groupName}-h`} className="flex flex-col gap-4" id="phan-bo">
@@ -457,7 +467,7 @@ function RatioBars({ plan }: { plan: AllocationPlanVM }) {
           </li>
         ))}
       </ul>
-      {needs.actual > needs.target + 0.5 ? (
+      {needs.actual > needs.target + 0.5 && !plan.notes.some((n) => n.includes("Nhu cầu")) ? (
         <p className="num type-caption text-pretty text-muted-foreground">
           Nhu cầu đang chiếm {pct(needs.actual)} thu nhập (vượt 50 %); phần vượt lấy từ sở thích để
           giữ đủ phần tiết kiệm.

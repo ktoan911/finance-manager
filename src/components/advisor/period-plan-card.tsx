@@ -52,9 +52,11 @@ export function PeriodPlanCard({
   categories,
   save,
   undo,
+  today,
   className,
 }: {
   plan: PeriodPlanVM;
+  today: string;
   categories: CategoryRef[];
   save: SavePeriodPlanAction;
   undo?: UndoAdvisorAction;
@@ -213,8 +215,10 @@ export function PeriodPlanCard({
           <p className="text-sm">{plan.question}</p>
           <p className="type-caption text-muted-foreground">
             Ví dụ: đám cưới bạn tối đa {money.format(money.currency === "VND" ? 3_000_000 : 30_000)}
-            . Chưa trả lời thì từ {fmtDate(plan.autoApplyOn, plan.period.start)} Sổ Tiền coi như
-            không có khoản đặc biệt.
+            .{" "}
+            {today < plan.autoApplyOn
+              ? `Chưa trả lời thì từ ${fmtDate(plan.autoApplyOn, plan.period.start)} Sổ Tiền coi như không có khoản đặc biệt.`
+              : "Thêm khoản bất cứ lúc nào trong kỳ; phương án sẽ được tính lại."}
           </p>
           <ul className="flex flex-col gap-3">
             {rows.map((r, i) => (
