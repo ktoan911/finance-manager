@@ -47,39 +47,32 @@ turso db tokens create so-tien-prod --read-only --expiration 30d
 
 **[CẦN TÀI KHOẢN]** Vercel → Project → Settings → Environment Variables. Đặt từng biến cho đúng môi trường. Đánh dấu **Sensitive** cho biến bí mật. Không biến nào có tiền tố `NEXT_PUBLIC_`.
 
-| Biến                                        | Production                                           | Preview                        | Development                                |
-| ------------------------------------------- | ---------------------------------------------------- | ------------------------------ | ------------------------------------------ |
-| `TURSO_DATABASE_URL`                        | URL `so-tien-prod`                                   | URL `so-tien-dev`              | `file:./.data/dev.db` (hoặc `so-tien-dev`) |
-| `TURSO_AUTH_TOKEN`                          | token `so-tien-prod`                                 | token `so-tien-dev`            | để trống nếu dùng file                     |
-| `BETTER_AUTH_SECRET`                        | chuỗi riêng ≥ 32 ký tự (`openssl rand -base64 32`)   | chuỗi **khác**                 | tuỳ ý                                      |
-| `BETTER_AUTH_URL`                           | `https://<domain-production>`                        | domain Preview cố định (mục 2) | `http://localhost:3000`                    |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | OAuth client production                              | cùng client hoặc client riêng  | client dev                                 |
-| `OWNER_EMAIL`                               | email Google của chủ sở hữu                          | cùng email                     | cùng email                                 |
-| `AUTH_DEV_LOGIN`                            | **không đặt** (hoặc `0`)                             | không đặt                      | `1` nếu cần                                |
-| `APP_FIXED_NOW`                             | **không đặt** (bị cấm ở production)                  | không đặt                      | tuỳ ý                                      |
-| `AI_PROVIDER`                               | bỏ trống (tự chọn) hoặc `cloudflare` / `groq` (D24b) | bỏ trống                       | bỏ trống                                   |
-| `CLOUDFLARE_ACCOUNT_ID`                     | Account ID Cloudflare (D24b)                         | tuỳ chọn                       | tuỳ chọn                                   |
-| `CLOUDFLARE_AI_API_TOKEN`                   | API token Workers AI (Secret, D24b)                  | tuỳ chọn                       | tuỳ chọn                                   |
-| `CLOUDFLARE_AI_MODEL`                       | bỏ trống = `@cf/qwen/qwen3.8-27b`                    | bỏ trống                       | bỏ trống                                   |
-| `AI_INPUT_TOKEN_BUDGET`                     | bỏ trống = theo `GROQ_*` cùng tên (D24b)             | bỏ trống                       | bỏ trống                                   |
-| `AI_MAX_COMPLETION_TOKENS`                  | bỏ trống = theo `GROQ_*` cùng tên (D24b)             | bỏ trống                       | bỏ trống                                   |
-| `AI_MAX_WAIT_SECONDS`                       | bỏ trống = theo `GROQ_*` cùng tên (D24b)             | bỏ trống                       | bỏ trống                                   |
-| `AI_REASONING_EFFORT`                       | bỏ trống = theo `GROQ_*` cùng tên (D24b)             | bỏ trống                       | bỏ trống                                   |
-| `GROQ_API_KEY`                              | key Groq (Secret) để bật trợ lý AI (D24)             | tuỳ chọn                       | tuỳ chọn                                   |
-| `GROQ_MODEL`                                | bỏ trống = `qwen/qwen3.8-27b`                        | bỏ trống                       | bỏ trống                                   |
-| `GROQ_INPUT_TOKEN_BUDGET`                   | bỏ trống = `6000` (gói miễn phí, D24a)               | bỏ trống                       | bỏ trống                                   |
-| `GROQ_MAX_COMPLETION_TOKENS`                | bỏ trống = `900` (gói miễn phí, D24a)                | bỏ trống                       | bỏ trống                                   |
-| `GROQ_MAX_WAIT_SECONDS`                     | bỏ trống = `60` (0–90, D24a)                         | bỏ trống                       | bỏ trống                                   |
-| `GROQ_REASONING_EFFORT`                     | bỏ trống = `low` (none/low/medium/high/default)      | bỏ trống                       | bỏ trống                                   |
+| Biến                                        | Production                                         | Preview                        | Development                                |
+| ------------------------------------------- | -------------------------------------------------- | ------------------------------ | ------------------------------------------ |
+| `TURSO_DATABASE_URL`                        | URL `so-tien-prod`                                 | URL `so-tien-dev`              | `file:./.data/dev.db` (hoặc `so-tien-dev`) |
+| `TURSO_AUTH_TOKEN`                          | token `so-tien-prod`                               | token `so-tien-dev`            | để trống nếu dùng file                     |
+| `BETTER_AUTH_SECRET`                        | chuỗi riêng ≥ 32 ký tự (`openssl rand -base64 32`) | chuỗi **khác**                 | tuỳ ý                                      |
+| `BETTER_AUTH_URL`                           | `https://<domain-production>`                      | domain Preview cố định (mục 2) | `http://localhost:3000`                    |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | OAuth client production                            | cùng client hoặc client riêng  | client dev                                 |
+| `OWNER_EMAIL`                               | email Google của chủ sở hữu                        | cùng email                     | cùng email                                 |
+| `AUTH_DEV_LOGIN`                            | **không đặt** (hoặc `0`)                           | không đặt                      | `1` nếu cần                                |
+| `APP_FIXED_NOW`                             | **không đặt** (bị cấm ở production)                | không đặt                      | tuỳ ý                                      |
+| `CLOUDFLARE_ACCOUNT_ID`                     | Account ID Cloudflare (D24b)                       | tuỳ chọn                       | tuỳ chọn                                   |
+| `CLOUDFLARE_AI_API_TOKEN`                   | API token Workers AI (Secret, D24b)                | tuỳ chọn                       | tuỳ chọn                                   |
+| `CLOUDFLARE_AI_MODEL`                       | bỏ trống = `@cf/qwen/qwen3.8-27b`                  | bỏ trống                       | bỏ trống                                   |
+| `AI_INPUT_TOKEN_BUDGET`                     | bỏ trống = `6000` (D24a)                           | bỏ trống                       | bỏ trống                                   |
+| `AI_MAX_COMPLETION_TOKENS`                  | bỏ trống = `900` (D24a)                            | bỏ trống                       | bỏ trống                                   |
+| `AI_MAX_WAIT_SECONDS`                       | bỏ trống = `60` (0–90)                             | bỏ trống                       | bỏ trống                                   |
+| `AI_REASONING_EFFORT`                       | bỏ trống = `low` (none/low/medium/high/default)    | bỏ trống                       | bỏ trống                                   |
 
 Lưu ý:
 
-- Trợ lý AI chọn nhà cung cấp (D24b): đặt `AI_PROVIDER` hoặc để trống; có đủ hai biến Cloudflare thì dùng Workers AI, không thì Groq. Cách lấy biến Cloudflare:
+- Trợ lý AI dùng Cloudflare Workers AI (D24b); có đủ hai biến Cloudflare thì bật, thiếu thì trợ lý tắt (các số theo luật vẫn chạy). Cách lấy biến Cloudflare:
   1. Đăng nhập dash.cloudflare.com, mở **AI → Workers AI**, chọn **Use REST API**.
   2. Chọn **Create a Workers AI API Token**, xem thông tin điền sẵn, **Create API Token**, rồi **Copy API Token** → đặt vào `CLOUDFLARE_AI_API_TOKEN` (Secret, chỉ server). Nếu tự tạo token ở My Profile → API Tokens thì cấp đủ hai quyền **Workers AI - Read** và **Workers AI - Edit** cho đúng account.
   3. Cũng ở trang đó, copy **Account ID** → `CLOUDFLARE_ACCOUNT_ID`.
   4. Gói Free: 10.000 neurons/ngày, reset 00:00 UTC (9:00 sáng giờ Tokyo). Với `qwen3.8-27b` một câu hỏi thường tốn khoảng 190–400 neurons (25–50 câu/ngày); hết thì trợ lý báo "hết lượt AI miễn phí hôm nay", các số theo luật vẫn dùng được. Theo dõi neurons ở trang Workers AI của dashboard.
-- Trợ lý AI (D24a): trang `/tro-ly` đặt `maxDuration = 120` giây vì có thể phải chờ giới hạn theo phút của Groq gói miễn phí. Cần Vercel Fluid Compute (mặc định cho project mới; gói Hobby cho tối đa 300 giây). Nếu project tắt Fluid Compute, gói Hobby chỉ cho 60 giây: đặt `GROQ_MAX_WAIT_SECONDS` ≤ 30.
+- Trợ lý AI (D24a, D24b): trang `/tro-ly` đặt `maxDuration = 120` giây vì một câu có thể cần vài request Workers AI (9–15 giây mỗi request) và chờ khi tạm hết chỗ. Cần Vercel Fluid Compute (mặc định cho project mới; gói Hobby cho tối đa 300 giây). Nếu project tắt Fluid Compute, gói Hobby chỉ cho 60 giây: đặt `AI_MAX_WAIT_SECONDS` ≤ 15.
 - Ứng dụng **từ chối khởi động** nếu `AUTH_DEV_LOGIN=1` hoặc `APP_FIXED_NOW` có mặt khi `NODE_ENV=production`. Vercel đặt `NODE_ENV=production` cho cả Production lẫn Preview, nên **không đặt `AUTH_DEV_LOGIN=1` ở Preview**.
 - **Preview (SEC-10)**: Vercel đặt `NODE_ENV=production` cho Preview nên env schema bắt buộc đủ `TURSO_DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` và `OWNER_EMAIL` cho Preview; thiếu một biến thì server **không khởi động** (kiểm lúc boot qua `src/instrumentation.ts`) và smoke đỏ. Không có chế độ "bỏ Google ở Preview". Cách làm:
   1. Gán **một domain Preview cố định** cho nhánh (Vercel → Domains → Git Branch), ví dụ `https://preview.<domain>`; đặt `BETTER_AUTH_URL` (scope Preview, theo nhánh đó) bằng domain này.

@@ -1,7 +1,7 @@
 import "server-only";
 
 /**
- * Diễn giải AI cho đánh giá tháng (D25 §5): MỘT request (Groq hoặc Workers AI, D24b) không công cụ, đầu vào là bản tóm tắt
+ * Diễn giải AI cho đánh giá tháng (D25 §5): MỘT request Workers AI (D24b) không công cụ, đầu vào là bản tóm tắt
  * kết quả bộ tính (≤ ~2.000 token), đầu ra JSON ngắn (`max_completion_tokens` 700):
  * `{ title, highlights[3], recommendations[3]{ text, refId } }`.
  *
@@ -17,7 +17,7 @@ import type {
 } from "@/contracts/advisor";
 import { numberTokens, usesOnlyKnownNumbers } from "@/domain/advisor";
 import { formatMoney, type Currency } from "@/domain/money";
-import type { ChatCompletionFn } from "./groq";
+import type { ChatCompletionFn } from "./chat";
 import { createProviderChat, providerFallbackReason, type AiProviderConfig } from "./provider";
 
 /** Giới hạn ký tự bản tóm tắt (~2.000 token với tiếng Việt + số). */
@@ -99,9 +99,9 @@ const SYSTEM_PROMPT = [
 ].join("\n");
 
 /**
- * Chat cho diễn giải (D24b: chạy với Groq hoặc Cloudflare Workers AI): ép mọi request về JSON ngắn
+ * Chat cho diễn giải (D24b, Cloudflare Workers AI): ép mọi request về JSON ngắn
  * (`max_completion_tokens` 700, `response_format: json_object`, temperature 0,3), không công cụ,
- * không suy nghĩ (Groq `reasoning_effort: "none"`, Cloudflare `enable_thinking: false`) để JSON
+ * không suy nghĩ (`enable_thinking: false`) để JSON
  * không bị cắt và tiết kiệm hạn mức đầu ra / neurons.
  */
 export function narrativeChat(base: ChatCompletionFn): ChatCompletionFn {

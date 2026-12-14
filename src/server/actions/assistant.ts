@@ -10,31 +10,60 @@ import {
   type ExecuteProposalInput,
   type ExecuteProposalResult,
   type ProposalKind,
+  suggestImportCategoriesInputSchema,
+  type SuggestImportCategoriesInput,
+  type SuggestImportCategoriesResult,
 } from "@/contracts/assistant";
 import { parseInput, toErr } from "@/server/action-utils";
 import { archiveCategory, createCategory, updateCategory } from "@/server/actions/categories";
-import { setBaseAllocations, transferBudget } from "@/server/actions/budget";
-import { createGoal, holdToGoal, updateGoal } from "@/server/actions/goals";
+import {
+  adjustBudget,
+  advanceBudget,
+  closePeriod,
+  reverseMovement,
+  setBaseAllocations,
+  transferBudget,
+} from "@/server/actions/budget";
+import {
+  archiveGoal,
+  createGoal,
+  holdToGoal,
+  releaseFromGoal,
+  updateGoal,
+} from "@/server/actions/goals";
+import {
+  cancelPlannedItem,
+  createPlannedItem,
+  matchPlannedItem,
+  updatePlannedItem,
+} from "@/server/actions/planned";
 import {
   createRecurringRule,
   endRecurringRule,
+  modifyOccurrence,
   pauseRecurringRule,
+  resumeRecurringRule,
+  skipOccurrence,
 } from "@/server/actions/recurring";
+import { updateSettings } from "@/server/actions/settings";
+import { upsertCostShare } from "@/server/actions/sharing";
 import {
   createTransaction,
   createTransfer,
   deleteTransaction,
   updateTransaction,
+  updateTransfer,
 } from "@/server/actions/transactions";
 import { applyAllocationPlan } from "@/server/actions/advisor";
 import { runAssistant } from "@/server/ai/assistant";
-import { AiProviderError } from "@/server/ai/groq";
+import { AiProviderError } from "@/server/ai/chat";
 import {
   aiSettings,
   createProviderChat,
   providerErrorMessage,
   resolveAiProvider,
 } from "@/server/ai/provider";
+import { suggestImportCategoriesWithAi } from "@/server/ai/import-categories";
 import { TokenBudgetError } from "@/server/ai/token-budget";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getServerEnv } from "@/server/env";
@@ -113,6 +142,22 @@ const HREF: Record<ProposalKind, string> = {
   pauseRecurringRule: "/dong-tien",
   endRecurringRule: "/dong-tien",
   applyAllocationPlan: "/ngan-sach",
+  updateTransfer: "/giao-dich",
+  adjustBudget: "/ngan-sach",
+  advanceBudget: "/ngan-sach",
+  closePeriod: "/ngan-sach",
+  reverseMovement: "/ngan-sach",
+  releaseFromGoal: "/quy-muc-tieu",
+  archiveGoal: "/quy-muc-tieu",
+  resumeRecurringRule: "/dong-tien",
+  skipOccurrence: "/dong-tien",
+  modifyOccurrence: "/dong-tien",
+  createPlannedItem: "/dong-tien",
+  updatePlannedItem: "/dong-tien",
+  cancelPlannedItem: "/dong-tien",
+  matchPlannedItem: "/dong-tien",
+  upsertCostShare: "/nguoi",
+  updateSettings: "/cai-dat",
 };
 
 const DONE: Record<ProposalKind, string> = {
@@ -132,6 +177,22 @@ const DONE: Record<ProposalKind, string> = {
   pauseRecurringRule: "Đã tạm dừng lịch định kỳ.",
   endRecurringRule: "Đã kết thúc lịch định kỳ.",
   applyAllocationPlan: "Đã áp dụng phương án phân bổ.",
+  updateTransfer: "Đã sửa giao dịch chuyển.",
+  adjustBudget: "Đã điều chỉnh hạn mức.",
+  advanceBudget: "Đã ứng hạn mức từ kỳ sau.",
+  closePeriod: "Đã chốt kỳ.",
+  reverseMovement: "Đã đảo khoản phân bổ.",
+  releaseFromGoal: "Đã rút tiền khỏi quỹ.",
+  archiveGoal: "Đã lưu trữ quỹ.",
+  resumeRecurringRule: "Đã tiếp tục lịch định kỳ.",
+  skipOccurrence: "Đã bỏ qua lần này.",
+  modifyOccurrence: "Đã sửa lần này.",
+  createPlannedItem: "Đã thêm khoản kế hoạch.",
+  updatePlannedItem: "Đã sửa khoản kế hoạch.",
+  cancelPlannedItem: "Đã hủy khoản kế hoạch.",
+  matchPlannedItem: "Đã khớp kế hoạch với giao dịch.",
+  upsertCostShare: "Đã lưu chia tiền.",
+  updateSettings: "Đã đổi cài đặt.",
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- input được action đích kiểm lại bằng Zod */
@@ -175,6 +236,38 @@ function dispatch(
       return endRecurringRule(plain);
     case "applyAllocationPlan":
       return applyAllocationPlan(withKey);
+    case "updateTransfer":
+      return updateTransfer(plain);
+    case "adjustBudget":
+      return adjustBudget(withKey);
+    case "advanceBudget":
+      return advanceBudget(withKey);
+    case "closePeriod":
+      return closePeriod(plain);
+    case "reverseMovement":
+      return reverseMovement(withKey);
+    case "releaseFromGoal":
+      return releaseFromGoal(withKey);
+    case "archiveGoal":
+      return archiveGoal(plain);
+    case "resumeRecurringRule":
+      return resumeRecurringRule(plain);
+    case "skipOccurrence":
+      return skipOccurrence(plain);
+    case "modifyOccurrence":
+      return modifyOccurrence(plain);
+    case "createPlannedItem":
+      return createPlannedItem(withKey);
+    case "updatePlannedItem":
+      return updatePlannedItem(plain);
+    case "cancelPlannedItem":
+      return cancelPlannedItem(plain);
+    case "matchPlannedItem":
+      return matchPlannedItem(plain);
+    case "upsertCostShare":
+      return upsertCostShare(plain);
+    case "updateSettings":
+      return updateSettings(plain);
   }
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -205,6 +298,44 @@ export async function executeAssistantProposal(
     }
     return ok({ kind, message: DONE[kind], href: HREF[kind] });
   } catch (error) {
+    return toErr(error);
+  }
+}
+
+/**
+ * UX #13: AI gán danh mục theo lô cho các dòng CSV còn trống (một request, không công cụ, không suy
+ * nghĩ). Không ghi gì; wizard nhập CSV hiện kết quả là "Gợi ý AI" để người dùng xem lại.
+ */
+export async function suggestImportCategories(
+  input: SuggestImportCategoriesInput,
+): Promise<Result<SuggestImportCategoriesResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(suggestImportCategoriesInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const env = getServerEnv();
+    const provider = resolveAiProvider(env);
+    if (!provider) return err("NOT_IMPLEMENTED", NOT_CONFIGURED);
+    const [status, options] = await Promise.all([getAppStatus(), getFormOptions()]);
+    const suggestions = await suggestImportCategoriesWithAi(
+      createProviderChat(provider, { timeoutMs: 60_000 }),
+      {
+        today: status.today,
+        currency: status.currency,
+        moneyEpoch: status.moneyEpoch,
+        accounts: options.accounts,
+        categories: options.categories,
+        goals: options.goals,
+      },
+      parsed.data.rows,
+    );
+    return ok({ suggestions });
+  } catch (error) {
+    if (error instanceof AiProviderError) {
+      console.error("[assistant] import categories", error.status, error.message);
+      return err("INTERNAL", providerErrorMessage(error, TOO_LARGE));
+    }
     return toErr(error);
   }
 }

@@ -161,6 +161,11 @@ export interface ImportRowVM {
   } | null;
   /** "Gợi ý theo quy tắc {tên}". */
   suggestedByRule: { id: string; name: string } | null;
+  /**
+   * UX #13: nguồn của `suggestedCategory`: quy tắc, cột danh mục trong tệp, hoặc lịch sử cửa hàng
+   * (danh mục dùng nhiều nhất cho cùng cửa hàng). Gợi ý AI không lưu ở đây (UI giữ riêng).
+   */
+  suggestedBy?: "rule" | "file" | "history" | null;
   /** Quyết định hiện tại (mặc định: new → import, already_exists → skip, còn lại → null). */
   decision: ImportRowDecision | null;
 }

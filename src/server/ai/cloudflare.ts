@@ -7,7 +7,7 @@ import {
   stripThinking,
   type ChatCompletionFn,
   type ReasoningEffort,
-} from "./groq";
+} from "./chat";
 
 /**
  * D24b: client Cloudflare Workers AI qua endpoint tương thích OpenAI
@@ -21,7 +21,7 @@ import {
  *   `chat_template_kwargs: { enable_thinking: false }`.
  * - Prefix caching bật sẵn; header `x-session-affinity` đưa các request cùng phiên về cùng máy để
  *   dùng lại phần đầu prompt (lời dặn + công cụ), token đã cache tính rẻ hơn.
- * - Không có giới hạn token theo phút như Groq (Text Generation: 300 request/phút), nên không chờ
+ * - Không có giới hạn token theo phút (Text Generation: 300 request/phút), nên không chờ
  *   trước khi gửi. Gói Free: 10.000 neurons/ngày, reset 00:00 UTC; hết → HTTP 429 mã 3036 (không
  *   chờ, báo người dùng). Hết chỗ tạm thời → HTTP 429 mã 3040 (chờ ngắn rồi thử lại).
  */
@@ -155,7 +155,7 @@ const MIN_REQUEST_MS = 8_000;
 
 export function createCloudflareChat(options: CloudflareChatOptions): ChatCompletionFn {
   const doFetch = options.fetchImpl ?? fetch;
-  // Đo thật: 9–15 giây mỗi request, chậm hơn Groq.
+  // Đo thật: 9–15 giây mỗi request.
   const timeoutMs = options.timeoutMs ?? 60_000;
   const maxCompletion = options.maxCompletionTokens ?? DEFAULT_MAX_COMPLETION_TOKENS;
   const maxWaitMs = options.maxWaitMs ?? 15_000;

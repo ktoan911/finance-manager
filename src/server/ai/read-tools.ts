@@ -328,6 +328,17 @@ async function runBudget(args: Record<string, unknown>) {
     },
     warnings: b.warnings.slice(0, 5).map((w) => w.message),
     reviewFlags: b.reviewFlags.filter((f) => f.resolvedAt === null).length,
+    // Parity: id để propose_budget action="reverse" đảo khoản (chỉ khoản còn đảo được).
+    movements: b.movements
+      .filter((m) => m.canReverse)
+      .slice(0, 6)
+      .map((m) => ({
+        id: m.id,
+        kind: m.kind,
+        amount: m.amount,
+        from: m.from?.category?.name ?? m.from?.goal?.name ?? (m.from ? "Chưa phân bổ" : null),
+        to: m.to?.category?.name ?? m.to?.goal?.name ?? (m.to ? "Chưa phân bổ" : null),
+      })),
   });
 }
 
@@ -345,6 +356,7 @@ async function runCashflow() {
     accounts: c.liquidAccounts.map((a) => ({ account: a.name, balance: a.balance })),
     components: c.components.map((x) => ({ label: x.label, date: x.date, amount: x.amount })),
     upcoming: c.plannedItems.slice(0, 10).map((p) => ({
+      id: p.id,
       date: p.date,
       label: p.label,
       amount: p.direction === "in" ? p.amount : -p.amount,
@@ -451,7 +463,8 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
           frequency: r.frequencyLabel,
           startDate: r.startDate,
           endDate: r.endDate,
-          next: r.upcoming.slice(0, 2).map((u) => u.date),
+          // Ngày gốc của từng lần (khóa cho skip/modify_once).
+          next: r.upcoming.slice(0, 2).map((u) => u.originalDate),
         })),
       });
     }
