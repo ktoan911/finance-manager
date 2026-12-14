@@ -304,6 +304,8 @@ export interface PlanRatiosVM {
   wantsPct: number;
   /** Nạp quỹ + tiết kiệm tự do (+ trả nợ khi có module nợ). */
   savingsPct: number;
+  /** D25b: tiền thừa kỳ trước (`carryoverSavings`) so với thu nhập kỳ này; đứng ngoài tỷ lệ 20 %. Thiếu = 0. */
+  carryoverPct?: number;
 }
 
 /**
@@ -381,6 +383,14 @@ export interface AllocationPlanVM {
   specialItems?: PlanSpecialItemVM[];
   /** D25b (#1 #2): xem trước tác động lên quỹ. Chỉ có ở phương án tính trực tiếp (planAllocation/getAdvisorHint), không có trong đánh giá đã lưu. */
   applyPreview?: PlanApplyPreviewVM;
+  /**
+   * D25b "tiền thừa kỳ này là tiết kiệm kỳ sau": tiền thừa của kỳ trước (hạn mức chưa tiêu chuyển về
+   * tiết kiệm + thu nhập chưa phân bổ − chi vượt), cộng vào xô tiết kiệm của kỳ đích, đứng NGOÀI tỷ lệ
+   * 20 % (không tính vào `achievedSavings`, không bao giờ thành hạn mức tiêu). Kỳ trước đã chốt ⇒ số
+   * thật trong sổ; chưa chốt ⇒ số dự kiến (`carryoverProjected = true`). Thiếu = 0.
+   */
+  carryoverSavings?: Yen;
+  carryoverProjected?: boolean;
 }
 
 /** "Muốn có T sau H kỳ → mỗi kỳ cần bao nhiêu?" */
@@ -649,11 +659,21 @@ export interface SavePeriodPlanResult {
 export interface AdvisorSettingsVM {
   /** Mặc định BẬT. Tắt ⇒ quay về đề xuất kèm Xác nhận. */
   autoEnabled: boolean;
+  /**
+   * Danh mục chính sách `carry` mà người dùng chủ động giữ "chuyển dư sang cùng danh mục". Khi tự
+   * động bật, các danh mục `carry` KHÁC được chốt kỳ như "chuyển vào tiết kiệm" (về Chưa phân bổ kỳ kế).
+   */
+  keepCarryCategoryIds: string[];
   updatedAt: number | null;
 }
 
 export const updateAdvisorSettingsInputSchema = z.object({
-  autoEnabled: z.boolean(),
+  autoEnabled: z.boolean().optional(),
+  keepCarryCategoryIds: z
+    .array(idSchema)
+    .max(200)
+    .refine((ids) => new Set(ids).size === ids.length, "Mỗi danh mục chỉ một lần")
+    .optional(),
 });
 export type UpdateAdvisorSettingsInput = z.input<typeof updateAdvisorSettingsInputSchema>;
 
