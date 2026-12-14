@@ -59,10 +59,13 @@ export function LowestLabel({
   viewBox,
   text,
   side,
+  bounds,
 }: {
   viewBox?: { x?: number; y?: number; width?: number; height?: number };
   text: string;
   side: "left" | "right";
+  /** Mép vùng vẽ (px): khi có, nhãn được kẹp trong vùng và lật lên trên chấm nếu chạm đáy. */
+  bounds?: { left: number; right: number; bottom: number };
 }) {
   if (!viewBox || viewBox.x === undefined || viewBox.y === undefined) return null;
   const cx = viewBox.x + (viewBox.width ?? 0) / 2;
@@ -70,8 +73,12 @@ export function LowestLabel({
   const w = text.length * 6.6 + 12;
   const h = 20;
   const gap = 12;
-  const x = side === "left" ? cx - gap - w : cx + gap;
-  const y = cy + 6;
+  let x = side === "left" ? cx - gap - w : cx + gap;
+  let y = cy + 6;
+  if (bounds) {
+    x = Math.min(Math.max(x, bounds.left), bounds.right - w);
+    if (y + h > bounds.bottom) y = cy - 6 - h;
+  }
   return (
     <g>
       <rect x={x} y={y} width={w} height={h} rx={4} fill="var(--card)" stroke="var(--border)" />

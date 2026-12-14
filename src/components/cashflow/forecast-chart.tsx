@@ -1,13 +1,12 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import {
   CartesianGrid,
   ComposedChart,
   Line,
   ReferenceDot,
   ReferenceLine,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
@@ -15,13 +14,15 @@ import {
 } from "recharts";
 import type { DotItemDotProps } from "recharts/types/util/types";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { LocalDate } from "@/domain/dates";
+import { formatDateVi, type LocalDate } from "@/domain/dates";
 import { Button } from "@/components/ui/button";
 import { LegendSwatch } from "@/components/charts/chart-frame";
-import { LowestLabel, PaydayLabel } from "@/components/charts/balance-chart";
+import { LowestLabel } from "@/components/charts/balance-chart";
 import { axisMoney } from "@/lib/ui/money";
 import { useMoney, type MoneyApi } from "@/components/providers/currency-provider";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useElementSize } from "@/hooks/use-element-size";
+import { estimateTextWidth, moneyTicks, pickDateTicks } from "@/lib/ui/chart-axis";
 import { fmtDate } from "@/lib/ui/format";
 import type { BalanceRow } from "@/lib/ui/balance-series";
 import { cn } from "@/lib/utils";
@@ -139,11 +140,45 @@ function DueDot(props: { cx?: number; cy?: number; payload?: ForecastRow }) {
   );
 }
 
+const MARGIN = { top: 30, right: 14, bottom: 4, left: 4 } as const;
+const X_AXIS_HEIGHT = 24;
+const TICK_STYLE = { fontSize: 12, fill: "var(--muted-foreground)" } as const;
+
+/**
+ * Nhãn "Ngày lương" đặt trên dải lề trên (ngoài vùng vẽ) nên không đè đường, mốc hay đường chọn
+ * ngày; tâm trên đường dọc, kẹp trong mép vùng vẽ.
+ */
+function PaydayBandLabel({
+  viewBox,
+  text,
+  bounds,
+}: {
+  viewBox?: { x?: number; y?: number };
+  text: string;
+  bounds: { left: number; right: number };
+}) {
+  if (!viewBox || viewBox.x === undefined || viewBox.y === undefined) return null;
+  const w = estimateTextWidth(text) + 12;
+  const x = Math.min(Math.max(viewBox.x - w / 2, bounds.left), bounds.right - w);
+  const y = viewBox.y - 26;
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={20} rx={4} fill="var(--card)" />
+      <text x={x + w / 2} y={y + 14} textAnchor="middle" fontSize={12} fill="var(--foreground)">
+        {text}
+      </text>
+    </g>
+  );
+}
+
 /**
  * Đường số dư Đợt 2: Thực tế nét liền `--chart-1`, Dự báo nét đứt `--forecast`, ô vuông rỗng ở mốc
  * trả thẻ, hình thoi rỗng ở ngày đến hạn, vòng tròn + nhãn ở ngày thấp nhất, đường dọc ngày lương.
  * Khi `compare`, thêm đường "Sau khi mua" (nét gạch–chấm `--chart-2`). Hình ẩn với công nghệ hỗ
  * trợ; bảng số liệu và bộ chọn ngày là cách đọc chính.
+ *
+ * D26: tick hai trục tự tính theo bề rộng đo được (`chart-axis.ts`) để nhãn không chồng/cắt mép:
+ * trục tiền một dòng, bề rộng vừa nhãn dài nhất; trục ngày neo nhãn đầu trái, cuối phải.
  */
 export function ForecastChart({
   rows,
@@ -167,35 +202,96 @@ export function ForecastChart({
   const money = useMoney();
   const paydayInData = rows.some((r) => r.date === nextPayday);
   const isMobile = useMediaQuery("(max-width: 767px)");
+  const [boxRef, { width, height }] = useElementSize<HTMLDivElement>();
+
+  const yTicks = useMemo(() => {
+    const values: number[] = [];
+    for (const r of rows) {
+      if (r.actual !== null) values.push(r.actual);
+      if (r.forecast !== null) values.push(r.forecast);
+      if (compare && r.after != null) values.push(r.after);
+    }
+    return moneyTicks(values, 5);
+  }, [rows, compare]);
+  const yLabel = (v: number) => axisMoney(v, isMobile, money.currency);
+  const yWidth = Math.max(...yTicks.map((v) => estimateTextWidth(yLabel(v)))) + 10;
+  const plotLeft = MARGIN.left + yWidth;
+  const plotRight = width - MARGIN.right;
+  const plotBottom = height - MARGIN.bottom - X_AXIS_HEIGHT;
+
+  const xTicks = useMemo(
+    () =>
+      pickDateTicks(
+        rows.map((r) => r.date),
+        Math.max(0, width - MARGIN.left - MARGIN.right - yWidth),
+        // Mobile bỏ năm trên trục để đủ chỗ cho nhiều mốc; năm vẫn có ở tooltip, bộ chọn ngày, bảng.
+        (d) => (isMobile ? formatDateVi(d) : fmtDate(d, today)),
+      ),
+    [rows, width, yWidth, today, isMobile],
+  );
+  const xTickByDate = new Map(xTicks.map((t) => [t.value, t]));
+
   return (
     <div
+      ref={boxRef}
       className={cn("h-60 w-full lg:h-80", className)}
       aria-hidden="true"
       data-testid="forecast-chart"
     >
-      <ResponsiveContainer width="100%" height="100%">
+      {width > 0 && height > 0 ? (
         <ComposedChart
+          width={width}
+          height={height}
           data={rows}
-          margin={{ top: 24, right: 12, bottom: 0, left: 4 }}
+          margin={MARGIN}
           accessibilityLayer={false}
         >
           <CartesianGrid stroke="var(--border)" vertical={false} />
           <XAxis
             dataKey="date"
-            tickFormatter={(d: LocalDate) => fmtDate(d, today)}
-            tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
+            ticks={xTicks.map((t) => t.value)}
+            interval={0}
+            height={X_AXIS_HEIGHT}
             tickLine={false}
             axisLine={{ stroke: "var(--border)" }}
-            minTickGap={20}
-            interval="preserveStartEnd"
+            tick={(p: {
+              x?: number | string;
+              y?: number | string;
+              payload?: { value?: string };
+            }) => {
+              const t = p.payload?.value
+                ? xTickByDate.get(p.payload.value as LocalDate)
+                : undefined;
+              if (!t) return <g />;
+              return (
+                <text
+                  x={Number(p.x)}
+                  y={Number(p.y) + 4}
+                  dy="0.71em"
+                  textAnchor={t.anchor}
+                  {...TICK_STYLE}
+                >
+                  {t.label}
+                </text>
+              );
+            }}
           />
           <YAxis
-            tickFormatter={(v: number) => axisMoney(v, isMobile, money.currency)}
-            tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
+            ticks={yTicks}
+            domain={[yTicks[0] ?? 0, yTicks.at(-1) ?? 1]}
+            interval={0}
+            width={yWidth}
             tickLine={false}
             axisLine={false}
-            width={isMobile ? 80 : 92}
-            tickCount={5}
+            tick={(p: {
+              x?: number | string;
+              y?: number | string;
+              payload?: { value?: number };
+            }) => (
+              <text x={Number(p.x)} y={Number(p.y)} dy="0.355em" textAnchor="end" {...TICK_STYLE}>
+                {yLabel(Number(p.payload?.value ?? 0))}
+              </text>
+            )}
           />
           <ReferenceLine y={0} stroke="var(--input)" strokeWidth={1.5} />
           {selectedDate ? (
@@ -212,8 +308,9 @@ export function ForecastChart({
               stroke="var(--foreground)"
               strokeWidth={1.5}
               label={(props: { viewBox?: { x?: number; y?: number } }) => (
-                <PaydayLabel
+                <PaydayBandLabel
                   viewBox={props.viewBox}
+                  bounds={{ left: plotLeft, right: plotRight }}
                   text={`Ngày lương · ${fmtDate(nextPayday, today)}`}
                 />
               )}
@@ -285,6 +382,7 @@ export function ForecastChart({
                 <LowestLabel
                   viewBox={props.viewBox}
                   side={lowest.date < nextPayday ? "left" : "right"}
+                  bounds={{ left: plotLeft, right: plotRight, bottom: plotBottom }}
                   text={
                     isMobile
                       ? `Thấp nhất · ${fmtDate(lowest.date, today)}`
@@ -305,7 +403,7 @@ export function ForecastChart({
             />
           ) : null}
         </ComposedChart>
-      </ResponsiveContainer>
+      ) : null}
     </div>
   );
 }
@@ -512,7 +610,7 @@ export function DayStepper({
     forecastRows.findIndex((r) => r.date === selected),
   );
   const row = forecastRows[idx];
-  const marks = row ? rowMarks(row, money.format).join(" · ") : "";
+  const marks = row ? rowMarks(row, money.format) : [];
   const go = (i: number) => {
     const r = forecastRows[Math.min(forecastRows.length - 1, Math.max(0, i))];
     if (r) onSelect(r.date);
@@ -561,7 +659,12 @@ export function DayStepper({
               <span className={cn(row.forecast !== null && row.forecast < 0 && "text-negative")}>
                 {money.format(row.forecast ?? 0)}
               </span>
-              {marks ? <span className="text-muted-foreground"> · {marks}</span> : null}
+              {marks.map((m) => (
+                <span key={m} className="text-muted-foreground">
+                  {" · "}
+                  <span className="whitespace-nowrap">{m}</span>
+                </span>
+              ))}
             </>
           ) : (
             "Chưa đủ dữ liệu cho khoảng này."
