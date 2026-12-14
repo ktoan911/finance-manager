@@ -115,6 +115,7 @@ describe("D24b: client Cloudflare Workers AI", () => {
       model: "@cf/qwen/qwen3.8-27b",
       fetchImpl: fetchImpl as unknown as typeof fetch,
       sleep: async () => {},
+      onUsage: () => {},
       ...extra,
     });
 
@@ -153,7 +154,7 @@ describe("D24b: client Cloudflare Workers AI", () => {
     expect(JSON.stringify(body.messages)).toContain("data:image/jpeg;base64,AA");
   });
 
-  it("mức suy nghĩ: none → enable_thinking false; high → xhigh; default → không gửi", async () => {
+  it("mức suy nghĩ: none → enable_thinking false; high → xhigh; default → low (không để mặc định xhigh)", async () => {
     const fetchImpl = vi.fn(async () => json(OK));
     const chat = chatWith(fetchImpl);
     await chat({ messages: [], reasoningEffort: "none", responseFormat: "json_object" });
@@ -165,8 +166,41 @@ describe("D24b: client Cloudflare Workers AI", () => {
     });
     expect(bodyOf(fetchImpl, 0)).not.toHaveProperty("reasoning_effort");
     expect(bodyOf(fetchImpl, 1)).toMatchObject({ reasoning_effort: "xhigh" });
-    expect(bodyOf(fetchImpl, 2)).not.toHaveProperty("reasoning_effort");
+    expect(bodyOf(fetchImpl, 2)).toMatchObject({ reasoning_effort: "low" });
     expect(bodyOf(fetchImpl, 2)).not.toHaveProperty("chat_template_kwargs");
+    // Mọi request đều có đúng một tham số suy nghĩ; không bao giờ gửi "none" (400 mã 8007).
+    for (let i = 0; i < 3; i++) {
+      const b = bodyOf(fetchImpl, i);
+      expect("reasoning_effort" in b !== "chat_template_kwargs" in b).toBe(true);
+      expect(b.reasoning_effort).not.toBe("none");
+    }
+  });
+
+  it("ghi usage: neurons từ usage.neurons, không có thì header cf-ai-neurons", async () => {
+    const seen: unknown[] = [];
+    const withUsage = vi.fn(async () =>
+      json({
+        ...OK,
+        usage: {
+          prompt_tokens: 1_239,
+          completion_tokens: 300,
+          neurons: 137.9,
+          prompt_tokens_details: { cached_tokens: 0 },
+        },
+      }),
+    );
+    await chatWith(withUsage, { onUsage: (u: unknown) => seen.push(u) })({ messages: [] });
+    const headerOnly = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ choices: OK.choices }), {
+          headers: { "content-type": "application/json", "cf-ai-neurons": "2.7" },
+        }),
+    );
+    await chatWith(headerOnly, { onUsage: (u: unknown) => seen.push(u) })({ messages: [] });
+    expect(seen).toEqual([
+      { promptTokens: 1_239, completionTokens: 300, cachedTokens: 0, neurons: 137.9 },
+      { promptTokens: null, completionTokens: null, cachedTokens: null, neurons: 2.7 },
+    ]);
   });
 
   it("đọc cả kết quả bọc kiểu API v4 ({ result })", async () => {

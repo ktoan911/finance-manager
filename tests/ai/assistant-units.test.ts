@@ -180,6 +180,20 @@ describe("D24a: bộ công cụ gọn", () => {
     });
     expect(parsePeriod({ kind: "month", anchor: "12/2026" }, today)).toBeUndefined();
     expect(parsePeriod("tháng này", today)).toBeUndefined();
+    // Bí danh tương đối model hay tự đặt (Workers AI gửi "this_month").
+    expect(parsePeriod("this_month", today)).toEqual({ kind: "month", anchor: today });
+    expect(parsePeriod("last_month", today)).toEqual({ kind: "month", anchor: "2026-11-14" });
+    expect(parsePeriod("last month", "2026-03-31")).toEqual({
+      kind: "month",
+      anchor: "2026-02-28",
+    });
+    expect(parsePeriod("previous_week", today)).toEqual({ kind: "week", anchor: "2026-12-07" });
+    expect(parsePeriod("last_year", today)).toEqual({ kind: "year", anchor: "2025-12-14" });
+    expect(parsePeriod("this_pay_period", today)).toEqual({ kind: "payPeriod", anchor: today });
+    expect(parsePeriod("last_quarter", "2026-01-15")).toEqual({
+      kind: "quarter",
+      anchor: "2025-10-15",
+    });
     expect(parsePeriod("2026-11-30..2026-11-01", today)).toBeUndefined();
   });
 

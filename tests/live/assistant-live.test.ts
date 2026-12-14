@@ -33,8 +33,10 @@ interface CallLog {
   cachedTokens?: number;
   completionTokens?: number;
   reasoningTokens?: number;
-  /** D24b: neurons ước tính (Workers AI, theo giá qwen3.8-27b), để biết còn bao nhiêu câu/ngày. */
+  /** D24b: neurons Cloudflare trả về (`usage.neurons`, không có thì header `cf-ai-neurons`). */
   neurons?: number;
+  /** D24b: neurons ước tính theo bảng giá qwen3.8-27b (đối chiếu với số Cloudflare trả). */
+  neuronsEstimate?: number;
   remainingTokens?: string | null;
   error?: string;
   ms: number;
@@ -60,6 +62,7 @@ const state = vi.hoisted(() => {
         prompt_tokens?: number;
         completion_tokens?: number;
         prompt_tokens_details?: { cached_tokens?: number };
+        neurons?: number;
         completion_tokens_details?: { reasoning_tokens?: number };
       };
       error?: { message?: string } | string;
@@ -77,6 +80,9 @@ const state = vi.hoisted(() => {
       cachedTokens: json.usage?.prompt_tokens_details?.cached_tokens,
       completionTokens: json.usage?.completion_tokens,
       reasoningTokens: json.usage?.completion_tokens_details?.reasoning_tokens,
+      neurons:
+        json.usage?.neurons ??
+        (res.headers.get("cf-ai-neurons") ? Number(res.headers.get("cf-ai-neurons")) : undefined),
       remainingTokens: res.headers.get("x-ratelimit-remaining-tokens"),
       error: err?.slice(0, 240),
       ms: Date.now() - started,
@@ -193,20 +199,24 @@ describe.skipIf(!LIVE)("Trợ lý AI với Groq thật", () => {
       });
       for (const c of state.calls) {
         if (c.provider === "cloudflare" && c.promptTokens !== undefined) {
-          c.neurons = estimateNeurons({
+          c.neuronsEstimate = estimateNeurons({
             promptTokens: c.promptTokens,
             completionTokens: c.completionTokens ?? 0,
             cachedTokens: c.cachedTokens ?? 0,
           });
         }
       }
-      const neurons = state.calls.some((c) => c.neurons !== undefined)
-        ? state.calls.reduce((sum, c) => sum + (c.neurons ?? 0), 0)
-        : undefined;
+      const sum = (key: "neurons" | "neuronsEstimate") =>
+        state.calls.some((c) => c[key] !== undefined)
+          ? Math.round(state.calls.reduce((n, c) => n + (c[key] ?? 0), 0) * 10) / 10
+          : undefined;
+      const neurons = sum("neurons");
+      const neuronsEstimate = sum("neuronsEstimate");
       const record = {
         id: item.id,
         provider: state.calls[0]?.provider,
         neurons,
+        neuronsEstimate,
         question: item.q,
         seconds: Math.round((Date.now() - started) / 100) / 10,
         ok: res.ok,

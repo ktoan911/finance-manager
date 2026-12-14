@@ -60,19 +60,36 @@ export function estimateNeurons(usage: {
   );
 }
 
-/** Đổi mức suy nghĩ chung của app sang tham số Workers AI. */
+/**
+ * Đổi mức suy nghĩ chung của app sang tham số Workers AI. Đã kiểm bằng request thật: model mặc định
+ * `xhigh` (một câu ngắn tốn ~115 token ra), `"none"` bị 400 mã 8007; `enable_thinking: false` cho 0
+ * token suy nghĩ. Vì vậy KHÔNG BAO GIỜ để mặc định: "default" cũng gửi `low`.
+ */
 export function cloudflareReasoning(effort: ReasoningEffort): Record<string, unknown> {
   switch (effort) {
     case "none":
       return { chat_template_kwargs: { enable_thinking: false } };
-    case "low":
     case "medium":
-      return { reasoning_effort: effort };
+      return { reasoning_effort: "medium" };
     case "high":
       return { reasoning_effort: "xhigh" };
+    case "low":
     case "default":
-      return {};
+      return { reasoning_effort: "low" };
   }
+}
+
+export interface CloudflareUsage {
+  promptTokens: number | null;
+  completionTokens: number | null;
+  cachedTokens: number | null;
+  /** Neurons Cloudflare tính cho request (`usage.neurons` hoặc header `cf-ai-neurons`). */
+  neurons: number | null;
+}
+
+function numberOrNull(v: unknown): number | null {
+  const n = typeof v === "string" ? Number(v) : v;
+  return typeof n === "number" && Number.isFinite(n) ? n : null;
 }
 
 interface CloudflareErrorInfo {
@@ -129,6 +146,8 @@ export interface CloudflareChatOptions {
   now?: () => number;
   /** Giá trị header `x-session-affinity` (mặc định một id cố định cho app). */
   sessionAffinity?: string;
+  /** Báo usage/neurons của mỗi request thành công (mặc định ghi log server). */
+  onUsage?: (usage: CloudflareUsage) => void;
 }
 
 const CAPACITY_RETRY_MS = [2_000, 5_000];
@@ -136,7 +155,8 @@ const MIN_REQUEST_MS = 8_000;
 
 export function createCloudflareChat(options: CloudflareChatOptions): ChatCompletionFn {
   const doFetch = options.fetchImpl ?? fetch;
-  const timeoutMs = options.timeoutMs ?? 45_000;
+  // Đo thật: 9–15 giây mỗi request, chậm hơn Groq.
+  const timeoutMs = options.timeoutMs ?? 60_000;
   const maxCompletion = options.maxCompletionTokens ?? DEFAULT_MAX_COMPLETION_TOKENS;
   const maxWaitMs = options.maxWaitMs ?? 15_000;
   const now = options.now ?? Date.now;
@@ -215,10 +235,26 @@ export function createCloudflareChat(options: CloudflareChatOptions): ChatComple
           message?: { content?: unknown; tool_calls?: unknown };
           finish_reason?: unknown;
         }[];
+        usage?: {
+          prompt_tokens?: unknown;
+          completion_tokens?: unknown;
+          neurons?: unknown;
+          prompt_tokens_details?: { cached_tokens?: unknown };
+        };
       };
       // Endpoint /v1 trả dạng OpenAI; phòng khi bị bọc kiểu API v4 (`{ result: … }`).
       const raw = (await res.json()) as RawChoices & { result?: RawChoices };
       const choice = (raw.choices ?? raw.result?.choices)?.[0];
+      const usage = raw.usage ?? raw.result?.usage;
+      const report: CloudflareUsage = {
+        promptTokens: numberOrNull(usage?.prompt_tokens),
+        completionTokens: numberOrNull(usage?.completion_tokens),
+        cachedTokens: numberOrNull(usage?.prompt_tokens_details?.cached_tokens),
+        neurons: numberOrNull(usage?.neurons) ?? numberOrNull(res.headers.get("cf-ai-neurons")),
+      };
+      (options.onUsage ?? ((u) => console.info("[ai] workers-ai usage", JSON.stringify(u))))(
+        report,
+      );
       const content = typeof choice?.message?.content === "string" ? choice.message.content : null;
       return {
         content: content === null ? null : stripThinking(content),
