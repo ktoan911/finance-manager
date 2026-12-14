@@ -9,7 +9,7 @@ import type { Executor } from "./executor";
 import { isForeignKeyViolation } from "./executor";
 
 export function defaultIncludeInCashflow(type: AccountType): boolean {
-  return type !== "credit_card";
+  return type !== "credit_card" && type !== "loan_receivable" && type !== "loan_payable";
 }
 
 export async function listAccounts(

@@ -19,7 +19,7 @@ import {
   ACCOUNT_TYPES,
   DEFAULT_CATEGORIES,
   defaultIncludeInCashflow,
-  type AccountType,
+  type UserAccountType,
   type BudgetMode,
   type CategoryKind,
   type CompleteOnboardingInput,
@@ -50,7 +50,7 @@ import { cn } from "@/lib/utils";
 
 interface AccountRow {
   key: number;
-  type: AccountType;
+  type: UserAccountType;
   name: string;
   date: string;
   balance: string;
@@ -430,7 +430,7 @@ function SetupWizardSteps({
                       {...p}
                       value={a.type}
                       onChange={(e) => {
-                        const t = e.target.value as AccountType;
+                        const t = e.target.value as UserAccountType;
                         setAccount(a.key, { type: t, include: defaultIncludeInCashflow(t) });
                       }}
                     >

@@ -8,6 +8,8 @@ const ACCOUNT_TYPE_LABEL: Record<string, string> = {
   bank: "ngân hàng",
   ewallet: "ví",
   credit_card: "thẻ tín dụng",
+  loan_receivable: "cho vay",
+  loan_payable: "đang nợ",
 };
 
 /**
