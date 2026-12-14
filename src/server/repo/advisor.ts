@@ -415,6 +415,7 @@ export function planOf(
     variant: req.variant,
     currency: data.currency,
     income: data.targetIncome.amount,
+    fullPeriods: assessment?.fullPeriods ?? 0,
     otherCommitments: data.otherCommitments,
     categories,
     goals: data.goals,
@@ -523,6 +524,7 @@ export function planVM(
       deltaVsCurrent: c.deltaVsCurrent,
       cut: c.cut,
       floor: c.floor,
+      reason: c.reason,
     })),
     goals: plan.goals.map((g) => ({
       id: g.id,

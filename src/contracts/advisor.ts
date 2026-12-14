@@ -195,8 +195,16 @@ export interface PlanCategoryLineVM {
   deltaVsCurrent: Yen;
   /** baseline − proposed khi > 0 (phần cắt), ngược lại 0. */
   cut: Yen;
-  /** Mức sàn không cắt thấp hơn (cố định = baseline, thiết yếu ≈ 95 % trung vị). */
+  /**
+   * Mức sàn không cắt thấp hơn (cố định = baseline, thiết yếu ≈ 95 % trung vị; có giới hạn ổn
+   * định thì ≥ hạn mức hiện tại − 15 %, dữ liệu ít thì = hạn mức hiện tại).
+   */
   floor: Yen;
+  /**
+   * D25a: vì sao dòng bị giữ/giới hạn ("Mới có 1 kỳ dữ liệu đầy đủ: giữ hạn mức hiện tại…",
+   * "Giới hạn ổn định: mỗi kỳ chỉ hạ tối đa 15 %…"). Thiếu/null = không có ghi chú (đánh giá cũ không có trường này).
+   */
+  reason?: string | null;
 }
 
 /** Một dòng nạp quỹ mục tiêu. */
@@ -248,6 +256,8 @@ export interface PlanCutVM {
   amount: Yen;
   /** Cắt tối đa còn được tới mức sàn. */
   maxCut: Yen;
+  /** D25a: ghi chú khi phần cắt chạm giới hạn ổn định hoặc vượt nó theo yêu cầu; thiếu/null = không có. */
+  reason?: string | null;
 }
 
 export interface AllocationPlanVM {
@@ -392,7 +402,11 @@ const planRequestFields = {
   /** Bắt đầu kỳ đích (kỳ đã lưu hoặc kỳ dự kiến theo lịch, D4c). Bỏ trống = kỳ chứa hôm nay. */
   targetPeriodStart: localDateSchema.optional(),
   variant: z.enum(ADVISOR_VARIANTS).default("balanced"),
-  /** Biến thể `target`: số muốn tiết kiệm mỗi kỳ (gồm cả nạp quỹ). */
+  /**
+   * Số muốn tiết kiệm mỗi kỳ (gồm cả nạp quỹ). `target` dùng thẳng; `aggressive` lấy max(30 %
+   * thu nhập, số này). Có giá trị ở hai biến thể này thì được hạ thiết yếu vượt giới hạn ổn định
+   * 15 %/kỳ (tới sàn 95 % trung vị) khi không đạt được nếu không cắt.
+   */
   desiredSavings: nonNegativeYenSchema.optional(),
   /** Quỹ ưu tiên (thứ tự = thứ tự ưu tiên). Dùng cho `target`; các biến thể khác bỏ qua. */
   priorityGoalIds: z
