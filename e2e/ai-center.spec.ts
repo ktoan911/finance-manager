@@ -95,6 +95,28 @@ test("Mobile: thanh dưới 5 ô với nút Trợ lý ở giữa mở toàn màn
   await expect(page.getByTestId("nav-assistant")).toBeFocused();
 });
 
+test("Mobile: nút + tròn không chồng nút Trợ lý, cuối trang cuộn lên trên nút", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "mobile", "Nút nổi chỉ có trên mobile");
+  await page.goto("/");
+  const fab = page.getByRole("button", { name: "Thêm giao dịch", exact: true });
+  await expect(fab).toHaveAttribute("data-testid", "fab-add-transaction");
+  await expect(fab).toHaveText("");
+  const f = (await fab.boundingBox())!;
+  const ai = (await page.getByTestId("nav-assistant").boundingBox())!;
+  const separate = f.x >= ai.x + ai.width || f.x + f.width <= ai.x || f.y + f.height <= ai.y;
+  expect(separate, "nút + chồng nút Trợ lý").toBe(true);
+  await page.evaluate(() => {
+    const root = document.querySelector("[data-scroll-root]")!;
+    root.scrollTop = root.scrollHeight;
+  });
+  const last = (await page.getByTestId("home-overview-link").boundingBox())!;
+  expect(last.y + last.height, "nội dung cuối bị nút + che").toBeLessThanOrEqual(f.y);
+  await fab.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
 test("Trang Trợ lý: phím tắt chỉ focus ô chat của trang, không mở panel thứ hai", async ({
   page,
 }) => {
