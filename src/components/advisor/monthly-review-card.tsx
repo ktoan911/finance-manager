@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMoney } from "@/components/providers/currency-provider";
 import { retryAfterText } from "@/lib/advisor/plan-ui";
+import { useRouter } from "next/navigation";
 import { AllocationPlanner } from "./allocation-planner";
+import { showAutoActionToasts, useAdvisorUndo } from "./auto-actions";
 import type { AdvisorActions } from "./types";
 
 const TREND: Record<AdvisorTrend, string> = {
@@ -46,6 +48,8 @@ export function MonthlyReviewCard({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const ensure = useRef(actions.ensure);
+  const router = useRouter();
+  const undo = useAdvisorUndo();
 
   useEffect(() => {
     let alive = true;
@@ -56,6 +60,11 @@ export function MonthlyReviewCard({
         if (res.ok) {
           if (res.data.review) setReview(res.data.review);
           setState("ready");
+          // D25b §4: việc AI vừa tự làm khi mở app (tự phân bổ sau 3 ngày, nạp quỹ khi có tiền).
+          if (res.data.autoActions?.length) {
+            showAutoActionToasts(res.data.autoActions, undo, () => router.refresh());
+            router.refresh();
+          }
         } else {
           setLoadError(res.error.message);
           setState("error");
@@ -69,7 +78,8 @@ export function MonthlyReviewCard({
     return () => {
       alive = false;
     };
-  }, [attempt]);
+    // `undo` (server action) và `router` ổn định; chỉ chạy lại khi bấm Thử lại.
+  }, [attempt, undo, router]);
 
   if (review) return <ReviewBody review={review} onReview={setReview} actions={actions} />;
 

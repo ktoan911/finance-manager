@@ -39,9 +39,10 @@ export interface PlannedFlow {
   /**
    * Nguồn của khoản (mặc định `planned` = bản ghi `planned_items`). Khoản "ảo" chưa được sinh thành
    * bản ghi: `recurring` (lần định kỳ ngoài tầm sinh, D13), `card` (còn phải trả của kỳ sao kê chưa có
-   * kế hoạch, D13.1/D13.3). Id của khoản ảo là khóa ổn định (occurrenceKey / khóa kỳ sao kê).
+   * kế hoạch, D13.1/D13.3), `loan` (lần trả nợ đến hạn, D27). Id của khoản ảo là khóa ổn định
+   * (occurrenceKey / khóa kỳ sao kê / `loan:<id>:<lần>`).
    */
-  origin?: "planned" | "recurring" | "card";
+  origin?: "planned" | "recurring" | "card" | "loan";
 }
 
 export function isLiquid(a: Pick<CashflowAccount, "includeInCashflow" | "archived">): boolean {
@@ -123,7 +124,7 @@ export function computeCurrentBalance(
   return { total: yen(total), accounts: rows };
 }
 
-export type FlowSource = "planned" | "transaction" | "recurring" | "card";
+export type FlowSource = "planned" | "transaction" | "recurring" | "card" | "loan";
 
 /** Một dòng tương lai ảnh hưởng số dư thanh khoản. `amount` có dấu (+ vào, − ra). */
 export interface CashflowItem {

@@ -11,8 +11,9 @@ import { Ellipsis, Plus } from "lucide-react";
 import {
   ACCOUNT_TYPES,
   defaultIncludeInCashflow,
+  isLoanAccountType,
   type AccountResult,
-  type AccountType,
+  type UserAccountType,
   type AccountVM,
   type AccountsVM,
   type ArchiveAccountInput,
@@ -77,7 +78,9 @@ function AccountForm({
   const form = useActionForm();
   const ref = useRef<HTMLFormElement>(null);
   const [name, setName] = useState(initial?.name ?? "");
-  const [type, setType] = useState<AccountType | "">(initial?.type ?? "");
+  const [type, setType] = useState<UserAccountType | "">(
+    initial && !isLoanAccountType(initial.type) ? initial.type : "",
+  );
   const [openingDate, setOpeningDate] = useState<string>(initial?.openingDate ?? today);
   const isCard = type === "credit_card";
   const [opening, setOpening] = useState(
@@ -117,7 +120,7 @@ function AccountForm({
         : submitMoney(actions.createAccount, {
             idempotencyKey,
             name: name.trim(),
-            type: type as AccountType,
+            type: type as UserAccountType,
             openingBalance,
             openingDate: openingDate as LocalDate,
             includeInCashflow: include,
@@ -152,7 +155,7 @@ function AccountForm({
             value={type}
             disabled={Boolean(initial)}
             onChange={(e) => {
-              const t = e.target.value as AccountType;
+              const t = e.target.value as UserAccountType;
               setType(t);
               if (!touchedInclude && t) setInclude(defaultIncludeInCashflow(t));
             }}

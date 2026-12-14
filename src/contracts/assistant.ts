@@ -83,6 +83,11 @@ export const PROPOSAL_KINDS = [
   "updateAdvisorSettings",
   "transferBetweenJars",
   "undoJarTransfer",
+  "createLoan",
+  "recordLoanPayment",
+  "settleLoan",
+  "updateLoan",
+  "archiveLoan",
 ] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 

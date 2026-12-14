@@ -14,6 +14,7 @@ import { getAccounts } from "@/server/queries/accounts";
 import { getAdvisorSettings, getPeriodPlan, listAdvisorActions } from "@/server/queries/advisor";
 import { getBudgetPeriod } from "@/server/queries/budget";
 import { getJarList } from "@/server/queries/jars";
+import { getLoans } from "@/server/queries/loans";
 import { getCashflow } from "@/server/queries/cashflow";
 import { getGoalDetail, getGoalsList } from "@/server/queries/goals";
 import { getOverview } from "@/server/queries/overview";
@@ -406,6 +407,7 @@ export const LOOKUP_KINDS = [
   "month_plan",
   "ai_log",
   "jars",
+  "loans",
 ] as const;
 
 /** Kết quả rút gọn rỗng → nói rõ là không có gì (thay vì "{}"). */
@@ -548,6 +550,40 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
         })),
       });
     }
+    case "loans": {
+      // D27: tổng "Người khác nợ tôi"/"Tôi đang nợ", theo người, khoản còn hiện và sắp đến hạn.
+      const vm = await getLoans();
+      return slim({
+        today: vm.today,
+        totals: vm.totals,
+        byPerson: vm.byCounterparty.map((g) => ({
+          name: g.counterparty.name,
+          owedToMe: g.owedToMe,
+          iOwe: g.iOwe,
+        })),
+        loans: vm.loans
+          .filter((l) => !l.archived)
+          .slice(0, 15)
+          .map((l) => ({
+            id: l.id,
+            direction: l.direction,
+            person: l.counterparty.name,
+            label: l.label,
+            principal: l.principal,
+            outstanding: l.outstanding,
+            settled: l.status === "settled" || undefined,
+            due: l.nextDue?.date ?? l.dueDate ?? undefined,
+            overdue: l.overdueAmount || undefined,
+          })),
+        upcoming: vm.upcoming.slice(0, 8).map((d) => ({
+          date: d.date,
+          person: d.counterpartyName,
+          direction: d.direction,
+          amount: d.amount,
+          overdue: d.overdue || undefined,
+        })),
+      });
+    }
     case "alerts":
       return orNone(slim(await getAlerts()));
     case "savings":
@@ -631,9 +667,8 @@ export const READ_TOOLS: ReadTool[] = [
     kind: "read",
     name: "lookup",
     description:
-      'Tra cứu: accounts (số dư), goals (id="archived": đã lưu trữ), goal (cần id), recurring, ' +
-      "people (chia tiền), settings, alerts, savings, month_plan (khoản đặc biệt kỳ này), ai_log " +
-      "(việc AI đã tự làm), jars (số còn các hũ).",
+      'Tra cứu: accounts (số dư), goals (id="archived": đã lưu trữ), goal (id), recurring, people, ' +
+      "settings, alerts, savings, month_plan (khoản đặc biệt), ai_log (việc AI đã làm), jars, loans.",
     parameters: OBJ({ what: { type: "string", enum: [...LOOKUP_KINDS] }, id: S }, ["what"]),
     run: runLookup,
   },
@@ -641,8 +676,8 @@ export const READ_TOOLS: ReadTool[] = [
     kind: "read",
     name: "get_advice",
     description:
-      "Bộ tính tư vấn (số chính xác). review: đánh giá kỳ đã qua; plan: phân bổ thu nhập (savings: " +
-      "muốn tiết kiệm/kỳ, goalIds: quỹ ưu tiên); goal: cần mỗi kỳ để có target sau periods kỳ.",
+      "Bộ tính tư vấn. review: đánh giá kỳ đã qua; plan: phân bổ thu nhập (savings: muốn tiết " +
+      "kiệm/kỳ, goalIds: quỹ ưu tiên); goal: mỗi kỳ cần bao nhiêu để có target sau periods kỳ.",
     parameters: OBJ({
       mode: { type: "string", enum: [...ADVICE_MODES] },
       variant: { type: "string", enum: [...ADVISOR_VARIANTS] },

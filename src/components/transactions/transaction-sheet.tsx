@@ -13,6 +13,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { showAutoActionToasts, useAdvisorUndo } from "@/components/advisor/auto-actions";
 import { transactionsHref } from "@/lib/ui/drilldown";
 import {
   type TransactionPrefill,
@@ -48,6 +49,7 @@ export function TransactionSheet({
   currentRange?: DateRange;
 }) {
   const router = useRouter();
+  const undoAdvisor = useAdvisorUndo();
   const dirtyRef = useRef(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -77,6 +79,8 @@ export function TransactionSheet({
     } else {
       toast.success(mode === "create" ? "Đã thêm giao dịch." : "Đã lưu thay đổi giao dịch.");
     }
+    // D25b §4: AI tự bù chi lố sau khi ghi/sửa → toast kèm "Hoàn tác".
+    showAutoActionToasts(result.autoActions, undoAdvisor, () => router.refresh());
     router.refresh();
   };
 

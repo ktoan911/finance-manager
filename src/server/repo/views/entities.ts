@@ -12,6 +12,7 @@ import type {
   TransactionListVM,
   TransactionRowVM,
 } from "@/contracts";
+import { isLoanAccountType } from "@/contracts/enums";
 import { effectiveFromForChange, findPeriodContaining, scheduleFor } from "@/domain/budget";
 import { negativeBalanceWarnings } from "@/domain/cashflow";
 import { addDays, type LocalDate } from "@/domain/dates";
@@ -230,7 +231,8 @@ export async function accountVMs(
 
 export async function buildAccountsVM(ex: Executor, today: LocalDate): Promise<AccountsVM> {
   const core = await loadCore(ex, today);
-  const accounts = await accountVMs(ex, core, today);
+  // D27: tài khoản vay/nợ có trang riêng (Vay & nợ), không nằm trong danh sách/tổng tài khoản.
+  const accounts = (await accountVMs(ex, core, today)).filter((a) => !isLoanAccountType(a.type));
   const active = accounts.filter((a) => !a.archived);
   return {
     asOf: today,
@@ -287,7 +289,8 @@ export function formOptions(
   ds: Pick<CoreData, "accounts" | "categories" | "goals">,
 ): FormOptionsVM {
   return {
-    accounts: ds.accounts.map(accountRef),
+    // D27: tài khoản vay/nợ chỉ ghi qua trang Vay & nợ, không hiện trong ô chọn chung.
+    accounts: ds.accounts.filter((a) => !isLoanAccountType(a.type)).map(accountRef),
     categories: ds.categories.map(categoryRef),
     goals: ds.goals.filter((g) => g.archivedAt === null).map(goalRef),
   };

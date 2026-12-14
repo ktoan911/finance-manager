@@ -110,3 +110,37 @@ export function retryAfterText(ms: number): string {
   const minutes = Math.ceil(ms / 60_000);
   return minutes <= 1 ? "Thử lại sau khoảng 1 phút." : `Thử lại sau khoảng ${minutes} phút.`;
 }
+
+export interface RatioRow {
+  key: "needs" | "wants" | "savings";
+  label: string;
+  /** Tỷ lệ mục tiêu của quy tắc 50/30/20. */
+  target: number;
+  /** Tỷ lệ thực tế của phương án (%). */
+  actual: number;
+  /** Lệch so với mục tiêu quá 0,5 điểm % (để làm nổi bật). */
+  off: boolean;
+}
+
+/** D25b §2: ba dòng nhu cầu · sở thích · tiết kiệm, mục tiêu 50/30/20 và thực tế. */
+export function ratioRows(plan: AllocationPlanVM): RatioRow[] {
+  const r = plan.ratios;
+  if (!r) return [];
+  const row = (key: RatioRow["key"], label: string, target: number, actual: number) => ({
+    key,
+    label,
+    target,
+    actual,
+    off: Math.abs(actual - target) > 0.5,
+  });
+  return [
+    row("needs", "Nhu cầu thiết yếu", 50, r.needsPct),
+    row("wants", "Sở thích", 30, r.wantsPct),
+    row("savings", "Tiết kiệm / trả nợ", 20, r.savingsPct),
+  ];
+}
+
+/** Định dạng phần trăm 1 chữ số kiểu Việt: 52,3 %. */
+export function pct(n: number): string {
+  return `${n.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} %`;
+}

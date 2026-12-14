@@ -57,6 +57,12 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
       "Việc nội bộ tự chạy khi mở app (tự phân bổ sau 3 ngày, nạp quỹ khi có tiền) do bộ tính tất định " +
       "quyết; AI không kích hoạt mà đọc kết quả qua lookup ai_log và hoàn tác bằng undo_ai",
   },
+  // Vay & nợ (D27)
+  "loans.createLoan": P("createLoan"),
+  "loans.recordLoanPayment": P("recordLoanPayment"),
+  "loans.settleLoan": P("settleLoan"),
+  "loans.updateLoan": P("updateLoan"),
+  "loans.archiveLoan": P("archiveLoan"),
   "advisor.ensureMonthlyReview": {
     via: "excluded",
     reason: "Tự chạy khi mở app ở kỳ mới, không phải thao tác của người dùng",

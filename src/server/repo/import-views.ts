@@ -1,4 +1,5 @@
 /** Dựng `ImportPreviewVM` / `ImportResultVM` từ lô đã lưu (draft hoặc committed). */
+import { isLoanAccountType } from "@/contracts/enums";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import {
   importMappingSchema,
@@ -35,7 +36,9 @@ export function suggestTransferAccount(
   accounts: readonly AccountRow[],
 ): { account: AccountRow; reason: "name_match" | "card_payment" | "wallet_topup" } | null {
   if (!description) return null;
-  const others = accounts.filter((a) => a.id !== self.id && a.archivedAt === null);
+  const others = accounts.filter(
+    (a) => a.id !== self.id && a.archivedAt === null && !isLoanAccountType(a.type),
+  );
   const text = normName(description);
   const byName = others.filter(
     (a) => normName(a.name).length >= 2 && text.includes(normName(a.name)),

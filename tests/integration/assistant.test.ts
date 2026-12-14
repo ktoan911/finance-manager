@@ -1176,3 +1176,110 @@ describe("D25b/D29 qua trợ lý: kế hoạch tháng, nhật ký AI, tự độ
     expect(back.jars.find((j) => j.ref === source.ref)?.available).toBe(source.available);
   });
 });
+
+describe("D27 qua trợ lý: vay và nợ", () => {
+  async function propose(args: Record<string, unknown>) {
+    state.requests = [];
+    state.script = [toolTurn(call("w1", "propose_loan", args)), textTurn("Lỗi rồi.")];
+    const res = await ask("làm giúp");
+    if (!res.ok) throw new Error(res.error.message);
+    return { data: res.data, toolResult: toolResult(state.requests[1], "w1") };
+  }
+  async function loans() {
+    state.requests = [];
+    state.script = [toolTurn(call("r1", "lookup", { what: "loans" })), textTurn("…")];
+    await ask("xem");
+    return toolResult(state.requests[1], "r1") as {
+      totals: { owedToMe: number; iOwe: number };
+      byPerson?: { name: string; owedToMe: number; iOwe: number }[];
+      loans?: {
+        id: string;
+        person: string;
+        outstanding: number;
+        due?: string;
+        settled?: boolean;
+      }[];
+      upcoming?: { person: string; date: string; amount: number }[];
+    };
+  }
+  const confirm = (p: { kind: string; input: Record<string, unknown> }) =>
+    executeAssistantProposal({
+      kind: p.kind as never,
+      input: p.input,
+      idempotencyKey: crypto.randomUUID(),
+    });
+
+  it("'cho An mượn ¥20.000 hôm nay, hẹn cuối tháng trả' → 'An trả ¥5.000 rồi' → tất toán → lưu trữ", async () => {
+    const created = await propose({
+      action: "create",
+      direction: "lent",
+      person: "An",
+      amount: 20_000,
+      accountId: FX.accounts.cash,
+      dueDate: "2026-12-31",
+    });
+    const [card] = created.data.proposals;
+    expect(card).toMatchObject({ kind: "createLoan", title: "Cho An mượn ¥20.000" });
+    expect(card!.details).toContain("Hẹn trả: 2026-12-31");
+    expect((await confirm(card!)).ok).toBe(true);
+
+    const view = await loans();
+    expect(view.totals).toMatchObject({ owedToMe: 20_000, iOwe: 0 });
+    expect(view.byPerson).toEqual([{ name: "An", owedToMe: 20_000, iOwe: 0 }]);
+    expect(view.loans?.[0]).toMatchObject({ person: "An", outstanding: 20_000, due: "2026-12-31" });
+    expect(view.upcoming?.[0]).toMatchObject({ person: "An", date: "2026-12-31", amount: 20_000 });
+
+    // Không đưa id: tìm khoản đang mở theo tên người; trả quá số còn → báo lại cho model.
+    const tooMuch = await propose({ action: "pay", person: "an", amount: 25_000 });
+    expect(tooMuch.data.proposals).toHaveLength(0);
+    expect(tooMuch.toolResult).toMatchObject({ error: expect.stringContaining("settle") });
+    const paid = await propose({ action: "pay", person: "An", amount: 5_000 });
+    expect(paid.data.proposals[0]).toMatchObject({
+      kind: "recordLoanPayment",
+      title: "An trả ¥5.000",
+    });
+    expect(paid.data.proposals[0]!.details[1]).toContain("¥20.000 → ¥15.000");
+    expect((await confirm(paid.data.proposals[0]!)).ok).toBe(true);
+    expect((await loans()).totals.owedToMe).toBe(15_000);
+
+    const edit = await propose({ action: "update", person: "An", dueDate: null });
+    expect(edit.data.proposals[0]).toMatchObject({ kind: "updateLoan", details: ["Bỏ hạn trả"] });
+    expect((await confirm(edit.data.proposals[0]!)).ok).toBe(true);
+
+    const early = await propose({ action: "archive", person: "An" });
+    expect(early.toolResult).toMatchObject({ error: expect.stringContaining("trả hết") });
+    const settle = await propose({ action: "settle", person: "An" });
+    expect(settle.data.proposals[0]).toMatchObject({ kind: "settleLoan" });
+    expect(settle.data.proposals[0]!.details[0]).toContain("¥15.000");
+    expect((await confirm(settle.data.proposals[0]!)).ok).toBe(true);
+
+    const archive = await propose({ action: "archive", person: "An" });
+    expect(archive.data.proposals[0]).toMatchObject({ kind: "archiveLoan" });
+    expect((await confirm(archive.data.proposals[0]!)).ok).toBe(true);
+    const end = await loans();
+    expect(end.totals).toMatchObject({ owedToMe: 0, iOwe: 0 });
+    expect(end.loans ?? []).toHaveLength(0);
+  });
+
+  it("mình vay: tiền vào tài khoản, 'Tôi đang nợ'; khoản có từ trước không ghi chuyển tiền", async () => {
+    const borrowed = await propose({
+      action: "create",
+      direction: "borrowed",
+      person: "Bình",
+      amount: 8_000,
+      accountId: FX.accounts.bank,
+      opening: true,
+    });
+    expect(borrowed.data.proposals[0]).toMatchObject({
+      kind: "createLoan",
+      title: "Vay Bình ¥8.000",
+      input: { recordDisbursement: false, direction: "borrowed" },
+    });
+    expect((await confirm(borrowed.data.proposals[0]!)).ok).toBe(true);
+    const view = await loans();
+    expect(view.totals.iOwe).toBe(8_000);
+    const pay = await propose({ action: "pay", person: "Bình", amount: 3_000 });
+    expect(pay.data.proposals[0]!.title).toBe("Trả Bình ¥3.000");
+    expect(pay.data.proposals[0]!.details[1]).toContain("Bạn còn nợ Bình");
+  });
+});

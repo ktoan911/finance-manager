@@ -61,6 +61,13 @@ import {
   updateAdvisorSettings,
 } from "@/server/actions/advisor";
 import { transferBetweenJars, undoJarTransfer } from "@/server/actions/jars";
+import {
+  archiveLoan,
+  createLoan,
+  recordLoanPayment,
+  settleLoan,
+  updateLoan,
+} from "@/server/actions/loans";
 import { runAssistant } from "@/server/ai/assistant";
 import { AiProviderError } from "@/server/ai/chat";
 import {
@@ -169,6 +176,11 @@ const HREF: Record<ProposalKind, string> = {
   updateAdvisorSettings: "/cai-dat",
   transferBetweenJars: "/ngan-sach",
   undoJarTransfer: "/ngan-sach",
+  createLoan: "/vay-no",
+  recordLoanPayment: "/vay-no",
+  settleLoan: "/vay-no",
+  updateLoan: "/vay-no",
+  archiveLoan: "/vay-no",
 };
 
 const DONE: Record<ProposalKind, string> = {
@@ -209,6 +221,11 @@ const DONE: Record<ProposalKind, string> = {
   updateAdvisorSettings: "Đã đổi cài đặt AI tự động.",
   transferBetweenJars: "Đã chuyển hũ.",
   undoJarTransfer: "Đã hoàn tác chuyển hũ.",
+  createLoan: "Đã ghi khoản vay/nợ.",
+  recordLoanPayment: "Đã ghi nhận khoản trả.",
+  settleLoan: "Đã tất toán khoản vay/nợ.",
+  updateLoan: "Đã sửa khoản vay/nợ.",
+  archiveLoan: "Đã lưu trữ khoản vay/nợ.",
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- input được action đích kiểm lại bằng Zod */
@@ -294,6 +311,16 @@ function dispatch(
       return transferBetweenJars(withKey);
     case "undoJarTransfer":
       return undoJarTransfer(plain);
+    case "createLoan":
+      return createLoan(withKey);
+    case "recordLoanPayment":
+      return recordLoanPayment(withKey);
+    case "settleLoan":
+      return settleLoan(withKey);
+    case "updateLoan":
+      return updateLoan(plain);
+    case "archiveLoan":
+      return archiveLoan(plain);
   }
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
