@@ -3,6 +3,9 @@
 import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { useState } from "react";
+import { useAiPrefill, type AiPrefill } from "@/hooks/use-ai-prefill";
+
+const AI_GOAL_FORMS = ["goal"] as const;
 import { ArrowLeft, Plus } from "lucide-react";
 import type { CategoryRef } from "@/contracts";
 import type { GoalDetailVM, GoalLedgerKind, GoalsListVM, GoalSummaryVM } from "@/contracts/wave2";
@@ -159,6 +162,12 @@ export function GoalsListView({
 }) {
   const money = useMoney();
   const [creating, setCreating] = useState(false);
+  const [aiFill, setAiFill] = useState<AiPrefill | undefined>(undefined);
+  // UX #14: `?ai=1&form=goal&name=…&targetAmount=…` từ trợ lý → mở form tạo quỹ đã điền sẵn.
+  useAiPrefill(AI_GOAL_FORMS, (p) => {
+    setAiFill(p);
+    setCreating(true);
+  });
   return (
     <div className="flex flex-col gap-5" data-testid="goals-view">
       <PageHeader
@@ -200,7 +209,11 @@ export function GoalsListView({
       {creating ? (
         <GoalFormPanel
           open
-          onOpenChange={setCreating}
+          onOpenChange={(o) => {
+            setCreating(o);
+            if (!o) setAiFill(undefined);
+          }}
+          prefill={aiFill}
           goal={null}
           today={today}
           actions={actions}
@@ -232,6 +245,13 @@ export function GoalDetailView({
   const money = useMoney();
   const g = detail.goal;
   const [panel, setPanel] = useState<"edit" | "date" | "hold" | "release" | "archive" | null>(null);
+  const [aiFill, setAiFill] = useState<AiPrefill | undefined>(undefined);
+  // UX #14: `?ai=1&form=goal&panel=hold|release|edit|archive&amount=…` → mở đúng ngăn đã điền sẵn.
+  useAiPrefill(AI_GOAL_FORMS, (p) => {
+    const target = (["edit", "hold", "release", "archive"] as const).find((x) => x === p.panel);
+    setAiFill(p);
+    setPanel(target ?? "hold");
+  });
   const backHref = list.filter === "archived" ? "/quy-muc-tieu?loc=da-luu-tru" : "/quy-muc-tieu";
   const next = g.contributionPlan[0];
   return (
@@ -469,6 +489,7 @@ export function GoalDetailView({
           goal={g}
           today={today}
           actions={actions}
+          prefill={aiFill}
           focusDate={panel === "date"}
         />
       ) : null}
@@ -477,6 +498,7 @@ export function GoalDetailView({
           open
           onOpenChange={(o) => !o && setPanel(null)}
           kind={panel}
+          prefill={aiFill}
           goal={g}
           periods={periods}
           categories={categories}

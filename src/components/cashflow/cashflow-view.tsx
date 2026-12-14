@@ -31,6 +31,9 @@ import { ForecastTab } from "./forecast-tab";
 import { PlanTab } from "./plan-tab";
 import type { PlanContext, PlanSourceFilter, VirtualPlan } from "./plan-sources";
 import { PlannedFormSheet, type PlannedActions } from "./planned-form";
+import { useAiPrefill, type AiPrefill } from "@/hooks/use-ai-prefill";
+
+const AI_CASHFLOW_FORMS = ["plan_item", "recurring"] as const;
 import { LinkTabs } from "./w2-ui";
 
 export type CashflowTab = "du-bao" | "ke-hoach" | "dinh-ky";
@@ -109,6 +112,19 @@ export function CashflowView({
   const [unmatching, setUnmatching] = useState<PlanContext["matched"][number] | null>(null);
   const [simOpen, setSimOpen] = useState(false);
   const [ruleOpen, setRuleOpen] = useState(false);
+  const [planFill, setPlanFill] = useState<AiPrefill | undefined>(undefined);
+  const [ruleFill, setRuleFill] = useState<AiPrefill | undefined>(undefined);
+  // UX #14: thẻ "Mở form điền sẵn" của trợ lý → khoản kế hoạch mới / lịch định kỳ mới đã điền sẵn.
+  useAiPrefill(AI_CASHFLOW_FORMS, (p) => {
+    if (p.form === "recurring") {
+      setRuleFill(p);
+      setRuleOpen(true);
+    } else {
+      setPlanFill(p);
+      setFormKey((k) => k + 1);
+      setEditing("new");
+    }
+  });
 
   const openForm = (p: PlannedItemRef | "new") => {
     setFormKey((k) => k + 1);
@@ -117,6 +133,7 @@ export function CashflowView({
   const closeForm = (o: boolean) => {
     if (o) return;
     setEditing(null);
+    setPlanFill(undefined);
     if (searchParams.has("them") || searchParams.has("khoan")) {
       const params = new URLSearchParams(searchParams.toString());
       params.delete("them");
@@ -269,7 +286,11 @@ export function CashflowView({
           categories={options.categories}
           actions={actions.recurring}
           createOpen={ruleOpen}
-          onCreateOpenChange={setRuleOpen}
+          onCreateOpenChange={(o) => {
+            setRuleOpen(o);
+            if (!o) setRuleFill(undefined);
+          }}
+          createPrefill={ruleFill}
           initialOccurrenceKey={initialOccurrenceKey}
         />
       )}
@@ -280,6 +301,7 @@ export function CashflowView({
           open
           onOpenChange={closeForm}
           initial={editing === "new" ? undefined : editing}
+          prefill={editing === "new" ? planFill : undefined}
           today={today}
           accounts={options.accounts}
           categories={options.categories}

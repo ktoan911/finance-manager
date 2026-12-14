@@ -90,10 +90,10 @@ describe("D24: hướng dẫn cho trợ lý", () => {
 });
 
 describe("D24a: bộ công cụ gọn", () => {
-  it("tên duy nhất, hợp lệ với API, ≤ 18 công cụ; ghi có tiền tố propose_", () => {
+  it("tên duy nhất, hợp lệ với API, ≤ 21 công cụ; ghi có tiền tố propose_", () => {
     const names = ALL_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names.length).toBeLessThanOrEqual(20);
+    expect(names.length).toBeLessThanOrEqual(21);
     for (const n of names) expect(n).toMatch(/^[a-z_]{3,64}$/);
     for (const t of ALL_TOOLS) {
       expect(t.parameters).toMatchObject({ type: "object" });
@@ -130,9 +130,10 @@ describe("D24a: bộ công cụ gọn", () => {
     const system = buildSystemPrompt(ctx);
     // Đo bằng tokenizer Qwen (đợt 3, thêm get_advice + apply_plan): tools 7.396 ký tự ≈ 1.816
     // token; system (fixture) ≈ 534 token; tổng ≈ 2.350 (mục tiêu 2.100–2.400).
-    // Parity UX #14 (16 loại đề xuất mới, propose_plan_item/share/settings, open_form):
-    // tools 9.801 ký tự ≈ 2.379 token; system ≈ 523 token; tổng ≈ 2.902.
-    expect(tools.length).toBeLessThanOrEqual(10_200);
+    // Parity UX #14 + D25b/D29 (kế hoạch tháng, nhật ký AI, tự động, chuyển hũ): tools ≈ 2.680
+    // token; system ≈ 523 token; tổng ≈ 3.200 (trần thống nhất ~3.300).
+    // Vay & nợ (D27: propose_loan, lookup loans), rút gọn mô tả khác: tools ≈ 2.773 token, tổng ≈ 3.296.
+    expect(tools.length).toBeLessThanOrEqual(11_400);
     // Thêm dòng "nêu nguồn tiết kiệm theo savingsSources": system (fixture) ≈ 576 token, tổng ≈ 2.392.
     expect(system.length).toBeLessThanOrEqual(2_100);
     // Không còn UUID trong lời dặn: dùng mã ngắn.
@@ -143,7 +144,7 @@ describe("D24a: bộ công cụ gọn", () => {
       [{ role: "system", content: system }],
       toolDefinitions(ALL_TOOLS),
     );
-    expect(fixed).toBeLessThanOrEqual(4_300);
+    expect(fixed).toBeLessThanOrEqual(4_600);
   });
 
   it("mã ngắn a1/c1/g1 ↔ id thật; nhận cả id và tên", () => {

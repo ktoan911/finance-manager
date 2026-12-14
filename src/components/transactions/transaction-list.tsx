@@ -36,7 +36,11 @@ import { TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
 import { fmtDate, fmtDateFull } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 import { TransactionFilters } from "./transaction-filters";
+import { useAiPrefill } from "@/hooks/use-ai-prefill";
+import type { TransactionPrefill } from "./transaction-form";
 import { TransactionSheet } from "./transaction-sheet";
+
+const AI_EDIT_FORMS = ["transaction_edit"] as const;
 import type { MatchActions } from "@/components/matching/match-panel";
 import { TransactionMatchPanel } from "@/components/matching/transaction-match-panel";
 import type { TransactionActions } from "./transaction-form";
@@ -161,6 +165,14 @@ export function TransactionList({
   const searchParams = useSearchParams();
   const { openQuickAdd } = useQuickAdd();
   const [editing, setEditing] = useState<TransactionRowVM | null>(null);
+  const [editPrefill, setEditPrefill] = useState<TransactionPrefill | undefined>(undefined);
+  // UX #14: thẻ "Mở form điền sẵn" của trợ lý (sửa giao dịch): mở ngăn sửa đã điền sẵn.
+  useAiPrefill(AI_EDIT_FORMS, (p) => {
+    const item = vm.items.find((t) => t.id === p.id);
+    if (!item) return;
+    setEditPrefill(p);
+    setEditing(item);
+  });
   const [viewing, setViewing] = useState<TransactionRowVM | null>(null);
   const [matching, setMatching] = useState<TransactionRowVM | null>(null);
   const [deleting, setDeleting] = useState<TransactionRowVM | null>(null);
@@ -477,8 +489,14 @@ export function TransactionList({
 
       <TransactionSheet
         open={editing !== null}
-        onOpenChange={(o) => !o && setEditing(null)}
+        onOpenChange={(o) => {
+          if (!o) {
+            setEditing(null);
+            setEditPrefill(undefined);
+          }
+        }}
         initial={editing ?? undefined}
+        prefill={editPrefill}
         today={today}
         accounts={vm.options.accounts}
         categories={vm.options.categories}

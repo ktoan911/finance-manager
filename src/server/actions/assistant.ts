@@ -54,7 +54,20 @@ import {
   updateTransaction,
   updateTransfer,
 } from "@/server/actions/transactions";
-import { applyAllocationPlan } from "@/server/actions/advisor";
+import {
+  applyAllocationPlan,
+  savePeriodPlan,
+  undoAdvisorAction,
+  updateAdvisorSettings,
+} from "@/server/actions/advisor";
+import { transferBetweenJars, undoJarTransfer } from "@/server/actions/jars";
+import {
+  archiveLoan,
+  createLoan,
+  recordLoanPayment,
+  settleLoan,
+  updateLoan,
+} from "@/server/actions/loans";
 import { runAssistant } from "@/server/ai/assistant";
 import { AiProviderError } from "@/server/ai/chat";
 import {
@@ -158,6 +171,16 @@ const HREF: Record<ProposalKind, string> = {
   matchPlannedItem: "/dong-tien",
   upsertCostShare: "/nguoi",
   updateSettings: "/cai-dat",
+  savePeriodPlan: "/",
+  undoAdvisorAction: "/",
+  updateAdvisorSettings: "/cai-dat",
+  transferBetweenJars: "/ngan-sach",
+  undoJarTransfer: "/ngan-sach",
+  createLoan: "/vay-no",
+  recordLoanPayment: "/vay-no",
+  settleLoan: "/vay-no",
+  updateLoan: "/vay-no",
+  archiveLoan: "/vay-no",
 };
 
 const DONE: Record<ProposalKind, string> = {
@@ -193,6 +216,16 @@ const DONE: Record<ProposalKind, string> = {
   matchPlannedItem: "Đã khớp kế hoạch với giao dịch.",
   upsertCostShare: "Đã lưu chia tiền.",
   updateSettings: "Đã đổi cài đặt.",
+  savePeriodPlan: "Đã lưu kế hoạch tháng.",
+  undoAdvisorAction: "Đã hoàn tác việc AI đã làm.",
+  updateAdvisorSettings: "Đã đổi cài đặt AI tự động.",
+  transferBetweenJars: "Đã chuyển hũ.",
+  undoJarTransfer: "Đã hoàn tác chuyển hũ.",
+  createLoan: "Đã ghi khoản vay/nợ.",
+  recordLoanPayment: "Đã ghi nhận khoản trả.",
+  settleLoan: "Đã tất toán khoản vay/nợ.",
+  updateLoan: "Đã sửa khoản vay/nợ.",
+  archiveLoan: "Đã lưu trữ khoản vay/nợ.",
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- input được action đích kiểm lại bằng Zod */
@@ -268,6 +301,26 @@ function dispatch(
       return upsertCostShare(plain);
     case "updateSettings":
       return updateSettings(plain);
+    case "savePeriodPlan":
+      return savePeriodPlan(plain);
+    case "undoAdvisorAction":
+      return undoAdvisorAction(plain);
+    case "updateAdvisorSettings":
+      return updateAdvisorSettings(plain);
+    case "transferBetweenJars":
+      return transferBetweenJars(withKey);
+    case "undoJarTransfer":
+      return undoJarTransfer(plain);
+    case "createLoan":
+      return createLoan(withKey);
+    case "recordLoanPayment":
+      return recordLoanPayment(withKey);
+    case "settleLoan":
+      return settleLoan(withKey);
+    case "updateLoan":
+      return updateLoan(plain);
+    case "archiveLoan":
+      return archiveLoan(plain);
   }
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -296,7 +349,12 @@ export async function executeAssistantProposal(
       }
       return result;
     }
-    return ok({ kind, message: DONE[kind], href: HREF[kind] });
+    // D29: mã chuyển (= khóa idempotency của thẻ) để trợ lý hoàn tác được ở lượt sau.
+    const message =
+      kind === "transferBetweenJars"
+        ? `${DONE[kind]} Mã chuyển (để hoàn tác): ${idempotencyKey}.`
+        : DONE[kind];
+    return ok({ kind, message, href: HREF[kind] });
   } catch (error) {
     return toErr(error);
   }

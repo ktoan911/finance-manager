@@ -61,7 +61,65 @@ const isCategorized = (t: TransactionType): t is CategorizedType =>
 
 const FEE_CATEGORY_NAME = "Phí giao dịch";
 
+/**
+ * UX #14: dữ liệu điền sẵn từ thẻ "Mở form điền sẵn" của trợ lý (`?ai=1&form=transaction…`).
+ * Mọi trường là chuỗi từ URL; người dùng vẫn xem và bấm Lưu.
+ */
+export interface TransactionPrefill {
+  type?: string;
+  date?: string;
+  amount?: string;
+  accountId?: string;
+  toAccountId?: string;
+  categoryId?: string;
+  merchant?: string;
+  note?: string;
+}
+
+function withPrefill<T extends ReturnType<typeof baseState>>(
+  state: T,
+  prefill: TransactionPrefill | undefined,
+): T {
+  if (!prefill) return state;
+  const type = TRANSACTION_TYPE_ORDER.find((t) => t === prefill.type);
+  const amount =
+    prefill.amount && /^-?\d+$/.test(prefill.amount)
+      ? String(Math.abs(Number(prefill.amount)))
+      : undefined;
+  const splits =
+    prefill.categoryId || amount
+      ? [
+          {
+            ...(state.splits[0] ?? { key: 0, categoryId: "", amount: "" }),
+            ...(prefill.categoryId ? { categoryId: prefill.categoryId } : {}),
+            ...(amount && state.splits.length <= 1 ? { amount } : {}),
+          },
+          ...state.splits.slice(1),
+        ]
+      : state.splits;
+  return {
+    ...state,
+    ...(type ? { type } : {}),
+    ...(prefill.date && /^\d{4}-\d{2}-\d{2}$/.test(prefill.date) ? { date: prefill.date } : {}),
+    ...(amount ? { amount } : {}),
+    ...(prefill.accountId ? { accountId: prefill.accountId } : {}),
+    ...(prefill.toAccountId ? { toAccountId: prefill.toAccountId } : {}),
+    ...(prefill.merchant !== undefined ? { merchant: prefill.merchant.slice(0, 100) } : {}),
+    ...(prefill.note !== undefined ? { note: prefill.note.slice(0, 500) } : {}),
+    splits,
+  };
+}
+
 function initialState(
+  initial: TransactionRowVM | undefined,
+  today: LocalDate,
+  defaults: { accountId: string } = { accountId: "" },
+  prefill?: TransactionPrefill,
+) {
+  return withPrefill(baseState(initial, today, defaults), prefill);
+}
+
+function baseState(
   initial: TransactionRowVM | undefined,
   today: LocalDate,
   defaults: { accountId: string } = { accountId: "" },
@@ -120,7 +178,10 @@ export function TransactionForm({
   onSaved,
   onCancel,
   onDirtyChange,
+  prefill,
 }: {
+  /** UX #14: điền sẵn từ thẻ của trợ lý. */
+  prefill?: TransactionPrefill;
   initial?: TransactionRowVM;
   today: LocalDate;
   accounts: AccountRef[];
@@ -144,7 +205,7 @@ export function TransactionForm({
           memory?.accountId ?? null,
         ),
   }));
-  const [state, setState] = useState(() => initialState(initial, today, defaults));
+  const [state, setState] = useState(() => initialState(initial, today, defaults, prefill));
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
   const nextKey = useRef(state.splits.length);
   const formRef = useRef<HTMLFormElement>(null);

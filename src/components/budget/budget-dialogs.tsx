@@ -156,12 +156,17 @@ export function TransferBudgetDialog({
   onOpenChange,
   initialFrom = null,
   initialTo,
+  initialAmount = "",
+  initialReason = "",
 }: {
   ctx: BudgetContext;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   initialFrom?: string | null;
   initialTo?: string | null;
+  /** UX #14: điền sẵn từ thẻ của trợ lý. */
+  initialAmount?: string;
+  initialReason?: string;
 }) {
   const money = useMoney();
   const { vm, actions } = ctx;
@@ -170,8 +175,8 @@ export function TransferBudgetDialog({
   const formRef = useRef<HTMLFormElement>(null);
   const [from, setFrom] = useState(initialFrom === undefined ? "" : encode(initialFrom));
   const [to, setTo] = useState(initialTo === undefined ? "" : encode(initialTo));
-  const [amount, setAmount] = useState("");
-  const [reason, setReason] = useState("");
+  const [amount, setAmount] = useState(initialAmount);
+  const [reason, setReason] = useState(initialReason);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [step, setStep] = useState<"form" | "confirm">("form");
   // UI-12: "còn lại" của nguồn mà người dùng đang xác nhận (cập nhật theo số mới khi CONFLICT).
@@ -354,11 +359,16 @@ export function AdvanceBudgetDialog({
   open,
   onOpenChange,
   initialCategoryId = null,
+  initialAmount = "",
+  initialReason = "",
 }: {
   ctx: BudgetContext;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   initialCategoryId?: string | null;
+  /** UX #14: điền sẵn từ thẻ của trợ lý. */
+  initialAmount?: string;
+  initialReason?: string;
 }) {
   const money = useMoney();
   const { vm, actions, payDay } = ctx;
@@ -369,8 +379,8 @@ export function AdvanceBudgetDialog({
   const [fromPeriod, setFromPeriod] = useState<string>(sources[0]?.start ?? "");
   const [fromCat, setFromCat] = useState(encode(initialCategoryId));
   const [toCat, setToCat] = useState(encode(initialCategoryId));
-  const [amount, setAmount] = useState("");
-  const [reason, setReason] = useState("");
+  const [amount, setAmount] = useState(initialAmount);
+  const [reason, setReason] = useState(initialReason);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [preview, setPreview] = useState<BudgetEffectVM | null>(null);
   const [changed, setChanged] = useState(false);
@@ -770,12 +780,17 @@ export function AdjustBudgetDialog({
   onOpenChange,
   categoryId,
   resolvesReviewFlagIds,
+  initialDelta,
+  initialReason = "",
 }: {
   ctx: BudgetContext;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   categoryId: string | null | undefined;
   resolvesReviewFlagIds?: string[];
+  /** UX #14: số điều chỉnh có dấu (âm = giảm) và lý do điền sẵn từ thẻ của trợ lý. */
+  initialDelta?: number;
+  initialReason?: string;
 }) {
   const money = useMoney();
   const { vm, actions } = ctx;
@@ -783,9 +798,11 @@ export function AdjustBudgetDialog({
   const form = useActionForm();
   const formRef = useRef<HTMLFormElement>(null);
   const [cat, setCat] = useState(categoryId === undefined ? "" : encode(categoryId));
-  const [direction, setDirection] = useState<"up" | "down">("up");
-  const [amount, setAmount] = useState("");
-  const [reason, setReason] = useState("");
+  const [direction, setDirection] = useState<"up" | "down">(
+    initialDelta !== undefined && initialDelta < 0 ? "down" : "up",
+  );
+  const [amount, setAmount] = useState(initialDelta ? String(Math.abs(initialDelta)) : "");
+  const [reason, setReason] = useState(initialReason);
   const [errors, setErrors] = useState<FieldErrors>({});
   const all = { ...form.fieldErrors, ...errors };
   const line = cat ? lineOf(vm, decode(cat)) : null;

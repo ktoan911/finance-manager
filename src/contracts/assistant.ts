@@ -77,6 +77,17 @@ export const PROPOSAL_KINDS = [
   "matchPlannedItem",
   "upsertCostShare",
   "updateSettings",
+  // D25b (kế hoạch tháng, nhật ký AI, tự động) và D29 (chuyển hũ).
+  "savePeriodPlan",
+  "undoAdvisorAction",
+  "updateAdvisorSettings",
+  "transferBetweenJars",
+  "undoJarTransfer",
+  "createLoan",
+  "recordLoanPayment",
+  "settleLoan",
+  "updateLoan",
+  "archiveLoan",
 ] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 

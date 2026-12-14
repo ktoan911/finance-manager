@@ -7,10 +7,14 @@ import {
   type TransactionListQueryInput,
   type TransactionRowVM,
 } from "@/contracts";
+import { ADVISOR_VARIANTS } from "@/contracts/advisor";
 import { REPORT_BREAKDOWNS } from "@/contracts/wave3/reports";
 import { addDays } from "@/domain/dates/local-date";
 import { getAccounts } from "@/server/queries/accounts";
+import { getAdvisorSettings, getPeriodPlan, listAdvisorActions } from "@/server/queries/advisor";
 import { getBudgetPeriod } from "@/server/queries/budget";
+import { getJarList } from "@/server/queries/jars";
+import { getLoans } from "@/server/queries/loans";
 import { getCashflow } from "@/server/queries/cashflow";
 import { getGoalDetail, getGoalsList } from "@/server/queries/goals";
 import { getOverview } from "@/server/queries/overview";
@@ -400,6 +404,10 @@ export const LOOKUP_KINDS = [
   "settings",
   "alerts",
   "savings",
+  "month_plan",
+  "ai_log",
+  "jars",
+  "loans",
 ] as const;
 
 /** Kết quả rút gọn rỗng → nói rõ là không có gì (thay vì "{}"). */
@@ -471,18 +479,109 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
     case "people":
       return orNone(slim(await getPeopleBalances()));
     case "settings": {
-      const vm = await getSettings();
+      const [vm, ai] = await Promise.all([getSettings(), getAdvisorSettings()]);
+      return {
+        // `slim` bỏ giá trị false, nên cờ bật/tắt tự động đặt ngoài để AI thấy cả khi tắt.
+        aiAuto: ai.autoEnabled,
+        ...(slim({
+          ...vm.settings,
+          keepCarry: ai.keepCarryCategoryIds.map((id) => refAlias(ctx, "category", id)),
+          categories: vm.categories
+            .filter((c) => !c.archived)
+            .map((c) => ({
+              ref: refAlias(ctx, "category", c.id),
+              name: c.name,
+              kind: c.kind,
+              group: c.spendingGroup,
+              defaultLimit: c.defaultLimit,
+            })),
+        }) as object),
+      };
+    }
+    case "month_plan": {
+      // D25b: "Tháng này có khoản nào cần dùng tiền không?" (khoản đặc biệt của kỳ).
+      const p = await getPeriodPlan(
+        optionalString(args.id, 10) ? { periodStart: optionalString(args.id, 10) } : {},
+      );
       return slim({
-        ...vm.settings,
-        categories: vm.categories
-          .filter((c) => !c.archived)
-          .map((c) => ({
-            ref: refAlias(ctx, "category", c.id),
-            name: c.name,
-            kind: c.kind,
-            group: c.spendingGroup,
-            defaultLimit: c.defaultLimit,
+        period: rangeText(p.period),
+        status: p.status,
+        question: p.shouldAsk ? p.question : undefined,
+        items: p.items.map((x) => ({
+          name: x.name,
+          max: x.maxAmount,
+          category: x.category?.name,
+        })),
+        total: p.total,
+        autoApplyOn: p.status === "unanswered" ? p.autoApplyOn : undefined,
+      });
+    }
+    case "ai_log": {
+      // D25b: nhật ký "AI đã làm" (tự phân bổ, nạp quỹ, tự bù); id để propose_budget undo_ai.
+      const actions = await listAdvisorActions({ limit: 10 });
+      if (actions.length === 0) return { actions: [] };
+      return slim({
+        actions: actions.map((a) => ({
+          id: a.id,
+          title: a.title,
+          amount: a.amount,
+          undoable: a.undoable,
+          undone: a.undoneAt !== null,
+        })),
+      });
+    }
+    case "jars": {
+      // D29: số còn chuyển được của từng hũ trong kỳ; ref dùng cho propose_jar_transfer.
+      const list = await getJarList(
+        optionalString(args.id, 10) ? { periodStart: optionalString(args.id, 10) } : {},
+      );
+      return slim({
+        periodStart: list.periodStart,
+        status: list.periodStatus,
+        jars: list.jars.map((j) => ({
+          ref:
+            j.ref.kind === "unassigned"
+              ? "unassigned"
+              : j.ref.kind === "category"
+                ? refAlias(ctx, "category", j.ref.categoryId)
+                : refAlias(ctx, "goal", j.ref.goalId),
+          name: j.label,
+          available: j.available,
+        })),
+      });
+    }
+    case "loans": {
+      // D27: tổng "Người khác nợ tôi"/"Tôi đang nợ", theo người, khoản còn hiện và sắp đến hạn.
+      const vm = await getLoans();
+      return slim({
+        today: vm.today,
+        totals: vm.totals,
+        byPerson: vm.byCounterparty.map((g) => ({
+          name: g.counterparty.name,
+          owedToMe: g.owedToMe,
+          iOwe: g.iOwe,
+        })),
+        loans: vm.loans
+          .filter((l) => !l.archived)
+          .slice(0, 15)
+          .map((l) => ({
+            id: l.id,
+            direction: l.direction,
+            person: l.counterparty.name,
+            label: l.label,
+            principal: l.principal,
+            outstanding: l.outstanding,
+            settled: l.status === "settled" || undefined,
+            due: l.nextDue?.date ?? l.dueDate ?? undefined,
+            overdue: l.overdueAmount || undefined,
           })),
+        upcoming: vm.upcoming.slice(0, 8).map((d) => ({
+          date: d.date,
+          person: d.counterpartyName,
+          direction: d.direction,
+          amount: d.amount,
+          overdue: d.overdue || undefined,
+        })),
       });
     }
     case "alerts":
@@ -568,9 +667,8 @@ export const READ_TOOLS: ReadTool[] = [
     kind: "read",
     name: "lookup",
     description:
-      'Tra cứu: accounts (số dư), goals (quỹ; id="archived": quỹ đã lưu trữ), goal (chi tiết quỹ, cần id), ' +
-      "recurring (lịch định kỳ), " +
-      "people (chia tiền, ai nợ ai), settings, alerts, savings (lãi tiết kiệm).",
+      'Tra cứu: accounts (số dư), goals (id="archived": đã lưu trữ), goal (id), recurring, people, ' +
+      "settings, alerts, savings, month_plan (khoản đặc biệt), ai_log (việc AI đã làm), jars, loans.",
     parameters: OBJ({ what: { type: "string", enum: [...LOOKUP_KINDS] }, id: S }, ["what"]),
     run: runLookup,
   },
@@ -578,11 +676,11 @@ export const READ_TOOLS: ReadTool[] = [
     kind: "read",
     name: "get_advice",
     description:
-      "Bộ tính tư vấn (số chính xác). review: đánh giá kỳ đã qua; plan: phân bổ thu nhập (savings: " +
-      "muốn tiết kiệm/kỳ, goalIds: quỹ ưu tiên); goal: cần mỗi kỳ để có target sau periods kỳ.",
+      "Bộ tính tư vấn. review: đánh giá kỳ đã qua; plan: phân bổ thu nhập (savings: muốn tiết " +
+      "kiệm/kỳ, goalIds: quỹ ưu tiên); goal: mỗi kỳ cần bao nhiêu để có target sau periods kỳ.",
     parameters: OBJ({
       mode: { type: "string", enum: [...ADVICE_MODES] },
-      variant: { type: "string", enum: ["balanced", "aggressive", "target"] },
+      variant: { type: "string", enum: [...ADVISOR_VARIANTS] },
       savings: I,
       goalIds: { type: "array", items: S },
       anchor: S,
