@@ -23,25 +23,23 @@ export function AddTransactionButton({
   );
 }
 
-/** Nút nổi trên mobile: neo phải 16 px, trên thanh dưới 8 px. */
 /**
- * Nút trên mobile (UI-3): nằm trong một dải riêng ngay trên thanh dưới (cao 60 px), trong luồng của
- * khung; vùng cuộn nội dung kết thúc phía trên dải nên nút không đè lên nội dung. Nút cao 48 px, cách phải 16 px,
- * cách thanh dưới 8 px.
+ * Nút nổi trên mobile (D26): tròn 56 px, chỉ có biểu tượng +, neo phải 16 px và cách mép trên thanh
+ * dưới 12 px, nên không chồng lên nút Trợ lý ở giữa thanh. Vùng nội dung có đệm đáy (AppShell) đủ
+ * để phần cuối trang cuộn lên trên nút, không bị che.
  */
 export function AddTransactionFab() {
   const { openQuickAdd } = useQuickAdd();
   return (
-    <div className="flex h-[3.75rem] shrink-0 items-end justify-end border-t border-border bg-background px-4 pb-2 lg:hidden">
-      <Button
-        type="button"
-        onClick={openQuickAdd}
-        data-testid="fab-add-transaction"
-        className="h-12 rounded-full px-5 shadow-md"
-      >
-        <Plus aria-hidden="true" className="size-5" />
-        Thêm giao dịch
-      </Button>
-    </div>
+    <Button
+      type="button"
+      onClick={openQuickAdd}
+      data-testid="fab-add-transaction"
+      aria-label="Thêm giao dịch"
+      title="Thêm giao dịch"
+      className="fixed right-4 bottom-[calc(4rem+env(safe-area-inset-bottom)+0.75rem)] z-30 size-14 rounded-full p-0 shadow-lg lg:hidden"
+    >
+      <Plus aria-hidden="true" className="size-6" strokeWidth={2.25} />
+    </Button>
   );
 }

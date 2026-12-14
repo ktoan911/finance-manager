@@ -171,20 +171,20 @@ export function AssistantChat({
   const [imageError, setImageError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const loaded = useRef(false);
   const [ready, setReady] = useState(false);
   const handledInbox = useRef<string | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- khôi phục phiên một lần sau hydrate
     setTurns(loadTurns());
-    loaded.current = true;
     setReady(true);
   }, []);
   useEffect(() => {
-    if (loaded.current) saveTurns(turns);
+    // Chỉ lưu sau khi đã khôi phục phiên (render có `ready`): lần chạy đầu cùng lượt với effect
+    // khôi phục vẫn mang `turns = []` và sẽ xóa lịch sử (rõ nhất khi StrictMode chạy effect hai lần).
+    if (ready) saveTurns(turns);
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [turns, pending]);
+  }, [turns, pending, ready]);
 
   // D26: xử lý tin từ ngoài sau khi đã khôi phục phiên (để không ghi đè lịch sử).
   useEffect(() => {

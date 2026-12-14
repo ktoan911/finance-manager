@@ -156,6 +156,17 @@ describe("D25: đánh giá tháng tạo lười", () => {
     expect(review.assessment.dataStatus).toBe("insufficient_data"); // mới có 1 kỳ đầy đủ
     expect(review.plans.map((p) => p.variant)).toEqual(["balanced", "aggressive"]);
     expect(review.plans[0]!.targetPeriod.start).toBe("2026-11-25");
+    // D25a: mới 1 kỳ đầy đủ ⇒ không hạ cố định/thiết yếu dưới hạn mức hiện tại (Tàu điện ¥8.000).
+    for (const plan of review.plans) {
+      for (const line of plan.categories) {
+        if (line.bucket === "flexible" || line.currentLimit === null) continue;
+        expect(line.proposed).toBeGreaterThanOrEqual(line.currentLimit);
+      }
+      const train = plan.categories.find((c) => c.category.id === FX.categories.train)!;
+      expect(train.proposed).toBe(8_000);
+      expect(train.reason).toContain("Mới có 1 kỳ dữ liệu đầy đủ");
+      expect(plan.totalAllocated + plan.leftover).toBe(plan.income.amount);
+    }
     expect(review.narrative.source).toBe("ai");
     expect(review.narrative.model).toBe("test-model");
     expect(review.narrative.title).toBe("Một tháng khá ổn");
