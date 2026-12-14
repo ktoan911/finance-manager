@@ -16,7 +16,9 @@ export interface GetCashflowParams {
 export async function getCashflow(params: GetCashflowParams = {}): Promise<CashflowVM> {
   await requireOwner();
   const time = params.time ? timeFilterSchema.safeParse(params.time) : undefined;
-  const accountIds = (params.accountIds ?? []).filter((id) => typeof id === "string" && id.length <= 64);
+  const accountIds = (params.accountIds ?? []).filter(
+    (id) => typeof id === "string" && id.length <= 64,
+  );
   return buildCashflowVM(
     await getDb(),
     getToday(),

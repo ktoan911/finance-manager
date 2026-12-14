@@ -46,6 +46,10 @@ export interface ChatCompletionRequest {
   maxCompletionTokens?: number;
   /** Ghi đè mức suy nghĩ cho request này (đọc hóa đơn luôn "none"). */
   reasoningEffort?: ReasoningEffort;
+  /** Ép model trả một object JSON (`response_format: json_object`). */
+  responseFormat?: "json_object";
+  /** Ghi đè `temperature` (mặc định 0,6). */
+  temperature?: number;
 }
 
 export interface ChatCompletionResult {
@@ -57,24 +61,42 @@ export interface ChatCompletionResult {
 /** Hàm gọi model; tách ra để test bơm bản giả. */
 export type ChatCompletionFn = (request: ChatCompletionRequest) => Promise<ChatCompletionResult>;
 
-export class GroqError extends Error {
+export type AiProviderName = "groq" | "cloudflare";
+
+/** Lỗi từ nhà cung cấp AI (Groq hoặc Cloudflare Workers AI, D24b). */
+export class AiProviderError extends Error {
   constructor(
     message: string,
     readonly status: number | null,
-    /** Groq bảo chờ bao lâu (giây) khi bị giới hạn mà không chờ được nữa. */
+    /** Nhà cung cấp bảo chờ bao lâu (giây) khi bị giới hạn mà không chờ được nữa. */
     readonly retryAfterSeconds: number | null = null,
+    readonly details: {
+      provider?: AiProviderName;
+      /** Mã lỗi nội bộ của nhà cung cấp (Cloudflare: 3036 hết neurons trong ngày, 3040 hết chỗ). */
+      code?: number | null;
+      /** Hết hạn mức miễn phí trong ngày (Cloudflare 3036): không chờ, báo người dùng. */
+      dailyQuota?: boolean;
+    } = {},
   ) {
     super(message);
-    this.name = "GroqError";
+    this.name = "AiProviderError";
+  }
+  get provider(): AiProviderName {
+    return this.details.provider ?? "groq";
+  }
+  get dailyQuota(): boolean {
+    return this.details.dailyQuota === true;
   }
 }
+/** Tên cũ (D24); giữ để code và test cũ dùng được. */
+export { AiProviderError as GroqError };
 
 interface RawChoice {
   message?: { content?: unknown; tool_calls?: unknown };
   finish_reason?: unknown;
 }
 
-function parseToolCalls(raw: unknown): ChatToolCall[] {
+export function parseToolCalls(raw: unknown): ChatToolCall[] {
   if (!Array.isArray(raw)) return [];
   const calls: ChatToolCall[] = [];
   for (const item of raw) {
@@ -208,8 +230,9 @@ export function createGroqChat(options: GroqChatOptions): ChatCompletionFn {
       reasoning_effort:
         request.reasoningEffort ?? options.reasoningEffort ?? DEFAULT_REASONING_EFFORT,
       reasoning_format: "hidden",
-      temperature: 0.6,
+      temperature: request.temperature ?? 0.6,
       max_completion_tokens: request.maxCompletionTokens ?? maxCompletion,
+      ...(request.responseFormat ? { response_format: { type: request.responseFormat } } : {}),
     });
 
     // Chờ trước nếu chắc chắn vượt phần token còn lại trong phút này.
@@ -236,7 +259,7 @@ export function createGroqChat(options: GroqChatOptions): ChatCompletionFn {
         });
       } catch (error) {
         const timedOut = error instanceof Error && error.name === "TimeoutError";
-        throw new GroqError(timedOut ? "Groq phản hồi quá lâu" : "Không gọi được Groq", null);
+        throw new AiProviderError(timedOut ? "Groq phản hồi quá lâu" : "Không gọi được Groq", null);
       }
       const tw = readTokenWindow(res.headers, now());
       if (tw) tokenWindows.set(options.model, tw);
@@ -248,7 +271,7 @@ export function createGroqChat(options: GroqChatOptions): ChatCompletionFn {
           continue;
         }
         const detail = await errorDetail(res);
-        throw new GroqError(
+        throw new AiProviderError(
           `Groq trả lỗi 429${detail ? `: ${detail}` : ""}`,
           429,
           Math.ceil(ms / 1000),
@@ -256,7 +279,10 @@ export function createGroqChat(options: GroqChatOptions): ChatCompletionFn {
       }
       if (!res.ok) {
         const detail = await errorDetail(res);
-        throw new GroqError(`Groq trả lỗi ${res.status}${detail ? `: ${detail}` : ""}`, res.status);
+        throw new AiProviderError(
+          `Groq trả lỗi ${res.status}${detail ? `: ${detail}` : ""}`,
+          res.status,
+        );
       }
       const data = (await res.json()) as { choices?: RawChoice[] };
       const choice = data.choices?.[0];

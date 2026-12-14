@@ -3,7 +3,7 @@
 /**
  * Tư vấn phân bổ + đánh giá tháng (D25). Mọi action qua `requireOwnerForAction()` trước tiên (D8).
  * Đánh giá tạo lười (không cron): `ensureMonthlyReview` khi mở app ở kỳ mới, idempotent theo kỳ.
- * Groq chỉ được gọi tối đa một lần cho mỗi lần tạo/đánh giá lại; lỗi → văn bản theo luật.
+ * Nhà cung cấp AI chỉ được gọi tối đa một lần cho mỗi lần tạo/đánh giá lại; lỗi → văn bản theo luật.
  */
 import { err, ok, type Result } from "@/contracts";
 import {
@@ -28,6 +28,7 @@ import { yen } from "@/domain/money";
 import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import { parseInput, toErr } from "@/server/action-utils";
 import { createNarrativeChat, narrateReview } from "@/server/ai/advisor-narrative";
+import { resolveAiProvider } from "@/server/ai/provider";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import { getServerEnv } from "@/server/env";
@@ -54,13 +55,10 @@ import { withWriteTransaction } from "@/server/repo/executor";
 import { loadCore, resolvePeriod, resolvePreviousPeriod } from "@/server/repo/views";
 
 async function narrate(comp: ReviewComputation): Promise<AdvisorNarrativeVM> {
-  const env = getServerEnv();
-  const chat = env.GROQ_API_KEY
-    ? createNarrativeChat({ apiKey: env.GROQ_API_KEY, model: env.GROQ_MODEL })
-    : null;
+  const provider = resolveAiProvider(getServerEnv());
   return narrateReview({
-    chat,
-    model: env.GROQ_API_KEY ? env.GROQ_MODEL : null,
+    chat: provider ? createNarrativeChat(provider) : null,
+    model: provider?.model ?? null,
     source: {
       assessment: comp.result.assessment,
       plans: comp.result.plans,

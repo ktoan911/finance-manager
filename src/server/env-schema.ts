@@ -17,6 +17,9 @@ export const DEFAULT_GROQ_MAX_WAIT_SECONDS = 60;
 /** D24a đợt 2: mức suy nghĩ của model (token suy nghĩ tính vào giới hạn đầu ra/phút). */
 export const GROQ_REASONING_EFFORTS = ["none", "low", "medium", "high", "default"] as const;
 export const DEFAULT_GROQ_REASONING_EFFORT = "low";
+/** D24b: Cloudflare Workers AI (gói Free 10.000 neurons/ngày). */
+export const AI_PROVIDERS = ["groq", "cloudflare"] as const;
+export const DEFAULT_CLOUDFLARE_AI_MODEL = "@cf/qwen/qwen3.8-27b";
 
 const emptyToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 const optionalString = z.preprocess(emptyToUndefined, z.string().optional());
@@ -86,6 +89,36 @@ export const serverEnvSchema = databaseEnvSchema
       emptyToUndefined,
       z.enum(GROQ_REASONING_EFFORTS).default(DEFAULT_GROQ_REASONING_EFFORT),
     ),
+    /**
+     * D24b: nhà cung cấp AI. Bỏ trống = Cloudflare nếu có đủ `CLOUDFLARE_ACCOUNT_ID` và
+     * `CLOUDFLARE_AI_API_TOKEN`, không thì Groq nếu có `GROQ_API_KEY`.
+     */
+    AI_PROVIDER: z.preprocess(emptyToUndefined, z.enum(AI_PROVIDERS).optional()),
+    /** D24b: Account ID Cloudflare (Workers AI). */
+    CLOUDFLARE_ACCOUNT_ID: optionalString,
+    /** D24b: API token Workers AI (quyền Workers AI Read + Edit). Chỉ ở server. */
+    CLOUDFLARE_AI_API_TOKEN: optionalString,
+    CLOUDFLARE_AI_MODEL: z.preprocess(
+      emptyToUndefined,
+      z.string().default(DEFAULT_CLOUDFLARE_AI_MODEL),
+    ),
+    /**
+     * D24b: cấu hình chung cho mọi nhà cung cấp; bỏ trống thì dùng biến `GROQ_*` cùng tên (giữ tương
+     * thích D24a), rồi mặc định.
+     */
+    AI_INPUT_TOKEN_BUDGET: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(2_000).max(1_000_000).optional(),
+    ),
+    AI_MAX_COMPLETION_TOKENS: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(128).max(32_768).optional(),
+    ),
+    AI_MAX_WAIT_SECONDS: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(0).max(90).optional(),
+    ),
+    AI_REASONING_EFFORT: z.preprocess(emptyToUndefined, z.enum(GROQ_REASONING_EFFORTS).optional()),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return;

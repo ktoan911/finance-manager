@@ -3,20 +3,21 @@ import { AssistantChat } from "@/components/assistant/assistant-chat";
 import { PageHeader } from "@/components/shell/page-header";
 import { askAssistant, executeAssistantProposal } from "@/server/actions/assistant";
 import { requireOwner } from "@/server/auth/require-owner";
+import { isAiEnabled } from "@/server/ai/provider";
 import { getServerEnv } from "@/server/env";
 
 export const dynamic = "force-dynamic";
 /**
  * D24a: áp cho cả server action của trang (askAssistant), gồm thời gian chờ giới hạn theo phút
- * của Groq gói miễn phí. Phải là số literal và khớp `ASSISTANT_MAX_DURATION_SECONDS`.
+ * của nhà cung cấp AI gói miễn phí. Phải là số literal và khớp `ASSISTANT_MAX_DURATION_SECONDS`.
  */
 export const maxDuration = 120;
 export const metadata: Metadata = { title: "Trợ lý AI" };
 
-/** D24: trợ lý AI (Groq): hỏi đáp, đọc hóa đơn, đề xuất thao tác chờ xác nhận. */
+/** D24: trợ lý AI (Groq hoặc Cloudflare Workers AI, D24b): hỏi đáp, đọc hóa đơn, đề xuất thao tác chờ xác nhận. */
 export default async function AssistantPage() {
   await requireOwner();
-  const enabled = Boolean(getServerEnv().GROQ_API_KEY);
+  const enabled = isAiEnabled(getServerEnv());
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
