@@ -33,6 +33,12 @@ const commonEnv = {
   GOOGLE_CLIENT_ID: "e2e-placeholder.apps.googleusercontent.com",
   GOOGLE_CLIENT_SECRET: "e2e-placeholder",
   OWNER_EMAIL: "owner@example.test",
+  // E2E không bao giờ gọi AI thật (tốn quota, kết quả không ổn định): chuỗi rỗng ghi đè key
+  // trong .env.local của máy dev; app hiện nhận xét theo luật như khi chưa bật AI.
+  AI_PROVIDER: "",
+  GROQ_API_KEY: "",
+  CLOUDFLARE_ACCOUNT_ID: "",
+  CLOUDFLARE_AI_API_TOKEN: "",
 };
 
 const shared = {
