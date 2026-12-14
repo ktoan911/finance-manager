@@ -1,0 +1,91 @@
+/**
+ * Trợ lý AI (D24): hỏi đáp về dữ liệu và cách dùng app, đọc ảnh hóa đơn, đề xuất thao tác.
+ * Mọi thao tác GHI chỉ là đề xuất; người dùng bấm xác nhận thì mới gọi đúng action có sẵn.
+ */
+import { z } from "zod";
+
+/** Tin nhắn tối đa gửi kèm một lượt hỏi (giữ ngữ cảnh gần nhất). */
+export const ASSISTANT_MAX_HISTORY = 30;
+export const ASSISTANT_MAX_MESSAGE_CHARS = 6_000;
+/** Ảnh đã thu nhỏ ở trình duyệt; data URL dài tối đa ~4 MB (giới hạn body của Vercel ~4,5 MB). */
+export const ASSISTANT_MAX_IMAGE_CHARS = 4_000_000;
+
+const IMAGE_DATA_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export const assistantMessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string().max(ASSISTANT_MAX_MESSAGE_CHARS, "Tin nhắn quá dài"),
+});
+export type AssistantMessage = z.infer<typeof assistantMessageSchema>;
+
+export const askAssistantInputSchema = z
+  .object({
+    messages: z.array(assistantMessageSchema).min(1).max(ASSISTANT_MAX_HISTORY),
+    /** Ảnh hóa đơn gửi kèm tin nhắn cuối (data URL JPEG/PNG/WebP). */
+    image: z
+      .string()
+      .max(ASSISTANT_MAX_IMAGE_CHARS, "Ảnh quá lớn")
+      .regex(IMAGE_DATA_URL, "Ảnh không hợp lệ")
+      .optional(),
+  })
+  .refine((v) => v.messages.at(-1)?.role === "user", {
+    path: ["messages"],
+    message: "Tin nhắn cuối phải là của người dùng",
+  });
+export type AskAssistantInput = z.input<typeof askAssistantInputSchema>;
+
+/** Các loại thao tác ghi trợ lý được đề xuất; mỗi loại gọi đúng một server action có sẵn. */
+export const PROPOSAL_KINDS = [
+  "createTransaction",
+  "createTransfer",
+  "updateTransaction",
+  "deleteTransaction",
+  "createCategory",
+  "updateCategory",
+  "archiveCategory",
+  "setBaseAllocations",
+  "transferBudget",
+  "createGoal",
+  "updateGoal",
+  "holdToGoal",
+  "createRecurringRule",
+  "pauseRecurringRule",
+  "endRecurringRule",
+] as const;
+export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
+
+/**
+ * Một đề xuất đã được kiểm bằng đúng schema của action (trừ `idempotencyKey`, tạo lúc xác nhận).
+ * `input` đã có `moneyEpoch` tại thời điểm đề xuất: đổi tiền tệ giữa chừng → action trả CONFLICT.
+ */
+export interface AssistantProposal {
+  id: string;
+  kind: ProposalKind;
+  /** "Thêm chi ¥1.280 · Ăn uống". */
+  title: string;
+  /** Các dòng mô tả cho thẻ xác nhận. */
+  details: string[];
+  input: Record<string, unknown>;
+}
+
+export interface AssistantReply {
+  message: string;
+  proposals: AssistantProposal[];
+  /** Tên công cụ đọc dữ liệu đã dùng (hiện nhỏ dưới câu trả lời). */
+  toolsUsed: string[];
+}
+
+export const executeProposalInputSchema = z.object({
+  kind: z.enum(PROPOSAL_KINDS),
+  input: z.record(z.string(), z.unknown()),
+  idempotencyKey: z.uuid(),
+});
+export type ExecuteProposalInput = z.input<typeof executeProposalInputSchema>;
+
+export interface ExecuteProposalResult {
+  kind: ProposalKind;
+  /** "Đã thêm giao dịch" … */
+  message: string;
+  /** Trang nên làm mới / mở để xem kết quả. */
+  href: string | null;
+}

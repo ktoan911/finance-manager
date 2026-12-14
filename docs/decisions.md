@@ -116,6 +116,14 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
 - Đã có tài khoản từ Google thì đặt mật khẩu trong Cài đặt (`setOwnerPassword`, gọi `setPassword`), đổi mật khẩu bằng `changePassword` và thu hồi các phiên khác.
 - Giới hạn tần suất của Better Auth (bật ở production, lưu trong bộ nhớ của từng instance): `/sign-in/email` 5 lần/phút, `/sign-up/email` 3 lần/phút.
 
+## D24. Trợ lý AI (Groq)
+
+- Trang `/tro-ly`: hỏi đáp về dữ liệu và cách dùng app, đọc ảnh hóa đơn, làm hộ thao tác. Model Groq qua API tương thích OpenAI (`GROQ_MODEL`, mặc định `qwen/qwen3.8-27b`, có gọi công cụ và đọc ảnh). Thiếu `GROQ_API_KEY` thì trang báo chưa bật; key chỉ ở server.
+- Công cụ đọc (`src/server/ai/read-tools.ts`) gọi đúng query có sẵn, nên vẫn qua `requireOwner()` (D8).
+- Công cụ ghi (`propose_*`, `src/server/ai/write-tools.ts`) KHÔNG ghi: chúng kiểm đối số bằng đúng schema Zod của action rồi trả đề xuất. Người dùng bấm "Xác nhận" thì `executeAssistantProposal` gọi đúng action có sẵn với `idempotencyKey` tạo theo thẻ (bấm lại không ghi trùng), `moneyEpoch` lúc đề xuất (đổi tiền tệ giữa chừng → CONFLICT), `expectedUpdatedAt` khi sửa giao dịch.
+- Ảnh hóa đơn được thu nhỏ ở trình duyệt (cạnh dài 1.600 px, JPEG) và gửi kèm tin nhắn cuối dưới dạng data URL; server không lưu ảnh. Hướng dẫn sử dụng cho trợ lý là bản sao của `docs/user-guide.md` (`src/server/ai/app-guide.ts`, có test giữ khớp).
+- Dữ liệu tài chính của lượt hỏi (kết quả công cụ, ảnh) được gửi tới Groq để xử lý.
+
 ## D9. Môi trường
 
 - `src/server/env.ts` dùng `import 'server-only'` + Zod. Các biến `TURSO_DATABASE_URL` (local mặc định `file:./.data/dev.db`), `TURSO_AUTH_TOKEN` (để trống khi local), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL`, `AUTH_DEV_LOGIN`.

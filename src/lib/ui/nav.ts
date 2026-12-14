@@ -6,6 +6,7 @@ import {
   PiggyBank,
   ListOrdered,
   Settings,
+  Sparkles,
   Target,
   WalletCards,
   type LucideIcon,
@@ -28,6 +29,7 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   { href: "/quy-muc-tieu", label: "Quỹ mục tiêu", icon: Target },
   { href: "/tiet-kiem", label: "Tiết kiệm", icon: PiggyBank },
   { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn },
+  { href: "/tro-ly", label: "Trợ lý AI", icon: Sparkles },
 ];
 
 /** Nhóm quản lý dưới đường phân cách. */
