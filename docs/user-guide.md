@@ -135,7 +135,7 @@ Mở **Cài đặt → Dữ liệu → Sao lưu và khôi phục**. Chọn **T�
 
 ## 9. Cho vay và đang nợ
 
-Mở **Vay & nợ** (trên điện thoại nằm trong **Thêm**). Hai số đầu trang là **Người khác nợ tôi** và **Tôi đang nợ**.
+Mở **Vay & nợ** trong nhóm **Quản lý** (trên điện thoại nằm trong **Thêm**). Hai số đầu trang là **Người khác nợ tôi** và **Tôi đang nợ**.
 
 1. Bấm **Cho vay** khi bạn đưa tiền cho ai mượn, hoặc **Ghi khoản nợ** khi bạn vay. Chọn người có sẵn, **Người mới…** hoặc **Tổ chức** (ví dụ ngân hàng), nhập số tiền, ngày bắt đầu và tài khoản đưa hoặc nhận tiền.
 2. Chọn **Cách trả**: **Không có**, **Một ngày** (một hạn trả) hoặc **Trả góp** (mỗi kỳ trả bao nhiêu, ngày trả kỳ đầu, mấy tháng một lần).
@@ -148,7 +148,7 @@ Với khoản bạn đang nợ, bấm **Ghi trả nợ**. Nếu có tiền lãi,
 - Khoản trả nợ đến hạn hiện trong **Dòng tiền** như một khoản kế hoạch và đã được trừ trong **Còn tiêu được đến kỳ lương**. Trả trước hạn thì lần đến hạn tự giảm, không bị tính hai lần. Tiền người khác sẽ trả bạn không được cộng trước, vì chưa chắc chắn.
 - **Trang chủ** nhắc các khoản quá hạn hoặc đến hạn trong 7 ngày tới. **Sắp đến hạn** ở trang Vay & nợ liệt kê 31 ngày tới.
 - Bấm tên khoản để xem lịch còn lại và lịch sử. Muốn sửa hoặc xóa một lần trả, mở giao dịch đó trong **Giao dịch**; số còn lại tự tính lại. Khoản đã tất toán có thể **Lưu trữ**.
-- Trang **Người** (mở từ khoản chia tiền) hiện cả số chờ nhận từ chia tiền lẫn số vay/nợ theo từng người.
+- Trang **Chi hộ** hiện cả số chờ nhận từ chia tiền lẫn số vay/nợ theo từng người.
 
 ## Câu hỏi thường gặp
 
