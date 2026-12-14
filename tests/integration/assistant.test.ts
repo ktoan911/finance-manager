@@ -8,11 +8,11 @@ import type { Db } from "@/db/create-client";
 import { buildFixture, FX } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { createTestDb, type TestDb } from "../support/test-db";
-import type {
-  ChatCompletionFn,
-  ChatCompletionRequest,
-  ChatCompletionResult,
-} from "@/server/ai/groq";
+import type * as GroqModule from "@/server/ai/groq";
+
+type ChatCompletionFn = GroqModule.ChatCompletionFn;
+type ChatCompletionRequest = GroqModule.ChatCompletionRequest;
+type ChatCompletionResult = GroqModule.ChatCompletionResult;
 
 const state = vi.hoisted(() => ({
   db: null as unknown as Db,
@@ -34,7 +34,7 @@ vi.mock("@/server/env", () => ({
   getServerEnv: () => ({ GROQ_API_KEY: state.groqKey, GROQ_MODEL: "test-model" }),
 }));
 vi.mock("@/server/ai/groq", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/ai/groq")>();
+  const actual = await importOriginal<typeof GroqModule>();
   const chat: ChatCompletionFn = async (request) => {
     state.requests.push(structuredClone(request));
     const next = state.script.shift();
