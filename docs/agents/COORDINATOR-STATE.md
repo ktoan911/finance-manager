@@ -91,3 +91,12 @@ Cổng cuối trên a870b6f: lint/typecheck 0 lỗi; vitest 1.347 đạt (0 it.f
   - `advisor` ctx_c3676b228cb4 — D25 domain + contract `src/contracts/advisor.ts` (báo SHA sớm) + migration 0015 + đánh giá tháng.
   - `ui-ai` ctx_c1303c748448 — D26 bố cục AI trung tâm + panel trợ lý + sửa biểu đồ dự báo (commit riêng, báo SHA sớm).
 - Sau khi merge: điều phối chạy lại groq-diag + bộ câu hỏi thật; kết quả kém → khuyên chủ dự án đổi model/nâng gói (chủ dự án dặn).
+
+## 2026-12-15 ~01:00 — chủ dự án đi ngủ, điều phối tự quyết (autonomy)
+
+- Đã merge vào develop (7360973, đã push): be-fix (#3 #30 #31 #33, migration 0016_payday_early), advisor (P0 #1 #2 #4 #11 #27 + D25b 50/30/20, kế hoạch tháng, tự phân bổ/tự bù, tiền thừa → tiết kiệm; migration 0017_advisor_auto, giữ SQL tay của advisor), ui-ai (UX trang chủ…), jars (D29), ai-lean (chỉ Cloudflare, UX trợ lý, parity, CSV AI, giọng nói).
+- Đang chạy: loans (0018_loans, contract getLoanRepaymentsDue + createLoan/recordLoanPayment/settleLoan/updateLoan/archiveLoan), ui-ai (UI kế hoạch tháng/nhật ký AI/toast), ui-pages (dọn trang + nhắc hạn + ≈VND + PWA + D31), ai-lean (công cụ D25b + hũ + điền sẵn form để parity xanh).
+- Sau khi loans merge: mở lại advisor (ctx_caee28d9eef9) để đưa trả nợ vào xô 20%; gửi ai-lean làm công cụ vay/nợ.
+- D31 (điều phối quyết): gộp Tổng quan, hạ cấp Mẫu ngân sách — giao ui-pages.
+- Tài khoản: Claude system 71% (reset 4:20) → đã chọn account 2 nbt.linh (28%) cho launch mới; hết cả hai → Codex.
+- Cổng cuối trước main: full test (parity phải xanh), build, e2e đầy đủ, check:secrets, migrate DB trống, kiểm thử sống Cloudflare, rà BACKLOG-2026-12-15.md, cập nhật HANDOFF/deploy (migration 0015–0018 trên Turso; env CLOUDFLARE_*; xóa GROQ_*), rồi merge main + push (chủ dự án đã cho phép).
