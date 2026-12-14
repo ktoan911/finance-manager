@@ -34,6 +34,7 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -121,6 +122,8 @@
   --popover-foreground: oklch(0.283384 0.019946 169.2992);
   --primary: oklch(0.420205 0.073663 179.2226);
   --primary-foreground: oklch(1 0 0);
+  /* Hover của nút chính: tối hơn (không nhạt đi) để chữ trắng vẫn đạt ≥ 4,5:1 (axe). */
+  --primary-hover: color-mix(in oklch, var(--primary), black 14%);
   --secondary: oklch(0.943644 0.009577 140.5156);
   --secondary-foreground: oklch(0.333927 0.034072 162.0856);
   --muted: oklch(0.953206 0.009286 106.5744);
@@ -196,6 +199,8 @@
   --popover-foreground: oklch(0.964978 0.008458 145.5096);
   --primary: oklch(0.826111 0.087246 174.2806);
   --primary-foreground: oklch(0.270986 0.033147 172.7855);
+  /* Nền tối: hover sáng hơn để chữ tối vẫn đủ tương phản. */
+  --primary-hover: color-mix(in oklch, var(--primary), white 14%);
   --secondary: oklch(0.340089 0.02411 161.509);
   --secondary-foreground: oklch(0.961916 0.013539 145.4691);
   --muted: oklch(0.309562 0.023559 159.6029);
