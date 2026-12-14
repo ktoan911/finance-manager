@@ -60,6 +60,7 @@ Chỉ Cloudflare Workers AI (`@cf/qwen/qwen3.8-27b`). Bỏ lớp Groq, các bi�
 | `be-fix` | UX #3 (formatYen theo đơn vị sổ), #30 #31 #33 | 0018 (nếu cần) |
 | `ai-lean` | §6 bỏ Groq; UX #9 #10 #15 #19 #32; parity #14 (mở rộng `propose_*`, thẻ "Mở form điền sẵn", test parity); sau đó công cụ cho §3 và §5 | — |
 | `ui-ai` | UX #5 #6 #7 #8 #12 #17 #18 #20 #21 #29, "≈ ¥X/ngày"; sau đó UI hỏi đầu kỳ, nhật ký AI, toast hoàn tác | — |
+| `jars` | Chuyển giữa các "hũ" (chủ dự án bổ sung 2026-12-15): hạn mức danh mục ↔ Chưa phân bổ/Tiết kiệm ↔ quỹ mục tiêu, nguyên tử, không cho hũ nguồn âm, hoàn tác được (brief `docs/agents/briefs/jars.md`, D29) | 0019 (nếu cần) |
 | `ui-pages` | UX #16 #22 #23 #24 #25 #26 #28 và dọn chữ thừa ở mục 4 của báo cáo | — |
 
 Báo cáo gốc: `docs/reviews/ux-audit-2026-12-14.md`.
