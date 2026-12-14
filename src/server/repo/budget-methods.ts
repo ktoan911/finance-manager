@@ -30,7 +30,7 @@ import {
   type TemplateMethodConfig,
   type TemplateRun,
 } from "@/domain/budget";
-import type { DateRange, LocalDate } from "@/domain/dates";
+import { salaryArrivalDate, type DateRange, type LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { yen, type Yen } from "@/domain/money";
 import {
@@ -46,6 +46,7 @@ import {
 import type { Executor } from "./executor";
 import { assertCanRelease, insertGoalMovement, loadGoalSpendings } from "./goals";
 import { ensurePeriodContaining } from "./periods";
+import { DEFAULT_SETTINGS, readSettings } from "./settings";
 import {
   budgetPeriodRefVM,
   categoryRef,
@@ -100,7 +101,19 @@ export function incomeBasisVM(b: IncomeBase & { items?: readonly IncomeItem[] })
  *    tế) + khoản kế hoạch thu trong kỳ đã xác nhận hoặc đã khớp (cùng quy tắc như trên). Khoản
  *    thu chưa xác nhận không tính (giống D7).
  */
-export async function loadIncomeBasis(ex: Executor, range: DateRange): Promise<IncomeBasis> {
+export async function loadIncomeBasis(ex: Executor, rangeIn: DateRange): Promise<IncomeBasis> {
+  // #33/D28: lương trả sớm (mốc kỳ rơi vào ngày nghỉ) vẫn thuộc kỳ mới. Ở chế độ kỳ lương, cửa sổ
+  // thu nhập là [ngày tiền về của mốc đầu, ngày tiền về của mốc cuối); ranh giới kỳ không đổi.
+  const settings = await readSettings(ex);
+  const shift =
+    (settings?.paydayEarly ?? DEFAULT_SETTINGS.paydayEarly) &&
+    (settings?.budgetMode ?? DEFAULT_SETTINGS.budgetMode) === "pay_period";
+  const range: DateRange = shift
+    ? {
+        start: salaryArrivalDate(rangeIn.start, true),
+        endExclusive: salaryArrivalDate(rangeIn.endExclusive, true),
+      }
+    : rangeIn;
   const planned = await ex
     .select({ item: s.plannedItems, ruleKind: p.recurringRules.kind })
     .from(s.plannedItems)

@@ -1060,6 +1060,7 @@ export function fixtureSettingsVM(
       budgetMode: fx.settings.budgetMode,
       reserveAmount: yen(fx.settings.reserveAmount),
       forecastExtraDays: fx.settings.forecastExtraDays,
+      paydayEarly: fx.settings.paydayEarly,
       currency: fx.settings.currency,
       onboardingCompleted: fx.settings.onboardingCompleted,
     },

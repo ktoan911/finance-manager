@@ -161,6 +161,7 @@ Nếu Mua sắm A có base 10.000 và chi 5.000 thì khi chốt A: `remaining = 
 - **Tài khoản thanh khoản**: `include_in_cashflow = true` và chưa lưu trữ (mặc định: tiền mặt, ngân hàng, ví/PASMO; không gồm thẻ tín dụng).
 - **Số dư hiện tại** (`currentBalance`) = Σ số dư cuối ngày hôm nay của các tài khoản thanh khoản.
 - **Ngày lương kế** = `endExclusive` của kỳ ngân sách đã lưu chứa hôm nay (nếu chưa có thì của kỳ dự kiến theo lịch).
+  D28 (#33): bật "Lương trả sớm khi rơi vào cuối tuần/ngày lễ" (mặc định) ở chế độ kỳ lương thì đây là **ngày tiền về** = ngày làm việc ngân hàng Nhật liền trước mốc đó nếu mốc là ngày nghỉ; hôm nay đã tới ngày tiền về thì lấy ngày tiền về của mốc kỳ sau. Ranh giới kỳ không đổi.
 - **Số dư dự kiến theo ngày** và **Còn tiêu được** là hai chỉ số riêng (mục 6.3, 6.2).
 
 ### 6.2 Còn tiêu được đến kỳ lương

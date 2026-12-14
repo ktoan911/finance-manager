@@ -11,6 +11,7 @@ import {
   cashflowCore,
   cashflowSpan,
   forecastSeries,
+  paydayShiftedFrom,
   shortfallVM,
   upcomingPlanned,
 } from "./cashflow";
@@ -66,6 +67,7 @@ export async function buildOverviewVM(
     today,
     period: periodRefVM(ds, core.period, today),
     nextPayday: core.nextPayday,
+    paydayShiftedFrom: paydayShiftedFrom(core),
     daysUntilPayday: diffDays(today, core.nextPayday),
     filter: {
       time: filter.time,

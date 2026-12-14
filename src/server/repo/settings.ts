@@ -42,6 +42,8 @@ export const DEFAULT_SETTINGS = {
   forecastExtraDays: 14,
   currency: "JPY" as Currency,
   moneyEpoch: 0,
+  /** #33/D28: mặc định theo thông lệ Nhật — lương rơi vào ngày nghỉ thì nhận ngày làm việc trước. */
+  paydayEarly: true,
   onboardingCompleted: false,
 } as const;
 
@@ -72,6 +74,8 @@ export interface SettingsPatch {
   reserveAmount?: number;
   forecastExtraDays?: number;
   onboardingCompleted?: boolean;
+  /** #33. */
+  paydayEarly?: boolean;
 }
 
 export async function updateSettings(ex: Executor, patch: SettingsPatch): Promise<s.SettingsRow> {
@@ -93,6 +97,7 @@ export async function updateSettings(ex: Executor, patch: SettingsPatch): Promis
   const set: Partial<s.NewSettingsRow> = {};
   if (patch.reserveAmount !== undefined) set.reserveAmount = yen(patch.reserveAmount);
   if (patch.forecastExtraDays !== undefined) set.forecastExtraDays = patch.forecastExtraDays;
+  if (patch.paydayEarly !== undefined) set.paydayEarly = patch.paydayEarly;
   if (patch.onboardingCompleted !== undefined) {
     set.onboardingCompleted = patch.onboardingCompleted;
     set.onboardingCompletedAt = patch.onboardingCompleted ? Date.now() : null;

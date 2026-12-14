@@ -35,6 +35,11 @@ export interface OverviewVM {
   /** Kỳ ngân sách chứa hôm nay (ngữ cảnh "đến kỳ lương"). */
   period: PeriodRefVM;
   nextPayday: LocalDate;
+  /**
+   * #33/D28: ngày lương danh nghĩa khi `nextPayday` (ngày tiền về) bị dời sớm vì rơi vào cuối
+   * tuần/ngày lễ; `null`/vắng khi không dời.
+   */
+  paydayShiftedFrom?: LocalDate | null;
   daysUntilPayday: number;
   /** Bộ lọc đã chuẩn hóa + khoảng nửa mở tương ứng. */
   filter: {

@@ -299,6 +299,7 @@ export function settingsBlock(ds: Pick<CoreData, "settings">): SettingsVM["setti
     budgetMode: ds.settings.budgetMode,
     reserveAmount: yen(ds.settings.reserveAmount),
     forecastExtraDays: ds.settings.forecastExtraDays,
+    paydayEarly: ds.settings.paydayEarly,
     currency: ds.settings.currency,
     onboardingCompleted: ds.settings.onboardingCompleted,
   };

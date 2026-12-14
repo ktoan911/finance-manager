@@ -602,3 +602,49 @@ describe("keys and helpers", () => {
     expect(occ.map((o) => o.key)).toEqual(["rent:2026-12-20", "salary:2026-12-20"]);
   });
 });
+
+describe("expandRecurrence · payday shifted to previous JP business day (#33)", () => {
+  const salary: RecurrenceRule<Bill> = {
+    id: "salary",
+    frequency: { kind: "monthly", dayOfMonth: 25, businessDayShift: "previous_jp" },
+    startDate: "2026-09-01",
+    payload: { amount: yen(280000), accountId: "bank", label: "Lương" },
+  };
+
+  it("moves the effective date, keeps the key on the original payday", () => {
+    const occ = expandRecurrence(salary, makeRange("2026-10-01", "2027-02-01"));
+    // 25/10/2026 Chủ nhật → 23/10; 25/11 thứ Tư; 25/12 thứ Sáu; 25/01/2027 thứ Hai.
+    expect(dates(occ)).toEqual(["2026-10-23", "2026-11-25", "2026-12-25", "2027-01-25"]);
+    expect(occ[0]).toMatchObject({
+      key: "salary:2026-10-25",
+      originalDate: "2026-10-25",
+      date: "2026-10-23",
+      status: "scheduled",
+    });
+  });
+
+  it("an occurrence whose payday is just after the range but arrives inside it is included", () => {
+    expect(dates(expandRecurrence(salary, makeRange("2026-10-01", "2026-10-24")))).toEqual([
+      "2026-10-23",
+    ]);
+    expect(expandRecurrence(salary, makeRange("2026-10-24", "2026-11-01"))).toEqual([]);
+  });
+
+  it("an explicit per-occurrence date still wins", () => {
+    const moved = upsertException(salary, {
+      originalDate: "2026-10-25",
+      kind: "modify",
+      date: "2026-10-26",
+    });
+    expect(dates(expandRecurrence(moved, makeRange("2026-10-01", "2026-11-01")))).toEqual([
+      "2026-10-26",
+    ]);
+  });
+
+  it("without the flag the date stays on the payday", () => {
+    const plain = { ...salary, frequency: { kind: "monthly" as const, dayOfMonth: 25 } };
+    expect(dates(expandRecurrence(plain, makeRange("2026-10-01", "2026-11-01")))).toEqual([
+      "2026-10-25",
+    ]);
+  });
+});

@@ -11,7 +11,7 @@ import { HomeAskBox } from "@/components/home/home-ask-box";
 import { UpcomingList } from "@/components/overview/upcoming-list";
 import { PageHeader } from "@/components/shell/page-header";
 import { hasTimeFilterParams, pageHref } from "@/lib/ui/drilldown";
-import { fmtDate, fmtRange, shortfallText } from "@/lib/ui/format";
+import { fmtDate, fmtRange, paydayShiftNote, shortfallText } from "@/lib/ui/format";
 import { getPageContext, type PageSearchParams } from "@/lib/ui/page-context";
 import { cn } from "@/lib/utils";
 import {
@@ -126,7 +126,8 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
             }
             caption={
               <span className="num">
-                Đến trước ngày lương {fmtDate(vm.nextPayday, today)} · còn {vm.daysUntilPayday} ngày
+                Đến trước ngày lương {fmtDate(vm.nextPayday, today)}
+                {paydayShiftNote(vm.paydayShiftedFrom, today)} · còn {vm.daysUntilPayday} ngày
               </span>
             }
             action={<TextLink href="/dong-tien#cau-thanh">Xem cách tính</TextLink>}

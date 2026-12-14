@@ -19,12 +19,20 @@ import {
   type CurrentBalance,
   type Forecast,
 } from "@/domain/cashflow";
-import { addDays, diffDays, eachDayOfRange, type DateRange, type LocalDate } from "@/domain/dates";
+import {
+  addDays,
+  diffDays,
+  eachDayOfRange,
+  salaryArrivalDate,
+  type DateRange,
+  type LocalDate,
+} from "@/domain/dates";
 import { yen, type Yen } from "@/domain/money";
 import { accountBalances, balanceEffects } from "@/domain/transactions";
 import {
   coverRanges,
   loadDataSet,
+  resolveNextPeriod,
   resolvePeriod,
   type CoreData,
   type DataSet,
@@ -37,7 +45,10 @@ import { accountRef, plannedRef, rangeVM } from "./refs";
 export interface CashflowCore {
   today: LocalDate;
   period: ResolvedPeriod;
+  /** Ngày tiền lương về kế tiếp (#33: có thể sớm hơn mốc kỳ). */
   nextPayday: LocalDate;
+  /** Mốc ngày lương danh nghĩa tương ứng (= `nextPayday` khi không dời). */
+  nominalPayday: LocalDate;
   horizonEndExclusive: LocalDate;
   input: CashflowInput;
   currentBalance: Yen;
@@ -47,10 +58,35 @@ export interface CashflowCore {
   forecast: Forecast;
 }
 
-/** Ba chỉ số D7 từ hôm nay: ngày lương kế = hết kỳ ngân sách (đã lưu hoặc dự kiến) chứa hôm nay. */
+/**
+ * Ngày lương kế cho D7 = **ngày tiền lương về** kế tiếp sau hôm nay (#33, D28).
+ * - Mặc định: hết kỳ ngân sách (đã lưu hoặc dự kiến) chứa hôm nay.
+ * - `paydayEarly` ở chế độ kỳ lương: mốc đó rơi vào ngày nghỉ ngân hàng Nhật thì tiền về ngày làm
+ *   việc trước. Nếu hôm nay đã tới/qua ngày tiền về đó (lương đã về sớm, kỳ chưa đổi) thì lấy ngày
+ *   tiền về của mốc kỳ sau. Ranh giới kỳ ngân sách không đổi (D4).
+ */
+export function nextSalaryArrival(
+  core: CoreData,
+  today: LocalDate,
+): { date: LocalDate; nominal: LocalDate } {
+  const period = resolvePeriod(core, today);
+  const end = period.shape.endExclusive;
+  if (!core.settings.paydayEarly || core.settings.budgetMode !== "pay_period")
+    return { date: end, nominal: end };
+  const arrival = salaryArrivalDate(end, true);
+  if (arrival > today) return { date: arrival, nominal: end };
+  const next = resolveNextPeriod(core, period).shape.endExclusive;
+  return { date: salaryArrivalDate(next, true), nominal: next };
+}
+
+/** Ngày lương danh nghĩa nếu ngày tiền về bị dời sớm (#33), ngược lại `null`. */
+export function paydayShiftedFrom(core: CashflowCore): LocalDate | null {
+  return core.nominalPayday !== core.nextPayday ? core.nominalPayday : null;
+}
+
 /** Khoảng giao dịch cần cho ba chỉ số D7: từ hôm nay tới hết tầm dự báo (giao dịch ghi trước). */
 export function cashflowSpan(core: CoreData, today: LocalDate): DateRange {
-  const nextPayday = resolvePeriod(core, today).shape.endExclusive;
+  const nextPayday = nextSalaryArrival(core, today).date;
   return {
     start: today,
     endExclusive: addDays(nextPayday, Math.max(0, core.settings.forecastExtraDays)),
@@ -60,7 +96,7 @@ export function cashflowSpan(core: CoreData, today: LocalDate): DateRange {
 /** Yêu cầu: `ds.span` chứa `cashflowSpan(ds, today)`. */
 export function cashflowCore(ds: DataSet, today: LocalDate): CashflowCore {
   const period = resolvePeriod(ds, today);
-  const nextPayday = period.shape.endExclusive;
+  const { date: nextPayday, nominal: nominalPayday } = nextSalaryArrival(ds, today);
   const input: CashflowInput = {
     accounts: ds.cashflowAccounts,
     transactions: ds.ledger,
@@ -84,6 +120,7 @@ export function cashflowCore(ds: DataSet, today: LocalDate): CashflowCore {
     today,
     period,
     nextPayday,
+    nominalPayday,
     horizonEndExclusive: forecast.endExclusive,
     input,
     currentBalance: current.total,
@@ -293,6 +330,7 @@ export async function buildCashflowVM(
     historyRange: rangeVM(ds, filter.elapsed, today),
     historyNav: filterNav(ds, filter),
     nextPayday: core.nextPayday,
+    paydayShiftedFrom: paydayShiftedFrom(core),
     daysUntilPayday: diffDays(today, core.nextPayday),
     horizonEndExclusive: core.horizonEndExclusive,
     liquidAccounts: ds.accounts

@@ -54,6 +54,8 @@ export interface CoreData {
     /** D18. */
     currency: s.SettingsRow["currency"];
     moneyEpoch: number;
+    /** #33: ngày tiền lương về lùi về ngày làm việc trước. */
+    paydayEarly: boolean;
     onboardingCompleted: boolean;
     createdAt: number | null;
   };
@@ -150,6 +152,7 @@ export async function loadCore(ex: Executor, today: LocalDate): Promise<CoreData
     forecastExtraDays: row?.forecastExtraDays ?? DEFAULT_SETTINGS.forecastExtraDays,
     currency: row?.currency ?? DEFAULT_SETTINGS.currency,
     moneyEpoch: row?.moneyEpoch ?? DEFAULT_SETTINGS.moneyEpoch,
+    paydayEarly: row?.paydayEarly ?? DEFAULT_SETTINGS.paydayEarly,
     onboardingCompleted: row?.onboardingCompleted ?? false,
     createdAt: row?.createdAt ?? null,
   };
