@@ -2,11 +2,12 @@
 
 import { useMoney } from "@/components/providers/currency-provider";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { Clock, Ellipsis, LogOut, Plus } from "lucide-react";
+import { Ellipsis, LogOut, Plus } from "lucide-react";
 import {
   SPENDING_GROUPS,
   SPENDING_GROUP_LABELS,
@@ -15,6 +16,7 @@ import {
   type CategoryResult,
   type CategorySettingsVM,
   type CreateCategoryInput,
+  type GoalRef,
   type Result,
   type RolloverPolicy,
   type SettingsVM,
@@ -54,6 +56,7 @@ import { authClient } from "@/lib/auth-client";
 import { fmtDateFull } from "@/lib/ui/format";
 import { ROLLOVER_UI } from "@/lib/ui/labels";
 import { cn } from "@/lib/utils";
+import { ApproxVndSettings } from "./approx-vnd-settings";
 import { CurrencySection, type ChangeCurrencyAction } from "./currency-section";
 
 export interface SettingsActions {
@@ -195,11 +198,14 @@ function ScheduleForm({ vm, actions }: { vm: SettingsVM; actions: SettingsAction
 function CategoryForm({
   initial,
   actions,
+  goals,
   onDone,
   onCancel,
 }: {
   initial?: CategorySettingsVM;
   actions: SettingsActions;
+  /** Quỹ mục tiêu đang dùng (chính sách "Chuyển vào quỹ mục tiêu"). */
+  goals: GoalRef[];
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -210,6 +216,12 @@ function CategoryForm({
   const [kind, setKind] = useState<CategoryKind>(initial?.kind ?? "expense");
   const [group, setGroup] = useState<SpendingGroup | "">(initial?.spendingGroup ?? "flexible");
   const [policy, setPolicy] = useState<RolloverPolicy>(initial?.rolloverPolicy ?? "carry");
+  const [goalId, setGoalId] = useState(initial?.rolloverGoal?.id ?? "");
+  // Quỹ đang gắn có thể đã lưu trữ: vẫn hiện trong danh sách để không mất lựa chọn.
+  const goalOptions =
+    initial?.rolloverGoal && !goals.some((g) => g.id === initial.rolloverGoal?.id)
+      ? [...goals, initial.rolloverGoal]
+      : goals;
   const [limit, setLimit] = useState(
     initial?.defaultLimit != null ? String(initial.defaultLimit) : "",
   );
@@ -221,6 +233,8 @@ function CategoryForm({
     const v: FieldErrors = {};
     if (!name.trim()) v.name = ["Nhập tên danh mục."];
     if (kind === "expense" && !group) v.spendingGroup = ["Chọn nhóm chi tiêu."];
+    if (kind === "expense" && policy === "to_goal" && !goalId)
+      v.rolloverGoalId = ["Chọn quỹ mục tiêu nhận phần dư."];
     if (kind === "expense" && limit.trim() && money.error(limit, { allowZero: true }))
       v.defaultLimit = [`Nhập hạn mức là số nguyên ${money.unitWord} từ 0 trở lên.`];
     setErrors(v);
@@ -235,6 +249,7 @@ function CategoryForm({
               ? {
                   spendingGroup: (group || undefined) as SpendingGroup | undefined,
                   rolloverPolicy: policy,
+                  rolloverGoalId: policy === "to_goal" ? goalId : null,
                 }
               : {}),
             defaultLimit,
@@ -245,6 +260,7 @@ function CategoryForm({
             kind,
             spendingGroup: kind === "expense" ? (group as SpendingGroup) : null,
             rolloverPolicy: kind === "expense" ? policy : "carry",
+            ...(kind === "expense" && policy === "to_goal" ? { rolloverGoalId: goalId } : {}),
             defaultLimit,
           }),
     );
@@ -315,14 +331,16 @@ function CategoryForm({
                   key={pol}
                   className={cn(
                     "flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm",
-                    pol === "to_goal" ? "cursor-not-allowed opacity-70" : "cursor-pointer",
+                    pol === "to_goal" && goalOptions.length === 0
+                      ? "cursor-not-allowed opacity-70"
+                      : "cursor-pointer",
                     policy === pol ? "border-primary bg-accent" : "border-input bg-card",
                   )}
                 >
                   <input
                     type="radio"
                     name="rollover"
-                    disabled={pol === "to_goal"}
+                    disabled={pol === "to_goal" && goalOptions.length === 0}
                     checked={policy === pol}
                     onChange={() => setPolicy(pol)}
                     className="size-4 accent-[var(--primary)]"
@@ -331,10 +349,33 @@ function CategoryForm({
                 </label>
               ))}
             </div>
-            <p className="mt-1.5 type-caption font-medium text-muted-foreground">
-              Khi Quỹ mục tiêu mở ở Đợt 2, bạn có thể chuyển phần dư của danh mục vào quỹ.
-            </p>
+            {goalOptions.length === 0 ? (
+              <p className="mt-1.5 type-caption font-medium text-muted-foreground">
+                Tạo quỹ ở trang{" "}
+                <Link
+                  href="/quy-muc-tieu"
+                  className="text-primary underline-offset-4 hover:underline"
+                >
+                  Quỹ mục tiêu
+                </Link>{" "}
+                để chuyển phần dư của danh mục vào quỹ.
+              </p>
+            ) : null}
           </fieldset>
+          {policy === "to_goal" ? (
+            <Field label="Quỹ nhận phần dư" error={firstError(all, "rolloverGoalId")}>
+              {(p) => (
+                <NativeSelect {...p} value={goalId} onChange={(e) => setGoalId(e.target.value)}>
+                  <option value="">Chọn quỹ</option>
+                  {goalOptions.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              )}
+            </Field>
+          ) : null}
         </>
       ) : null}
       <FormError message={form.formError} />
@@ -399,7 +440,16 @@ function ThemePicker() {
 }
 
 /** Trang Cài đặt (design-spec mục 8). */
-export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: SettingsActions }) {
+export function SettingsView({
+  vm,
+  actions,
+  goals = [],
+}: {
+  vm: SettingsVM;
+  actions: SettingsActions;
+  /** Quỹ mục tiêu đang dùng, cho chính sách phần dư "Chuyển vào quỹ mục tiêu". */
+  goals?: GoalRef[];
+}) {
   const money = useMoney();
   const router = useRouter();
   const [editing, setEditing] = useState<CategorySettingsVM | "new" | null>(null);
@@ -449,7 +499,11 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
       </th>
       <td className="px-4 py-1">{c.kind === "expense" ? "Chi" : "Thu"}</td>
       <td className="px-4 py-1 text-muted-foreground">
-        {c.kind === "expense" ? ROLLOVER_UI[c.rolloverPolicy] : "—"}
+        {c.kind === "expense"
+          ? c.rolloverPolicy === "to_goal" && c.rolloverGoal
+            ? `${ROLLOVER_UI.to_goal}: ${c.rolloverGoal.name}`
+            : ROLLOVER_UI[c.rolloverPolicy]
+          : "—"}
       </td>
       <td className="num px-4 py-1 text-right">
         {c.defaultLimit != null ? money.format(c.defaultLimit) : "—"}
@@ -537,21 +591,22 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
           history={vm.currencyChanges}
           budgetMode={vm.settings.budgetMode}
         />
+        <ApproxVndSettings history={vm.currencyChanges} />
       </section>
 
       <section className={section} aria-labelledby="du-lieu">
         <h2 id="du-lieu" className={h2}>
           Dữ liệu
         </h2>
-        <p className="flex flex-wrap items-center gap-2 text-sm">
-          <strong>Sao lưu và khôi phục</strong>
-          <Badge variant="secondary" className="gap-1">
-            <Clock aria-hidden="true" className="size-3" />
-            Sắp có
-          </Badge>
-        </p>
         <p className="text-sm text-muted-foreground">
-          Tải bản sao dữ liệu và xem trước khi khôi phục ở Đợt 3.
+          Tải bản sao dữ liệu, khôi phục từ tệp (có xem trước) và xuất CSV ở{" "}
+          <Link
+            href="/cai-dat/sao-luu"
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Sao lưu và khôi phục
+          </Link>
+          .
         </p>
       </section>
 
@@ -589,6 +644,7 @@ export function SettingsView({ vm, actions }: { vm: SettingsVM; actions: Setting
               key={formKey}
               initial={editing === "new" ? undefined : editing}
               actions={actions}
+              goals={goals}
               onCancel={() => setEditing(null)}
               onDone={() => {
                 toast.success("Đã lưu danh mục.");

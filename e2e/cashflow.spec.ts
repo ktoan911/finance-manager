@@ -9,15 +9,21 @@ test.beforeEach(async ({ page }) => {
   await loginAsOwner(page);
 });
 
-test("Dòng tiền: ba chỉ số, chọn ngày, dòng cấu thành, kế hoạch", async ({ page }) => {
+test("Dòng tiền: biểu đồ trước, hàng số nhỏ, chọn ngày, dòng cấu thành, kế hoạch", async ({
+  page,
+}) => {
   await page.goto("/dong-tien");
   await expect(page.getByRole("heading", { level: 1, name: "Dòng tiền" })).toBeVisible();
+  // UX #25: không còn ba thẻ số lớn ở đầu; biểu đồ đứng trước hàng số nhỏ.
+  const chartTop = (await page.getByTestId("forecast-chart").boundingBox())?.y ?? 0;
+  const summaryTop = (await page.getByTestId("cf-summary").boundingBox())?.y ?? 0;
+  expect(chartTop).toBeLessThan(summaryTop);
   await expect(page.getByTestId("cf-balance")).toContainText("Số dư hiện tại");
   await expect(page.getByTestId("cf-available")).toContainText("Còn tiêu được đến kỳ lương");
-  const projected = page.getByTestId("cf-projected");
-  const before = await projected.textContent();
-  await projected.getByRole("button", { name: "Ngày sau" }).click();
-  await expect(projected).not.toHaveText(before ?? "");
+  const day = page.getByTestId("selected-day");
+  const before = await day.textContent();
+  await page.getByRole("button", { name: "Ngày sau" }).click();
+  await expect(day).not.toHaveText(before ?? "");
   await expect(page.getByTestId("components-table")).toContainText("Tổng còn tiêu được");
   await expectNoSeriousA11yViolations(page);
 

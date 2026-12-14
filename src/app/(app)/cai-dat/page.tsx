@@ -6,6 +6,7 @@ import { archiveCategory, createCategory, updateCategory } from "@/server/action
 import { setOwnerPassword } from "@/server/actions/password";
 import { changeCurrency, updateSettings } from "@/server/actions/settings";
 import { requireOwner } from "@/server/auth/require-owner";
+import { getGoalsList } from "@/server/queries/goals";
 import { getPasswordStatus } from "@/server/queries/password";
 import { getSettings } from "@/server/queries/settings";
 
@@ -14,11 +15,16 @@ export const metadata: Metadata = { title: "Cài đặt" };
 
 export default async function SettingsPage() {
   await requireOwner();
-  const [vm, passwordStatus] = await Promise.all([getSettings(), getPasswordStatus()]);
+  const [vm, passwordStatus, goals] = await Promise.all([
+    getSettings(),
+    getPasswordStatus(),
+    getGoalsList({ filter: "active" }),
+  ]);
   return (
     <div className="flex flex-col gap-5">
       <SettingsView
         vm={vm}
+        goals={goals.goals.map((g) => ({ id: g.id, name: g.name }))}
         actions={{
           updateSettings,
           createCategory,

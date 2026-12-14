@@ -5,15 +5,21 @@ import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeftRight, CalendarClock, History, LockKeyhole } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, Ellipsis, History, LockKeyhole } from "lucide-react";
 import type { BudgetPeriodVM } from "@/contracts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/shell/page-header";
 import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { Notice } from "@/components/states/notice";
 import { transactionsHref } from "@/lib/ui/drilldown";
-import { fmtRange } from "@/lib/ui/format";
+import { fmtDate, fmtRange } from "@/lib/ui/format";
 import type { BudgetActions } from "./budget-actions";
 import {
   AdjustBudgetDialog,
@@ -29,6 +35,7 @@ import {
   HistoryDialog,
   ReviewFlagBanner,
 } from "./budget-panels";
+import { BudgetSummary, daysLeftInPeriod } from "./budget-summary";
 import { BudgetTable, type BudgetRowAction } from "./budget-table";
 import { ClosedSnapshotPanel } from "./closed-snapshot";
 
@@ -40,6 +47,9 @@ type OpenDialog =
   | { kind: "history" }
   | { kind: "close" }
   | null;
+
+/** UX #22: nút "Chốt kỳ" chỉ nổi lên khi còn ≤ 3 ngày hoặc kỳ đã kết thúc; giữa kỳ nằm trong menu. */
+export const CLOSE_SOON_DAYS = 3;
 
 /** Trang Ngân sách (client): bảng, thao tác phân bổ, lịch sử, chốt kỳ, cờ xem lại. */
 export function BudgetView({
@@ -86,6 +96,15 @@ export function BudgetView({
   };
 
   const extraWarnings = vm.warnings.filter((w) => w.code !== "CATEGORY_OVERSPENT");
+  const daysLeft = daysLeftInPeriod(vm.period, vm.today);
+  const canOpenClose = !notCreated && !closed;
+  // Kỳ đã qua (daysLeft null và hôm nay ≥ hết kỳ) hoặc sắp hết → nút nổi; còn lại → menu.
+  const closeProminent =
+    canOpenClose &&
+    (vm.closing.canClose ||
+      vm.today >= vm.period.endExclusive ||
+      (daysLeft !== null && daysLeft <= CLOSE_SOON_DAYS));
+  const closeInMenu = canOpenClose && !closeProminent;
 
   return (
     <div className="flex flex-col gap-5">
@@ -108,7 +127,7 @@ export function BudgetView({
                 Kakeibo
               </Link>
             </Button>
-            {!notCreated && !closed ? (
+            {closeProminent ? (
               <Button
                 type="button"
                 variant="outline"
@@ -128,6 +147,36 @@ export function BudgetView({
               <History aria-hidden="true" />
               Lịch sử
             </Button>
+            {closeInMenu ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Thao tác khác"
+                    data-testid="budget-more"
+                  >
+                    <Ellipsis aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-56">
+                  <DropdownMenuItem
+                    className="min-h-11 flex-col items-start gap-0"
+                    onSelect={() => open({ kind: "close" })}
+                    data-testid="budget-more-close"
+                  >
+                    <span className="flex items-center gap-2">
+                      <LockKeyhole aria-hidden="true" />
+                      Chốt kỳ
+                    </span>
+                    <span className="num type-caption text-muted-foreground">
+                      Chốt được từ {fmtDate(vm.period.endExclusive, vm.today)}
+                    </span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </>
         }
       />
@@ -186,6 +235,7 @@ export function BudgetView({
       {closed && vm.closedSnapshot ? (
         <h2 className="type-block font-[650] lg:type-block-lg">Số liệu sau thay đổi</h2>
       ) : null}
+      <BudgetSummary vm={vm} totals={vm.totals} />
       <BudgetTable
         lines={vm.lines}
         unassigned={vm.unassigned}
@@ -227,15 +277,17 @@ export function BudgetView({
           <Button type="button" variant="outline" onClick={() => open({ kind: "adjust" })}>
             Điều chỉnh hạn mức
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => open({ kind: "close" })}
-            className="sm:hidden"
-          >
-            <LockKeyhole aria-hidden="true" />
-            Chốt kỳ
-          </Button>
+          {closeProminent ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => open({ kind: "close" })}
+              className="sm:hidden"
+            >
+              <LockKeyhole aria-hidden="true" />
+              Chốt kỳ
+            </Button>
+          ) : null}
         </div>
       ) : closed ? (
         <div className="flex flex-wrap gap-2">
@@ -244,11 +296,6 @@ export function BudgetView({
           </Button>
         </div>
       ) : null}
-
-      <p className="type-caption font-medium text-muted-foreground">
-        Hạn mức sau điều chỉnh = Hạn mức cơ bản + điều chỉnh + chuyển vào − chuyển ra + ứng − phải
-        bù + chuyển dư vào − chuyển dư ra. Còn lại = Hạn mức sau điều chỉnh − đã chi.
-      </p>
 
       {dialog?.kind === "transfer" ? (
         <TransferBudgetDialog

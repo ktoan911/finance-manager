@@ -2,6 +2,7 @@ import type { TimeFilterNavVM } from "@/contracts";
 import type { LocalDate } from "@/domain/dates";
 import { fmtDateFull } from "@/lib/ui/format";
 import { Notice } from "./notice";
+import { PartialDataNotice } from "./partial-data-notice";
 
 /**
  * FE-4: "kỳ thiếu dữ liệu" theo `nav.periodHasData` thay vì hiện ¥0 như thể không chi gì.
@@ -22,13 +23,7 @@ export function DataCoverageNotice({ nav }: { nav?: TimeFilterNavVM; today: Loca
       </Notice>
     );
   }
-  return (
-    <Notice tone="info" role="status">
-      <span data-testid="partial-data-notice">
-        Kỳ này có dữ liệu từ {start}. Một số khoản trước ngày này chưa có để tính.
-      </span>
-    </Notice>
-  );
+  return <PartialDataNotice start={start} dismissKey={`partial-data:${nav.dataStartDate ?? ""}`} />;
 }
 
 /** Có dữ liệu cho kỳ so sánh không (để ẩn "Bằng kỳ trước"/"Tăng …" khi thiếu). */

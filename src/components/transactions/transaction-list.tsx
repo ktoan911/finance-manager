@@ -14,7 +14,12 @@ import type {
   TransactionListVM,
   TransactionRowVM,
 } from "@/contracts";
+import type {
+  RestoreDeletedTransactionInput,
+  RestoreDeletedTransactionResult,
+} from "@/contracts/transaction-undo";
 import type { LocalDate, PeriodKind } from "@/domain/dates";
+import { ApproxVnd } from "@/components/common/approx-vnd";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
@@ -46,7 +51,14 @@ export interface TransactionListActions
     TransactionActions,
     Partial<Pick<MatchActions, "findMatchCandidates" | "matchPlannedItem">> {
   deleteTransaction: (input: DeleteTransactionInput) => Promise<Result<DeleteTransactionResult>>;
+  /** D30 · UX #28: hoàn tác ngay sau khi xóa (toast "Hoàn tác"). */
+  restoreDeletedTransaction?: (
+    input: RestoreDeletedTransactionInput,
+  ) => Promise<Result<RestoreDeletedTransactionResult>>;
 }
+
+/** Toast "Đã xóa giao dịch." giữ nút Hoàn tác trong khoảng này. */
+export const UNDO_TOAST_MS = 8_000;
 
 export function describeTransaction(t: TransactionRowVM): string {
   if (t.feeOfTransactionId) return t.note ?? "Phí chuyển";
@@ -184,9 +196,37 @@ export function TransactionList({
     setDeletePending(true);
     setDeleteError(null);
     try {
-      const result = await actions.deleteTransaction({ id: deleting.id });
+      const target = deleting;
+      const result = await actions.deleteTransaction({ id: target.id });
       if (result.ok) {
-        toast.success("Đã xóa giao dịch.");
+        const restore = actions.restoreDeletedTransaction;
+        const deletedAt = result.data.deletedAt;
+        // Giao dịch đã khớp kế hoạch: xóa đã đưa kế hoạch về "dự kiến", hoàn tác sẽ đếm hai lần.
+        if (restore && !target.matchedPlannedItemId) {
+          toast.success("Đã xóa giao dịch.", {
+            duration: UNDO_TOAST_MS,
+            action: {
+              label: "Hoàn tác",
+              onClick: async () => {
+                try {
+                  const r = await restore({ id: target.id, deletedAt });
+                  if (r.ok) {
+                    toast.success("Đã khôi phục giao dịch.");
+                    router.refresh();
+                  } else toast.error(r.error.message || "Chưa hoàn tác được.");
+                } catch {
+                  toast.error("Chưa hoàn tác được. Thử lại nhé.");
+                }
+              },
+            },
+          });
+        } else {
+          toast.success(
+            target.matchedPlannedItemId
+              ? "Đã xóa giao dịch. Kế hoạch đã khớp trở lại trạng thái dự kiến."
+              : "Đã xóa giao dịch.",
+          );
+        }
         setDeleting(null);
         router.refresh();
       } else {
@@ -221,9 +261,10 @@ export function TransactionList({
 
       <p className="text-sm text-muted-foreground" aria-live="polite">
         <span className="num">{vm.pagination.totalItems}</span> giao dịch · Thu{" "}
-        <span className="num font-medium text-foreground">{money.format(vm.totals.income)}</span> ·
-        Chi{" "}
-        <span className="num font-medium text-foreground">{money.format(vm.totals.spending)}</span>
+        <span className="num font-medium text-foreground">{money.format(vm.totals.income)}</span>{" "}
+        <ApproxVnd value={vm.totals.income} testId="approx-vnd-income" /> · Chi{" "}
+        <span className="num font-medium text-foreground">{money.format(vm.totals.spending)}</span>{" "}
+        <ApproxVnd value={vm.totals.spending} testId="approx-vnd-spending" />
       </p>
 
       {vm.items.length === 0 ? (
