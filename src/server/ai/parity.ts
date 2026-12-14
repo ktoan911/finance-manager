@@ -63,10 +63,9 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "loans.settleLoan": P("settleLoan"),
   "loans.updateLoan": P("updateLoan"),
   "loans.archiveLoan": P("archiveLoan"),
-  // Tạm qua form điền sẵn; ai-lean thêm propose_loan cho ba thao tác này.
-  "loans.writeOffLoan": F("loans"),
-  "loans.deleteLoan": F("loans"),
-  "loans.restoreLoan": F("loans"),
+  "loans.writeOffLoan": P("writeOffLoan"),
+  "loans.deleteLoan": P("deleteLoan"),
+  "loans.restoreLoan": P("restoreLoan"),
   "advisor.ensureMonthlyReview": {
     via: "excluded",
     reason: "Tự chạy khi mở app ở kỳ mới, không phải thao tác của người dùng",

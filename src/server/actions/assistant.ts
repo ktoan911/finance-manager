@@ -64,9 +64,12 @@ import { transferBetweenJars, undoJarTransfer } from "@/server/actions/jars";
 import {
   archiveLoan,
   createLoan,
+  deleteLoan,
   recordLoanPayment,
+  restoreLoan,
   settleLoan,
   updateLoan,
+  writeOffLoan,
 } from "@/server/actions/loans";
 import { runAssistant } from "@/server/ai/assistant";
 import { AiProviderError } from "@/server/ai/chat";
@@ -181,6 +184,9 @@ const HREF: Record<ProposalKind, string> = {
   settleLoan: "/vay-no",
   updateLoan: "/vay-no",
   archiveLoan: "/vay-no",
+  writeOffLoan: "/vay-no",
+  deleteLoan: "/vay-no",
+  restoreLoan: "/vay-no",
 };
 
 const DONE: Record<ProposalKind, string> = {
@@ -226,6 +232,9 @@ const DONE: Record<ProposalKind, string> = {
   settleLoan: "Đã tất toán khoản vay/nợ.",
   updateLoan: "Đã sửa khoản vay/nợ.",
   archiveLoan: "Đã lưu trữ khoản vay/nợ.",
+  writeOffLoan: "Đã xóa nợ phần còn lại.",
+  deleteLoan: "Đã xóa khoản nhập nhầm.",
+  restoreLoan: "Đã khôi phục khoản vay/nợ.",
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- input được action đích kiểm lại bằng Zod */
@@ -321,6 +330,12 @@ function dispatch(
       return updateLoan(plain);
     case "archiveLoan":
       return archiveLoan(plain);
+    case "writeOffLoan":
+      return writeOffLoan(withKey);
+    case "deleteLoan":
+      return deleteLoan(plain);
+    case "restoreLoan":
+      return restoreLoan(plain);
   }
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -349,11 +364,14 @@ export async function executeAssistantProposal(
       }
       return result;
     }
-    // D29: mã chuyển (= khóa idempotency của thẻ) để trợ lý hoàn tác được ở lượt sau.
+    // D29: mã chuyển (= khóa idempotency của thẻ) để trợ lý hoàn tác được ở lượt sau; D27.9:
+    // xóa khoản nhập nhầm kèm mã khoản để khôi phục (propose_loan restore).
     const message =
       kind === "transferBetweenJars"
         ? `${DONE[kind]} Mã chuyển (để hoàn tác): ${idempotencyKey}.`
-        : DONE[kind];
+        : kind === "deleteLoan"
+          ? `${DONE[kind]} Mã khoản (để khôi phục): ${String(payload.id)}.`
+          : DONE[kind];
     return ok({ kind, message, href: HREF[kind] });
   } catch (error) {
     return toErr(error);

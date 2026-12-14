@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { Handshake, Plus } from "lucide-react";
 import {
@@ -22,23 +22,45 @@ import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
+import { prefillInt, useAiPrefill, type AiPrefill } from "@/hooks/use-ai-prefill";
 import {
   LoanDeleteDialog,
   LoanFormPanel,
   LoanPaymentPanel,
   LoanWriteOffDialog,
   type LoanActions,
+  type LoanPrefill,
 } from "./loan-forms";
 
 type Panel =
-  | { kind: "create"; direction: "lent" | "borrowed" }
+  | { kind: "create"; direction: "lent" | "borrowed"; prefill?: LoanPrefill }
   | { kind: "edit"; loan: LoanVM }
-  | { kind: "pay"; loan: LoanVM; mode: "partial" | "settle" }
+  | { kind: "pay"; loan: LoanVM; mode: "partial" | "settle"; prefill?: LoanPrefill }
   | { kind: "writeoff"; loan: LoanVM }
   | { kind: "delete"; loan: LoanVM }
   | null;
 
 const detailHref = (id: string) => `/vay-no?khoan=${encodeURIComponent(id)}`;
+
+const AI_FORMS = ["loan", "loan_pay"] as const;
+const truthy = (v: string | undefined) => v === "1" || v === "true";
+const norm = (v: string) => v.normalize("NFKC").trim().toLowerCase();
+
+/** Query điền sẵn (chuỗi) → giá trị ban đầu của form. */
+function toLoanPrefill(p: AiPrefill): LoanPrefill {
+  return {
+    person: p.person ?? p.counterpartyName,
+    org: truthy(p.org),
+    label: p.label,
+    amount: prefillInt(p.amount),
+    date: p.date ?? p.startDate,
+    accountId: p.accountId,
+    dueDate: p.dueDate,
+    opening: truthy(p.opening),
+    interest: prefillInt(p.interest),
+    note: p.note,
+  };
+}
 
 function dueText(d: LoanDueVM, today: LocalDate, format: (n: number) => string) {
   const inst = d.installmentNo ? ` · kỳ ${d.installmentNo}` : "";
@@ -65,6 +87,34 @@ export function LoansView({
   const shown = filter === "open" ? open : closed;
   const byId = new Map(vm.loans.map((l) => [l.id, l]));
   const noAccounts = vm.accounts.length === 0;
+
+  // Thẻ "Mở form" của trợ lý: tạo khoản (form=loan) hoặc ghi trả (form=loan_pay, id hoặc person).
+  const onAiPrefill = useCallback(
+    (p: AiPrefill) => {
+      const prefill = toLoanPrefill(p);
+      if (p.form === "loan") {
+        setPanel({
+          kind: "create",
+          direction: p.direction === "borrowed" ? "borrowed" : "lent",
+          prefill,
+        });
+        return;
+      }
+      const candidates = vm.loans.filter((l) => l.status === "open" && !l.archived);
+      const loan =
+        candidates.find((l) => l.id === (p.id ?? p.loanId)) ??
+        (prefill.person
+          ? candidates.find((l) => norm(l.counterparty.name) === norm(prefill.person!))
+          : undefined);
+      if (!loan) {
+        toast.error("Không tìm thấy khoản đang mở để ghi trả.");
+        return;
+      }
+      setPanel({ kind: "pay", loan, mode: truthy(p.settle) ? "settle" : "partial", prefill });
+    },
+    [vm.loans],
+  );
+  useAiPrefill(AI_FORMS, onAiPrefill);
 
   const archive = async (loan: LoanVM, archived: boolean) => {
     const r = await actions.archiveLoan({ id: loan.id, archived });
@@ -254,6 +304,7 @@ export function LoansView({
           onOpenChange={(o) => (o ? null : setPanel(null))}
           loan={panel.kind === "edit" ? panel.loan : null}
           initialDirection={panel.kind === "create" ? panel.direction : undefined}
+          prefill={panel.kind === "create" ? panel.prefill : undefined}
           accounts={vm.accounts}
           people={vm.people}
           today={today}
@@ -267,6 +318,7 @@ export function LoansView({
           onOpenChange={(o) => (o ? null : setPanel(null))}
           loan={panel.loan}
           mode={panel.mode}
+          prefill={panel.prefill}
           accounts={vm.accounts}
           today={today}
           actions={actions}

@@ -88,6 +88,9 @@ export const PROPOSAL_KINDS = [
   "settleLoan",
   "updateLoan",
   "archiveLoan",
+  "writeOffLoan",
+  "deleteLoan",
+  "restoreLoan",
 ] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 

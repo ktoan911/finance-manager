@@ -38,9 +38,12 @@ import {
 import {
   archiveLoan,
   createLoan,
+  deleteLoan,
   recordLoanPayment,
+  restoreLoan,
   settleLoan,
   updateLoan,
+  writeOffLoan,
 } from "./write-tools-loans";
 import {
   adjustBudget,
@@ -774,7 +777,7 @@ export const WRITE_TOOLS: WriteTool[] = [
     description:
       "Lịch định kỳ (id từ lookup). create: frequency kind monthly(dayOfMonth)|weekly(weekday " +
       "1-7)|yearly(month,dayOfMonth)|payday. pause/resume từ date; end: endDate; skip/modify_once: " +
-      "date = ngày gốc, modify_once đổi newDate/amount/accountId/note.",
+      "date = ngày gốc.",
     parameters: {
       type: "object",
       properties: {
@@ -808,7 +811,7 @@ export const WRITE_TOOLS: WriteTool[] = [
     name: "propose_plan_item",
     description:
       "Khoản kế hoạch dòng tiền. update/cancel: id từ get_cashflow; match: khớp id với " +
-      "transactionId (remainder khi thực tế ít hơn).",
+      "transactionId.",
     parameters: {
       type: "object",
       properties: {
@@ -909,12 +912,21 @@ export const WRITE_TOOLS: WriteTool[] = [
     kind: "write",
     name: "propose_loan",
     description:
-      "Vay/nợ (lent: cho mượn, borrowed: mình vay). opening: khoản có từ trước. pay: đã trả " +
-      "amount; settle: trả hết. Khoản: id hoặc person.",
+      "Vay/nợ (lent: cho mượn, borrowed: mình vay; opening: có từ trước). pay; settle: trả hết; " +
+      "write_off: không đòi được/được miễn; delete: nhập nhầm. Khoản: id/person.",
     parameters: {
       type: "object",
       properties: {
-        action: action(["create", "pay", "settle", "update", "archive"]),
+        action: action([
+          "create",
+          "pay",
+          "settle",
+          "update",
+          "archive",
+          "write_off",
+          "delete",
+          "restore",
+        ]),
         id: S,
         direction: { type: "string", enum: ["lent", "borrowed"] },
         person: S,
@@ -935,6 +947,9 @@ export const WRITE_TOOLS: WriteTool[] = [
       settle: { proposalKind: "settleLoan", propose: settleLoan },
       update: { proposalKind: "updateLoan", propose: updateLoan },
       archive: { proposalKind: "archiveLoan", propose: archiveLoan },
+      write_off: { proposalKind: "writeOffLoan", propose: writeOffLoan },
+      delete: { proposalKind: "deleteLoan", propose: deleteLoan },
+      restore: { proposalKind: "restoreLoan", propose: restoreLoan },
     },
   },
 ];

@@ -1282,4 +1282,93 @@ describe("D27 qua trợ lý: vay và nợ", () => {
     expect(pay.data.proposals[0]!.title).toBe("Trả Bình ¥3.000");
     expect(pay.data.proposals[0]!.details[1]).toContain("Bạn còn nợ Bình");
   });
+
+  it("xóa nợ khó đòi (khoản lỗ) / được miễn nợ (khoản thu), thẻ nói rõ bản chất", async () => {
+    const lent = await propose({
+      action: "create",
+      direction: "lent",
+      person: "Cường",
+      amount: 9_000,
+      accountId: FX.accounts.cash,
+    });
+    expect((await confirm(lent.data.proposals[0]!)).ok).toBe(true);
+    const wo = await propose({ action: "write_off", person: "Cường" });
+    const [card] = wo.data.proposals;
+    expect(card).toMatchObject({ kind: "writeOffLoan", title: "Xóa nợ khó đòi: Cường · ¥9.000" });
+    expect(card!.details[0]).toContain("LỖ ¥9.000");
+    expect(card!.details[0]).toContain("Nợ khó đòi");
+    expect(card!.details[1]).toContain("Không có tiền thật");
+    expect((await confirm(card!)).ok).toBe(true);
+    expect((await loans()).totals.owedToMe).toBe(0);
+
+    const borrowed = await propose({
+      action: "create",
+      direction: "borrowed",
+      person: "Dũng",
+      amount: 4_000,
+      accountId: FX.accounts.bank,
+    });
+    expect((await confirm(borrowed.data.proposals[0]!)).ok).toBe(true);
+    const forgiven = await propose({ action: "write_off", person: "Dũng" });
+    expect(forgiven.data.proposals[0]).toMatchObject({ title: "Được Dũng miễn nợ ¥4.000" });
+    expect(forgiven.data.proposals[0]!.details[0]).toContain("THU ¥4.000");
+    expect(forgiven.data.proposals[0]!.details[0]).toContain("Được miễn nợ");
+    expect((await confirm(forgiven.data.proposals[0]!)).ok).toBe(true);
+    expect((await loans()).totals.iOwe).toBe(0);
+  });
+
+  it("xóa khoản nhập nhầm (chưa trả) rồi khôi phục bằng mã khoản trong ghi chú kết quả", async () => {
+    const created = await propose({
+      action: "create",
+      direction: "lent",
+      person: "Em",
+      amount: 7_000,
+      accountId: FX.accounts.cash,
+    });
+    expect((await confirm(created.data.proposals[0]!)).ok).toBe(true);
+    const del = await propose({ action: "delete", person: "Em" });
+    expect(del.data.proposals[0]).toMatchObject({ kind: "deleteLoan" });
+    const loanId = String(del.data.proposals[0]!.input.id);
+    const done = await confirm(del.data.proposals[0]!);
+    expect(done).toMatchObject({ ok: true, data: { message: expect.stringContaining(loanId) } });
+    expect((await loans()).totals.owedToMe).toBe(0);
+
+    const restore = await propose({ action: "restore", id: loanId });
+    expect(restore.data.proposals[0]).toMatchObject({ kind: "restoreLoan", input: { id: loanId } });
+    expect((await confirm(restore.data.proposals[0]!)).ok).toBe(true);
+    expect((await loans()).totals.owedToMe).toBe(7_000);
+
+    // Đã có lần trả → không xóa được, gợi ý write_off/settle.
+    expect(
+      (
+        await confirm(
+          (await propose({ action: "pay", person: "Em", amount: 1_000 })).data.proposals[0]!,
+        )
+      ).ok,
+    ).toBe(true);
+    const blocked = await propose({ action: "delete", person: "Em" });
+    expect(blocked.data.proposals).toHaveLength(0);
+    expect(blocked.toolResult).toMatchObject({ error: expect.stringContaining("write_off") });
+  });
+
+  it("open_form loan / loan_pay dẫn tới /vay-no với query điền sẵn", async () => {
+    state.requests = [];
+    state.script = [
+      toolTurn(
+        call("f1", "open_form", {
+          form: "loan",
+          prefill: { direction: "lent", person: "An", amount: 20_000, accountId: FX.accounts.cash },
+        }),
+        call("f2", "open_form", { form: "loan_pay", prefill: { person: "An", amount: 5_000 } }),
+      ),
+      textTurn("Mở form."),
+    ];
+    const res = await ask("mở form vay");
+    if (!res.ok) throw new Error(res.error.message);
+    const hrefs = (res.data.forms ?? []).map((f) => f.href);
+    expect(hrefs[0]).toMatch(
+      /^\/vay-no\?ai=1&form=loan&direction=lent&person=An&amount=20000&accountId=/,
+    );
+    expect(hrefs[1]).toBe("/vay-no?ai=1&form=loan_pay&person=An&amount=5000");
+  });
 });

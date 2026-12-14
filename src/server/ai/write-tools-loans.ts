@@ -2,9 +2,12 @@ import "server-only";
 import {
   archiveLoanInputSchema,
   createLoanInputSchema,
+  deleteLoanInputSchema,
   recordLoanPaymentInputSchema,
+  restoreLoanInputSchema,
   settleLoanInputSchema,
   updateLoanInputSchema,
+  writeOffLoanInputSchema,
   type LoanDirection,
   type LoanVM,
 } from "@/contracts/loans";
@@ -225,6 +228,74 @@ export const archiveLoan: ProposeFn = async (args) => {
     kind: "archiveLoan",
     title: `Lưu trữ khoản: ${loan.label}`,
     details: ["Đã trả hết; khoản ẩn khỏi danh sách, vẫn xem lại được."],
+    input,
+  };
+};
+
+/**
+ * D27.8: xóa nợ phần còn lại. Giải thích rõ trên thẻ: cho vay không đòi được = khoản LỖ (chi,
+ * danh mục "Nợ khó đòi"); đang nợ được miễn = khoản THU (danh mục "Được miễn nợ"). Không có tiền
+ * thật đi ra/vào tài khoản nào.
+ */
+export const writeOffLoan: ProposeFn = async (args, ctx) => {
+  const loan = await findLoan(args);
+  const date = optStr(args.date) ?? ctx.today;
+  const input = check(
+    writeOffLoanInputSchema,
+    {
+      moneyEpoch: ctx.moneyEpoch,
+      loanId: loan.id,
+      date,
+      categoryId: null,
+      note: optStr(args.note) ?? "",
+    },
+    true,
+  );
+  const who = loan.counterparty.name;
+  const amount = money(ctx, loan.outstanding);
+  const lent = loan.direction === "lent";
+  return {
+    kind: "writeOffLoan",
+    title: lent ? `Xóa nợ khó đòi: ${who} · ${amount}` : `Được ${who} miễn nợ ${amount}`,
+    details: [
+      lent
+        ? `Ghi khoản LỖ ${amount} (chi, danh mục "Nợ khó đòi") ngày ${date}; báo cáo chi tiêu sẽ thấy khoản này.`
+        : `Ghi khoản THU ${amount} (danh mục "Được miễn nợ") ngày ${date}.`,
+      "Không có tiền thật đi ra hay vào tài khoản nào; chỉ đưa số còn lại về 0.",
+      outstandingLine(ctx, loan, 0),
+    ],
+    input,
+  };
+};
+
+/** D27.9: xóa khoản nhập nhầm (chưa có lần trả/xóa nợ); hoàn tác bằng restore với mã khoản. */
+export const deleteLoan: ProposeFn = async (args, ctx) => {
+  const loan = await findLoan(args, { settled: true });
+  if (loan.repaid > 0 || loan.writtenOff > 0)
+    throw new ToolArgumentError(
+      "Khoản đã có lần trả hoặc xóa nợ, không xóa được; dùng settle, write_off hoặc archive",
+    );
+  const input = check(deleteLoanInputSchema, { id: loan.id }, false);
+  return {
+    kind: "deleteLoan",
+    title: `Xóa khoản nhập nhầm: ${loan.label}`,
+    details: [
+      `Xóa khoản ${money(ctx, loan.principal)} và giao dịch đưa/nhận tiền vay; số dư tài khoản thật trở lại như trước.`,
+      "Hoàn tác được: hỏi trợ lý khôi phục khoản này.",
+    ],
+    input,
+  };
+};
+
+export const restoreLoan: ProposeFn = async (args) => {
+  const input = check(restoreLoanInputSchema, { id: str(args.id, "id (mã khoản đã xóa)") }, false);
+  return {
+    kind: "restoreLoan",
+    title: "Khôi phục khoản vay/nợ đã xóa",
+    details: [
+      `Mã khoản ${String(input.id)}`,
+      "Khôi phục khoản và đúng các giao dịch đã xóa cùng lúc.",
+    ],
     input,
   };
 };

@@ -132,7 +132,7 @@ describe("D24a: bộ công cụ gọn", () => {
     // token; system (fixture) ≈ 534 token; tổng ≈ 2.350 (mục tiêu 2.100–2.400).
     // Parity UX #14 + D25b/D29 (kế hoạch tháng, nhật ký AI, tự động, chuyển hũ): tools ≈ 2.680
     // token; system ≈ 523 token; tổng ≈ 3.200 (trần thống nhất ~3.300).
-    // Vay & nợ (D27: propose_loan, lookup loans), rút gọn mô tả khác: tools ≈ 2.773 token, tổng ≈ 3.296.
+    // Vay & nợ (D27: propose_loan, lookup loans), rút gọn mô tả khác: tools ≈ 2.776 token, tổng ≈ 3.299.
     expect(tools.length).toBeLessThanOrEqual(11_400);
     // Thêm dòng "nêu nguồn tiết kiệm theo savingsSources": system (fixture) ≈ 576 token, tổng ≈ 2.392.
     expect(system.length).toBeLessThanOrEqual(2_100);

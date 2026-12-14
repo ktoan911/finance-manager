@@ -74,6 +74,25 @@ function FormFooter({
 }
 
 /** Tạo khoản (cho vay / đang nợ) hoặc sửa thông tin một khoản (không sửa số tiền). */
+/**
+ * Điền sẵn từ thẻ "Mở form" của trợ lý (`/vay-no?ai=1&form=loan…`, hook `useAiPrefill`). Chỉ là
+ * giá trị ban đầu: người dùng vẫn xem và bấm Lưu.
+ */
+export interface LoanPrefill {
+  person?: string;
+  org?: boolean;
+  label?: string;
+  amount?: number;
+  date?: string;
+  accountId?: string;
+  dueDate?: string;
+  opening?: boolean;
+  interest?: number;
+  note?: string;
+}
+
+const isDate = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
 export function LoanFormPanel({
   open,
   onOpenChange,
@@ -83,6 +102,7 @@ export function LoanFormPanel({
   people,
   today,
   actions,
+  prefill,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -92,34 +112,58 @@ export function LoanFormPanel({
   people: PersonRef[];
   today: LocalDate;
   actions: Pick<LoanActions, "createLoan" | "updateLoan">;
+  /** Chỉ dùng khi tạo mới (`loan = null`). */
+  prefill?: LoanPrefill;
 }) {
+  const fill = loan ? undefined : prefill;
+  const fillPerson = fill?.person?.trim()
+    ? people.find(
+        (p) =>
+          p.name.normalize("NFKC").toLowerCase() ===
+          fill.person!.normalize("NFKC").trim().toLowerCase(),
+      )
+    : undefined;
+  const fillAccount = accounts.find((a) => a.id === fill?.accountId)?.id;
   const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const ref = useRef<HTMLFormElement>(null);
   const [direction, setDirection] = useState<LoanDirection>(loan?.direction ?? initialDirection);
-  const [kind, setKind] = useState<LoanCounterpartyKind>(loan?.counterparty.kind ?? "person");
+  const [kind, setKind] = useState<LoanCounterpartyKind>(
+    loan?.counterparty.kind ?? (fill?.org ? "organization" : "person"),
+  );
   const [personId, setPersonId] = useState<string>(
-    loan?.counterparty.person?.id ?? people[0]?.id ?? NEW_PERSON,
+    loan?.counterparty.person?.id ??
+      (fill?.person?.trim() ? (fillPerson?.id ?? NEW_PERSON) : (people[0]?.id ?? NEW_PERSON)),
   );
   const [name, setName] = useState(
-    loan?.counterparty.kind === "organization" ? loan.counterparty.name : "",
+    loan?.counterparty.kind === "organization"
+      ? loan.counterparty.name
+      : fill?.person && !fillPerson
+        ? fill.person.trim()
+        : "",
   );
-  const [label, setLabel] = useState(loan?.label ?? "");
-  const [amount, setAmount] = useState("");
-  const [startDate, setStartDate] = useState<string>(loan?.startDate ?? today);
-  const [accountId, setAccountId] = useState(loan?.account.id ?? accounts[0]?.id ?? "");
-  const [existing, setExisting] = useState(false);
+  const [label, setLabel] = useState(loan?.label ?? fill?.label ?? "");
+  const [amount, setAmount] = useState(fill?.amount ? String(fill.amount) : "");
+  const [startDate, setStartDate] = useState<string>(
+    loan?.startDate ?? (isDate(fill?.date) ? fill.date : today),
+  );
+  const [accountId, setAccountId] = useState(
+    loan?.account.id ?? fillAccount ?? accounts[0]?.id ?? "",
+  );
+  const [existing, setExisting] = useState(fill?.opening === true);
   const [schedule, setSchedule] = useState<Schedule>(
-    loan?.installment ? "installment" : loan?.dueDate ? "single" : "none",
+    loan?.installment ? "installment" : loan?.dueDate || isDate(fill?.dueDate) ? "single" : "none",
   );
-  const [dueDate, setDueDate] = useState<string>(loan?.dueDate ?? "");
+  const [dueDate, setDueDate] = useState<string>(
+    loan?.dueDate ?? (isDate(fill?.dueDate) ? fill.dueDate : ""),
+  );
   const [instAmount, setInstAmount] = useState(
     loan?.installment ? String(loan.installment.amount) : "",
   );
   const [instFirst, setInstFirst] = useState<string>(loan?.installment?.firstDueDate ?? "");
   const [instInterval, setInstInterval] = useState(String(loan?.installment?.intervalMonths ?? 1));
-  const [note, setNote] = useState(loan?.note ?? "");
+  const [note, setNote] = useState(loan?.note ?? fill?.note ?? "");
   const [errors, setErrors] = useState<FieldErrors>({});
   const all = { ...form.fieldErrors, ...errors };
   const lent = direction === "lent";
@@ -394,6 +438,7 @@ export function LoanPaymentPanel({
   accounts,
   today,
   actions,
+  prefill,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -402,6 +447,7 @@ export function LoanPaymentPanel({
   accounts: AccountRef[];
   today: LocalDate;
   actions: Pick<LoanActions, "recordLoanPayment" | "settleLoan">;
+  prefill?: LoanPrefill;
 }) {
   const money = useMoney();
   const router = useRouter();
@@ -410,14 +456,18 @@ export function LoanPaymentPanel({
   const suggested = loan.nextDue
     ? Math.min(loan.nextDue.amount, loan.outstanding)
     : loan.outstanding;
-  const [amount, setAmount] = useState(mode === "partial" ? String(suggested) : "");
-  const [date, setDate] = useState<string>(today);
+  const [amount, setAmount] = useState(
+    mode === "partial" ? String(prefill?.amount ?? suggested) : "",
+  );
+  const [date, setDate] = useState<string>(isDate(prefill?.date) ? prefill.date : today);
   const accountOptions = accounts.some((a) => a.id === loan.account.id)
     ? accounts
     : [loan.account, ...accounts];
-  const [accountId, setAccountId] = useState(loan.account.id);
-  const [interest, setInterest] = useState("");
-  const [note, setNote] = useState("");
+  const [accountId, setAccountId] = useState(
+    accountOptions.find((a) => a.id === prefill?.accountId)?.id ?? loan.account.id,
+  );
+  const [interest, setInterest] = useState(prefill?.interest ? String(prefill.interest) : "");
+  const [note, setNote] = useState(prefill?.note ?? "");
   const [errors, setErrors] = useState<FieldErrors>({});
   const all = { ...form.fieldErrors, ...errors };
   const lent = loan.direction === "lent";
