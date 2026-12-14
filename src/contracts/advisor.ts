@@ -17,6 +17,16 @@
  *   - `dismissMonthlyReview(DismissMonthlyReviewInput)` → `Result<MonthlyReviewVM>`
  *   - `planAllocation(PlanAllocationInput)` → `Result<AdvisorPlanResult>` (chỉ đọc)
  *   - `applyAllocationPlan(ApplyAllocationPlanInput)` → `Result<ApplyAllocationPlanResult>`
+ *
+ * D25b (đặc tả `2026-12-15-month-plan-loans-design.md` §2–§4):
+ *   Query: `getAdvisorHint()` → `AdvisorHintVM` (thẻ gợi ý theo trang, số hiện tại + trạng thái
+ *   đã áp dụng), `getPeriodPlan({ periodStart? })` → `PeriodPlanVM`, `getAdvisorSettings()` →
+ *   `AdvisorSettingsVM`, `listAdvisorActions({ limit? })` → `AdvisorActionVM[]`.
+ *   Action: `savePeriodPlan(SavePeriodPlanInput)` → `Result<SavePeriodPlanResult>`,
+ *   `updateAdvisorSettings(UpdateAdvisorSettingsInput)` → `Result<AdvisorSettingsVM>`,
+ *   `undoAdvisorAction(UndoAdvisorActionInput)` → `Result<AdvisorActionVM>`,
+ *   `runAdvisorAutomation()` → `Result<AdvisorAutoRunResult>` (tự phân bổ/nạp quỹ khi có tiền).
+ *   `createTransaction`/`updateTransaction` trả thêm `autoActions?` (tự bù chi lố, §4).
  */
 import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
@@ -37,13 +47,17 @@ import type { CategoryRef, DateRangeVM, GoalRef } from "./view-models/common";
 // ---------------------------------------------------------------------------
 
 /**
- * Biến thể phương án: `balanced` (Cân bằng), `aggressive` (Tiết kiệm mạnh),
- * `target` (Theo mục tiêu: người dùng nhập số tiết kiệm/kỳ và/hoặc chọn quỹ ưu tiên).
+ * Biến thể phương án: `rule_50_30_20` (MẶC ĐỊNH, D25b: 50 % nhu cầu · 30 % sở thích · 20 % tiết
+ * kiệm/trả nợ), `balanced` (Cân bằng), `aggressive` (Tiết kiệm mạnh), `target` (Theo mục tiêu:
+ * người dùng nhập số tiết kiệm/kỳ và/hoặc chọn quỹ ưu tiên).
  */
-export const ADVISOR_VARIANTS = ["balanced", "aggressive", "target"] as const;
+export const ADVISOR_VARIANTS = ["rule_50_30_20", "balanced", "aggressive", "target"] as const;
 export type AdvisorVariant = (typeof ADVISOR_VARIANTS)[number];
+/** Biến thể mặc định và dùng cho chế độ tự động. */
+export const ADVISOR_DEFAULT_VARIANT: AdvisorVariant = "rule_50_30_20";
 
 export const ADVISOR_VARIANT_LABELS: Record<AdvisorVariant, string> = {
+  rule_50_30_20: "50/30/20",
   balanced: "Cân bằng",
   aggressive: "Tiết kiệm mạnh",
   target: "Theo mục tiêu",
@@ -205,6 +219,12 @@ export interface PlanCategoryLineVM {
    * "Giới hạn ổn định: mỗi kỳ chỉ hạ tối đa 15 %…"). Thiếu/null = không có ghi chú (đánh giá cũ không có trường này).
    */
   reason?: string | null;
+  /** D25b (#11): đã chi trong kỳ đích tới hôm nay (kỳ đang chạy); đề xuất không thấp hơn số này. Thiếu = 0. */
+  spentSoFar?: Yen;
+  /** D25b §3: phần hạn mức dành cho khoản đặc biệt gắn danh mục này (đã gồm trong `proposed`). Thiếu = 0. */
+  special?: Yen;
+  /** D25b (#27): chênh với hạn mức hiện tại nhỏ hơn một bước làm tròn ⇒ giữ nguyên (`proposed = currentLimit`). */
+  unchanged?: boolean;
 }
 
 /** Một dòng nạp quỹ mục tiêu. */
@@ -260,6 +280,58 @@ export interface PlanCutVM {
   reason?: string | null;
 }
 
+/** D25b §3: một khoản đặc biệt của kỳ trong phương án (lấy trước từ sở thích, rồi tiết kiệm). */
+export interface PlanSpecialItemVM {
+  /** `special:<itemId>`. */
+  id: string;
+  itemId: string;
+  name: string;
+  /** Số tối đa người dùng nhập = hạn mức dành cho khoản này. */
+  amount: Yen;
+  /** Danh mục gắn; null = danh mục "Khoản đặc biệt tháng này" (tạo khi áp dụng nếu chưa có). */
+  category: CategoryRef | null;
+  /** Phần lấy từ xô sở thích. */
+  fromWants: Yen;
+  /** Phần lấy từ xô tiết kiệm (có cảnh báo). Không bao giờ lấy từ nhu cầu. */
+  fromSavings: Yen;
+}
+
+/** D25b §2: tỷ lệ thực tế của phương án trên thu nhập (%, 1 chữ số). */
+export interface PlanRatiosVM {
+  /** Cố định + thiết yếu. */
+  needsPct: number;
+  /** Linh hoạt + khoản đặc biệt. */
+  wantsPct: number;
+  /** Nạp quỹ + tiết kiệm tự do (+ trả nợ khi có module nợ). */
+  savingsPct: number;
+}
+
+/**
+ * D25b (#1 #2): áp dụng sẽ làm gì với quỹ. Nạp quỹ chỉ lấy từ "Chưa phân bổ" hiện có của kỳ đích
+ * (không bao giờ làm âm); phần thiếu ghi "nạp khi có tiền". Áp dụng lại chỉ ghi phần chênh.
+ */
+export interface PlanApplyPreviewVM {
+  /** "Chưa phân bổ" còn lại của kỳ đích lúc xem (≥ 0; kỳ chưa tạo = 0). */
+  unassignedAvailable: Yen;
+  goals: {
+    goalId: string;
+    /** Số phương án muốn nạp kỳ này. */
+    target: Yen;
+    /** Đã nạp cho kỳ này bởi lần áp dụng trước (tư vấn). */
+    alreadyHeld: Yen;
+    /** Sẽ nạp ngay (dương) hoặc nhả về Chưa phân bổ (âm) khi áp dụng. */
+    holdNow: Yen;
+    /** Còn chờ "nạp khi có tiền" sau khi áp dụng. */
+    pendingAfter: Yen;
+  }[];
+  holdNowTotal: Yen;
+  pendingTotal: Yen;
+  /** Lần áp dụng trước cho kỳ đích (nếu có). */
+  previouslyApplied: { appliedAt: number; variant: AdvisorVariant } | null;
+  /** Số danh mục sẽ đổi hạn mức cơ bản. */
+  allocationsToChange: number;
+}
+
 export interface AllocationPlanVM {
   /** `plan:<variant>`: id tham chiếu cho lời khuyên AI. */
   id: string;
@@ -303,6 +375,12 @@ export interface AllocationPlanVM {
   canApply: boolean;
   /** Băm nội dung phương án; gửi kèm khi áp dụng, lệch → CONFLICT "Dữ liệu vừa đổi". */
   planHash: string;
+  /** D25b §2: tỷ lệ nhu cầu/sở thích/tiết kiệm; null khi thu nhập = 0. Thiếu ở đánh giá cũ. */
+  ratios?: PlanRatiosVM | null;
+  /** D25b §3: khoản đặc biệt của kỳ đích. Thiếu = không có. */
+  specialItems?: PlanSpecialItemVM[];
+  /** D25b (#1 #2): xem trước tác động lên quỹ. Chỉ có ở phương án tính trực tiếp (planAllocation/getAdvisorHint), không có trong đánh giá đã lưu. */
+  applyPreview?: PlanApplyPreviewVM;
 }
 
 /** "Muốn có T sau H kỳ → mỗi kỳ cần bao nhiêu?" */
@@ -363,7 +441,7 @@ export interface MonthlyReviewVM {
   createdAt: number;
   updatedAt: number;
   assessment: SpendingAssessmentVM;
-  /** Phương án cho kỳ đích (kỳ sau kỳ được đánh giá): `balanced`, `aggressive`. */
+  /** Phương án cho kỳ đích (kỳ sau kỳ được đánh giá): `rule_50_30_20` (mặc định, đầu mảng), `balanced`, `aggressive`. Đánh giá cũ có thể thiếu `rule_50_30_20`. */
   plans: AllocationPlanVM[];
   narrative: AdvisorNarrativeVM;
   /** Biến thể đã áp dụng (status = applied). */
@@ -380,6 +458,10 @@ export interface EnsureMonthlyReviewResult {
   review: MonthlyReviewVM | null;
   /** `true` khi lần gọi này vừa tạo đánh giá. */
   created: boolean;
+  /** D25b §4: việc AI vừa tự làm trong lần gọi này (tự phân bổ sau 3 ngày, nạp quỹ khi có tiền). */
+  autoActions?: AdvisorActionVM[];
+  /** D25b §3: kế hoạch tháng (câu hỏi đầu kỳ) của kỳ hiện tại. */
+  periodPlan?: PeriodPlanVM;
 }
 
 // ---------------------------------------------------------------------------
@@ -399,9 +481,12 @@ export const dismissMonthlyReviewInputSchema = z.object({
 export type DismissMonthlyReviewInput = z.input<typeof dismissMonthlyReviewInputSchema>;
 
 const planRequestFields = {
-  /** Bắt đầu kỳ đích (kỳ đã lưu hoặc kỳ dự kiến theo lịch, D4c). Bỏ trống = kỳ chứa hôm nay. */
+  /**
+   * Bắt đầu kỳ đích (kỳ đã lưu hoặc kỳ dự kiến theo lịch, D4c). Bỏ trống = kỳ chứa hôm nay, trừ khi
+   * kỳ đó đã qua quá nửa (#11) thì là kỳ kế.
+   */
   targetPeriodStart: localDateSchema.optional(),
-  variant: z.enum(ADVISOR_VARIANTS).default("balanced"),
+  variant: z.enum(ADVISOR_VARIANTS).default(ADVISOR_DEFAULT_VARIANT),
   /**
    * Số muốn tiết kiệm mỗi kỳ (gồm cả nạp quỹ). `target` dùng thẳng; `aggressive` lấy max(30 %
    * thu nhập, số này). Có giá trị ở hai biến thể này thì được hạ thiết yếu vượt giới hạn ổn định
@@ -475,9 +560,159 @@ export interface ApplyAllocationPlanResult {
   allocationsChanged: number;
   /** Các lần nạp quỹ đã ghi. */
   goalHolds: { goalId: string; amount: Yen; movementId: string }[];
+  /** D25b (#2): nhả bớt về Chưa phân bổ khi áp dụng lại với số nhỏ hơn. Thiếu = không có. */
+  goalReleases?: { goalId: string; amount: Yen; movementId: string }[];
+  /** D25b (#1): phần chưa nạp được vì Chưa phân bổ không đủ, ghi "nạp khi có tiền". Thiếu = không có. */
+  goalPending?: { goalId: string; amount: Yen }[];
   appliedAt: number;
   /** Trang nên mở để xem kết quả. */
   href: string;
+}
+
+// ---------------------------------------------------------------------------
+// D25b §3: kế hoạch tháng (câu hỏi đầu kỳ "Tháng này có khoản nào cần dùng tiền không?")
+// ---------------------------------------------------------------------------
+
+/**
+ * `unanswered`: chưa trả lời. `answered`: đã nhập khoản đặc biệt. `none`: "Không có gì đặc biệt".
+ * `auto_skipped`: quá 3 ngày chưa trả lời, tự coi như không có khoản đặc biệt.
+ */
+export const PERIOD_PLAN_STATUSES = ["unanswered", "answered", "none", "auto_skipped"] as const;
+export type PeriodPlanStatus = (typeof PERIOD_PLAN_STATUSES)[number];
+/** Số ngày từ đầu kỳ trước khi tự phân bổ khi chưa trả lời. */
+export const PERIOD_PLAN_AUTO_DAYS = 3;
+export const PERIOD_PLAN_MAX_ITEMS = 20;
+export const PERIOD_PLAN_QUESTION = "Tháng này có khoản nào cần dùng tiền không? Tối đa bao nhiêu?";
+/** Tên danh mục tạo cho khoản đặc biệt không chọn danh mục. */
+export const SPECIAL_CATEGORY_NAME = "Khoản đặc biệt tháng này";
+
+export interface SpecialItemVM {
+  id: string;
+  name: string;
+  maxAmount: Yen;
+  category: CategoryRef | null;
+}
+
+export interface PeriodPlanVM {
+  /** Kỳ ngân sách (đã lưu hoặc dự kiến) của kế hoạch. */
+  period: DateRangeVM;
+  status: PeriodPlanStatus;
+  question: string;
+  items: SpecialItemVM[];
+  total: Yen;
+  answeredAt: number | null;
+  /** Ngày tự phân bổ nếu chưa trả lời (đầu kỳ + 3 ngày). */
+  autoApplyOn: LocalDate;
+  /** Lần tự phân bổ gần nhất cho kỳ này (ms); null nếu chưa. */
+  autoAppliedAt: number | null;
+  /** Hiện câu hỏi trên trang chủ/trợ lý (status = unanswered). */
+  shouldAsk: boolean;
+}
+
+const specialItemInputSchema = z.object({
+  /** Có id = sửa dòng cũ; bỏ trống = dòng mới. */
+  id: idSchema.optional(),
+  name: z.string().trim().min(1, "Nhập tên khoản").max(60, "Tối đa 60 ký tự"),
+  maxAmount: positiveYenSchema,
+  categoryId: idSchema.nullish(),
+});
+
+/**
+ * Lưu câu trả lời cho kỳ (ghi đè toàn bộ danh sách). `items: []` hoặc `noSpecial: true` = "Không có
+ * gì đặc biệt". Chế độ tự động bật ⇒ áp dụng lại phương án mặc định (chỉ ghi phần chênh) và trả các
+ * việc đã làm trong `autoActions`; tắt ⇒ chỉ lưu, trả phương án mới để người dùng xác nhận.
+ */
+export const savePeriodPlanInputSchema = z.object({
+  ...moneyWriteBase.shape,
+  /** Bỏ trống = kỳ chứa hôm nay. */
+  periodStart: localDateSchema.optional(),
+  noSpecial: z.boolean().default(false),
+  items: z.array(specialItemInputSchema).max(PERIOD_PLAN_MAX_ITEMS).default([]),
+});
+export type SavePeriodPlanInput = z.input<typeof savePeriodPlanInputSchema>;
+export type SavePeriodPlanData = z.output<typeof savePeriodPlanInputSchema>;
+
+export interface SavePeriodPlanResult {
+  plan: PeriodPlanVM;
+  /** Phương án mặc định đã tính lại theo khoản đặc biệt. */
+  allocation: AllocationPlanVM;
+  /** Việc AI đã tự làm (chế độ tự động bật); rỗng khi tắt. */
+  autoActions: AdvisorActionVM[];
+  /** Cảnh báo theo luật, ví dụ "Khoản đặc biệt lấy ¥10.000 từ tiết kiệm; tiết kiệm còn 15 %". */
+  warnings: string[];
+}
+
+// ---------------------------------------------------------------------------
+// D25b §4: cài đặt "AI tự phân bổ và tự bù", nhật ký "AI đã làm", hoàn tác
+// ---------------------------------------------------------------------------
+
+export interface AdvisorSettingsVM {
+  /** Mặc định BẬT. Tắt ⇒ quay về đề xuất kèm Xác nhận. */
+  autoEnabled: boolean;
+  updatedAt: number | null;
+}
+
+export const updateAdvisorSettingsInputSchema = z.object({
+  autoEnabled: z.boolean(),
+});
+export type UpdateAdvisorSettingsInput = z.input<typeof updateAdvisorSettingsInputSchema>;
+
+/**
+ * `auto_allocate`: tự áp dụng phương án mặc định (hạn mức + nạp quỹ).
+ * `goal_settle`: nạp phần "nạp khi có tiền" khi Chưa phân bổ có tiền.
+ * `auto_rebalance`: tự bù chi lố bằng chuyển hạn mức (movement `transfer`, lý do "AI tự bù").
+ * `rebalance_skipped`: vượt nhưng không bù (vượt nhỏ / sát cuối kỳ / không có nguồn) — chỉ báo, không hoàn tác.
+ */
+export const ADVISOR_ACTION_KINDS = [
+  "auto_allocate",
+  "goal_settle",
+  "auto_rebalance",
+  "rebalance_skipped",
+] as const;
+export type AdvisorActionKind = (typeof ADVISOR_ACTION_KINDS)[number];
+
+export interface AdvisorActionVM {
+  id: string;
+  kind: AdvisorActionKind;
+  createdAt: number;
+  /** Kỳ ngân sách liên quan. */
+  period: DateRangeVM | null;
+  /** Câu cho toast/nhật ký: "AI đã chuyển ¥2.000 từ Mua sắm sang Ăn ngoài để bù vượt". */
+  title: string;
+  /** Lý do theo luật. */
+  reason: string;
+  /** Tổng số tiền của việc (≥ 0). */
+  amount: Yen;
+  /** Có hoàn tác được không (đã hoàn tác hoặc loại chỉ báo ⇒ false). */
+  undoable: boolean;
+  undoneAt: number | null;
+  /** Trang nên mở để xem. */
+  href: string | null;
+}
+
+export const listAdvisorActionsInputSchema = z.object({
+  limit: z.number().int().min(1).max(100).default(20),
+});
+
+/** Hoàn tác một chạm: đảo các movement của việc đó (D6 reversal) và khôi phục hạn mức cơ bản cũ. */
+export const undoAdvisorActionInputSchema = z.object({
+  id: idSchema,
+});
+export type UndoAdvisorActionInput = z.input<typeof undoAdvisorActionInputSchema>;
+
+export interface AdvisorAutoRunResult {
+  autoActions: AdvisorActionVM[];
+}
+
+// ---------------------------------------------------------------------------
+// D25b (#4): thẻ gợi ý theo trang đọc số hiện tại
+// ---------------------------------------------------------------------------
+
+export interface AdvisorHintVM {
+  /** Phương án mặc định tính trực tiếp từ dữ liệu hiện tại cho kỳ chứa hôm nay; null khi chưa có dữ liệu. */
+  plan: AllocationPlanVM | null;
+  /** Lần áp dụng gần nhất cho kỳ đó; có giá trị ⇒ thẻ hiện "Đã áp dụng ngày dd/MM · Xem". */
+  applied: { appliedAt: number; variant: AdvisorVariant; periodStart: LocalDate } | null;
 }
 
 export type { SpendingGroup };
