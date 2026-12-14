@@ -266,7 +266,10 @@ export interface AllocationPlanVM {
   categories: PlanCategoryLineVM[];
   goals: PlanGoalLineVM[];
   emergency: PlanEmergencyVM;
-  /** Khoản chi định kỳ không gắn danh mục trong kỳ đích (đã trừ khỏi thu nhập trước khi chia). */
+  /**
+   * Khoản cam kết ngoài danh mục đã trừ khỏi thu nhập trước khi chia. Hiện luôn 0: khoản kế hoạch
+   * không gắn danh mục (trả thẻ, chuyển khoản) không bị trừ vì chi thật luôn có danh mục (tránh tính trùng).
+   */
   otherCommitments: Yen;
   /** Tiết kiệm tự do (gồm phần dự phòng), không ghi movement: tiền nằm lại "Chưa phân bổ". */
   savings: Yen;

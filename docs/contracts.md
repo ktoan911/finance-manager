@@ -241,3 +241,18 @@ Kết nối: `getDb()` (`src/db/client.ts`, server-only) bật `PRAGMA foreign_k
 - Gửi lại một `idempotencyKey` đã ghi thì không kiểm, và vẫn trả `replayed: true`. Không gửi trường này thì hành vi giữ như cũ.
 - `AppErrorShape` có thêm `details?` (cùng kiểu với `Warning.details`). `AppError`/`DomainError` nhận `details` ở tham số thứ tư.
 
+
+## Bổ sung D25 (tư vấn phân bổ + đánh giá tháng)
+
+Hợp đồng ở `src/contracts/advisor.ts` (import `@/contracts/advisor`, không re-export qua index).
+
+| Loại | Hàm | Trả về |
+| --- | --- | --- |
+| Query `src/server/queries/advisor.ts` | `getLatestMonthlyReview()`, `getMonthlyReview({ periodStart })` | `MonthlyReviewVM \| null` |
+| Action `src/server/actions/advisor.ts` | `ensureMonthlyReview()` | `Result<EnsureMonthlyReviewResult>` (tạo lười, idempotent theo kỳ, không revalidate) |
+| | `regenerateMonthlyReview({ periodStart })` | `Result<MonthlyReviewVM>`; sớm hơn 10 phút → CONFLICT `rate_limited` + `retryAfterMs` |
+| | `dismissMonthlyReview({ periodStart })` | `Result<MonthlyReviewVM>` |
+| | `planAllocation({ variant, targetPeriodStart?, desiredSavings?, priorityGoalIds?, goalWhatIf? })` | `Result<AdvisorPlanResult>` (chỉ đọc) |
+| | `applyAllocationPlan({ moneyEpoch, idempotencyKey, variant, targetPeriodStart?, desiredSavings?, priorityGoalIds?, planHash, reviewPeriodStart? })` | `Result<ApplyAllocationPlanResult>`; `planHash` lệch → CONFLICT `plan_changed` |
+
+Id tham chiếu dùng chung giữa bộ tính và lời khuyên AI: `cat:<categoryId>`, `goal:<goalId>`, `plan:<variant>`, `emergency`, `savings`.

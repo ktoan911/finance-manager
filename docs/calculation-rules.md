@@ -214,3 +214,38 @@ availableUntilPayday = currentBalance
 - Số dư trước khoảng nạp tính bằng SQL theo đúng quy tắc mục 2.1 rồi cộng vào số dư đầu, nên `accountBalances` trên phần giao dịch đã nạp cho đúng số dư mọi ngày trong khoảng (`tests/integration/sql-aggregates.test.ts` đối chiếu với domain).
 - Đo ở 20.000 giao dịch, DB file local (máy đang tải cao): trang đọc 2–36 ms (trước: 237–295 ms), 13–16 câu lệnh; dữ liệu giao dịch kéo về mỗi trang chỉ còn phần trong khoảng (ví dụ Tổng quan ≈ 2,5 tháng dữ liệu thay vì toàn bộ 8,6 MB).
 - Ràng buộc ở DB (ngoài tầng ghi): tiền là số nguyên thật (`typeof = 'integer'`, |x| ≤ 1e12), ngày nghiệp vụ là ngày có thật (`col IS date(col)`), dòng tách chỉ thuộc thu/chi/hoàn và đúng loại danh mục, phí chỉ trỏ tới giao dịch chuyển, ngân sách chỉ cho danh mục chi, ứng chỉ từ kỳ sau, reversal chép đúng số tiền bản gốc. Riêng "Σ dòng tách = amount" kiểm ở tầng ghi trong cùng transaction (SQLite không có ràng buộc hoãn tới COMMIT).
+
+## 9. Tư vấn phân bổ và đánh giá tháng (D25)
+
+Mã nguồn: `src/domain/advisor/` (thuần), `src/server/repo/advisor.ts` (gom dữ liệu, lưu, áp dụng), `src/server/ai/advisor-narrative.ts` (diễn giải).
+
+### 9.1 Dữ liệu vào
+
+- **Kỳ neo**: đánh giá kỳ P thì kỳ neo = kỳ kế của P (kỳ đích phương án). Lập phương án theo yêu cầu thì kỳ neo = kỳ chứa hôm nay, kỳ đích mặc định là kỳ đó (có thể chọn kỳ sau). Kỳ theo D4c (đã lưu, nếu không thì theo lịch).
+- **Lịch sử**: tối đa 6 kỳ liền trước kỳ neo, chỉ kỳ kết thúc sau giao dịch đầu tiên. Kỳ bắt đầu ≥ ngày giao dịch đầu tiên là *đầy đủ*, còn lại *thiếu*. Thống kê chỉ dùng kỳ đầy đủ; chưa có kỳ đầy đủ nào thì tạm dùng kỳ thiếu. Dưới 2 kỳ đầy đủ ⇒ `insufficient_data` ("Chưa đủ dữ liệu"), số vẫn được tính để tham khảo.
+- **Chi theo danh mục**: như mục 3 (chi − hoàn), gom bằng `SUM … GROUP BY ngày, danh mục` ở SQL trong `[kỳ cũ nhất, kỳ neo)`; âm kẹp về 0. **Hạn mức kỳ cũ**: `adjustedLimit` của `computeBudgetPeriod` (chỉ kỳ đã lưu).
+- **Thu nhập kỳ đích**: D13.2 (`loadIncomeBasis`); không có thì trung vị thu nhập (giao dịch `income`) các kỳ đầy đủ (`source = history`); vẫn không có ⇒ `none` (không áp dụng được).
+- **Khoản đã biết trong kỳ đích**: khoản kế hoạch chi (khác `cancelled`) và lần định kỳ ảo có danh mục, cộng theo danh mục. Khoản không danh mục không trừ (xem D25.7).
+- **Quỹ dự phòng hiện có** = Σ số dư tài khoản thanh khoản tới hết `min(hôm nay, ngày trước kỳ đích)` − tiền đang giữ cho quỹ, kẹp ≥ 0 (cố định trong kỳ nên phương án ổn định).
+
+### 9.2 Đánh giá chi tiêu
+
+- Trung vị (số chẵn phần tử: trung bình hai số giữa, làm tròn xuống), trung bình (làm tròn xuống), `deltaVsMedian = kỳ này − trung vị`, `deltaPct` 1 chữ số.
+- **Xu hướng**: hồi quy tuyến tính trên chỉ số kỳ, độ dốc/trung bình > 5 %/kỳ ⇒ tăng, < −5 % ⇒ giảm, còn lại ổn định; < 3 kỳ ⇒ `unknown`. **Độ biến động**: độ lệch chuẩn / trung bình × 100 (số nguyên).
+- **Cờ**: `over_limit_strong` chi ≥ 120 % hạn mức kỳ được đánh giá; `unusual_large` chi ≥ 150 % trung vị và chênh ≥ max(10 bước làm tròn, 3 % thu nhập) (cần ≥ 2 kỳ); `rising` xu hướng tăng và 3 kỳ cuối không giảm; `often_over_limit` vượt hạn mức ở ≥ một nửa số kỳ (≥ 3 kỳ).
+- Tỷ lệ tiết kiệm = (thu nhập − tổng chi) / thu nhập × 100, 1 chữ số.
+
+### 9.3 Phương án phân bổ
+
+1. **Điểm khởi đầu** mỗi danh mục chi đang dùng = max(trung vị, khoản đã biết); chưa có lịch sử ⇒ hạn mức hiện tại của kỳ đích. Nhóm cố định làm tròn **lên** theo bước. `one_off`/chưa gán nhóm tính là linh hoạt.
+2. **Mức sàn** (bội số bước, ≤ điểm khởi đầu, ≥ khoản đã biết): cố định = điểm khởi đầu; thiết yếu = 95 %; linh hoạt = 80 % (Cân bằng), 60 % (Tiết kiệm mạnh), 50 % (Theo mục tiêu).
+3. **Quỹ mục tiêu**: cần/kỳ = ⌈(mục tiêu − đang giữ) ÷ số kỳ còn lại tới kỳ chứa hạn (gồm kỳ đích)⌉, làm tròn lên theo bước nhưng không vượt số còn thiếu; không hạn ⇒ chia 12 kỳ; quá hạn ⇒ cả phần còn thiếu. Thứ tự: quỹ ưu tiên (biến thể Theo mục tiêu) → hạn gần → không hạn → tên.
+4. **Dự phòng**: mục tiêu = 3 × Σ điểm khởi đầu (cố định + thiết yếu); thiếu thì dành ⌈thiếu ÷ 12⌉ (Cân bằng) hoặc ⌈thiếu ÷ 6⌉ (Tiết kiệm mạnh) mỗi kỳ.
+5. **Tiết kiệm mong muốn**: Cân bằng/Tiết kiệm mạnh = max(Σ cần/kỳ của quỹ + dự phòng, 20 % / 30 % thu nhập); Theo mục tiêu = số người dùng nhập, hoặc Σ cần/kỳ của các quỹ được chọn (khi đó chỉ nạp các quỹ đó).
+6. **Cắt** khi Σ điểm khởi đầu > thu nhập − tiết kiệm mong muốn: chia phần thiếu cho danh mục linh hoạt theo trọng số `dư địa × (100 + min(200, biến động) + min(200, % vượt trung vị kỳ gần nhất))`, mỗi dòng không quá dư địa (lặp tới khi đủ, `allocateByWeights`), rồi tới thiết yếu. Tiết kiệm mạnh luôn hạ mọi danh mục linh hoạt về sàn (kể cả khi không thiếu). Hết dư địa ⇒ **không khả thi**: tiết kiệm = phần còn lại, `maxFeasibleSavings = thu nhập − Σ mức sàn`, danh sách cắt xếp theo số tiền cắt giảm dần. Thu nhập không đủ cả mức sàn ⇒ cắt tiếp dưới sàn (linh hoạt → thiết yếu → cố định) để tổng không vượt thu nhập, kèm ghi chú.
+7. **Làm tròn** hạn mức không cố định: hạ mỗi dòng xuống bội số bước (JPY ¥500, VND 50.000 ₫), rồi cộng từng bước, trước cho dòng bị hạ dưới mức sàn, sau đó cho dòng có phần lẻ lớn nhất (largest remainder, hòa theo id) tới khi phần thiếu < 1 bước; phần lẻ đó vào phần dư.
+8. **Chia tiết kiệm** = min(mong muốn, thu nhập − Σ hạn mức) (Tiết kiệm mạnh: lấy hết phần còn lại): lần lượt quỹ theo thứ tự ở bước 3 (tối đa cần/kỳ), rồi dự phòng, còn lại là tiết kiệm tự do. `phần dư = thu nhập − Σ hạn mức − Σ nạp quỹ − tiết kiệm` (≥ 0).
+9. **"Nếu…"**: muốn có T sau H kỳ ⇒ mỗi kỳ ⌈(T − đang giữ của quỹ chọn) ÷ H⌉, khả thi khi ≤ `maxFeasibleSavings`; gợi ý máy tính lãi D15 (`/tiet-kiem/tinh-nguoc`). Muốn tiết kiệm X/kỳ ⇒ biến thể Theo mục tiêu với `desiredSavings = X`.
+10. `planHash` = sha256 của (kỳ đích, đơn vị, biến thể, thu nhập, hạn mức đề xuất từng danh mục, nạp từng quỹ).
+
+**Ví dụ** (fixture, hôm nay 26/12, kỳ đích 25/12–24/01, thu nhập kế hoạch ¥280.000, 2 kỳ lịch sử): Cân bằng giữ gần trung vị (Tiền nhà ¥85.000, Siêu thị ¥33.500, Ăn ngoài ¥33.500, Mua sắm ¥9.000, Tàu điện ¥2.500), nạp "Quỹ du lịch" ¥17.000 (⌈200.000 ÷ 12⌉ → bước ¥500), tiết kiệm tự do ¥39.000 (tổng tiết kiệm = 20 % = ¥56.000), phần dư ¥55.500, không cắt gì. Tiết kiệm mạnh hạ Ăn ngoài về sàn 60 % = ¥20.500 (cắt ¥13.250), Mua sắm ¥5.500 (cắt ¥3.550); tổng tiết kiệm ¥128.500 ≥ mục tiêu 30 % (¥84.000).

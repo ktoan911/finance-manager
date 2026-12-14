@@ -17,6 +17,7 @@ import * as main from "@/db/schema";
 import * as planning from "@/db/planning-schema";
 import * as imported from "@/db/import-schema";
 import * as savings from "@/db/savings-schema";
+import * as advisor from "@/db/advisor-schema";
 import {
   BACKUP_SCHEMA_VERSION,
   BACKUP_TABLES,
@@ -56,7 +57,7 @@ export interface TableInfo {
 
 function buildTableInfos(): Map<string, TableInfo> {
   const tables = new Map<string, SQLiteTable>();
-  for (const mod of [main, planning, imported, savings]) {
+  for (const mod of [main, planning, imported, savings, advisor]) {
     for (const value of Object.values(mod)) {
       if (is(value, SQLiteTable)) tables.set(getTableName(value), value);
     }
