@@ -82,7 +82,8 @@ export function toHistory(turns: Turn[]): AssistantMessage[] {
     .filter((t) => !t.error)
     .map((t) => {
       const notes = (t.proposals ?? []).map(
-        (p) => `[Đề xuất "${p.proposal.title}": ${STATUS_NOTE[p.status]}]`,
+        (p) =>
+          `[Đề xuất "${p.proposal.title}": ${STATUS_NOTE[p.status]}${p.status === "done" && p.note ? `. ${p.note}` : ""}]`,
       );
       const receipt = t.receipt ? `${ASSISTANT_RECEIPT_LABEL}\n${t.receipt}` : "";
       const content = [t.content, receipt, ...notes].filter(Boolean).join("\n");
@@ -311,7 +312,12 @@ export function AssistantChat({
     );
   }
 
-  function setProposalStatus(turnId: string, proposalId: string, status: ProposalStatus) {
+  function setProposalStatus(
+    turnId: string,
+    proposalId: string,
+    status: ProposalStatus,
+    note?: string,
+  ) {
     setTurns((current) =>
       current.map((t) =>
         t.id !== turnId
@@ -319,7 +325,8 @@ export function AssistantChat({
           : {
               ...t,
               proposals: t.proposals?.map((p) =>
-                p.proposal.id === proposalId ? { ...p, status } : p,
+                // Ghi chú kết quả (ví dụ mã chuyển hũ) đi vào lịch sử để AI hoàn tác được.
+                p.proposal.id === proposalId ? { ...p, status, ...(note ? { note } : {}) } : p,
               ),
             },
       ),
@@ -386,7 +393,7 @@ export function AssistantChat({
                 proposal={p.proposal}
                 status={p.status}
                 execute={execute}
-                onStatus={(status) => setProposalStatus(t.id, p.proposal.id, status)}
+                onStatus={(status, note) => setProposalStatus(t.id, p.proposal.id, status, note)}
                 onChange={(next) => replaceProposal(t.id, next)}
               />
             ))}

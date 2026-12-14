@@ -774,13 +774,13 @@ describe("D24a đợt 3: tư vấn phân bổ bằng bộ tính tất định (D
     expect(state.requests).toHaveLength(1);
     const [proposal] = res.data.proposals;
     expect(proposal).toMatchObject({ kind: "applyAllocationPlan" });
-    expect(proposal!.title).toContain("Áp dụng phương án Cân bằng");
+    expect(proposal!.title).toContain("Áp dụng phương án 50/30/20");
     expect(proposal!.details[0]).toMatch(/^Thu nhập ¥/);
     expect(proposal!.details.some((d) => d.includes(" → "))).toBe(true);
-    const direct = await planAllocation({ variant: "balanced" });
+    const direct = await planAllocation({ variant: "rule_50_30_20" });
     if (!direct.ok) throw new Error("plan failed");
     expect(proposal!.input).toMatchObject({
-      variant: "balanced",
+      variant: "rule_50_30_20",
       targetPeriodStart: direct.data.plan.targetPeriod.start,
       planHash: direct.data.plan.planHash,
       moneyEpoch: 0,
@@ -1018,5 +1018,130 @@ describe("UX #14: parity, các thao tác ghi mới đi qua đề xuất kèm Xá
     // Form không cần tài khoản thì không đòi accountId; form lạ → lỗi trả lại cho model.
     const { toolResult: bad } = await proposeOne("open_form", { form: "khong_co" });
     expect(bad).toMatchObject({ error: expect.stringContaining("form phải là") });
+  });
+});
+
+describe("D25b/D29 qua trợ lý: kế hoạch tháng, nhật ký AI, tự động, chuyển hũ", () => {
+  async function propose(toolName: string, args: Record<string, unknown>) {
+    state.requests = [];
+    state.script = [toolTurn(call("w1", toolName, args)), textTurn("Lỗi rồi.")];
+    const res = await ask("làm giúp");
+    if (!res.ok) throw new Error(res.error.message);
+    return { data: res.data, toolResult: toolResult(state.requests[1], "w1") };
+  }
+  async function read(args: Record<string, unknown>) {
+    state.requests = [];
+    state.script = [toolTurn(call("r1", "lookup", args)), textTurn("…")];
+    await ask("xem");
+    return toolResult(state.requests[1], "r1") as Record<string, unknown>;
+  }
+  const confirm = (p: { kind: string; input: Record<string, unknown> }) =>
+    executeAssistantProposal({
+      kind: p.kind as never,
+      input: p.input,
+      idempotencyKey: crypto.randomUUID(),
+    });
+
+  it("kế hoạch tháng bằng chat: thêm khoản, gộp theo tên, đọc lại 'tháng này có khoản gì'", async () => {
+    const first = await propose("propose_budget", {
+      action: "month_plan",
+      items: [{ name: "Đám cưới bạn", amount: 30_000 }],
+    });
+    const [p1] = first.data.proposals;
+    expect(p1).toMatchObject({ kind: "savePeriodPlan" });
+    expect(p1!.details[0]).toContain("Đám cưới bạn: tối đa ¥30.000");
+    expect((await confirm(p1!)).ok).toBe(true);
+
+    // Lượt sau thêm khoản khác: danh sách cũ được giữ (savePeriodPlan ghi đè cả danh sách).
+    const second = await propose("propose_budget", {
+      action: "month_plan",
+      items: [{ name: "Sửa xe", amount: 20_000, categoryId: FX.categories.shopping }],
+    });
+    const items = (second.data.proposals[0]!.input as { items: { name: string; id?: string }[] })
+      .items;
+    expect(items.map((x) => x.name)).toEqual(["Đám cưới bạn", "Sửa xe"]);
+    expect(items[0]!.id).toBeTruthy();
+    expect((await confirm(second.data.proposals[0]!)).ok).toBe(true);
+
+    const plan = await read({ what: "month_plan" });
+    expect(plan).toMatchObject({
+      status: "answered",
+      total: 50_000,
+      items: [
+        { name: "Đám cưới bạn", max: 30_000 },
+        { name: "Sửa xe", max: 20_000, category: "Mua sắm" },
+      ],
+    });
+  });
+
+  it("nhật ký AI đã làm: đọc ai_log và hoàn tác qua đề xuất; tắt tự động qua propose_settings", async () => {
+    const plan = await propose("propose_budget", {
+      action: "month_plan",
+      items: [{ name: "Quà Tết", amount: 10_000 }],
+    });
+    expect((await confirm(plan.data.proposals[0]!)).ok).toBe(true);
+    const log = (await read({ what: "ai_log" })) as {
+      actions: { id: string; undoable?: boolean; title: string }[];
+    };
+    const undoable = log.actions.find((a) => a.undoable);
+    expect(undoable).toBeTruthy();
+    const undo = await propose("propose_budget", { action: "undo_ai", id: undoable!.id });
+    expect(undo.data.proposals[0]).toMatchObject({ kind: "undoAdvisorAction" });
+    expect(undo.data.proposals[0]!.title).toContain(undoable!.title);
+    expect((await confirm(undo.data.proposals[0]!)).ok).toBe(true);
+
+    const off = await propose("propose_settings", { action: "ai", autoEnabled: false });
+    expect(off.data.proposals[0]).toMatchObject({
+      kind: "updateAdvisorSettings",
+      input: { autoEnabled: false },
+    });
+    expect((await confirm(off.data.proposals[0]!)).ok).toBe(true);
+    expect(await read({ what: "settings" })).toMatchObject({ aiAuto: false });
+  });
+
+  it("chuyển hũ: đọc số còn, đề xuất chuyển, không vượt số còn; hoàn tác bằng mã chuyển", async () => {
+    const jars = (await read({ what: "jars" })) as {
+      jars: { ref: string; name: string; available: number }[];
+    };
+    const source = jars.jars.find((j) => j.ref.startsWith("c") && j.available >= 2_000)!;
+    expect(jars.jars.map((j) => j.ref)).toContain("unassigned");
+
+    const tooMuch = await propose("propose_jar_transfer", {
+      from: source.ref,
+      to: "unassigned",
+      amount: source.available + 1,
+    });
+    expect(tooMuch.data.proposals).toHaveLength(0);
+    expect(tooMuch.toolResult).toMatchObject({ error: expect.stringContaining("chỉ còn") });
+
+    const ok1 = await propose("propose_jar_transfer", {
+      from: source.ref,
+      to: "tiết kiệm",
+      amount: 2_000,
+      reason: "Để dành",
+    });
+    const [card] = ok1.data.proposals;
+    expect(card).toMatchObject({ kind: "transferBetweenJars" });
+    expect(card!.title).toContain("¥2.000");
+    const done = await executeAssistantProposal({
+      kind: "transferBetweenJars",
+      input: card!.input,
+      idempotencyKey: "7b0e1f3a-8c1d-4c2e-9f00-0123456789ab",
+    });
+    expect(done).toMatchObject({
+      ok: true,
+      data: { message: expect.stringContaining("7b0e1f3a-8c1d-4c2e-9f00-0123456789ab") },
+    });
+    const after = (await read({ what: "jars" })) as typeof jars;
+    expect(after.jars.find((j) => j.ref === source.ref)?.available).toBe(source.available - 2_000);
+
+    const undo = await propose("propose_jar_transfer", {
+      action: "undo",
+      id: "7b0e1f3a-8c1d-4c2e-9f00-0123456789ab",
+    });
+    expect(undo.data.proposals[0]).toMatchObject({ kind: "undoJarTransfer" });
+    expect((await confirm(undo.data.proposals[0]!)).ok).toBe(true);
+    const back = (await read({ what: "jars" })) as typeof jars;
+    expect(back.jars.find((j) => j.ref === source.ref)?.available).toBe(source.available);
   });
 });

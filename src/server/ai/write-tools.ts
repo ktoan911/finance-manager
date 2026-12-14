@@ -22,12 +22,19 @@ import {
   endRecurringRuleInputSchema,
   pauseRecurringRuleInputSchema,
 } from "@/contracts/wave2/recurring";
-import { applyAllocationPlanInputSchema } from "@/contracts/advisor";
+import { ADVISOR_VARIANTS, applyAllocationPlanInputSchema } from "@/contracts/advisor";
 import type { ProposalEditOptions } from "@/contracts/assistant";
 import { getLatestMonthlyReview } from "@/server/queries/advisor";
 import { getTransaction } from "@/server/queries/transactions";
 import { planRequestFrom, runPlan } from "./advice";
 import { findCategory } from "./refs";
+import {
+  proposeAdvisorSettings,
+  proposeMonthPlan,
+  transferBetweenJars,
+  undoAdvisorAction,
+  undoJarTransfer,
+} from "./write-tools-plan";
 import {
   adjustBudget,
   advanceBudget,
@@ -675,8 +682,8 @@ export const WRITE_TOOLS: WriteTool[] = [
     name: "propose_budget",
     description:
       "Ngân sách kỳ chứa anchor. set_limits: items; transfer: from→to (null = Chưa phân bổ); " +
-      "apply_plan: như get_advice; adjust: amount ± kèm reason; advance: ứng từ kỳ sau; close: " +
-      "chốt kỳ; reverse: đảo khoản id.",
+      "apply_plan: như get_advice; adjust: amount ± kèm reason; advance: ứng kỳ sau; close; " +
+      "reverse: id; month_plan: khoản đặc biệt items {name, amount tối đa}, 0 = bỏ; undo_ai: id.",
     parameters: {
       type: "object",
       properties: {
@@ -688,6 +695,8 @@ export const WRITE_TOOLS: WriteTool[] = [
           "advance",
           "close",
           "reverse",
+          "month_plan",
+          "undo_ai",
         ]),
         anchor: S,
         id: S,
@@ -696,15 +705,15 @@ export const WRITE_TOOLS: WriteTool[] = [
           type: "array",
           items: {
             type: "object",
-            properties: { categoryId: S, amount: I },
-            required: ["categoryId", "amount"],
+            properties: { name: S, categoryId: S, amount: I },
+            required: ["amount"],
           },
         },
         fromCategoryId: NULLABLE_S,
         toCategoryId: NULLABLE_S,
         amount: I,
         reason: S,
-        variant: { type: "string", enum: ["balanced", "aggressive", "target"] },
+        variant: { type: "string", enum: [...ADVISOR_VARIANTS] },
         savings: I,
         goalIds: { type: "array", items: S },
       },
@@ -718,6 +727,8 @@ export const WRITE_TOOLS: WriteTool[] = [
       advance: { proposalKind: "advanceBudget", propose: advanceBudget },
       close: { proposalKind: "closePeriod", propose: closePeriod },
       reverse: { proposalKind: "reverseMovement", propose: reverseMovement },
+      month_plan: { proposalKind: "savePeriodPlan", propose: proposeMonthPlan },
+      undo_ai: { proposalKind: "undoAdvisorAction", propose: undoAdvisorAction },
     },
   },
   {
@@ -843,17 +854,50 @@ export const WRITE_TOOLS: WriteTool[] = [
   {
     kind: "write",
     name: "propose_settings",
-    description: "Đổi cài đặt: ngày lương, kiểu kỳ, dự phòng cần giữ, số ngày dự báo thêm.",
+    description:
+      "Đổi cài đặt: ngày lương, kiểu kỳ, dự phòng cần giữ, số ngày dự báo thêm; action ai: bật/tắt " +
+      "AI tự phân bổ và tự bù (autoEnabled), danh mục giữ chuyển dư (keepCarryCategoryIds).",
     parameters: {
       type: "object",
       properties: {
+        action: action(["update", "ai"]),
         payDay: I,
         budgetMode: { type: "string", enum: ["pay_period", "calendar_month"] },
         reserveAmount: I,
         forecastExtraDays: I,
+        autoEnabled: { type: "boolean" },
+        keepCarryCategoryIds: { type: "array", items: S },
       },
     },
-    actions: { update: { proposalKind: "updateSettings", propose: proposeSettings } },
+    defaultAction: "update",
+    actions: {
+      update: { proposalKind: "updateSettings", propose: proposeSettings },
+      ai: { proposalKind: "updateAdvisorSettings", propose: proposeAdvisorSettings },
+    },
+  },
+  {
+    kind: "write",
+    name: "propose_jar_transfer",
+    description:
+      "Chuyển giữa các hũ trong kỳ (không chạm tài khoản): from/to là unassigned (Chưa phân bổ, " +
+      "tiết kiệm), mã danh mục c… hoặc quỹ g…; xem số còn bằng lookup jars. undo: id = mã chuyển.",
+    parameters: {
+      type: "object",
+      properties: {
+        action: action(["transfer", "undo"]),
+        from: S,
+        to: S,
+        amount: I,
+        anchor: S,
+        reason: S,
+        id: S,
+      },
+    },
+    defaultAction: "transfer",
+    actions: {
+      transfer: { proposalKind: "transferBetweenJars", propose: transferBetweenJars },
+      undo: { proposalKind: "undoJarTransfer", propose: undoJarTransfer },
+    },
   },
 ];
 

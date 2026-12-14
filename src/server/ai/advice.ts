@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  ADVISOR_DEFAULT_VARIANT,
   ADVISOR_VARIANTS,
   type AdvisorPlanResult,
   type AdvisorVariant,
@@ -53,7 +54,9 @@ export async function planRequestFrom(
   const explicit = ADVISOR_VARIANTS.find((v) => v === args.variant);
   const variant =
     explicit ??
-    (desiredSavings !== undefined || priorityGoalIds.length > 0 ? "target" : "balanced");
+    (desiredSavings !== undefined || priorityGoalIds.length > 0
+      ? "target"
+      : ADVISOR_DEFAULT_VARIANT);
   let targetPeriodStart: string | undefined;
   if (typeof args.anchor === "string" && args.anchor.trim() !== "") {
     targetPeriodStart = (await getBudgetPeriod({ anchor: args.anchor.trim() })).period.start;
@@ -231,7 +234,7 @@ export async function runAdvice(args: Record<string, unknown>, ctx: AssistantCon
     const goal = args.goalId ? findGoal(ctx, args.goalId) : undefined;
     if (args.goalId && !goal) throw new ToolArgumentError("goalId không có (dùng mã g…)");
     const request = await planRequestFrom(
-      { ...args, variant: "balanced", savings: undefined },
+      { ...args, variant: ADVISOR_DEFAULT_VARIANT, savings: undefined },
       ctx,
     );
     const res = await runPlan(request, {

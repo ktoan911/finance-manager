@@ -48,10 +48,23 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "advisor.applyAllocationPlan": P("applyAllocationPlan"),
   "advisor.regenerateMonthlyReview": F("review"),
   "advisor.dismissMonthlyReview": F("review"),
+  "advisor.savePeriodPlan": P("savePeriodPlan"),
+  "advisor.undoAdvisorAction": P("undoAdvisorAction"),
+  "advisor.updateAdvisorSettings": P("updateAdvisorSettings"),
+  "advisor.runAdvisorAutomation": {
+    via: "excluded",
+    reason:
+      "Việc nội bộ tự chạy khi mở app (tự phân bổ sau 3 ngày, nạp quỹ khi có tiền) do bộ tính tất định " +
+      "quyết; AI không kích hoạt mà đọc kết quả qua lookup ai_log và hoàn tác bằng undo_ai",
+  },
   "advisor.ensureMonthlyReview": {
     via: "excluded",
     reason: "Tự chạy khi mở app ở kỳ mới, không phải thao tác của người dùng",
   },
+  // Hũ (D29)
+  "jars.listJars": { via: "read", tool: "lookup" },
+  "jars.transferBetweenJars": P("transferBetweenJars"),
+  "jars.undoJarTransfer": P("undoJarTransfer"),
   // Quỹ mục tiêu
   "goals.createGoal": P("createGoal"),
   "goals.updateGoal": P("updateGoal"),

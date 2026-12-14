@@ -130,9 +130,9 @@ describe("D24a: bộ công cụ gọn", () => {
     const system = buildSystemPrompt(ctx);
     // Đo bằng tokenizer Qwen (đợt 3, thêm get_advice + apply_plan): tools 7.396 ký tự ≈ 1.816
     // token; system (fixture) ≈ 534 token; tổng ≈ 2.350 (mục tiêu 2.100–2.400).
-    // Parity UX #14 (16 loại đề xuất mới, propose_plan_item/share/settings, open_form):
-    // tools 9.801 ký tự ≈ 2.379 token; system ≈ 523 token; tổng ≈ 2.902.
-    expect(tools.length).toBeLessThanOrEqual(10_200);
+    // Parity UX #14 + D25b/D29 (kế hoạch tháng, nhật ký AI, tự động, chuyển hũ): tools ≈ 2.680
+    // token; system ≈ 523 token; tổng ≈ 3.200 (trần thống nhất ~3.300).
+    expect(tools.length).toBeLessThanOrEqual(11_000);
     // Thêm dòng "nêu nguồn tiết kiệm theo savingsSources": system (fixture) ≈ 576 token, tổng ≈ 2.392.
     expect(system.length).toBeLessThanOrEqual(2_100);
     // Không còn UUID trong lời dặn: dùng mã ngắn.
@@ -143,7 +143,7 @@ describe("D24a: bộ công cụ gọn", () => {
       [{ role: "system", content: system }],
       toolDefinitions(ALL_TOOLS),
     );
-    expect(fixed).toBeLessThanOrEqual(4_300);
+    expect(fixed).toBeLessThanOrEqual(4_600);
   });
 
   it("mã ngắn a1/c1/g1 ↔ id thật; nhận cả id và tên", () => {
