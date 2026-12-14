@@ -7,6 +7,7 @@ import { MonthlyReviewCard } from "@/components/advisor/monthly-review-card";
 import { KpiCard } from "@/components/common/kpi-card";
 import { TextLink } from "@/components/common/text-link";
 import { HomeAskBox } from "@/components/home/home-ask-box";
+import { LoanRemindersCard } from "@/components/loans/loan-reminders-card";
 import { UpcomingList } from "@/components/overview/upcoming-list";
 import { PageHeader } from "@/components/shell/page-header";
 import { hasTimeFilterParams, pageHref } from "@/lib/ui/drilldown";
@@ -21,6 +22,7 @@ import {
   regenerateMonthlyReview,
 } from "@/server/actions/advisor";
 import { getLatestMonthlyReview } from "@/server/queries/advisor";
+import { getLoanReminders } from "@/server/queries/loans";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getOverview } from "@/server/queries/overview";
 
@@ -48,10 +50,11 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
   const query = toSearchParams(await searchParams);
   if (hasTimeFilterParams(query)) redirect(`/tong-quan?${query.toString()}`);
 
-  const [ctx, vm, review] = await Promise.all([
+  const [ctx, vm, review, loanReminders] = await Promise.all([
     getPageContext(),
     getOverview(),
     getLatestMonthlyReview(),
+    getLoanReminders(),
   ]);
   const currency = ctx.settings.settings.currency;
   const fmtMoney = (amount: number) => formatMoney(amount, currency);
@@ -184,6 +187,8 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
             </div>
             <UpcomingList items={vm.upcoming.slice(0, 4)} today={today} currency={currency} />
           </section>
+
+          <LoanRemindersCard vm={loanReminders} currency={currency} />
 
           <AlertsBanner context="overview" />
 

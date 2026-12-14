@@ -1,6 +1,7 @@
 import {
   ChartColumn,
   ChartNoAxesCombined,
+  HandCoins,
   House,
   Layers,
   LayoutDashboard,
@@ -30,6 +31,8 @@ const CASHFLOW: NavItem = { href: "/dong-tien", label: "Dòng tiền", icon: Cha
 const GOALS: NavItem = { href: "/quy-muc-tieu", label: "Quỹ mục tiêu", icon: Target };
 const SAVINGS: NavItem = { href: "/tiet-kiem", label: "Tiết kiệm", icon: PiggyBank };
 const REPORTS: NavItem = { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn };
+/** D27: trang Vay & nợ. */
+const LOANS: NavItem = { href: "/vay-no", label: "Vay & nợ", icon: HandCoins };
 
 /**
  * Điều hướng chính (D26: AI làm trung tâm): "Trợ lý AI" lên đầu, "Trang chủ" là trung tâm AI,
@@ -44,6 +47,7 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   CASHFLOW,
   GOALS,
   SAVINGS,
+  LOANS,
   REPORTS,
 ];
 
@@ -65,6 +69,7 @@ export const MORE_NAV: readonly NavItem[] = [
   CASHFLOW,
   GOALS,
   SAVINGS,
+  LOANS,
   REPORTS,
   ...MANAGE_NAV,
 ];

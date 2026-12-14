@@ -256,3 +256,14 @@ Hợp đồng ở `src/contracts/advisor.ts` (import `@/contracts/advisor`, khô
 | | `applyAllocationPlan({ moneyEpoch, idempotencyKey, variant, targetPeriodStart?, desiredSavings?, priorityGoalIds?, planHash, reviewPeriodStart? })` | `Result<ApplyAllocationPlanResult>`; `planHash` lệch → CONFLICT `plan_changed` |
 
 Id tham chiếu dùng chung giữa bộ tính và lời khuyên AI: `cat:<categoryId>`, `goal:<goalId>`, `plan:<variant>`, `emergency`, `savings`.
+
+## Bổ sung D27 (cho vay và đang nợ)
+
+- Contract: `src/contracts/loans.ts` (Zod input + VM), hàm thuần `src/domain/loans`.
+- Query (`src/server/queries/loans.ts`): `getLoans()`, `getLoan({ id })`, `getLoanReminders()`,
+  `getLoansByCounterparty()`, `getLoanRepaymentsDue({ start, endExclusive })` (xô 20 % của 50/30/20).
+- Action (`src/server/actions/loans.ts`, `Result<LoanResult>`): `createLoan`, `recordLoanPayment`,
+  `settleLoan`, `updateLoan`, `archiveLoan`. Có `moneyEpoch` (trừ lưu trữ) và `idempotencyKey` (tạo, trả).
+- `AccountType` mở rộng thêm `loan_receivable`/`loan_payable`; `ACCOUNT_TYPES` vẫn là 4 loại người dùng
+  tự tạo (`UserAccountType`), `ALL_ACCOUNT_TYPES` cho DB, `isLoanAccountType()` để lọc.
+- Dòng tiền: `CashflowSourceVM`/`PlannedFlow.origin` thêm `"loan"` (khoản trả nợ ảo, id `loan:<id>:<lần>`).
