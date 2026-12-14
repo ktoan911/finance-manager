@@ -145,3 +145,24 @@ export interface ExecuteProposalResult {
   /** Trang nên làm mới / mở để xem kết quả. */
   href: string | null;
 }
+
+/**
+ * UX #13: gợi ý danh mục bằng AI cho các dòng CSV còn trống sau quy tắc và lịch sử cửa hàng. Chỉ gửi
+ * số dòng, tên trên sao kê và số tiền có dấu. Kết quả là gợi ý; người dùng xem rồi mới xác nhận nhập.
+ */
+export const suggestImportCategoriesInputSchema = z.object({
+  rows: z
+    .array(
+      z.object({
+        line: z.number().int().min(1),
+        description: z.string().trim().min(1).max(500),
+        amount: z.number().int(),
+      }),
+    )
+    .min(1)
+    .max(80),
+});
+export type SuggestImportCategoriesInput = z.input<typeof suggestImportCategoriesInputSchema>;
+export interface SuggestImportCategoriesResult {
+  suggestions: { line: number; categoryId: string }[];
+}

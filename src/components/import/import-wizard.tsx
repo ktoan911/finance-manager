@@ -49,11 +49,22 @@ import {
   STEP_LABELS,
   type ColumnRole,
 } from "./import-labels";
+import {
+  ImportAiAssist,
+  RuleSuggestions,
+  ruleCandidates,
+  type CreateRuleAction,
+  type SuggestCategoriesAction,
+} from "./import-ai";
 
 export interface ImportActions {
   previewImport: (input: PreviewImportInput) => Promise<Result<ImportPreviewVM>>;
   commitImport: (input: CommitImportInput) => Promise<Result<ImportResultVM>>;
   abandonImport: (input: AbandonImportInput) => Promise<Result<{ batchId: string }>>;
+  /** UX #13: AI gán danh mục cho dòng còn trống (chỉ có khi trợ lý AI bật). */
+  suggestCategories?: SuggestCategoriesAction;
+  /** UX #13: tạo quy tắc từ các gán mới sau khi nhập. */
+  createRule?: CreateRuleAction;
 }
 
 type Step = 1 | 2 | 3 | 4 | "done";
@@ -98,6 +109,8 @@ export function ImportWizard({
   const [mappingError, setMappingError] = useState<string | null>(null);
   const [decisions, setDecisions] = useState<Record<number, ImportRowDecision | null>>({});
   const [rowCategories, setRowCategories] = useState<Record<number, string>>({});
+  /** UX #13: dòng → danh mục AI đã gợi ý (nhãn "Gợi ý AI" khi người dùng chưa đổi). */
+  const [aiLines, setAiLines] = useState<Record<number, string>>({});
   /** Tài khoản đối ứng khi nhập thành chuyển nội bộ; `""` = người dùng chọn ghi là chi/thu. */
   const [rowTransfers, setRowTransfers] = useState<Record<number, string>>({});
   const [lineErrors, setLineErrors] = useState<Record<number, string[]>>({});
@@ -163,6 +176,7 @@ export function ImportWizard({
   const resetDraft = () => {
     setDecisions({});
     setRowCategories({});
+    setAiLines({});
     setFilter("all");
     setShown(ROW_PAGE);
     setComparing(null);
@@ -633,8 +647,19 @@ export function ImportWizard({
               </Button>
             ))}
           </div>
+          {actions.suggestCategories ? (
+            <ImportAiAssist
+              rows={stats.missingCategory}
+              suggest={actions.suggestCategories}
+              onSuggested={(byLine) => {
+                setRowCategories((p) => ({ ...byLine, ...p }));
+                setAiLines((p) => ({ ...p, ...byLine }));
+              }}
+            />
+          ) : null}
           <RowList
             rows={rows.filter((r) => matchesFilter(r, readinessOf(r), filter)).slice(0, shown)}
+            aiLines={aiLines}
             today={today}
             categories={categories}
             decisionOf={decisionOf}
@@ -774,6 +799,21 @@ export function ImportWizard({
           </p>
           <p className="text-sm">Đã bỏ qua {result.skippedCount} dòng.</p>
           <p className="num text-sm text-muted-foreground">Lần nhập {result.batchId}</p>
+          {actions.createRule ? (
+            <RuleSuggestions
+              categories={categories}
+              createRule={actions.createRule}
+              candidates={ruleCandidates(
+                stats.toImport
+                  .filter((r) => !transferOf(r))
+                  .map((r) => ({
+                    description: r.description,
+                    categoryId: categoryOf(r),
+                    fromRule: !(r.line in rowCategories) && r.suggestedBy !== "history",
+                  })),
+              )}
+            />
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <Button asChild>
               <Link href={importedTxHref(preview.account.id, result.dateRange, today)}>
@@ -1004,6 +1044,7 @@ function RowList({
   readinessOf,
   comparing,
   setComparing,
+  aiLines,
 }: {
   rows: ImportRowVM[];
   today: LocalDate;
@@ -1019,6 +1060,7 @@ function RowList({
   readinessOf: (r: ImportRowVM) => Readiness;
   comparing: number | null;
   setComparing: (line: number | null) => void;
+  aiLines: Record<number, string>;
 }) {
   const money = useMoney();
   const usable = (r: ImportRowVM) =>
@@ -1195,6 +1237,14 @@ function RowList({
                 {r.suggestedByRule && !(r.line in rowCategories) ? (
                   <span className="text-caption font-medium text-muted-foreground">
                     Gợi ý theo quy tắc {r.suggestedByRule.name}.
+                  </span>
+                ) : r.suggestedBy === "history" && !(r.line in rowCategories) ? (
+                  <span className="text-caption font-medium text-muted-foreground">
+                    Gợi ý theo lịch sử cửa hàng.
+                  </span>
+                ) : aiLines[r.line] && aiLines[r.line] === rowCategories[r.line] ? (
+                  <span className="text-caption font-medium text-muted-foreground">
+                    Gợi ý AI, xem lại trước khi nhập.
                   </span>
                 ) : null}
               </div>

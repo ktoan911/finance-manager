@@ -10,6 +10,9 @@ import {
   type ExecuteProposalInput,
   type ExecuteProposalResult,
   type ProposalKind,
+  suggestImportCategoriesInputSchema,
+  type SuggestImportCategoriesInput,
+  type SuggestImportCategoriesResult,
 } from "@/contracts/assistant";
 import { parseInput, toErr } from "@/server/action-utils";
 import { archiveCategory, createCategory, updateCategory } from "@/server/actions/categories";
@@ -60,6 +63,7 @@ import {
   providerErrorMessage,
   resolveAiProvider,
 } from "@/server/ai/provider";
+import { suggestImportCategoriesWithAi } from "@/server/ai/import-categories";
 import { TokenBudgetError } from "@/server/ai/token-budget";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getServerEnv } from "@/server/env";
@@ -294,6 +298,44 @@ export async function executeAssistantProposal(
     }
     return ok({ kind, message: DONE[kind], href: HREF[kind] });
   } catch (error) {
+    return toErr(error);
+  }
+}
+
+/**
+ * UX #13: AI gán danh mục theo lô cho các dòng CSV còn trống (một request, không công cụ, không suy
+ * nghĩ). Không ghi gì; wizard nhập CSV hiện kết quả là "Gợi ý AI" để người dùng xem lại.
+ */
+export async function suggestImportCategories(
+  input: SuggestImportCategoriesInput,
+): Promise<Result<SuggestImportCategoriesResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(suggestImportCategoriesInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const env = getServerEnv();
+    const provider = resolveAiProvider(env);
+    if (!provider) return err("NOT_IMPLEMENTED", NOT_CONFIGURED);
+    const [status, options] = await Promise.all([getAppStatus(), getFormOptions()]);
+    const suggestions = await suggestImportCategoriesWithAi(
+      createProviderChat(provider, { timeoutMs: 60_000 }),
+      {
+        today: status.today,
+        currency: status.currency,
+        moneyEpoch: status.moneyEpoch,
+        accounts: options.accounts,
+        categories: options.categories,
+        goals: options.goals,
+      },
+      parsed.data.rows,
+    );
+    return ok({ suggestions });
+  } catch (error) {
+    if (error instanceof AiProviderError) {
+      console.error("[assistant] import categories", error.status, error.message);
+      return err("INTERNAL", providerErrorMessage(error, TOO_LARGE));
+    }
     return toErr(error);
   }
 }
