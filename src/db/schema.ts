@@ -22,7 +22,7 @@ import {
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import {
-  ACCOUNT_TYPES,
+  ALL_ACCOUNT_TYPES,
   BUDGET_MODES,
   CATEGORY_KINDS,
   CURRENCY_CHANGE_MODES,
@@ -171,7 +171,7 @@ export const accounts = sqliteTable(
   {
     id: id(),
     name: text("name").notNull(),
-    type: text("type", { enum: ACCOUNT_TYPES }).notNull(),
+    type: text("type", { enum: ALL_ACCOUNT_TYPES }).notNull(),
     /** Số dư đầu tại `opening_date` (thẻ tín dụng: âm = dư nợ). */
     openingBalance: integer("opening_balance").notNull().default(0),
     openingDate: text("opening_date").$type<LocalDate>().notNull(),
@@ -186,7 +186,7 @@ export const accounts = sqliteTable(
   },
   (t) => [
     check("accounts_name", sql`length(trim(${t.name})) > 0`),
-    check("accounts_type", sql`${t.type} IN (${inList(ACCOUNT_TYPES)})`),
+    check("accounts_type", sql`${t.type} IN (${inList(ALL_ACCOUNT_TYPES)})`),
     check("accounts_opening_balance", yenRangeCheck(t.openingBalance)),
     check("accounts_opening_date", isoDateCheck(t.openingDate)),
   ],

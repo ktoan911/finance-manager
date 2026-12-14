@@ -83,7 +83,7 @@ export const DEFAULT_CATEGORIES: readonly DefaultCategoryTemplate[] = [
 
 /** D5: tài khoản thanh khoản mặc định được tính vào dòng tiền; thẻ tín dụng thì không. */
 export function defaultIncludeInCashflow(type: AccountType): boolean {
-  return type !== "credit_card";
+  return type !== "credit_card" && type !== "loan_receivable" && type !== "loan_payable";
 }
 
 /** Nhãn tiếng Việt cho enum (UI có thể thay bằng copy của thiết kế). */
@@ -92,6 +92,8 @@ export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   bank: "Ngân hàng",
   ewallet: "Ví điện tử / PASMO",
   credit_card: "Thẻ tín dụng",
+  loan_receivable: "Cho vay",
+  loan_payable: "Đang nợ",
 };
 
 export const SPENDING_GROUP_LABELS: Record<SpendingGroup, string> = {

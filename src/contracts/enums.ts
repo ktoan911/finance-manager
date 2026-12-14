@@ -5,7 +5,20 @@
 
 /** D5. `include_in_cashflow` mặc định bật với cash/bank/ewallet, tắt với credit_card. */
 export const ACCOUNT_TYPES = ["cash", "bank", "ewallet", "credit_card"] as const;
-export type AccountType = (typeof ACCOUNT_TYPES)[number];
+/** Loại tài khoản người dùng tự tạo ở trang Tài khoản (form, thiết lập ban đầu). */
+export type UserAccountType = (typeof ACCOUNT_TYPES)[number];
+/**
+ * D27: tài khoản đặc biệt của một khoản vay/nợ (chỉ tạo qua trang Vay & nợ). Số dư = số còn phải
+ * thu (`loan_receivable`, dương) hoặc còn phải trả (`loan_payable`, âm). Chỉ nhận chuyển nội bộ.
+ */
+export const LOAN_ACCOUNT_TYPES = ["loan_receivable", "loan_payable"] as const;
+export type LoanAccountType = (typeof LOAN_ACCOUNT_TYPES)[number];
+/** Mọi loại tài khoản trong DB (`accounts.type`). */
+export const ALL_ACCOUNT_TYPES = [...ACCOUNT_TYPES, ...LOAN_ACCOUNT_TYPES] as const;
+export type AccountType = (typeof ALL_ACCOUNT_TYPES)[number];
+export function isLoanAccountType(type: string): type is LoanAccountType {
+  return (LOAN_ACCOUNT_TYPES as readonly string[]).includes(type);
+}
 
 /** D5. */
 export const TRANSACTION_TYPES = ["income", "expense", "transfer", "refund", "adjustment"] as const;

@@ -133,6 +133,23 @@ Mở **Cài đặt → Dữ liệu → Sao lưu và khôi phục**. Chọn **T�
 
 Để khôi phục, chọn **Khôi phục từ tệp** và mở tệp JSON. Xem số bản ghi trước và sau, các mục sẽ thay thế và lỗi nếu có. **Khôi phục thay thế toàn bộ dữ liệu tài chính hiện tại bằng dữ liệu trong tệp.** Tải bản sao hiện tại nếu cần giữ lại dữ liệu đang dùng, rồi bấm **Xác nhận khôi phục**. Nếu tệp lỗi hoặc phiên bản chưa được hỗ trợ, chọn bản sao khác có thể đọc được. Sau khi khôi phục, mở **Đối soát tài khoản** để kiểm tra số dư.
 
+## 9. Cho vay và đang nợ
+
+Mở **Vay & nợ** trong nhóm **Quản lý** (trên điện thoại nằm trong **Thêm**). Hai số đầu trang là **Người khác nợ tôi** và **Tôi đang nợ**.
+
+1. Bấm **Cho vay** khi bạn đưa tiền cho ai mượn, hoặc **Ghi khoản nợ** khi bạn vay. Chọn người có sẵn, **Người mới…** hoặc **Tổ chức** (ví dụ ngân hàng), nhập số tiền, ngày bắt đầu và tài khoản đưa hoặc nhận tiền.
+2. Chọn **Cách trả**: **Không có**, **Một ngày** (một hạn trả) hoặc **Trả góp** (mỗi kỳ trả bao nhiêu, ngày trả kỳ đầu, mấy tháng một lần).
+3. Nếu khoản vay có từ trước khi dùng Sổ Tiền, đánh dấu **Khoản có từ trước**. Sổ Tiền chỉ ghi số còn nợ, không ghi tiền ra vào tài khoản.
+
+Ví dụ, bạn cho An mượn ¥50.000 từ ngân hàng. Số dư ngân hàng giảm ¥50.000, còn **Người khác nợ tôi** tăng ¥50.000. Đây là **chuyển nội bộ** nên không tính là chi tiêu và không trừ ngân sách. Khi An trả ¥20.000, bấm **Ghi được trả** ở khoản đó: ngân hàng tăng ¥20.000, khoản còn ¥30.000. Bấm **Tất toán** để ghi trả đủ phần còn lại.
+
+Với khoản bạn đang nợ, bấm **Ghi trả nợ**. Nếu có tiền lãi, nhập ở **Tiền lãi**: Sổ Tiền ghi thành khoản chi riêng trong danh mục **Lãi vay** (khoản cho vay có lãi thì ghi thành khoản thu **Lãi cho vay**). Không được trả quá số còn lại.
+
+- Khoản trả nợ đến hạn hiện trong **Dòng tiền** như một khoản kế hoạch và đã được trừ trong **Còn tiêu được đến kỳ lương**. Trả trước hạn thì lần đến hạn tự giảm, không bị tính hai lần. Tiền người khác sẽ trả bạn không được cộng trước, vì chưa chắc chắn.
+- **Trang chủ** nhắc các khoản quá hạn hoặc đến hạn trong 7 ngày tới. **Sắp đến hạn** ở trang Vay & nợ liệt kê 31 ngày tới.
+- Bấm tên khoản để xem lịch còn lại và lịch sử. Muốn sửa hoặc xóa một lần trả, mở giao dịch đó trong **Giao dịch**; số còn lại tự tính lại. Khoản đã tất toán có thể **Lưu trữ**.
+- Trang **Chi hộ** hiện cả số chờ nhận từ chia tiền lẫn số vay/nợ theo từng người.
+
 ## Câu hỏi thường gặp
 
 **Tại sao tôi có ¥90.000 nhưng chỉ còn tiêu được ¥30.000?** Mở **Tổng quan → Xem cách tính**. Số còn tiêu được đã trừ các khoản phải trả và tiền dự phòng, đồng thời cộng các khoản thu đã xác nhận trước ngày lương.

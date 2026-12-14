@@ -2,6 +2,7 @@ import {
   ChartColumn,
   ChartNoAxesCombined,
   HandCoins,
+  Handshake,
   House,
   Layers,
   LayoutDashboard,
@@ -50,7 +51,8 @@ export const MANAGE_NAV: readonly NavItem[] = [
   { href: "/tai-khoan", label: "Tài khoản", icon: WalletCards },
   // UX #29: Chi hộ và chia tiền trước đây chỉ vào được qua một giao dịch.
   { href: "/nguoi", label: "Chi hộ", icon: HandCoins },
-  // Chỗ cho "Vay & nợ" (worker loans, spec 2026-12-15 §5): thêm ngay sau "Chi hộ".
+  // D27 (spec 2026-12-15 §5): Vay & nợ ngay sau "Chi hộ".
+  { href: "/vay-no", label: "Vay & nợ", icon: Handshake },
   { href: "/cai-dat", label: "Cài đặt", icon: Settings },
 ];
 

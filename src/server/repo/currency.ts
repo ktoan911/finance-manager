@@ -121,6 +121,7 @@ const SIMPLE: readonly { table: string; cols: readonly string[]; positive?: read
     // (lịch sử; hoàn tác bị chặn theo `money_epoch`).
     { table: "advisor_special_items", cols: ["max_amount"], positive: ["max_amount"] },
     { table: "advisor_goal_targets", cols: ["target_amount"] },
+    { table: "loans", cols: ["installment_amount"], positive: ["installment_amount"] },
   ];
 
 const SNAPSHOT_PARTS = [

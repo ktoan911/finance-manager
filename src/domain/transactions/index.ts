@@ -8,7 +8,12 @@
  * - Thẻ tín dụng: quẹt thẻ = expense trên tài khoản thẻ (số dư âm = dư nợ); trả thẻ = transfer
  *   bank → thẻ. PASMO: nạp = transfer bank → ewallet; đi tàu = expense trên ewallet.
  */
-import type { AccountType, CategoryKind, TransactionType } from "@/contracts/enums";
+import {
+  isLoanAccountType,
+  type AccountType,
+  type CategoryKind,
+  type TransactionType,
+} from "@/contracts/enums";
 import { FieldErrorCollector } from "../errors";
 import type { LocalDate } from "../dates";
 import { isYen, yen, type Yen } from "../money";
@@ -162,9 +167,22 @@ export function assertValidTransactionDraft(draft: TransactionDraft, ctx: DraftC
     return acc;
   };
 
-  checkAccount("accountId", draft.accountId);
+  const source = checkAccount("accountId", draft.accountId);
 
   const splits = draft.splits ?? [];
+  // D27: tài khoản vay/nợ chỉ nhận chuyển nội bộ với một tài khoản thật (không chi/thu/điều chỉnh).
+  if (source && isLoanAccountType(source.type) && draft.type !== "transfer")
+    errors.add("accountId", "Tài khoản vay/nợ chỉ nhận chuyển nội bộ (ghi ở trang Vay & nợ)");
+  if (draft.type === "transfer" && source && draft.toAccountId) {
+    const target = ctx.accounts.get(draft.toAccountId);
+    if (target && isLoanAccountType(source.type) && isLoanAccountType(target.type))
+      errors.add("toAccountId", "Không chuyển trực tiếp giữa hai khoản vay/nợ");
+  }
+  if (draft.fee?.accountId) {
+    const feeAccount = ctx.accounts.get(draft.fee.accountId);
+    if (feeAccount && isLoanAccountType(feeAccount.type))
+      errors.add("fee.accountId", "Phí không trừ vào tài khoản vay/nợ");
+  }
   if (draft.type === "transfer") {
     checkAccount("toAccountId", draft.toAccountId);
     if (draft.toAccountId && draft.toAccountId === draft.accountId)

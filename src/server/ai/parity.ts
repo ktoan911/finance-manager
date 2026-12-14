@@ -48,6 +48,13 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "advisor.applyAllocationPlan": P("applyAllocationPlan"),
   "advisor.regenerateMonthlyReview": F("review"),
   "advisor.dismissMonthlyReview": F("review"),
+  // Vay & nợ (D27): tạm dẫn tới trang Vay & nợ; worker ai-lean thay bằng propose_* theo
+  // contract `src/contracts/loans.ts`.
+  "loans.createLoan": F("loans"),
+  "loans.recordLoanPayment": F("loans"),
+  "loans.settleLoan": F("loans"),
+  "loans.updateLoan": F("loans"),
+  "loans.archiveLoan": F("loans"),
   "advisor.ensureMonthlyReview": {
     via: "excluded",
     reason: "Tự chạy khi mở app ở kỳ mới, không phải thao tác của người dùng",

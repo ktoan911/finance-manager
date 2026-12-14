@@ -9,6 +9,7 @@ import { PeriodPlanCard } from "@/components/advisor/period-plan-card";
 import { TextLink } from "@/components/common/text-link";
 import { HomeAskBox } from "@/components/home/home-ask-box";
 import { HomeNumbers } from "@/components/home/home-numbers";
+import { LoanRemindersCard } from "@/components/loans/loan-reminders-card";
 import { StartChecklist } from "@/components/home/start-checklist";
 import { JarTransferButton } from "@/components/jars/jar-transfer-dialog";
 import { UpcomingList } from "@/components/overview/upcoming-list";
@@ -32,6 +33,7 @@ import {
   listAdvisorActions,
 } from "@/server/queries/advisor";
 import { getFormOptions } from "@/server/queries/reference";
+import { getLoanReminders } from "@/server/queries/loans";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getOverview } from "@/server/queries/overview";
 
@@ -59,13 +61,14 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
   const query = toSearchParams(await searchParams);
   if (hasTimeFilterParams(query)) redirect(`/tong-quan?${query.toString()}`);
 
-  const [ctx, vm, review, periodPlan, autoActions, options] = await Promise.all([
+  const [ctx, vm, review, periodPlan, autoActions, options, loanReminders] = await Promise.all([
     getPageContext(),
     getOverview(),
     getLatestMonthlyReview(),
     getPeriodPlan(),
     listAdvisorActions({ limit: 5 }),
     getFormOptions(),
+    getLoanReminders(),
   ]);
   const currency = ctx.settings.settings.currency;
   const today = vm.today;
@@ -143,6 +146,8 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
           />
           <div className="order-2 flex flex-col gap-4 empty:hidden lg:order-none">
             <BalanceWarnings warnings={vm.accountWarnings} />
+            {/* D27: khoản vay/nợ quá hạn hoặc đến hạn trong 7 ngày (ẩn khi không có). */}
+            <LoanRemindersCard vm={loanReminders} currency={currency} />
             <AlertsBanner context="overview" />
           </div>
           {/* D29: chuyển giữa hạn mức danh mục, tiết kiệm và quỹ mục tiêu ngay từ trang chủ. */}

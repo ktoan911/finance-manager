@@ -24,6 +24,7 @@ export const OPEN_FORMS = {
   cashflow: { route: "/dong-tien", label: "Dòng tiền và định kỳ" },
   simulate: { route: "/dong-tien/mo-phong", label: "Nếu mua món này?" },
   people: { route: "/nguoi", label: "Người và chia tiền" },
+  loans: { route: "/vay-no", label: "Vay & nợ" },
   savings: { route: "/tiet-kiem", label: "Tính lãi tiết kiệm" },
   savings_solve: { route: "/tiet-kiem/tinh-nguoc", label: "Tính ngược tiết kiệm" },
   rate_table: { route: "/tiet-kiem/lai-suat", label: "Bảng lãi suất" },

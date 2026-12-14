@@ -1,0 +1,532 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import type { AccountRef, Result } from "@/contracts";
+import type {
+  ArchiveLoanInput,
+  CreateLoanInput,
+  LoanCounterpartyKind,
+  LoanDirection,
+  LoanResult,
+  LoanVM,
+  RecordLoanPaymentInput,
+  SettleLoanInput,
+  UpdateLoanInput,
+} from "@/contracts/loans";
+import type { PersonRef } from "@/contracts/wave3";
+import { isLocalDate, type LocalDate } from "@/domain/dates";
+import { ChipGroup, SidePanel } from "@/components/cashflow/w2-ui";
+import { DateInput } from "@/components/forms/date-input";
+import { Field, FormError, NativeSelect } from "@/components/forms/field";
+import { MoneyInput } from "@/components/forms/money-input";
+import { useMoney } from "@/components/providers/currency-provider";
+import { Notice } from "@/components/states/notice";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  firstError,
+  focusFirstInvalid,
+  useActionForm,
+  type FieldErrors,
+} from "@/hooks/use-action-form";
+
+export interface LoanActions {
+  createLoan: (i: CreateLoanInput) => Promise<Result<LoanResult>>;
+  updateLoan: (i: UpdateLoanInput) => Promise<Result<LoanResult>>;
+  recordLoanPayment: (i: RecordLoanPaymentInput) => Promise<Result<LoanResult>>;
+  settleLoan: (i: SettleLoanInput) => Promise<Result<LoanResult>>;
+  archiveLoan: (i: ArchiveLoanInput) => Promise<Result<LoanResult>>;
+}
+
+type Schedule = "none" | "single" | "installment";
+const NEW_PERSON = "__new__";
+
+function FormFooter({
+  pending,
+  label,
+  onCancel,
+}: {
+  pending: boolean;
+  label: string;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="sticky bottom-0 flex gap-2 border-t border-border bg-popover pt-3">
+      <Button type="button" variant="outline" className="hidden sm:inline-flex" onClick={onCancel}>
+        Hủy
+      </Button>
+      <Button type="submit" disabled={pending} className="flex-1 sm:ml-auto sm:flex-none">
+        {pending ? "Đang lưu…" : label}
+      </Button>
+    </div>
+  );
+}
+
+/** Tạo khoản (cho vay / đang nợ) hoặc sửa thông tin một khoản (không sửa số tiền). */
+export function LoanFormPanel({
+  open,
+  onOpenChange,
+  loan,
+  initialDirection = "lent",
+  accounts,
+  people,
+  today,
+  actions,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  loan: LoanVM | null;
+  initialDirection?: LoanDirection;
+  accounts: AccountRef[];
+  people: PersonRef[];
+  today: LocalDate;
+  actions: Pick<LoanActions, "createLoan" | "updateLoan">;
+}) {
+  const money = useMoney();
+  const router = useRouter();
+  const form = useActionForm();
+  const ref = useRef<HTMLFormElement>(null);
+  const [direction, setDirection] = useState<LoanDirection>(loan?.direction ?? initialDirection);
+  const [kind, setKind] = useState<LoanCounterpartyKind>(loan?.counterparty.kind ?? "person");
+  const [personId, setPersonId] = useState<string>(
+    loan?.counterparty.person?.id ?? people[0]?.id ?? NEW_PERSON,
+  );
+  const [name, setName] = useState(
+    loan?.counterparty.kind === "organization" ? loan.counterparty.name : "",
+  );
+  const [label, setLabel] = useState(loan?.label ?? "");
+  const [amount, setAmount] = useState("");
+  const [startDate, setStartDate] = useState<string>(loan?.startDate ?? today);
+  const [accountId, setAccountId] = useState(loan?.account.id ?? accounts[0]?.id ?? "");
+  const [existing, setExisting] = useState(false);
+  const [schedule, setSchedule] = useState<Schedule>(
+    loan?.installment ? "installment" : loan?.dueDate ? "single" : "none",
+  );
+  const [dueDate, setDueDate] = useState<string>(loan?.dueDate ?? "");
+  const [instAmount, setInstAmount] = useState(
+    loan?.installment ? String(loan.installment.amount) : "",
+  );
+  const [instFirst, setInstFirst] = useState<string>(loan?.installment?.firstDueDate ?? "");
+  const [instInterval, setInstInterval] = useState(String(loan?.installment?.intervalMonths ?? 1));
+  const [note, setNote] = useState(loan?.note ?? "");
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const all = { ...form.fieldErrors, ...errors };
+  const lent = direction === "lent";
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const v: FieldErrors = {};
+    const usePersonName = kind === "person" && personId === NEW_PERSON;
+    if ((kind === "organization" || usePersonName) && !name.trim())
+      v.counterpartyName = [kind === "organization" ? "Nhập tên tổ chức." : "Nhập tên người."];
+    if (!loan) {
+      const amountError = money.error(amount, { required: true });
+      if (amountError) v.amount = [amountError];
+      if (!isLocalDate(startDate)) v.startDate = ["Chọn ngày bắt đầu."];
+    }
+    if (!accountId) v.accountId = ["Chọn tài khoản."];
+    if (schedule === "single" && !isLocalDate(dueDate)) v.dueDate = ["Chọn hạn trả."];
+    if (schedule === "single" && isLocalDate(dueDate) && dueDate < startDate)
+      v.dueDate = ["Hạn trả phải từ ngày bắt đầu trở đi."];
+    if (schedule === "installment") {
+      const err = money.error(instAmount, { required: true });
+      if (err) v["installment.amount"] = [err];
+      if (!isLocalDate(instFirst)) v["installment.firstDueDate"] = ["Chọn ngày trả kỳ đầu."];
+      else if (instFirst < startDate)
+        v["installment.firstDueDate"] = ["Kỳ đầu phải từ ngày bắt đầu trở đi."];
+    }
+    setErrors(v);
+    if (Object.keys(v).length) return focusFirstInvalid(ref.current);
+    const counterparty =
+      kind === "organization"
+        ? { counterpartyKind: kind, personId: null, counterpartyName: name.trim() }
+        : usePersonName
+          ? { counterpartyKind: kind, personId: null, counterpartyName: name.trim() }
+          : { counterpartyKind: kind, personId, counterpartyName: null };
+    const installment =
+      schedule === "installment"
+        ? {
+            amount: money.read(instAmount) ?? 0,
+            firstDueDate: instFirst as LocalDate,
+            intervalMonths: Number(instInterval),
+          }
+        : null;
+    const r = await form.run((key, submitMoney) =>
+      loan
+        ? submitMoney(actions.updateLoan, {
+            id: loan.id,
+            expectedUpdatedAt: loan.updatedAt,
+            ...counterparty,
+            ...(label.trim() ? { label: label.trim() } : {}),
+            accountId,
+            dueDate: schedule === "single" ? (dueDate as LocalDate) : null,
+            installment,
+            note: note.trim() || null,
+          })
+        : submitMoney(actions.createLoan, {
+            idempotencyKey: key,
+            direction,
+            ...counterparty,
+            label: label.trim() || null,
+            amount: money.read(amount) ?? 0,
+            startDate: startDate as LocalDate,
+            accountId,
+            recordDisbursement: !existing,
+            dueDate: schedule === "single" ? (dueDate as LocalDate) : null,
+            installment,
+            note: note.trim() || null,
+          }),
+    );
+    if (r?.ok) {
+      toast.success(
+        loan ? "Đã cập nhật khoản." : lent ? "Đã ghi khoản cho vay." : "Đã ghi khoản nợ.",
+      );
+      onOpenChange(false);
+      router.refresh();
+    } else focusFirstInvalid(ref.current);
+  };
+
+  return (
+    <SidePanel
+      open={open}
+      onOpenChange={onOpenChange}
+      title={loan ? "Sửa khoản" : lent ? "Thêm khoản cho vay" : "Thêm khoản đang nợ"}
+      testId="loan-form"
+    >
+      <form ref={ref} noValidate onSubmit={submit} className="flex flex-col gap-4">
+        {loan ? null : (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium" id="loan-direction-label">
+              Loại khoản
+            </span>
+            <ChipGroup
+              label="Loại khoản"
+              value={direction}
+              onChange={setDirection}
+              options={[
+                { value: "lent", label: "Tôi cho vay" },
+                { value: "borrowed", label: "Tôi đang nợ" },
+              ]}
+            />
+          </div>
+        )}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium">{lent ? "Người vay" : "Bên cho vay"}</span>
+          <ChipGroup
+            label={lent ? "Người vay là" : "Bên cho vay là"}
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: "person", label: "Người" },
+              { value: "organization", label: "Tổ chức" },
+            ]}
+          />
+        </div>
+        {kind === "person" ? (
+          <Field label="Người" error={firstError(all, "personId")}>
+            {(p) => (
+              <NativeSelect {...p} value={personId} onChange={(e) => setPersonId(e.target.value)}>
+                {people.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+                <option value={NEW_PERSON}>+ Người mới…</option>
+              </NativeSelect>
+            )}
+          </Field>
+        ) : null}
+        {kind === "organization" || personId === NEW_PERSON ? (
+          <Field
+            label={kind === "organization" ? "Tên tổ chức" : "Tên người mới"}
+            hint={kind === "person" ? "Người mới được thêm vào trang Người." : undefined}
+            error={firstError(all, "counterpartyName")}
+          >
+            {(p) => (
+              <Input
+                {...p}
+                value={name}
+                maxLength={40}
+                placeholder={kind === "organization" ? "Ví dụ: Ngân hàng Mizuho" : "Ví dụ: An"}
+                onChange={(e) => setName(e.target.value)}
+              />
+            )}
+          </Field>
+        ) : null}
+        <Field
+          label="Tên khoản (không bắt buộc)"
+          hint={loan ? undefined : `Bỏ trống: "${lent ? "Cho vay" : "Nợ"} · tên bên kia".`}
+          error={firstError(all, "label")}
+        >
+          {(p) => (
+            <Input {...p} value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} />
+          )}
+        </Field>
+        {loan ? null : (
+          <>
+            <Field label={money.label("Số tiền")} error={firstError(all, "amount")}>
+              {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
+            </Field>
+            <Field label="Ngày bắt đầu" error={firstError(all, "startDate")}>
+              {(p) => (
+                <DateInput {...p} className="num" value={startDate} onValueChange={setStartDate} />
+              )}
+            </Field>
+          </>
+        )}
+        <Field
+          label={lent ? "Tài khoản đưa tiền và nhận trả" : "Tài khoản nhận tiền và trả nợ"}
+          hint="Dùng làm mặc định khi ghi trả và khi dự báo dòng tiền."
+          error={firstError(all, "accountId")}
+        >
+          {(p) => (
+            <NativeSelect {...p} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        </Field>
+        {loan ? null : (
+          <label className="flex min-h-11 items-start gap-3 text-sm">
+            <Checkbox
+              checked={existing}
+              onCheckedChange={(c) => setExisting(c === true)}
+              className="mt-0.5"
+            />
+            <span>
+              Khoản có từ trước (tiền đã {lent ? "đưa" : "nhận"} trước khi dùng app)
+              <span className="block type-caption font-medium text-muted-foreground">
+                Không ghi giao dịch, số dư tài khoản giữ nguyên.
+              </span>
+            </span>
+          </label>
+        )}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium">Cách trả</span>
+          <ChipGroup
+            label="Cách trả"
+            value={schedule}
+            onChange={setSchedule}
+            options={[
+              { value: "none", label: "Không có" },
+              { value: "single", label: "Một ngày" },
+              { value: "installment", label: "Trả góp" },
+            ]}
+          />
+        </div>
+        {schedule === "single" ? (
+          <Field label="Hạn trả" error={firstError(all, "dueDate")}>
+            {(p) => <DateInput {...p} className="num" value={dueDate} onValueChange={setDueDate} />}
+          </Field>
+        ) : null}
+        {schedule === "installment" ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={money.label("Mỗi kỳ trả")} error={firstError(all, "installment.amount")}>
+              {(p) => <MoneyInput {...p} value={instAmount} onValueChange={setInstAmount} />}
+            </Field>
+            <Field label="Trả kỳ đầu ngày" error={firstError(all, "installment.firstDueDate")}>
+              {(p) => (
+                <DateInput {...p} className="num" value={instFirst} onValueChange={setInstFirst} />
+              )}
+            </Field>
+            <Field label="Mỗi" className="sm:col-span-2">
+              {(p) => (
+                <NativeSelect
+                  {...p}
+                  value={instInterval}
+                  onChange={(e) => setInstInterval(e.target.value)}
+                >
+                  {[1, 2, 3, 6, 12].map((m) => (
+                    <option key={m} value={m}>
+                      {m} tháng
+                    </option>
+                  ))}
+                </NativeSelect>
+              )}
+            </Field>
+          </div>
+        ) : null}
+        <Field label="Ghi chú (không bắt buộc)" error={firstError(all, "note")}>
+          {(p) => (
+            <Textarea
+              {...p}
+              value={note}
+              maxLength={500}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          )}
+        </Field>
+        <Notice tone="info">
+          Đưa hoặc nhận tiền vay, trả nợ là chuyển nội bộ: không tính là chi tiêu hay thu nhập,
+          không trừ ngân sách.
+        </Notice>
+        <FormError message={form.formError} />
+        <FormFooter
+          pending={form.pending}
+          label={loan ? "Lưu thay đổi" : "Lưu khoản"}
+          onCancel={() => onOpenChange(false)}
+        />
+      </form>
+    </SidePanel>
+  );
+}
+
+/** Ghi trả một phần hoặc tất toán (kèm lãi tùy chọn). */
+export function LoanPaymentPanel({
+  open,
+  onOpenChange,
+  loan,
+  mode,
+  accounts,
+  today,
+  actions,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  loan: LoanVM;
+  mode: "partial" | "settle";
+  accounts: AccountRef[];
+  today: LocalDate;
+  actions: Pick<LoanActions, "recordLoanPayment" | "settleLoan">;
+}) {
+  const money = useMoney();
+  const router = useRouter();
+  const form = useActionForm();
+  const ref = useRef<HTMLFormElement>(null);
+  const suggested = loan.nextDue
+    ? Math.min(loan.nextDue.amount, loan.outstanding)
+    : loan.outstanding;
+  const [amount, setAmount] = useState(mode === "partial" ? String(suggested) : "");
+  const [date, setDate] = useState<string>(today);
+  const accountOptions = accounts.some((a) => a.id === loan.account.id)
+    ? accounts
+    : [loan.account, ...accounts];
+  const [accountId, setAccountId] = useState(loan.account.id);
+  const [interest, setInterest] = useState("");
+  const [note, setNote] = useState("");
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const all = { ...form.fieldErrors, ...errors };
+  const lent = loan.direction === "lent";
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const v: FieldErrors = {};
+    if (mode === "partial") {
+      const err = money.error(amount, { required: true });
+      if (err) v.amount = [err];
+      else if ((money.read(amount) ?? 0) > loan.outstanding)
+        v.amount = [`Không vượt số còn lại ${money.format(loan.outstanding)}.`];
+    }
+    if (interest.trim()) {
+      const err = money.error(interest, { required: true });
+      if (err) v["interest.amount"] = [err];
+    }
+    if (!isLocalDate(date)) v.date = ["Chọn ngày."];
+    setErrors(v);
+    if (Object.keys(v).length) return focusFirstInvalid(ref.current);
+    const common = {
+      loanId: loan.id,
+      date: date as LocalDate,
+      accountId,
+      interest: interest.trim() ? { amount: money.read(interest) ?? 0 } : null,
+      note: note.trim() || null,
+    };
+    const r = await form.run((key, submitMoney) =>
+      mode === "settle"
+        ? submitMoney(actions.settleLoan, { idempotencyKey: key, ...common })
+        : submitMoney(actions.recordLoanPayment, {
+            idempotencyKey: key,
+            amount: money.read(amount) ?? 0,
+            ...common,
+          }),
+    );
+    if (r?.ok) {
+      toast.success(
+        r.data.loan.status === "settled"
+          ? "Đã tất toán khoản này."
+          : `Đã ghi trả. Còn ${money.format(r.data.loan.outstanding)}.`,
+      );
+      onOpenChange(false);
+      router.refresh();
+    } else focusFirstInvalid(ref.current);
+  };
+
+  return (
+    <SidePanel
+      open={open}
+      onOpenChange={onOpenChange}
+      title={mode === "settle" ? "Tất toán" : lent ? "Ghi nhận được trả" : "Ghi trả nợ"}
+      description={`${loan.label} · còn ${money.format(loan.outstanding)}`}
+      testId="loan-payment-form"
+    >
+      <form ref={ref} noValidate onSubmit={submit} className="flex flex-col gap-4">
+        {mode === "partial" ? (
+          <Field
+            label={money.label("Số tiền gốc")}
+            hint={`Tối đa ${money.format(loan.outstanding)}.`}
+            error={firstError(all, "amount")}
+          >
+            {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
+          </Field>
+        ) : (
+          <p className="text-sm">
+            Ghi {lent ? "nhận" : "trả"} đủ{" "}
+            <span className="num font-semibold">{money.format(loan.outstanding)}</span>, khoản
+            chuyển sang Đã tất toán.
+          </p>
+        )}
+        <Field label="Ngày" error={firstError(all, "date")}>
+          {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
+        </Field>
+        <Field
+          label={lent ? "Nhận vào tài khoản" : "Trả từ tài khoản"}
+          error={firstError(all, "accountId")}
+        >
+          {(p) => (
+            <NativeSelect {...p} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              {accountOptions.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        </Field>
+        <Field
+          label={money.label("Tiền lãi (không bắt buộc)")}
+          hint={
+            lent
+              ? 'Ghi thành khoản thu riêng, danh mục "Lãi cho vay".'
+              : 'Ghi thành khoản chi riêng, danh mục "Lãi vay".'
+          }
+          error={firstError(all, "interest.amount") ?? firstError(all, "interest.categoryId")}
+        >
+          {(p) => <MoneyInput {...p} value={interest} onValueChange={setInterest} />}
+        </Field>
+        <Field label="Ghi chú (không bắt buộc)" error={firstError(all, "note")}>
+          {(p) => (
+            <Textarea
+              {...p}
+              value={note}
+              maxLength={500}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          )}
+        </Field>
+        <FormError message={form.formError} />
+        <FormFooter
+          pending={form.pending}
+          label={mode === "settle" ? "Tất toán" : "Ghi trả"}
+          onCancel={() => onOpenChange(false)}
+        />
+      </form>
+    </SidePanel>
+  );
+}
