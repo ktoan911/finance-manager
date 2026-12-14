@@ -27,6 +27,7 @@ import {
 } from "@/contracts/wave2/recurring";
 import { formatMoney } from "@/domain/money";
 import { applyAllocationPlanInputSchema } from "@/contracts/advisor";
+import type { ProposalEditOptions } from "@/contracts/assistant";
 import { getLatestMonthlyReview } from "@/server/queries/advisor";
 import { getBudgetPeriod } from "@/server/queries/budget";
 import { getRecurringList } from "@/server/queries/recurring";
@@ -165,6 +166,21 @@ async function recurringRule(id: unknown) {
   return rule;
 }
 
+/** UX #15: lựa chọn để sửa thẻ giao dịch (tài khoản đang dùng, danh mục cùng loại). */
+function transactionEditOptions(
+  ctx: AssistantContext,
+  type: "expense" | "income" | "refund",
+): ProposalEditOptions {
+  const kind = type === "income" ? "income" : "expense";
+  return {
+    kind: "transaction",
+    accounts: ctx.accounts.filter((a) => !a.archived).map((a) => ({ id: a.id, name: a.name })),
+    categories: ctx.categories
+      .filter((c) => !c.archived && c.kind === kind)
+      .map((c) => ({ id: c.id, name: c.name })),
+  };
+}
+
 /* ------------------------------------------------------------- giao dịch */
 
 export const proposeCreateTransaction: ProposeFn = async (args, ctx) => {
@@ -190,6 +206,7 @@ export const proposeCreateTransaction: ProposeFn = async (args, ctx) => {
   const merchant = optStr(args.merchant);
   return {
     kind: "createTransaction",
+    edit: transactionEditOptions(ctx, type),
     title: `Thêm ${TYPE_LABEL[type]} ${money(ctx, args.amount)}${merchant ? ` · ${merchant}` : ""}`,
     details: [`Ngày ${String(input.date)} · ${acc.name}`, ...lines],
     input,
@@ -244,6 +261,7 @@ const updateTransaction: ProposeFn = async (args, ctx) => {
   );
   return {
     kind: "updateTransaction",
+    edit: transactionEditOptions(ctx, current.type === "income" ? "income" : "expense"),
     title: `Sửa giao dịch ${current.date} · ${money(ctx, current.amount)}${current.merchant ? ` · ${current.merchant}` : ""}`,
     details: [
       `Thành: ngày ${String(input.date)} · ${acc.name} · ${money(ctx, amount)}`,

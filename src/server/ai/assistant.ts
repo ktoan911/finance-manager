@@ -56,17 +56,14 @@ function parseArgs(raw: string): Record<string, unknown> | null {
   }
 }
 
-/** Câu trả lời theo mẫu khi vòng cuối chỉ tạo đề xuất. */
-export function proposalsSummary(modelText: string | null, created: AssistantProposal[]): string {
-  const intro = modelText?.trim();
-  return [
-    ...(intro ? [intro] : []),
-    created.length === 1
-      ? "Mình đã chuẩn bị đề xuất:"
-      : `Mình đã chuẩn bị ${created.length} đề xuất:`,
-    ...created.map((p) => `• ${p.title}`),
-    "Chưa ghi gì: bấm Xác nhận trên thẻ đề xuất để ghi.",
-  ].join("\n");
+/**
+ * Câu trả lời theo mẫu khi vòng cuối chỉ tạo đề xuất. UX #32: thẻ đã hiện đủ nội dung nên lời trợ
+ * lý chỉ một câu ngắn, không nhắc lại tiêu đề thẻ (câu dẫn của model như "Tôi sẽ tra cứu…" bỏ đi).
+ */
+export function proposalsSummary(created: AssistantProposal[]): string {
+  return created.length === 1
+    ? "Mình đã chuẩn bị đề xuất bên dưới. Kiểm tra (bấm Sửa nếu cần) rồi bấm Xác nhận để ghi."
+    : `Mình đã chuẩn bị ${created.length} đề xuất bên dưới. Kiểm tra rồi bấm Xác nhận từng thẻ để ghi.`;
 }
 
 export interface RunAssistantOptions {
@@ -143,6 +140,30 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
     uncertain = `Chưa chắc: ${plan.reasons.join("; ")}.`;
   }
 
+  /**
+   * UX #10: câu hỏi phân bổ/tiết kiệm (get_advice mode plan) luôn kèm thẻ áp dụng, vì người dùng
+   * vẫn phải bấm Xác nhận. Model không tự gọi apply_plan thì server dựng thẻ từ đúng tham số đó.
+   */
+  let planArgs: Record<string, unknown> | null = null;
+  const finish = async (content: string | null): Promise<AssistantReply> => {
+    if (planArgs && !proposals.some((p) => p.kind === "applyAllocationPlan")) {
+      const budgetTool = byName.get("propose_budget");
+      if (budgetTool?.kind === "write" && budgetTool.actions.apply_plan) {
+        try {
+          const proposal = await budgetTool.actions.apply_plan.propose(
+            { ...planArgs, action: "apply_plan" },
+            options.ctx,
+          );
+          proposals.push({ id: newId(), ...proposal });
+        } catch (error) {
+          // Phương án không áp dụng được (kỳ đã chốt, chưa có thu nhập…): chỉ trả lời bằng chữ.
+          if (!(error instanceof ToolArgumentError || error instanceof AppError)) throw error;
+        }
+      }
+    }
+    return reply(content);
+  };
+
   const history: ChatMessage[] = options.messages.map((m, i) => {
     if (m.role === "assistant") return { role: "assistant", content: m.content };
     const content =
@@ -165,7 +186,7 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
       lastRound ? undefined : definitions,
       budget,
     );
-    if (res.toolCalls.length === 0 || lastRound) return reply(res.content);
+    if (res.toolCalls.length === 0 || lastRound) return finish(res.content);
     messages.push({ role: "assistant", content: res.content, tool_calls: res.toolCalls });
     const roundProposals: AssistantProposal[] = [];
     let roundNeedsModel = false;
@@ -183,6 +204,7 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
           if (tool.kind === "read") {
             result = await tool.run(args, options.ctx);
             toolsUsed.add(tool.name);
+            if (tool.name === "get_advice" && (args.mode ?? "plan") === "plan") planArgs = args;
           } else if (proposals.length >= MAX_PROPOSALS) {
             result = { error: `Tối đa ${MAX_PROPOSALS} đề xuất mỗi lượt` };
           } else {
@@ -211,9 +233,9 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
     // D24a (đợt 2): vòng chỉ gồm propose_* thành công → trả lời theo mẫu, không gọi model thêm
     // một vòng chỉ để nói "đã tạo thẻ đề xuất" (tiết kiệm token đầu vào/ra và thời gian chờ).
     if (!roundNeedsModel && roundProposals.length > 0) {
-      return reply(proposalsSummary(res.content, proposals));
+      return finish(proposalsSummary(proposals));
     }
   }
   /* c8 ignore next */
-  return reply("");
+  return finish("");
 }

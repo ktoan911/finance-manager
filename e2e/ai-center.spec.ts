@@ -90,7 +90,8 @@ test("Mobile: thanh dưới 5 ô với nút Trợ lý ở giữa mở toàn màn
   const box = await panel.boundingBox();
   expect(box?.width).toBe(390);
   expect(box?.height).toBe(844);
-  await expect(panel.getByRole("button", { name: "Chụp hoặc tải ảnh hóa đơn" })).toBeVisible();
+  // UX: chỉ còn một nút ảnh (cạnh ô nhập, hiện khi trợ lý bật); đầu panel không lặp nút ảnh.
+  await expect(panel.getByRole("button", { name: "Chụp hoặc tải ảnh hóa đơn" })).toHaveCount(0);
   await expectNoSeriousA11yViolations(page);
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();

@@ -277,8 +277,13 @@ describe("D24: hỏi đáp dùng dữ liệu thật", () => {
       [FX.categories.shopping, 354],
     ]);
     expect(input.splits[1]?.note).toBe("Nước rửa chén");
+    // UX #15: thẻ giao dịch kèm lựa chọn để sửa trước khi xác nhận (chỉ danh mục chi, tài khoản đang dùng).
+    expect(proposal!.edit?.kind).toBe("transaction");
+    expect(proposal!.edit?.categories.map((c) => c.name)).toContain("Mua sắm");
+    expect(proposal!.edit?.categories.map((c) => c.name)).not.toContain("Thu nhập");
+    expect(proposal!.edit?.accounts.map((a) => a.id)).toContain(FX.accounts.cash);
     expect(res.data.message).toContain("tổng đã trả ¥5.117");
-    expect(res.data.message).toContain("• Siêu thị: ¥4.763");
+    expect(res.data.message).not.toContain("• Siêu thị");
     expect(res.data.message).toContain("bấm Xác nhận");
     expect(res.data.message).not.toContain("Giả định");
 
@@ -387,8 +392,8 @@ describe("D24: đề xuất chỉ ghi khi xác nhận", () => {
     expect(proposal?.input).not.toHaveProperty("idempotencyKey");
     // D24a: vòng chỉ có propose_* thành công → trả lời theo mẫu, không gọi model thêm.
     expect(state.requests).toHaveLength(1);
-    expect(res.data.message).toContain("Mình đã chuẩn bị đề xuất:");
-    expect(res.data.message).toContain(`• ${proposal!.title}`);
+    expect(res.data.message).toContain("Mình đã chuẩn bị đề xuất bên dưới");
+    expect(res.data.message).not.toContain(proposal!.title);
     expect(res.data.message).toContain("bấm Xác nhận");
 
     const before = await listTransactions({ q: "Lawson Shibuya" });
@@ -447,7 +452,7 @@ describe("D24: đề xuất chỉ ghi khi xác nhận", () => {
     expect(res.data.proposals).toHaveLength(1);
     // Vòng có lỗi → gọi model tiếp; vòng sau chỉ có propose_* thành công → trả lời theo mẫu.
     expect(state.requests).toHaveLength(2);
-    expect(res.data.message).toContain(`• ${res.data.proposals[0]!.title}`);
+    expect(res.data.message).toContain("đề xuất bên dưới");
     expect(toolResult(state.requests[1], "bad1")).toMatchObject({
       error: expect.stringContaining("accountId"),
     });
@@ -659,8 +664,8 @@ describe("D24a: bỏ vòng chốt thừa", () => {
     expect(state.requests).toHaveLength(1);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.data.message).toContain("Mình đã chuẩn bị 2 đề xuất:");
-    for (const p of res.data.proposals) expect(res.data.message).toContain(`• ${p.title}`);
+    expect(res.data.message).toContain("Mình đã chuẩn bị 2 đề xuất bên dưới");
+    for (const p of res.data.proposals) expect(res.data.message).not.toContain(p.title);
   });
 });
 
@@ -672,6 +677,12 @@ describe("D24a đợt 3: tư vấn phân bổ bằng bộ tính tất định (D
     ];
     const res = await ask("Muốn tiết kiệm thêm ¥30.000/tháng thì cắt gì?");
     expect(res.ok).toBe(true);
+    // UX #10: model không gọi apply_plan nhưng câu trả lời vẫn có thẻ áp dụng đúng phương án đó.
+    const applyCard = res.ok
+      ? res.data.proposals.find((p) => p.kind === "applyAllocationPlan")
+      : null;
+    expect(applyCard?.input).toMatchObject({ variant: "target", desiredSavings: 30_000 });
+    expect(state.requests).toHaveLength(2);
     const raw = state.requests[1]!.messages.find(
       (m) => m.role === "tool" && m.tool_call_id === "c1",
     );

@@ -75,6 +75,17 @@ export interface AssistantProposal {
   /** Các dòng mô tả cho thẻ xác nhận. */
   details: string[];
   input: Record<string, unknown>;
+  /**
+   * UX #15: thẻ giao dịch sửa được trước khi xác nhận (ngày, tài khoản, cửa hàng, danh mục và số
+   * tiền từng dòng). Lựa chọn hợp lệ do server gửi kèm; action đích vẫn kiểm lại bằng Zod.
+   */
+  edit?: ProposalEditOptions;
+}
+
+export interface ProposalEditOptions {
+  kind: "transaction";
+  accounts: { id: string; name: string }[];
+  categories: { id: string; name: string }[];
 }
 
 export interface AssistantReply {
