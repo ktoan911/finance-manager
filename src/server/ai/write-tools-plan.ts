@@ -36,12 +36,35 @@ async function periodStartOf(anchor: unknown): Promise<string | undefined> {
 /* ------------------------------------------------------------ kế hoạch tháng */
 
 /**
+ * Kỳ của kế hoạch tháng theo lời người dùng (kiểm thật 2026-12-15): `anchor: "this"` ("tháng này",
+ * "kỳ này") = kỳ chứa hôm nay, kể cả khi đã qua quá nửa; `"next"` ("tháng sau", "kỳ tới") = kỳ kế;
+ * không nói = kỳ đích mặc định của phương án (kỳ kế khi kỳ hiện tại đã qua quá nửa). `anchor` (một
+ * ngày trong kỳ) chọn đúng kỳ chứa ngày đó. `when` nhận như `anchor` (tên cũ).
+ */
+async function monthPlanPeriod(
+  args: Record<string, unknown>,
+  ctx: AssistantContext,
+): Promise<{ periodStart?: string; current: string }> {
+  const current = (await getBudgetPeriod({ anchor: ctx.today })).period;
+  const rel = (optStr(args.anchor) ?? optStr(args.when) ?? "").toLowerCase();
+  if (/^(this|current|tháng này|kỳ này)$/.test(rel))
+    return { periodStart: current.start, current: current.start };
+  if (/^(next|tháng sau|tháng tới|kỳ sau|kỳ tới)$/.test(rel)) {
+    const next = (await getBudgetPeriod({ anchor: current.endExclusive })).period;
+    return { periodStart: next.start, current: current.start };
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rel))
+    return { periodStart: await periodStartOf(rel), current: current.start };
+  return { current: current.start };
+}
+
+/**
  * "Tháng này có khoản nào cần dùng tiền không?": gộp theo tên vào danh sách đã lưu (cùng tên thì
  * sửa, amount 0 thì bỏ), vì `savePeriodPlan` ghi đè cả danh sách. Không còn khoản nào = "Không có
  * gì đặc biệt".
  */
 export const proposeMonthPlan: ProposeFn = async (args, ctx) => {
-  const periodStart = await periodStartOf(args.anchor);
+  const { periodStart, current: currentStart } = await monthPlanPeriod(args, ctx);
   const current = await getPeriodPlan(periodStart ? { periodStart } : {});
   const raw = Array.isArray(args.items) ? (args.items as Record<string, unknown>[]) : [];
   const items = current.items.map((x) => ({
@@ -86,12 +109,20 @@ export const proposeMonthPlan: ProposeFn = async (args, ctx) => {
   const nameOf = (id: string | null) =>
     id ? (ctx.categories.find((c) => c.id === id)?.name ?? "") : "";
   const total = items.reduce((n, x) => n + x.maxAmount, 0);
+  // Thẻ luôn ghi rõ kỳ nào: kỳ hiện tại hay kỳ tới, kèm khoảng ngày.
+  const which =
+    current.period.start === currentStart
+      ? "kỳ này"
+      : current.period.start > currentStart
+        ? "kỳ tới"
+        : "kỳ";
+  const head = `Kế hoạch ${which} ${current.period.label}`;
   return {
     kind: "savePeriodPlan",
     title:
       items.length === 0
-        ? `Kế hoạch kỳ ${current.period.label}: không có khoản đặc biệt`
-        : `Kế hoạch kỳ ${current.period.label}: ${items.length} khoản đặc biệt · tối đa ${money(ctx, total)}`,
+        ? `${head}: không có khoản đặc biệt`
+        : `${head}: ${items.length} khoản đặc biệt · tối đa ${money(ctx, total)}`,
     details: [
       ...items.map(
         (x) =>
@@ -101,7 +132,7 @@ export const proposeMonthPlan: ProposeFn = async (args, ctx) => {
         ? "AI tự phân bổ lại kỳ này theo 50/30/20 sau khi lưu (đang bật tự động)."
         : "Chỉ lưu kế hoạch; phương án phân bổ mới chờ bạn xác nhận.",
     ],
-    input,
+    input: { ...input, periodStart: current.period.start },
   };
 };
 
