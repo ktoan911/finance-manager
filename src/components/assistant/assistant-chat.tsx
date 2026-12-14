@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { resizeImageToDataUrl } from "@/lib/image-resize";
 import { AssistantMarkdown } from "./markdown";
+import { VoiceInputButton } from "./voice-input";
 import { FormLinkCard } from "./form-link-card";
 import { ProposalCard, type ExecuteProposalAction, type ProposalStatus } from "./proposal-card";
 
@@ -469,6 +470,18 @@ export function AssistantChat({
               <ImagePlus aria-hidden="true" />
               Ảnh hóa đơn
             </Button>
+            <VoiceInputButton
+              disabled={pending}
+              onError={setImageError}
+              onText={(spoken) =>
+                setText((current) =>
+                  (current.trim() ? `${current.trimEnd()} ${spoken}` : spoken).slice(
+                    0,
+                    ASSISTANT_MAX_MESSAGE_CHARS,
+                  ),
+                )
+              }
+            />
             {turns.length > 0 ? (
               <Button
                 type="button"
