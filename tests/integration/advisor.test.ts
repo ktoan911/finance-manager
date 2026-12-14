@@ -70,7 +70,7 @@ import {
   regenerateMonthlyReview,
 } from "@/server/actions/advisor";
 import { getLatestMonthlyReview, getMonthlyReview } from "@/server/queries/advisor";
-import { narrativeFetch } from "@/server/ai/advisor-narrative";
+import { narrativeChat } from "@/server/ai/advisor-narrative";
 import { GroqError } from "@/server/ai/groq";
 import { exportBackupData, restoreBusinessData, wipeBusinessData } from "@/server/repo/backup";
 import { withWriteTransaction } from "@/server/repo/executor";
@@ -208,7 +208,7 @@ describe("D25: đánh giá tháng tạo lười", () => {
     if (!res.ok) return;
     const n = res.data.review!.narrative;
     expect(n.source).toBe("rules");
-    expect(n.fallbackReason).toContain("GROQ_API_KEY");
+    expect(n.fallbackReason).toBe("Trợ lý AI chưa bật; đây là nhận xét theo luật.");
     expect(n.highlights.length).toBeGreaterThan(0);
     expect(state.requests).toHaveLength(0);
     expect(res.data.review!.plans[0]!.categories.length).toBeGreaterThan(0);
@@ -486,28 +486,24 @@ describe("D25: sao lưu và xóa dữ liệu", () => {
   });
 });
 
-describe("D25: request Groq gọn", () => {
-  it("narrativeFetch ép max_completion_tokens 700, JSON, bỏ công cụ", async () => {
-    let sent: Record<string, unknown> = {};
-    const fake = (async (_url: unknown, init?: RequestInit) => {
-      sent = JSON.parse(String(init?.body));
-      return new Response("{}");
-    }) as typeof fetch;
-    await narrativeFetch(fake)("https://x", {
-      method: "POST",
-      body: JSON.stringify({
-        model: "m",
-        max_completion_tokens: 4096,
-        tools: [{}],
-        tool_choice: "auto",
-      }),
+describe("D25/D24b: request diễn giải gọn (mọi nhà cung cấp)", () => {
+  it("narrativeChat ép max_completion_tokens 700, JSON, không suy nghĩ, bỏ công cụ", async () => {
+    let sent: ChatCompletionRequest | null = null;
+    const base = async (request: ChatCompletionRequest) => {
+      sent = request;
+      return { content: "{}", toolCalls: [], finishReason: "stop" };
+    };
+    await narrativeChat(base)({
+      messages: [{ role: "user", content: "x" }],
+      tools: [{ type: "function", function: { name: "t", description: "d", parameters: {} } }],
+      maxCompletionTokens: 4096,
     });
-    expect(sent).toMatchObject({
-      model: "m",
-      max_completion_tokens: 700,
-      response_format: { type: "json_object" },
+    expect(sent).toEqual({
+      messages: [{ role: "user", content: "x" }],
+      maxCompletionTokens: 700,
+      reasoningEffort: "none",
+      responseFormat: "json_object",
+      temperature: 0.3,
     });
-    expect(sent.tools).toBeUndefined();
-    expect(sent.tool_choice).toBeUndefined();
   });
 });

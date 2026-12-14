@@ -41,7 +41,7 @@ export const advisorReviews = sqliteTable(
     moneyEpoch: integer("money_epoch").notNull().default(0),
     result: text("result").notNull(),
     narrative: text("narrative").notNull(),
-    /** Model Groq đã dùng; NULL = văn bản theo luật. */
+    /** Model AI đã dùng; NULL = văn bản theo luật. */
     model: text("model"),
     status: text("status", { enum: ADVISOR_REVIEW_STATUSES }).notNull().default("pending"),
     appliedVariant: text("applied_variant", { enum: ADVISOR_VARIANTS }),

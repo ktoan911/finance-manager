@@ -9,6 +9,7 @@ import {
 } from "@/server/actions/transactions";
 import { askAssistant, executeAssistantProposal } from "@/server/actions/assistant";
 import { requireOwner } from "@/server/auth/require-owner";
+import { isAiEnabled } from "@/server/ai/provider";
 import { getServerEnv } from "@/server/env";
 import { getFormOptions } from "@/server/queries/reference";
 import { getAppStatus } from "@/server/queries/settings";
@@ -31,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         assistant={{
           ask: askAssistant,
           execute: executeAssistantProposal,
-          enabled: Boolean(getServerEnv().GROQ_API_KEY),
+          enabled: isAiEnabled(getServerEnv()),
         }}
       >
         {children}

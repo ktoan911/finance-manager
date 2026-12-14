@@ -1,7 +1,8 @@
 /**
- * Kiểm thử SỐNG trợ lý AI với Groq thật (tùy chọn, tốn quota). Chỉ chạy khi LIVE_GROQ=1:
- *   LIVE_GROQ=1 LIVE_RECEIPT=/đường/dẫn/hoa-don.jpg LIVE_OUT=/tmp/ket-qua.json pnpm vitest run tests/live
- * Đọc GROQ_API_KEY / GROQ_MODEL từ .env.local. Dữ liệu là fixture hư cấu trên DB tạm.
+ * Kiểm thử SỐNG trợ lý AI với nhà cung cấp thật (tùy chọn, tốn quota). Chỉ chạy khi LIVE_AI=1 (hoặc LIVE_GROQ=1 như cũ):
+ *   LIVE_AI=1 LIVE_RECEIPT=/đường/dẫn/hoa-don.jpg LIVE_OUT=/tmp/ket-qua.json pnpm vitest run tests/live
+ * Đọc AI_PROVIDER, GROQ_* và CLOUDFLARE_* (D24b) từ .env.local, chọn nhà cung cấp như app. Với
+ * Workers AI in thêm neurons ước tính mỗi request và cả câu. Dữ liệu là fixture hư cấu trên DB tạm.
  * Mục đích: đo token/thời gian thật và đọc chất lượng câu trả lời khi đổi model hoặc gói.
  */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -10,9 +11,10 @@ import type { Db } from "@/db/create-client";
 import { buildFixture } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { createTestDb, type TestDb } from "../support/test-db";
+import type * as CloudflareModule from "@/server/ai/cloudflare";
 import type * as GroqModule from "@/server/ai/groq";
 
-const LIVE = process.env.LIVE_GROQ === "1";
+const LIVE = process.env.LIVE_AI === "1" || process.env.LIVE_GROQ === "1";
 
 function readEnvLocal(): Record<string, string> {
   if (!existsSync(".env.local")) return {};
@@ -25,28 +27,81 @@ function readEnvLocal(): Record<string, string> {
 }
 
 interface CallLog {
+  provider: string;
   status: number;
   promptTokens?: number;
+  cachedTokens?: number;
   completionTokens?: number;
   reasoningTokens?: number;
+  /** D24b: neurons ước tính (Workers AI, theo giá qwen3.8-27b), để biết còn bao nhiêu câu/ngày. */
+  neurons?: number;
   remainingTokens?: string | null;
   error?: string;
   ms: number;
 }
 
-const state = vi.hoisted(() => ({
-  db: null as unknown as Db,
-  env: {} as Record<string, string>,
-  calls: [] as CallLog[],
-  waits: [] as { ms: number; reason: string }[],
-}));
+const state = vi.hoisted(() => {
+  const s = {
+    db: null as unknown as Db,
+    env: {} as Record<string, string>,
+    calls: [] as CallLog[],
+    waits: [] as { ms: number; reason: string }[],
+    /** Bọc fetch thật: ghi usage/giới hạn của mỗi request (Groq hoặc Workers AI). */
+    recordingFetch: null as unknown as (provider: string) => typeof fetch,
+  };
+  s.recordingFetch = (provider) => async (input, init) => {
+    const started = Date.now();
+    const res = await fetch(input, init);
+    const json = (await res
+      .clone()
+      .json()
+      .catch(() => ({}))) as {
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        prompt_tokens_details?: { cached_tokens?: number };
+        completion_tokens_details?: { reasoning_tokens?: number };
+      };
+      error?: { message?: string } | string;
+      errors?: { code?: number; message?: string }[];
+    };
+    const err =
+      typeof json.error === "string"
+        ? json.error
+        : (json.error?.message ??
+          (json.errors?.[0] ? `${json.errors[0].code}: ${json.errors[0].message}` : undefined));
+    s.calls.push({
+      provider,
+      status: res.status,
+      promptTokens: json.usage?.prompt_tokens,
+      cachedTokens: json.usage?.prompt_tokens_details?.cached_tokens,
+      completionTokens: json.usage?.completion_tokens,
+      reasoningTokens: json.usage?.completion_tokens_details?.reasoning_tokens,
+      remainingTokens: res.headers.get("x-ratelimit-remaining-tokens"),
+      error: err?.slice(0, 240),
+      ms: Date.now() - started,
+    });
+    return res;
+  };
+  return s;
+});
+
+const num = (v: string | undefined) => (v ? Number(v) : undefined);
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDb: vi.fn(async () => state.db) }));
 vi.mock("@/server/env", () => ({
   getServerEnv: () => ({
+    AI_PROVIDER: state.env.AI_PROVIDER || undefined,
     GROQ_API_KEY: state.env.GROQ_API_KEY,
     GROQ_MODEL: state.env.GROQ_MODEL || "qwen/qwen3.8-27b",
+    CLOUDFLARE_ACCOUNT_ID: state.env.CLOUDFLARE_ACCOUNT_ID,
+    CLOUDFLARE_AI_API_TOKEN: state.env.CLOUDFLARE_AI_API_TOKEN,
+    CLOUDFLARE_AI_MODEL: state.env.CLOUDFLARE_AI_MODEL || "@cf/qwen/qwen3.8-27b",
+    AI_INPUT_TOKEN_BUDGET: num(state.env.AI_INPUT_TOKEN_BUDGET),
+    AI_MAX_COMPLETION_TOKENS: num(state.env.AI_MAX_COMPLETION_TOKENS),
+    AI_MAX_WAIT_SECONDS: num(state.env.AI_MAX_WAIT_SECONDS),
+    AI_REASONING_EFFORT: state.env.AI_REASONING_EFFORT || undefined,
     GROQ_INPUT_TOKEN_BUDGET: Number(state.env.GROQ_INPUT_TOKEN_BUDGET || 6000),
     GROQ_MAX_COMPLETION_TOKENS: Number(state.env.GROQ_MAX_COMPLETION_TOKENS || 900),
     GROQ_MAX_WAIT_SECONDS: Number(state.env.GROQ_MAX_WAIT_SECONDS || 60),
@@ -55,35 +110,25 @@ vi.mock("@/server/env", () => ({
 }));
 vi.mock("@/server/ai/groq", async (importOriginal) => {
   const actual = await importOriginal<typeof GroqModule>();
-  const recordingFetch: typeof fetch = async (input, init) => {
-    const started = Date.now();
-    const res = await fetch(input, init);
-    const clone = res.clone();
-    const json = (await clone.json().catch(() => ({}))) as {
-      usage?: {
-        prompt_tokens?: number;
-        completion_tokens?: number;
-        completion_tokens_details?: { reasoning_tokens?: number };
-      };
-      error?: { message?: string };
-    };
-    state.calls.push({
-      status: res.status,
-      promptTokens: json.usage?.prompt_tokens,
-      completionTokens: json.usage?.completion_tokens,
-      reasoningTokens: json.usage?.completion_tokens_details?.reasoning_tokens,
-      remainingTokens: res.headers.get("x-ratelimit-remaining-tokens"),
-      error: json.error?.message?.slice(0, 240),
-      ms: Date.now() - started,
-    });
-    return res;
-  };
   return {
     ...actual,
     createGroqChat: vi.fn((options: GroqModule.GroqChatOptions) =>
       actual.createGroqChat({
         ...options,
-        fetchImpl: recordingFetch,
+        fetchImpl: state.recordingFetch("groq"),
+        onWait: (ms, reason) => state.waits.push({ ms, reason }),
+      }),
+    ),
+  };
+});
+vi.mock("@/server/ai/cloudflare", async (importOriginal) => {
+  const actual = await importOriginal<typeof CloudflareModule>();
+  return {
+    ...actual,
+    createCloudflareChat: vi.fn((options: CloudflareModule.CloudflareChatOptions) =>
+      actual.createCloudflareChat({
+        ...options,
+        fetchImpl: state.recordingFetch("cloudflare"),
         onWait: (ms, reason) => state.waits.push({ ms, reason }),
       }),
     ),
@@ -99,6 +144,7 @@ vi.mock("@/server/auth/require-owner", () => {
 });
 
 import { askAssistant } from "@/server/actions/assistant";
+import { estimateNeurons } from "@/server/ai/cloudflare";
 
 const TODAY = "2026-12-13";
 let t: TestDb;
@@ -145,8 +191,22 @@ describe.skipIf(!LIVE)("Trợ lý AI với Groq thật", () => {
         messages: [{ role: "user", content: item.q }],
         ...(image ? { image } : {}),
       });
+      for (const c of state.calls) {
+        if (c.provider === "cloudflare" && c.promptTokens !== undefined) {
+          c.neurons = estimateNeurons({
+            promptTokens: c.promptTokens,
+            completionTokens: c.completionTokens ?? 0,
+            cachedTokens: c.cachedTokens ?? 0,
+          });
+        }
+      }
+      const neurons = state.calls.some((c) => c.neurons !== undefined)
+        ? state.calls.reduce((sum, c) => sum + (c.neurons ?? 0), 0)
+        : undefined;
       const record = {
         id: item.id,
+        provider: state.calls[0]?.provider,
+        neurons,
         question: item.q,
         seconds: Math.round((Date.now() - started) / 100) / 10,
         ok: res.ok,

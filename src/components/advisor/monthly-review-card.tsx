@@ -30,7 +30,7 @@ const CARD = "flex min-w-0 flex-col gap-5 rounded-xl border border-border bg-car
 /**
  * Đánh giá tháng + phân bổ đề xuất (D26 §6, contract D25). Server gửi sẵn đánh giá mới nhất (nếu
  * có) để vẽ ngay; khi mở trang, thẻ gọi `ensure` để tạo lười đánh giá kỳ vừa đóng (idempotent).
- * Groq lỗi vẫn hiện đủ số: lời nhận xét chuyển sang văn bản theo luật.
+ * AI lỗi vẫn hiện đủ số: lời nhận xét chuyển sang văn bản theo luật.
  */
 export function MonthlyReviewCard({
   initialReview,

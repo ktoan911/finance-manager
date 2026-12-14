@@ -89,7 +89,7 @@ export function toHistory(turns: Turn[]): AssistantMessage[] {
 }
 
 /**
- * D24a: trạng thái chờ dễ hiểu. Gói Groq miễn phí giới hạn token theo phút, server có thể phải chờ
+ * D24a: trạng thái chờ dễ hiểu. Gói AI miễn phí có giới hạn theo phút, server có thể phải chờ
  * rồi thử lại, nên một câu hỏi có thể mất vài chục giây.
  */
 function PendingNote({ withImage }: { withImage: boolean }) {
@@ -106,7 +106,7 @@ function PendingNote({ withImage }: { withImage: boolean }) {
         : "Đang suy nghĩ…"
       : seconds < 45
         ? `Đang tra cứu… gói miễn phí có thể mất 20–40 giây (${seconds}s)`
-        : `Vẫn đang chờ Groq (giới hạn theo phút của gói miễn phí)… ${seconds}s`;
+        : `Vẫn đang chờ AI (giới hạn của gói miễn phí)… ${seconds}s`;
   return (
     <p
       role="status"
@@ -285,7 +285,7 @@ export function AssistantChat({
   if (!enabled) {
     return (
       <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
-        Trợ lý AI chưa được bật. Thêm biến môi trường <code>GROQ_API_KEY</code> trên server rồi
+        Trợ lý AI chưa được bật. Cấu hình nhà cung cấp AI trên server (xem hướng dẫn triển khai) rồi
         deploy lại.
       </p>
     );

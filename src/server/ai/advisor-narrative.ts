@@ -1,15 +1,14 @@
 import "server-only";
 
 /**
- * Diễn giải AI cho đánh giá tháng (D25 §5): MỘT request Groq không công cụ, đầu vào là bản tóm tắt
+ * Diễn giải AI cho đánh giá tháng (D25 §5): MỘT request (Groq hoặc Workers AI, D24b) không công cụ, đầu vào là bản tóm tắt
  * kết quả bộ tính (≤ ~2.000 token), đầu ra JSON ngắn (`max_completion_tokens` 700):
  * `{ title, highlights[3], recommendations[3]{ text, refId } }`.
  *
  * - Parse khoan dung (bỏ code fence, lấy khối `{…}` đầu tiên), cắt độ dài, `refId` lạ → null.
  * - AI không được tạo số mới: câu nào chứa số không có trong bản tóm tắt bị thay bằng câu theo luật.
- * - Lỗi Groq / thiếu key / JSON hỏng → văn bản theo luật (`source: "rules"`), trang vẫn đủ số.
- * - Chỉ dùng `createGroqChat` (không sửa groq.ts): giới hạn token và `response_format` được ghi
- *   đè trong `fetchImpl` bọc quanh request.
+ * - Lỗi nhà cung cấp AI / chưa cấu hình / JSON hỏng → văn bản theo luật (`source: "rules"`), trang vẫn đủ số.
+ * - Giới hạn token, `response_format` và tắt suy nghĩ đặt qua `narrativeChat` (mọi nhà cung cấp).
  */
 import type {
   AdvisorNarrativeVM,
@@ -18,7 +17,8 @@ import type {
 } from "@/contracts/advisor";
 import { numberTokens, usesOnlyKnownNumbers } from "@/domain/advisor";
 import { formatMoney, type Currency } from "@/domain/money";
-import { createGroqChat, GroqError, type ChatCompletionFn } from "./groq";
+import type { ChatCompletionFn } from "./groq";
+import { createProviderChat, providerFallbackReason, type AiProviderConfig } from "./provider";
 
 /** Giới hạn ký tự bản tóm tắt (~2.000 token với tiếng Việt + số). */
 export const NARRATIVE_SUMMARY_MAX_CHARS = 5_000;
@@ -98,38 +98,28 @@ const SYSTEM_PROMPT = [
   "refId phải là một id có trong dữ liệu (cat:…, goal:…, plan:…, emergency, savings).",
 ].join("\n");
 
-/** Bọc `fetch`: ép request về JSON ngắn (giới hạn token, `response_format`), không công cụ. */
-export function narrativeFetch(base: typeof fetch = fetch): typeof fetch {
-  return async (input, init) => {
-    if (init && typeof init.body === "string") {
-      try {
-        const body = JSON.parse(init.body) as Record<string, unknown>;
-        body.max_completion_tokens = NARRATIVE_MAX_COMPLETION_TOKENS;
-        body.response_format = { type: "json_object" };
-        body.temperature = 0.3;
-        // Không sinh token suy nghĩ: đã đo Groq nhận "none" với qwen3.8; tránh JSON 700 token bị cắt
-        // và tiết kiệm hạn mức OTPM 1.000/phút của gói miễn phí.
-        body.reasoning_effort = "none";
-        delete body.reasoning_format;
-        delete body.tools;
-        delete body.tool_choice;
-        delete body.parallel_tool_calls;
-        return base(input, { ...init, body: JSON.stringify(body) });
-      } catch {
-        // body không phải JSON: gửi nguyên.
-      }
-    }
-    return base(input, init);
-  };
+/**
+ * Chat cho diễn giải (D24b: chạy với Groq hoặc Cloudflare Workers AI): ép mọi request về JSON ngắn
+ * (`max_completion_tokens` 700, `response_format: json_object`, temperature 0,3), không công cụ,
+ * không suy nghĩ (Groq `reasoning_effort: "none"`, Cloudflare `enable_thinking: false`) để JSON
+ * không bị cắt và tiết kiệm hạn mức đầu ra / neurons.
+ */
+export function narrativeChat(base: ChatCompletionFn): ChatCompletionFn {
+  return (request) =>
+    base({
+      messages: request.messages,
+      maxCompletionTokens: NARRATIVE_MAX_COMPLETION_TOKENS,
+      reasoningEffort: "none",
+      responseFormat: "json_object",
+      temperature: 0.3,
+    });
 }
 
-export function createNarrativeChat(options: { apiKey: string; model: string }): ChatCompletionFn {
-  return createGroqChat({
-    apiKey: options.apiKey,
-    model: options.model,
-    fetchImpl: narrativeFetch(),
-    timeoutMs: 30_000,
-  });
+export function createNarrativeChat(
+  config: AiProviderConfig,
+  options: { fetchImpl?: typeof fetch } = {},
+): ChatCompletionFn {
+  return narrativeChat(createProviderChat(config, { timeoutMs: 30_000, ...options }));
 }
 
 function extractJson(text: string): unknown {
@@ -205,18 +195,8 @@ function fallback(rules: AdvisorNarrativeVM, reason: string): AdvisorNarrativeVM
   return { ...rules, source: "rules", model: null, fallbackReason: reason };
 }
 
-function groqReason(error: unknown): string {
-  if (error instanceof GroqError) {
-    if (error.status === 429) return "Groq đang giới hạn lượt gọi; đây là nhận xét theo luật.";
-    if (error.status === 401 || error.status === 403)
-      return "API key Groq không hợp lệ; đây là nhận xét theo luật.";
-    if (error.status === 413) return "Bản tóm tắt quá lớn cho model; đây là nhận xét theo luật.";
-  }
-  return "Trợ lý AI đang lỗi; đây là nhận xét theo luật.";
-}
-
 /**
- * Một request duy nhất. `chat = null` (thiếu GROQ_API_KEY) → văn bản theo luật.
+ * Một request duy nhất. `chat = null` (chưa cấu hình nhà cung cấp AI) → văn bản theo luật.
  * Không bao giờ ném: mọi lỗi → `source: "rules"` kèm `fallbackReason`.
  */
 export async function narrateReview(options: {
@@ -226,8 +206,7 @@ export async function narrateReview(options: {
   rules: AdvisorNarrativeVM;
 }): Promise<AdvisorNarrativeVM> {
   const { chat, model, source, rules } = options;
-  if (!chat || !model)
-    return fallback(rules, "Trợ lý AI chưa bật (thiếu GROQ_API_KEY); đây là nhận xét theo luật.");
+  if (!chat || !model) return fallback(rules, "Trợ lý AI chưa bật; đây là nhận xét theo luật.");
   const summary = buildNarrativeSummary(source);
   try {
     const res = await chat({
@@ -250,6 +229,6 @@ export async function narrateReview(options: {
     return { source: "ai", model, ...parsed, fallbackReason: null };
   } catch (error) {
     console.error("[advisor] narrative failed", error instanceof Error ? error.message : error);
-    return fallback(rules, groqReason(error));
+    return fallback(rules, providerFallbackReason(error));
   }
 }
