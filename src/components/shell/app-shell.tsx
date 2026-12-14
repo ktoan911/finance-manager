@@ -13,6 +13,7 @@ import { AdvisorUndoProvider, type UndoAdvisorAction } from "@/components/adviso
 import { AddTransactionFab } from "./add-transaction-button";
 import { AppSidebar } from "./app-sidebar";
 import { MobileNav } from "./mobile-nav";
+import { PwaShortcutLauncher } from "./pwa-shortcut-launcher";
 import { useAiPrefill } from "@/hooks/use-ai-prefill";
 import { QuickAddProvider, useQuickAdd } from "./quick-add-context";
 import { SkipLink } from "./skip-link";
@@ -96,6 +97,7 @@ export function AppShell({
             categories={categories}
             actions={actions}
           />
+          <PwaShortcutLauncher />
         </QuickAddProvider>
       </AssistantProvider>
     </AdvisorUndoProvider>

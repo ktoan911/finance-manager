@@ -12,6 +12,8 @@ export interface DefaultCategoryTemplate {
   rolloverPolicy: RolloverPolicy;
   /** D6a: gợi ý hạn mức mặc định (null với danh mục thu). Người dùng sửa khi thiết lập. */
   defaultLimit: number | null;
+  /** D30: chỉ gợi ý, mặc định KHÔNG chọn ở màn thiết lập (người dùng tick nếu cần). */
+  optional?: boolean;
 }
 
 export const DEFAULT_CATEGORIES: readonly DefaultCategoryTemplate[] = [
@@ -70,6 +72,16 @@ export const DEFAULT_CATEGORIES: readonly DefaultCategoryTemplate[] = [
     spendingGroup: "one_off",
     rolloverPolicy: "return_unassigned",
     defaultLimit: 1_000,
+  },
+  {
+    // D30 (UX đề xuất thêm 7): người Việt ở Nhật thường gửi tiền về nhà mỗi tháng.
+    key: "remittance",
+    name: "Gửi tiền về nhà",
+    kind: "expense",
+    spendingGroup: "fixed",
+    rolloverPolicy: "carry",
+    defaultLimit: null,
+    optional: true,
   },
   {
     key: "income",

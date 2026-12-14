@@ -91,7 +91,7 @@ function RowMenu({
         {!closed ? (
           <>
             <DropdownMenuItem className="min-h-11" onSelect={() => onAction("transfer")}>
-              Chuyển ngân sách
+              Chuyển hạn mức danh mục
             </DropdownMenuItem>
             <DropdownMenuItem className="min-h-11" onSelect={() => onAction("advance")}>
               Ứng kỳ sau
@@ -316,49 +316,20 @@ export function BudgetTable({
                 line.remaining < 0 && "border-over-budget/50",
               )}
             >
-              <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="truncate font-semibold">{name}</h3>
-                    <span className="text-sm text-muted-foreground">
-                      Còn lại{" "}
-                      <span
-                        className={cn(
-                          "num font-semibold text-foreground",
-                          line.remaining < 0 && "text-over-budget",
-                        )}
-                      >
-                        {money.format(line.remaining)}
-                      </span>
-                    </span>
-                  </div>
-                  {categoryId ? (
-                    <>
-                      <div className="my-2">
-                        <BudgetBar line={line} />
-                      </div>
-                      {/* UI-5: cả cụm "Đã chi … / …" là vùng bấm cao 44 px, rộng hết thẻ. */}
-                      <Link
-                        href={spentHref(categoryId)}
-                        className="-mx-1 flex min-h-11 flex-wrap items-center gap-x-2 rounded-md px-1 text-sm hover:bg-muted/60 [&:focus-visible_.amt]:underline [&:hover_.amt]:underline"
-                      >
-                        <span className="num">
-                          Đã chi{" "}
-                          <span className="amt font-semibold underline-offset-4">
-                            {money.format(line.spent)}
-                          </span>{" "}
-                          / {money.format(line.adjustedLimit)}
-                        </span>
-                        {line.remaining < 0 ? (
-                          <span className="font-semibold whitespace-nowrap text-over-budget">
-                            Vượt {money.format(-line.remaining)}
-                          </span>
-                        ) : null}
-                        <span className="sr-only">, xem giao dịch {name}</span>
-                      </Link>
-                    </>
-                  ) : null}
-                </div>
+              {/* UX #24: thẻ gọn: tên + còn lại + menu, thanh tiến độ, "Đã chi … / …" cùng nút mở chi tiết. */}
+              <div className="flex items-center gap-2">
+                <h3 className="min-w-0 flex-1 truncate font-semibold">{name}</h3>
+                <span className="text-sm whitespace-nowrap text-muted-foreground">
+                  Còn{" "}
+                  <span
+                    className={cn(
+                      "num font-semibold text-foreground",
+                      line.remaining < 0 && "text-over-budget",
+                    )}
+                  >
+                    {money.format(line.remaining)}
+                  </span>
+                </span>
                 <RowMenu
                   name={name}
                   closed={closed}
@@ -367,18 +338,49 @@ export function BudgetTable({
                   spentHref={categoryId ? spentHref(categoryId) : undefined}
                 />
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="mt-1 -ml-2"
-                aria-expanded={expanded}
-                aria-controls={detailsId}
-                onClick={() => setOpen((o) => ({ ...o, [key]: !expanded }))}
-              >
-                Xem phân bổ<span className="sr-only"> của {name}</span>
-                {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-              </Button>
+              {categoryId ? (
+                <div className="mt-1">
+                  <BudgetBar line={line} />
+                </div>
+              ) : null}
+              <div className="flex items-center gap-1">
+                {categoryId ? (
+                  // UI-5: cả cụm "Đã chi … / …" là vùng bấm cao 44 px.
+                  <Link
+                    href={spentHref(categoryId)}
+                    className="-ml-1 flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-2 rounded-md px-1 text-sm hover:bg-muted/60 [&:focus-visible_.amt]:underline [&:hover_.amt]:underline"
+                  >
+                    <span className="num">
+                      Đã chi{" "}
+                      <span className="amt font-semibold underline-offset-4">
+                        {money.format(line.spent)}
+                      </span>{" "}
+                      / {money.format(line.adjustedLimit)}
+                    </span>
+                    {line.remaining < 0 ? (
+                      <span className="font-semibold whitespace-nowrap text-over-budget">
+                        Vượt {money.format(-line.remaining)}
+                      </span>
+                    ) : null}
+                    <span className="sr-only">, xem giao dịch {name}</span>
+                  </Link>
+                ) : (
+                  <span className="num flex min-h-11 flex-1 items-center text-sm text-muted-foreground">
+                    Hạn mức {money.format(line.adjustedLimit)}
+                  </span>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-expanded={expanded}
+                  aria-controls={detailsId}
+                  aria-label={`Xem phân bổ của ${name}`}
+                  onClick={() => setOpen((o) => ({ ...o, [key]: !expanded }))}
+                >
+                  {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+                </Button>
+              </div>
               <dl
                 id={detailsId}
                 hidden={!expanded}

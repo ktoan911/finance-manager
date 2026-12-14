@@ -1,3 +1,4 @@
+import { ApproxVnd } from "@/components/common/approx-vnd";
 import { ChevronDown } from "lucide-react";
 import type { OverviewVM } from "@/contracts/view-models/overview";
 import { formatMoney, type Currency } from "@/domain/money";
@@ -52,6 +53,7 @@ export function HomeNumbers({
           <span className="type-kpi lg:type-kpi-lg">≈ {fmt(daily.perDay)}</span>
           <span className="text-base font-semibold text-muted-foreground">/ngày</span>
         </p>
+        <ApproxVnd value={daily.perDay} testId="approx-vnd-daily" />
         <p className="num type-caption font-medium text-muted-foreground">
           {daily.basis === "budget"
             ? `Ngân sách chưa tiêu của các danh mục không cố định, chia cho ${daily.days} ngày còn lại của kỳ.`
@@ -71,6 +73,11 @@ export function HomeNumbers({
           >
             {budget.isPreview ? "—" : fmt(budget.totals.remaining)}
           </dd>
+          {budget.isPreview ? null : (
+            <dd>
+              <ApproxVnd value={budget.totals.remaining} testId="approx-vnd-budget-left" />
+            </dd>
+          )}
           <dd className="type-caption text-muted-foreground">
             {budget.isPreview ? (
               `Chưa có ngân sách cho ${fmtRange(budget.period, today)}.`
@@ -99,6 +106,9 @@ export function HomeNumbers({
             )}
           >
             {fmt(available)}
+          </dd>
+          <dd>
+            <ApproxVnd value={available} testId="approx-vnd-available" />
           </dd>
           <dd className="type-caption text-muted-foreground">
             {vm.shortfall ? (

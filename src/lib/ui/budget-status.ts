@@ -28,12 +28,3 @@ export function budgetStatusText(
   }
   return { text: `Còn ${formatMoney(line.remaining, currency)}`, tone: "ok" };
 }
-
-/** Sắp danh mục sắp hết/vượt lên đầu (design-spec Tổng quan). */
-export function sortByUrgency<T extends Pick<BudgetLineAmounts, "adjustedLimit" | "remaining">>(
-  lines: readonly T[],
-): T[] {
-  const ratio = (l: T) =>
-    l.adjustedLimit > 0 ? l.remaining / l.adjustedLimit : l.remaining < 0 ? -Infinity : Infinity;
-  return [...lines].sort((a, b) => ratio(a) - ratio(b));
-}

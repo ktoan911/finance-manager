@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Loader2, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
 import type { AdvisorTrend, MonthlyReviewVM } from "@/contracts/advisor";
@@ -418,6 +419,14 @@ function ReviewBody({
           >
             Ẩn đánh giá
           </Button>
+          {/* D31 (ui-pages): Kakeibo hạ cấp thành ghi chú cuối kỳ, mở từ đánh giá tháng. */}
+          <Link
+            href={`/ngan-sach/kakeibo?ky=${review.period.start}`}
+            className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
+            data-testid="review-kakeibo-link"
+          >
+            Ghi chú cuối kỳ
+          </Link>
           <p className="num ml-auto type-caption text-muted-foreground">
             {!review.canRegenerate && review.regenerateAvailableAt
               ? `Đánh giá lại được từ ${TIME.format(review.regenerateAvailableAt)}`

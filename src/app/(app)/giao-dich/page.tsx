@@ -1,3 +1,4 @@
+import { restoreDeletedTransaction } from "@/server/actions/transaction-undo";
 import type { Metadata } from "next";
 import { ChevronLeft } from "lucide-react";
 import { transactionQueryFromSearchParams } from "@/contracts";
@@ -85,6 +86,7 @@ export default async function TransactionsPage({
           updateTransaction,
           updateTransfer,
           deleteTransaction,
+          restoreDeletedTransaction,
           findMatchCandidates,
           matchPlannedItem,
         }}

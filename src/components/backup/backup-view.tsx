@@ -461,7 +461,7 @@ export function BackupView({ actions }: { actions: BackupActions }) {
                 <Link href="/tai-khoan">Đối soát tài khoản</Link>
               </Button>
               <Button asChild>
-                <Link href="/">Về Tổng quan</Link>
+                <Link href="/">Về Trang chủ</Link>
               </Button>
             </div>
           </div>

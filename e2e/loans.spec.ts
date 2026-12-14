@@ -125,9 +125,11 @@ test("cho vay, ghi trả, khoản nợ trả góp, nhắc trang chủ, tất to�
   await form.getByRole("button", { name: "Lưu khoản" }).click();
   await expect(page.getByText("Đã ghi khoản nợ.")).toBeVisible();
   await page.goto("/");
-  const reminders = page.getByTestId("home-loan-reminders");
-  await expect(reminders).toContainText("Trả Bình");
-  await expect(reminders).toContainText("−¥5.000");
+  // D30: một dải nhắc "Cần chú ý" duy nhất, gồm cả vay/nợ đến hạn.
+  const reminder = page.getByTestId("home-reminders").getByTestId("reminder-loan");
+  await expect(reminder).toContainText("Trả nợ Bình");
+  await expect(reminder).toContainText("¥5.000");
+  await expect(reminder).toHaveAttribute("href", "/vay-no");
 
   // Dự báo dòng tiền có dòng trả nợ; trang Người có số vay/nợ theo người.
   await page.goto("/dong-tien");

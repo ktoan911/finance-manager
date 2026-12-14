@@ -165,7 +165,7 @@ function SetupWizardSteps({
   const [categories, setCategories] = useState<CategoryRow[]>(() =>
     DEFAULT_CATEGORIES.map((c, i) => ({
       key: i,
-      enabled: true,
+      enabled: !c.optional,
       name: c.name,
       kind: c.kind,
       spendingGroup: c.spendingGroup,

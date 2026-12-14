@@ -52,7 +52,7 @@ export const TRANSACTION_TYPE_ORDER: TransactionType[] = [
 export const ROLLOVER_UI: Record<RolloverPolicy, string> = {
   carry: "Giữ sang kỳ kế tiếp",
   return_unassigned: "Trả về Chưa phân bổ",
-  to_goal: "Chuyển vào quỹ mục tiêu · Sắp có",
+  to_goal: "Chuyển vào quỹ mục tiêu",
 };
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {

@@ -156,13 +156,19 @@ test.describe("Idempotency UX", () => {
 });
 
 test.describe("Drill-down và quay lại", () => {
-  test("drill-down từ kỳ trước giữ bộ lọc; 'Về Tổng quan' trở lại đúng kỳ trước", async ({
+  test("drill-down từ kỳ trước giữ bộ lọc; 'Về Ngân sách' trở lại đúng kỳ trước", async ({
     page,
   }) => {
-    await page.goto("/?range=payPeriod&anchor=2026-10-25");
+    // D31: Tổng quan đã gộp; drill-down kỳ trước đi từ "Đã chi" của Ngân sách.
+    await page.goto("/ngan-sach?range=payPeriod&anchor=2026-10-25");
     await expect(page.getByTestId("time-filter-range")).toContainText("25/10");
-    await page.getByTestId("kpi-spent").getByRole("link", { name: "Xem giao dịch" }).click();
+    await page
+      .getByRole("link", { name: /xem giao dịch/i })
+      .filter({ visible: true })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/giao-dich\?.*from=2026-10-25/);
+    await expect(page.getByTestId("back-link")).toHaveText(/Về Ngân sách/);
     await page.getByTestId("back-link").click();
     await expect(page).toHaveURL(/anchor=2026-10-25/);
     await expect(page.getByTestId("time-filter-range")).toContainText("25/10");
@@ -284,7 +290,7 @@ test.describe("Trạng thái", () => {
   });
 
   test("kỳ tương lai: không hiện khoảng ngược (25/02/2027–24/02/2027)", async ({ page }) => {
-    await page.goto("/?range=payPeriod&anchor=2027-03-01");
+    await page.goto("/giao-dich?range=payPeriod&anchor=2027-03-01");
     await expect(page.getByTestId("time-filter-range")).toContainText("25/02/2027");
     const text = ((await page.locator("main").textContent()) ?? "").replace(/\s+/g, " ");
     expect(text).not.toContain("25/02/2027–24/02/2027");
@@ -293,7 +299,7 @@ test.describe("Trạng thái", () => {
   test("kỳ trước khi bắt đầu ghi sổ: báo thiếu dữ liệu thay vì '¥0 · Bằng kỳ trước'", async ({
     page,
   }) => {
-    await page.goto("/?range=payPeriod&anchor=2025-06-01");
+    await page.goto("/ngan-sach?range=payPeriod&anchor=2025-06-01");
     await expect(page.getByTestId("time-filter-range")).toContainText("25/05/2025");
     await expect(
       page.getByText(/chưa có dữ liệu|trước khi bắt đầu|trước ngày bắt đầu|thiếu dữ liệu/i).first(),

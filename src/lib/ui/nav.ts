@@ -5,7 +5,6 @@ import {
   Handshake,
   House,
   Layers,
-  LayoutDashboard,
   PiggyBank,
   ListOrdered,
   Settings,
@@ -23,7 +22,6 @@ export interface NavItem {
 }
 
 const HOME: NavItem = { href: "/", label: "Trang chủ", icon: House };
-const OVERVIEW: NavItem = { href: "/tong-quan", label: "Tổng quan", icon: LayoutDashboard };
 const TRANSACTIONS: NavItem = { href: "/giao-dich", label: "Giao dịch", icon: ListOrdered };
 const BUDGET: NavItem = { href: "/ngan-sach", label: "Ngân sách", icon: Layers };
 const CASHFLOW: NavItem = { href: "/dong-tien", label: "Dòng tiền", icon: ChartNoAxesCombined };
@@ -34,10 +32,10 @@ const REPORTS: NavItem = { href: "/bao-cao", label: "Báo cáo", icon: ChartColu
 /**
  * Điều hướng chính (D26). Trợ lý không còn là một mục nav (UX #18): lối vào là nút "Hỏi Sổ Tiền"
  * đầu sidebar, nút giữa thanh dưới và ô hỏi trang chủ; trang `/tro-ly` mở từ nút ⤢ trong panel.
+ * D31: "Tổng quan" đã gộp vào Trang chủ, Dòng tiền, Ngân sách và Báo cáo (`/tong-quan` → `/`).
  */
 export const PRIMARY_NAV: readonly NavItem[] = [
   HOME,
-  OVERVIEW,
   TRANSACTIONS,
   BUDGET,
   CASHFLOW,
@@ -63,7 +61,6 @@ export const MANAGE_NAV: readonly NavItem[] = [
 export const BOTTOM_NAV_START: readonly NavItem[] = [HOME, TRANSACTIONS];
 export const BOTTOM_NAV_END: readonly NavItem[] = [BUDGET];
 export const MORE_NAV: readonly NavItem[] = [
-  OVERVIEW,
   CASHFLOW,
   GOALS,
   SAVINGS,

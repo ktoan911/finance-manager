@@ -10,7 +10,6 @@ describe("assistantContextFor", () => {
     expect(assistantContextFor("/ngan-sach", jpy, "JPY").page).toBe("Ngân sách");
     expect(assistantContextFor("/ngan-sach/kakeibo", jpy, "JPY").page).toBe("Ngân sách");
     expect(assistantContextFor("/quy-muc-tieu/abc", jpy, "JPY").suggestions[0]).toMatch(/kịp hạn/);
-    expect(assistantContextFor("/tong-quan", jpy, "JPY").page).toBe("Tổng quan");
     expect(assistantContextFor("/", jpy, "JPY").page).toBe("Trang chủ");
     expect(assistantContextFor("/cai-dat", jpy, "JPY").page).toBe("Trang chủ");
   });

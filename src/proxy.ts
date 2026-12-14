@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { buildCsp, generateNonce } from "@/lib/csp";
+import { legacyRedirectTarget } from "@/lib/ui/legacy-redirects";
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -34,6 +35,10 @@ export function proxy(request: NextRequest) {
     }
     return withCsp(NextResponse.redirect(new URL("/login", request.url)));
   }
+
+  // D31: Tổng quan đã gộp vào Trang chủ → 307 thật (không chờ stream layout).
+  const legacy = legacyRedirectTarget(pathname, request.nextUrl.searchParams);
+  if (legacy) return withCsp(NextResponse.redirect(new URL(legacy, request.url), 307));
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);

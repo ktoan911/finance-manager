@@ -14,7 +14,6 @@ test.beforeEach(async ({ page }) => {
 
 const PAGES = [
   "/",
-  "/tong-quan",
   "/giao-dich",
   "/ngan-sach",
   "/dong-tien",

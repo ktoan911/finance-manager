@@ -27,12 +27,7 @@ test.beforeEach(async ({ page }) => {
   await loginAsOwner(page);
 });
 
-test("@screenshots Tổng quan", async ({ page }) => {
-  await page.goto("/tong-quan");
-  await expect(page.getByTestId("advance-summary")).toBeVisible();
-  await page.waitForLoadState("networkidle");
-  await shot(page, "tong-quan");
-});
+// D31: trang Tổng quan đã gộp vào Trang chủ (ảnh tong-quan-*.png cũ giữ làm lịch sử).
 
 test("@screenshots Giao dịch", async ({ page }) => {
   await page.goto("/giao-dich");
@@ -134,10 +129,10 @@ test("@screenshots Ngân sách có danh mục vượt", async ({ page }) => {
 });
 
 test("@screenshots Kỳ thiếu dữ liệu", async ({ page }) => {
-  await page.goto("/?range=payPeriod&anchor=2025-06-01");
+  await page.goto("/ngan-sach?range=payPeriod&anchor=2025-06-01");
   await expect(page.getByTestId("no-data-notice")).toBeVisible();
   await page.waitForLoadState("networkidle");
-  await shot(page, "tong-quan-thieu-du-lieu");
+  await shot(page, "ngan-sach-thieu-du-lieu");
 });
 
 test("@screenshots Kỳ đã chốt có thay đổi", async ({ page }, info) => {
@@ -192,10 +187,10 @@ test.describe("@screenshots đơn vị tiền", () => {
     await shot(page, "currency-xac-nhan", { fullPage: false });
     await dialog.getByTestId("currency-confirm").click();
     await expect(page.getByText(/Đã đổi đơn vị tiền sang/)).toBeVisible();
-    await page.goto("/tong-quan");
+    await page.goto("/ngan-sach");
     await expect(page.getByTestId("advance-summary")).toBeVisible();
     await page.waitForLoadState("networkidle");
-    await shot(page, "currency-tong-quan");
+    await shot(page, "currency-ngan-sach-bu-ky");
     await page.goto("/ngan-sach");
     await page.waitForLoadState("networkidle");
     await shot(page, "currency-ngan-sach");

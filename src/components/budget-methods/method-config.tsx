@@ -25,7 +25,7 @@ export const METHOD_HINT: Record<BudgetMethod, string> = {
   zero_based: "Phân hết thu nhập thực nhận, Tiền chưa phân bổ về 0.",
   pay_yourself_first: "Trích quỹ theo thứ tự ưu tiên trước khi chi.",
   sinking_fund: "Chia số còn cần của quỹ theo số kỳ còn lại.",
-  fifty_thirty_twenty: "Thiết yếu, Linh hoạt, Tiết kiệm và trả nợ theo tỷ lệ.",
+  fifty_thirty_twenty: "Nhu cầu thiết yếu, Sở thích, Tiết kiệm / trả nợ theo tỷ lệ.",
   kakeibo: "Bốn câu hỏi và ghi chú cuối kỳ. Không tạo phân bổ.",
 };
 
@@ -323,9 +323,9 @@ export function MethodConfigEditor({
       const r = c.params.ratios;
       const total = num(r.needs) + num(r.wants) + num(r.savings);
       const groups = [
-        ["needs", "Thiết yếu"],
-        ["wants", "Linh hoạt"],
-        ["savings", "Tiết kiệm và trả nợ"],
+        ["needs", "Nhu cầu thiết yếu"],
+        ["wants", "Sở thích"],
+        ["savings", "Tiết kiệm / trả nợ"],
       ] as const;
       const assignOf = (key: string) =>
         c.params.assignments.find(

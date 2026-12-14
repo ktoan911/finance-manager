@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
   await loginAsOwner(page);
 });
 
-test("Trang chủ: ô hỏi, đánh giá tháng, số chính, lối sang Tổng quan chi tiết", async ({
+test("Trang chủ: ô hỏi, đánh giá tháng, số chính (D31: không còn lối sang Tổng quan)", async ({
   page,
 }) => {
   const errors = collectConsoleErrors(page);
@@ -36,9 +36,11 @@ test("Trang chủ: ô hỏi, đánh giá tháng, số chính, lối sang Tổng 
   await expect(page.getByTestId("plan-line-reason").first()).toContainText("kỳ dữ liệu");
   await expect(page.getByTestId("plan-saving-total")).toContainText("Để dành kỳ tới");
   await expectNoSeriousA11yViolations(page);
-  await page.getByTestId("home-overview-link").click();
-  await expect(page).toHaveURL(/\/tong-quan$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Tổng quan" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Tổng quan/ })).toHaveCount(0);
+  await expect(page.getByTestId("review-kakeibo-link")).toHaveAttribute(
+    "href",
+    /\/ngan-sach\/kakeibo\?ky=\d{4}-\d{2}-\d{2}$/,
+  );
   expect(errors.filter((e) => /Content Security Policy|Hydration/i.test(e))).toEqual([]);
 });
 
@@ -52,10 +54,19 @@ test("Mobile: số chính đứng trước ô hỏi và đánh giá (UX #6)", as
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
-test("URL cũ của Tổng quan (/?range=…) chuyển sang /tong-quan giữ bộ lọc", async ({ page }) => {
-  await page.goto("/?range=payPeriod&anchor=2026-10-25");
-  await expect(page).toHaveURL(/\/tong-quan\?range=payPeriod&anchor=2026-10-25$/);
-  await expect(page.getByTestId("time-filter-range")).toContainText("25/10–24/11");
+test("D31: /tong-quan và URL cũ /?range=… chuyển hướng 307 về Trang chủ", async ({ page }) => {
+  for (const path of [
+    "/tong-quan",
+    "/tong-quan?range=month&anchor=2026-10-01",
+    "/?range=payPeriod&anchor=2026-10-25",
+  ]) {
+    const res = await page.request.get(path, { maxRedirects: 0 });
+    expect(res.status(), path).toBe(307);
+    expect(new URL(res.headers()["location"] ?? "", "http://x").pathname, path).toBe("/");
+  }
+  await page.goto("/tong-quan");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Trang chủ" })).toBeVisible();
 });
 
 test("Desktop: sidebar không trùng lối vào trợ lý, có Chi hộ; Ctrl+K mở panel, bẫy Tab, Esc đóng, trả focus", async ({
@@ -68,7 +79,7 @@ test("Desktop: sidebar không trùng lối vào trợ lý, có Chi hộ; Ctrl+K 
   await expect(nav.getByRole("link", { name: "Trợ lý AI" })).toHaveCount(0);
   await expect(nav.getByRole("link").first()).toHaveText("Trang chủ");
   await expect(nav.getByRole("link", { name: "Chi hộ" })).toHaveAttribute("href", "/nguoi");
-  await expect(nav.getByRole("link", { name: "Tổng quan" })).toHaveAttribute("href", "/tong-quan");
+  await expect(nav.getByRole("link", { name: "Tổng quan" })).toHaveCount(0);
 
   await page.locator("body").click({ position: { x: 600, y: 10 } });
   await page.keyboard.press("Control+k");
@@ -147,7 +158,7 @@ test("Mobile: nút + tròn không chồng nút Trợ lý, cuối trang cuộn l�
     const root = document.querySelector("[data-scroll-root]")!;
     root.scrollTop = root.scrollHeight;
   });
-  const last = (await page.getByTestId("home-overview-link").boundingBox())!;
+  const last = (await page.locator("main#noi-dung > *").last().boundingBox())!;
   expect(last.y + last.height, "nội dung cuối bị nút + che").toBeLessThanOrEqual(f.y);
   await fab.click();
   await expect(page.getByRole("dialog")).toBeVisible();

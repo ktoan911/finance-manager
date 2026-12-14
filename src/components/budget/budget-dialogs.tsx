@@ -55,24 +55,59 @@ function CategorySelect({
   value,
   onChange,
   includeUnassigned = true,
+  source = false,
   ...p
 }: {
   vm: BudgetPeriodVM;
   value: string;
   onChange: (v: string) => void;
   includeUnassigned?: boolean;
+  /**
+   * UX #23: chọn NGUỒN chuyển. Mỗi lựa chọn ghi "· còn ¥X"; nguồn đã hết hoặc đang âm bị khóa
+   * (trừ khi đang được chọn sẵn, để người dùng thấy vì sao không chuyển được).
+   */
+  source?: boolean;
 } & Omit<React.ComponentProps<"select">, "value" | "onChange">) {
+  const money = useMoney();
+  const label = (name: string, remaining: number) =>
+    source ? `${name} · còn ${money.format(remaining)}` : name;
+  const locked = (key: string, remaining: number) => source && remaining <= 0 && key !== value;
   return (
     <NativeSelect {...p} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">Chọn danh mục</option>
       {vm.lines.map((l) => (
-        <option key={l.category.id} value={l.category.id}>
-          {l.category.name}
+        <option
+          key={l.category.id}
+          value={l.category.id}
+          disabled={locked(l.category.id, l.remaining)}
+        >
+          {label(l.category.name, l.remaining)}
         </option>
       ))}
-      {includeUnassigned ? <option value="__unassigned">{UNASSIGNED_LABEL}</option> : null}
+      {includeUnassigned ? (
+        <option value="__unassigned" disabled={locked("__unassigned", vm.unassigned.remaining)}>
+          {label(UNASSIGNED_LABEL, vm.unassigned.remaining)}
+        </option>
+      ) : null}
     </NativeSelect>
   );
+}
+
+/**
+ * UX #23: nguồn mặc định của "Chuyển ngân sách" = hũ còn nhiều nhất (danh mục hoặc Chưa phân bổ),
+ * khác đích, còn lại > 0. Không có nguồn nào dương → để trống, người dùng tự chọn.
+ */
+export function defaultTransferSource(
+  vm: Pick<BudgetPeriodVM, "lines" | "unassigned">,
+  to: string | null | undefined,
+): string {
+  const candidates = [
+    ...vm.lines.map((l) => ({ key: l.category.id as string, remaining: l.remaining })),
+    { key: "__unassigned", remaining: vm.unassigned.remaining },
+  ].filter((c) => c.remaining > 0 && c.key !== (to === undefined ? "" : encode(to)));
+  let best: { key: string; remaining: number } | null = null;
+  for (const c of candidates) if (!best || c.remaining > best.remaining) best = c;
+  return best?.key ?? "";
 }
 
 function BeforeAfter({
@@ -154,7 +189,7 @@ export function TransferBudgetDialog({
   ctx,
   open,
   onOpenChange,
-  initialFrom = null,
+  initialFrom,
   initialTo,
   initialAmount = "",
   initialReason = "",
@@ -173,7 +208,9 @@ export function TransferBudgetDialog({
   const refresh = useRefreshAfter();
   const form = useActionForm();
   const formRef = useRef<HTMLFormElement>(null);
-  const [from, setFrom] = useState(initialFrom === undefined ? "" : encode(initialFrom));
+  const [from, setFrom] = useState(() =>
+    initialFrom === undefined ? defaultTransferSource(ctx.vm, initialTo) : encode(initialFrom),
+  );
   const [to, setTo] = useState(initialTo === undefined ? "" : encode(initialTo));
   const [amount, setAmount] = useState(initialAmount);
   const [reason, setReason] = useState(initialReason);
@@ -198,8 +235,12 @@ export function TransferBudgetDialog({
     if (!from) e.fromCategoryId = ["Chọn danh mục."];
     if (!to) e.toCategoryId = ["Chọn danh mục."];
     if (from && to && from === to) e.toCategoryId = ["Chọn nguồn và đích khác nhau."];
+    if (src && src.remaining <= 0)
+      e.fromCategoryId = [`${src.name} không còn hạn mức để chuyển. Chọn nguồn khác.`];
     const m = money.error(amount);
     if (m) e.amount = [m];
+    else if (src && src.remaining > 0 && value > src.remaining)
+      e.amount = [`${src.name} chỉ còn ${money.format(src.remaining)}.`];
     return e;
   };
 
@@ -242,7 +283,7 @@ export function TransferBudgetDialog({
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
       title={
         step === "form"
-          ? "Chuyển ngân sách"
+          ? "Chuyển hạn mức danh mục"
           : `Chuyển ${money.format(value)} từ ${src?.name} sang ${dst?.name}?`
       }
       testId="transfer-budget-dialog"
@@ -266,7 +307,7 @@ export function TransferBudgetDialog({
           <p className="num text-sm text-muted-foreground">Kỳ {fmtRange(period, vm.today)}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Từ danh mục" error={firstError(all, "fromCategoryId")}>
-              {(p) => <CategorySelect {...p} vm={vm} value={from} onChange={setFrom} />}
+              {(p) => <CategorySelect {...p} vm={vm} value={from} onChange={setFrom} source />}
             </Field>
             <Field label="Đến danh mục" error={firstError(all, "toCategoryId")}>
               {(p) => <CategorySelect {...p} vm={vm} value={to} onChange={setTo} />}
