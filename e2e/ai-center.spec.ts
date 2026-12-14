@@ -24,6 +24,8 @@ test("Trang chủ: ô hỏi, đánh giá tháng, số chính, lối sang Tổng 
   await expect(page.getByTestId("kpi-available")).toContainText("Còn tiêu được đến kỳ lương");
   await expect(page.getByTestId("kpi-budget-left")).toContainText("Ngân sách còn");
   await expect(page.getByTestId("alerts-banner")).toBeVisible();
+  // D25a: seed mới có 1 kỳ đầy đủ nên dòng thiết yếu/cố định ghi lý do giữ hạn mức.
+  await expect(page.getByTestId("plan-line-reason").first()).toContainText("kỳ dữ liệu");
   await expectNoSeriousA11yViolations(page);
   await page.getByTestId("home-overview-link").click();
   await expect(page).toHaveURL(/\/tong-quan$/);

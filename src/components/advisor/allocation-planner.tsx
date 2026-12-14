@@ -371,13 +371,21 @@ export function PlanView({
             mức sàn.
           </span>
           {plan.cuts.length > 0 ? (
-            <span className="mt-1 block">
-              Có thể cắt:{" "}
-              {plan.cuts
-                .map((c) => `${c.categoryName} tối đa ${money.format(c.maxCut)}`)
-                .join(" · ")}
-              .
-            </span>
+            <div className="mt-1">
+              Có thể cắt:
+              <ul className="mt-0.5 flex flex-col gap-0.5" data-testid="plan-cuts">
+                {plan.cuts.map((c) => (
+                  <li key={c.refId}>
+                    <span className="num">
+                      {c.categoryName} tối đa {money.format(c.maxCut)}
+                    </span>
+                    {c.reason ? (
+                      <span className="block type-caption text-pretty opacity-90">{c.reason}</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
         </Notice>
       ) : null}
@@ -432,8 +440,16 @@ export function PlanView({
                   <th scope="row" className="px-3 py-2 text-left font-medium">
                     {l.category.name}
                     {l.cut > 0 ? (
-                      <span className="block type-caption font-normal text-muted-foreground">
+                      <span className="num block type-caption font-normal text-muted-foreground">
                         Trung vị {money.format(l.baseline)}
+                      </span>
+                    ) : null}
+                    {l.reason ? (
+                      <span
+                        className="mt-0.5 block max-w-[32ch] type-caption font-normal text-pretty text-muted-foreground"
+                        data-testid="plan-line-reason"
+                      >
+                        {l.reason}
                       </span>
                     ) : null}
                   </th>

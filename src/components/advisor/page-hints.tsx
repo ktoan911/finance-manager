@@ -76,6 +76,13 @@ export function BudgetAdviceHint({ plan }: { plan: AllocationPlanVM }) {
     .sort((a, b) => Math.abs(b.deltaVsCurrent) - Math.abs(a.deltaVsCurrent))
     .slice(0, 4);
   const total = plan.categories.reduce((s, l) => s + l.proposed, 0);
+  // D25a: dòng không đổi nhưng có lý do (giữ hạn mức khi ít dữ liệu…), gộp theo lý do.
+  const shownIds = new Set(changed.map((l) => l.id));
+  const held = new Map<string, string[]>();
+  for (const l of plan.categories) {
+    if (!l.reason || shownIds.has(l.id)) continue;
+    held.set(l.reason, [...(held.get(l.reason) ?? []), l.category.name]);
+  }
   return (
     <HintCard
       title={`Hạn mức đề xuất kỳ ${plan.targetPeriod.label} · ${plan.label}`}
@@ -93,8 +100,15 @@ export function BudgetAdviceHint({ plan }: { plan: AllocationPlanVM }) {
         <ul className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
           {changed.map((l) => (
             <li key={l.id} className="num flex items-baseline justify-between gap-3">
-              <span>{l.category.name}</span>
-              <span>
+              <span className="min-w-0">
+                {l.category.name}
+                {l.reason ? (
+                  <span className="block type-caption text-pretty text-muted-foreground">
+                    {l.reason}
+                  </span>
+                ) : null}
+              </span>
+              <span className="shrink-0">
                 <span className="text-muted-foreground">
                   {l.currentLimit === null ? "Chưa đặt" : money.format(l.currentLimit)} →{" "}
                 </span>
@@ -104,6 +118,15 @@ export function BudgetAdviceHint({ plan }: { plan: AllocationPlanVM }) {
           ))}
         </ul>
       )}
+      {held.size > 0 ? (
+        <ul className="flex flex-col gap-0.5 type-caption text-pretty text-muted-foreground">
+          {[...held].map(([reason, names]) => (
+            <li key={reason}>
+              <span className="font-medium text-foreground">{names.join(", ")}</span>: {reason}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </HintCard>
   );
 }
