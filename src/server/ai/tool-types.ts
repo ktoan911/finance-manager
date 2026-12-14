@@ -33,14 +33,18 @@ export interface ReadTool extends ToolBase {
   run(args: Record<string, unknown>, ctx: AssistantContext): Promise<unknown>;
 }
 
+export type ProposeFn = (
+  args: Record<string, unknown>,
+  ctx: AssistantContext,
+) => Promise<Omit<AssistantProposal, "id">>;
+
+/**
+ * Công cụ ghi gộp (D24a): một công cụ cho một nhóm thực thể, đối số `action` chọn thao tác.
+ * Mỗi action ánh xạ về đúng một `ProposalKind` và kiểm đối số bằng schema Zod của action đích.
+ */
 export interface WriteTool extends ToolBase {
   kind: "write";
-  proposalKind: ProposalKind;
-  /** Kiểm đối số bằng schema của action và dựng đề xuất; ném `ToolArgumentError` nếu sai. */
-  propose(
-    args: Record<string, unknown>,
-    ctx: AssistantContext,
-  ): Promise<Omit<AssistantProposal, "id">>;
+  actions: Record<string, { proposalKind: ProposalKind; propose: ProposeFn }>;
 }
 
 export type AssistantTool = ReadTool | WriteTool;

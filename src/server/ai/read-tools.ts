@@ -2,9 +2,13 @@ import "server-only";
 import {
   timeFilterSchema,
   TRANSACTION_TYPES,
+  type LocalDate,
   type TimeFilter,
+  type TransactionListQueryInput,
   type TransactionRowVM,
 } from "@/contracts";
+import { REPORT_BREAKDOWNS } from "@/contracts/wave3/reports";
+import { addDays } from "@/domain/dates/local-date";
 import { getAccounts } from "@/server/queries/accounts";
 import { getBudgetPeriod } from "@/server/queries/budget";
 import { getCashflow } from "@/server/queries/cashflow";
@@ -17,27 +21,48 @@ import { getSavingsOverview } from "@/server/queries/savings";
 import { getSettings } from "@/server/queries/settings";
 import { getPeopleBalances } from "@/server/queries/sharing";
 import { getTransaction, listTransactions } from "@/server/queries/transactions";
-import { APP_GUIDE_MARKDOWN } from "./app-guide";
-import type { ReadTool } from "./tool-types";
+import { clean, rangeText, slim } from "./compact";
+import { GUIDE_TOPIC_NAMES, readGuide } from "./guide";
+import { findAccount, findCategory, findGoal, refAlias } from "./refs";
+import type { AssistantContext, ReadTool } from "./tool-types";
 
-/** JSON Schema bộ lọc thời gian (khớp `timeFilterSchema`). */
-export const PERIOD_PARAM = {
-  type: "object",
-  description:
-    "Khoảng thời gian. Bỏ trống = kỳ hiện tại. kind=month|payPeriod|week|quarter|year kèm anchor " +
-    "(ngày bất kỳ trong kỳ, YYYY-MM-DD); kind=custom kèm start và endExclusive (ngày sau ngày cuối).",
-  properties: {
-    kind: { type: "string", enum: ["month", "payPeriod", "week", "quarter", "year", "custom"] },
-    anchor: { type: "string", description: "YYYY-MM-DD" },
-    start: { type: "string", description: "YYYY-MM-DD (custom)" },
-    endExclusive: { type: "string", description: "YYYY-MM-DD, không tính ngày này (custom)" },
-  },
-  required: ["kind"],
-} as const;
+/* ------------------------------------------------------------------ đối số */
 
-/** Bộ lọc thời gian AI đưa; sai thì bỏ (query dùng kỳ mặc định). */
-export function parsePeriod(value: unknown): TimeFilter | undefined {
-  const parsed = timeFilterSchema.safeParse(value);
+const PERIOD_KIND: Record<string, Exclude<TimeFilter["kind"], "custom">> = {
+  month: "month",
+  week: "week",
+  quarter: "quarter",
+  year: "year",
+  payperiod: "payPeriod",
+};
+
+/**
+ * Bộ lọc thời gian AI đưa (quy ước trong lời dặn hệ thống): "month" | "week" | "quarter" | "year" |
+ * "payPeriod" (kỳ chứa hôm nay), thêm "@YYYY-MM-DD" để chọn kỳ khác, "YYYY-MM" (một tháng), hoặc
+ * "YYYY-MM-DD..YYYY-MM-DD" (gồm cả ngày cuối). Vẫn nhận dạng object `TimeFilter`. Sai thì bỏ
+ * (query dùng kỳ mặc định).
+ */
+export function parsePeriod(value: unknown, today: LocalDate): TimeFilter | undefined {
+  let candidate: unknown = value;
+  if (typeof value === "string") {
+    const v = value.trim();
+    const custom = /^(\d{4}-\d{2}-\d{2})\s*\.\.\s*(\d{4}-\d{2}-\d{2})$/.exec(v);
+    const named = /^([a-z]+)(?:@(\d{4}-\d{2}-\d{2}))?$/i.exec(v);
+    const month = /^(\d{4}-\d{2})$/.exec(v);
+    if (custom) {
+      const [, start, last] = custom as unknown as [string, string, string];
+      const parsedLast = timeFilterSchema.safeParse({ kind: "month", anchor: last });
+      if (!parsedLast.success) return undefined;
+      candidate = { kind: "custom", start, endExclusive: addDays(last as LocalDate, 1) };
+    } else if (named && PERIOD_KIND[named[1]!.toLowerCase()]) {
+      candidate = { kind: PERIOD_KIND[named[1]!.toLowerCase()], anchor: named[2] ?? today };
+    } else if (month) {
+      candidate = { kind: "month", anchor: `${month[1]}-01` };
+    } else {
+      return undefined;
+    }
+  }
+  const parsed = timeFilterSchema.safeParse(candidate);
   return parsed.success ? (parsed.data as TimeFilter) : undefined;
 }
 
@@ -45,220 +70,477 @@ function optionalString(value: unknown, max = 100): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value.trim().slice(0, max) : undefined;
 }
 
-/** Giao dịch rút gọn cho AI: đủ để trả lời và để đề xuất sửa (id, dòng tách). */
+function int(value: unknown): number | undefined {
+  const n = typeof value === "string" ? Number(value) : value;
+  return typeof n === "number" && Number.isFinite(n) ? Math.floor(n) : undefined;
+}
+
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+
+/* --------------------------------------------------------------- giao dịch */
+
+/** Giao dịch rút gọn cho AI: tên thay id tham chiếu; id giao dịch giữ để đề xuất sửa/xóa. */
 export function compactTransaction(t: TransactionRowVM) {
-  return {
+  const category =
+    t.splits.length === 1
+      ? t.splits[0]!.category.name
+      : t.splits.map((s) => `${s.category.name} ${s.amount}`).join("; ");
+  return clean({
     id: t.id,
-    type: t.type,
     date: t.date,
+    type: t.type,
     amount: t.amount,
-    account: { id: t.account.id, name: t.account.name },
-    toAccount: t.toAccount ? { id: t.toAccount.id, name: t.toAccount.name } : null,
+    account: t.toAccount ? `${t.account.name} → ${t.toAccount.name}` : t.account.name,
+    category,
     merchant: t.merchant,
     note: t.note,
-    splits: t.splits.map((s) => ({
-      id: s.id,
-      categoryId: s.category.id,
-      category: s.category.name,
-      amount: s.amount,
-      note: s.note,
-    })),
-    fee: t.fee ? { amount: t.fee.amount, category: t.fee.category.name } : null,
-    inClosedPeriod: t.inClosedPeriod,
+    fee: t.fee?.amount,
+    closedPeriod: t.inClosedPeriod,
+  });
+}
+
+/** Giao dịch có trong kết quả lọc nhiều trang (chế độ tổng hợp hoặc lọc số tiền). */
+const SCAN_PAGE_SIZE = 200;
+const SCAN_MAX_PAGES = 5;
+
+async function scanTransactions(query: TransactionListQueryInput) {
+  const first = await listTransactions({ ...query, page: 1, pageSize: SCAN_PAGE_SIZE });
+  const items = [...first.items];
+  const pages = Math.min(first.pagination.totalPages, SCAN_MAX_PAGES);
+  for (let page = 2; page <= pages; page++) {
+    items.push(...(await listTransactions({ ...query, page, pageSize: SCAN_PAGE_SIZE })).items);
+  }
+  return {
+    range: rangeText(first.range),
+    items,
+    incomplete: first.pagination.totalPages > SCAN_MAX_PAGES,
   };
 }
 
-function guideSection(query: string | undefined): string {
-  if (!query) return APP_GUIDE_MARKDOWN;
-  const needle = query.toLowerCase();
-  const sections = APP_GUIDE_MARKDOWN.split(/\n(?=## )/);
-  const hits = sections.filter((s) => s.toLowerCase().includes(needle));
-  return hits.length > 0 ? hits.join("\n\n") : APP_GUIDE_MARKDOWN;
+function addTo(map: Map<string, { total: number; count: number }>, key: string, amount: number) {
+  const row = map.get(key) ?? { total: 0, count: 0 };
+  row.total += amount;
+  row.count += 1;
+  map.set(key, row);
 }
 
-const EMPTY = { type: "object", properties: {} } as const;
+function sortedRows(map: Map<string, { total: number; count: number }>, label: string) {
+  return [...map.entries()]
+    .filter(([, v]) => v.total !== 0)
+    .sort((a, b) => b[1].total - a[1].total)
+    .slice(0, 12)
+    .map(([name, v]) => ({ [label]: name, total: v.total, count: v.count }));
+}
+
+/** Tổng hợp: chi = chi − hoàn tiền (D5), theo danh mục và tài khoản, kèm vài khoản chi lớn nhất. */
+export function summarizeTransactions(items: TransactionRowVM[]) {
+  const byCategory = new Map<string, { total: number; count: number }>();
+  const byAccount = new Map<string, { total: number; count: number }>();
+  let income = 0;
+  let spending = 0;
+  let transfers = 0;
+  for (const t of items) {
+    if (t.type === "income") income += t.amount;
+    else if (t.type === "transfer") transfers += 1;
+    else if (t.type === "expense" || t.type === "refund") {
+      const sign = t.type === "expense" ? 1 : -1;
+      spending += sign * t.amount;
+      addTo(byAccount, t.account.name, sign * t.amount);
+      for (const s of t.splits) addTo(byCategory, s.category.name, sign * s.amount);
+    }
+  }
+  const top = items
+    .filter((t) => t.type === "expense")
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 5)
+    .map(compactTransaction);
+  return {
+    count: items.length,
+    income,
+    spending,
+    transfers,
+    byCategory: sortedRows(byCategory, "category"),
+    byAccount: sortedRows(byAccount, "account"),
+    top,
+  };
+}
+
+const DEFAULT_LIST_LIMIT = 15;
+const MAX_LIST_LIMIT = 20;
+
+async function runListTransactions(args: Record<string, unknown>, ctx: AssistantContext) {
+  const id = optionalString(args.id, 64);
+  if (id) {
+    const row = await getTransaction(id);
+    return row ? compactTransaction(row) : { notFound: true };
+  }
+  const type = TRANSACTION_TYPES.find((t) => t === args.type);
+  const query: TransactionListQueryInput = {
+    time: parsePeriod(args.period, ctx.today),
+    accountId: findAccount(ctx, args.accountId)?.id ?? optionalString(args.accountId, 64),
+    categoryId: findCategory(ctx, args.categoryId)?.id ?? optionalString(args.categoryId, 64),
+    ...(type ? { type } : {}),
+    q: optionalString(args.q),
+  };
+  const minAmount = int(args.minAmount);
+  const limit = clamp(int(args.limit) ?? DEFAULT_LIST_LIMIT, 1, MAX_LIST_LIMIT);
+  const page = Math.max(1, int(args.page) ?? 1);
+
+  if (args.mode !== "summary" && minAmount === undefined) {
+    const vm = await listTransactions({ ...query, page, pageSize: Math.max(10, limit) });
+    return clean({
+      range: rangeText(vm.range),
+      totalCount: vm.pagination.totalItems,
+      income: vm.totals.income,
+      spending: vm.totals.spending,
+      items: vm.items.slice(0, limit).map(compactTransaction),
+      page: vm.pagination.totalPages > 1 ? `${page}/${vm.pagination.totalPages}` : undefined,
+    });
+  }
+
+  const scan = await scanTransactions(query);
+  const items =
+    minAmount === undefined ? scan.items : scan.items.filter((t) => t.amount >= minAmount);
+  if (args.mode === "summary") {
+    return clean({
+      range: scan.range,
+      ...summarizeTransactions(items),
+      incomplete: scan.incomplete,
+    });
+  }
+  const pages = Math.max(1, Math.ceil(items.length / limit));
+  return clean({
+    range: scan.range,
+    totalCount: items.length,
+    items: items.slice((page - 1) * limit, page * limit).map(compactTransaction),
+    page: pages > 1 ? `${page}/${pages}` : undefined,
+  });
+}
+
+/* ------------------------------------------------------------------ các VM */
+
+async function runOverview(args: Record<string, unknown>, ctx: AssistantContext) {
+  const o = await getOverview({ time: parsePeriod(args.period, ctx.today) });
+  return slim({
+    today: o.today,
+    period: rangeText(o.period),
+    nextPayday: o.nextPayday,
+    daysUntilPayday: o.daysUntilPayday,
+    ...o.headline,
+    shortfall: o.shortfall,
+    spending: {
+      range: rangeText(o.spending.range),
+      total: o.spending.thisPeriod.current,
+      previousSamePoint: o.spending.thisPeriod.previous,
+      deltaPct: o.spending.thisPeriod.deltaPct,
+      byCategory: o.spending.byCategory.slice(0, 8).map((c) => ({
+        category: c.category.name,
+        current: c.current,
+        previous: c.previous,
+      })),
+    },
+    income: o.incomeInRange,
+    budget: {
+      period: rangeText(o.budget.period),
+      preview: o.budget.isPreview,
+      limit: o.budget.totals.adjustedLimit,
+      spent: o.budget.totals.spent,
+      remaining: o.budget.totals.remaining,
+      overspentCount: o.budget.overspentCount,
+    },
+    advance: o.advanceSummary && {
+      owedToNextPeriod: o.advanceSummary.owedToNextPeriod,
+      nextPeriodRemaining: o.advanceSummary.nextPeriodRemaining,
+    },
+    upcoming: o.upcoming.slice(0, 8).map((p) => ({
+      date: p.date,
+      label: p.label,
+      amount: p.direction === "in" ? p.amount : -p.amount,
+      overdue: p.overdue,
+    })),
+  });
+}
+
+async function runBudget(args: Record<string, unknown>) {
+  const b = await getBudgetPeriod({ anchor: optionalString(args.anchor, 10) });
+  return slim({
+    period: rangeText(b.period),
+    periodStart: b.period.start,
+    status: b.period.status,
+    preview: b.isPreview,
+    setup: b.setup && {
+      previewTotal: b.setup.previewTotal,
+      withoutDefault: b.setup.categoriesWithoutDefault.map((c) => c.name),
+    },
+    lines: b.lines.map((l) => ({
+      category: l.category.name,
+      limit: l.adjustedLimit,
+      spent: l.spent,
+      remaining: l.remaining,
+      ...(l.status === "ok" ? {} : { status: l.status }),
+    })),
+    unassigned: b.unassigned.remaining,
+    totals: {
+      limit: b.totals.adjustedLimit,
+      spent: b.totals.spent,
+      remaining: b.totals.remaining,
+    },
+    advance: b.advanceSummary && {
+      owedToNextPeriod: b.advanceSummary.owedToNextPeriod,
+      nextPeriodRemaining: b.advanceSummary.nextPeriodRemaining,
+    },
+    warnings: b.warnings.slice(0, 5).map((w) => w.message),
+    reviewFlags: b.reviewFlags.filter((f) => f.resolvedAt === null).length,
+  });
+}
+
+async function runCashflow() {
+  const c = await getCashflow({});
+  return slim({
+    today: c.today,
+    nextPayday: c.nextPayday,
+    daysUntilPayday: c.daysUntilPayday,
+    currentBalance: c.currentBalance,
+    availableUntilPayday: c.availableUntilPayday,
+    lowestPoint: c.lowestPoint,
+    projectedBalanceBeforePayday: c.projectedBalanceBeforePayday,
+    shortfall: c.shortfall,
+    accounts: c.liquidAccounts.map((a) => ({ account: a.name, balance: a.balance })),
+    components: c.components.map((x) => ({ label: x.label, date: x.date, amount: x.amount })),
+    upcoming: c.plannedItems.slice(0, 10).map((p) => ({
+      date: p.date,
+      label: p.label,
+      amount: p.direction === "in" ? p.amount : -p.amount,
+      account: p.account.name,
+      overdue: p.overdue,
+    })),
+    overdueCount: c.overdueCount,
+    goalReserve: c.goalReserve?.total,
+    cardPayments: (c.cardPayments as unknown[]).slice(0, 5),
+  });
+}
+
+async function runReport(args: Record<string, unknown>, ctx: AssistantContext) {
+  const breakdown = REPORT_BREAKDOWNS.find((b) => b === args.by) ?? "category";
+  const r = await getComparisonReport({ time: parsePeriod(args.period, ctx.today), breakdown });
+  return slim({
+    range: rangeText(r.range),
+    measure: r.measure,
+    current: r.totals.current,
+    previousSamePoint: r.totals.previousSamePoint,
+    average: r.totals.average,
+    partial: r.totals.partialPeriod,
+    purchaseCount: r.purchaseCount,
+    byGroup: r.byGroup,
+    rows: r.rows.slice(0, 12).map((x) => ({
+      name: x.label,
+      count: x.count,
+      total: x.total,
+      previousSamePoint: x.comparison.previousSamePoint,
+      average: x.comparison.average,
+    })),
+  });
+}
+
+export const LOOKUP_KINDS = [
+  "accounts",
+  "goals",
+  "goal",
+  "recurring",
+  "people",
+  "settings",
+  "alerts",
+  "savings",
+] as const;
+
+/** Kết quả rút gọn rỗng → nói rõ là không có gì (thay vì "{}"). */
+function orNone(value: unknown): unknown {
+  return value && typeof value === "object" && Object.keys(value).length > 0
+    ? value
+    : { none: true };
+}
+
+async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
+  switch (LOOKUP_KINDS.find((k) => k === args.what)) {
+    case "accounts": {
+      const vm = await getAccounts();
+      return slim({
+        accounts: vm.accounts
+          .filter((a) => !a.archived)
+          .map((a) => ({
+            ref: refAlias(ctx, "account", a.id),
+            name: a.name,
+            type: a.type,
+            balance: a.balance,
+          })),
+        totals: vm.totals,
+      });
+    }
+    case "goals": {
+      const vm = await getGoalsList({ filter: args.id === "archived" ? "archived" : "active" });
+      if (vm.goals.length === 0) return { goals: [] };
+      return slim({
+        goals: vm.goals.map((g) => ({
+          ref: refAlias(ctx, "goal", g.id),
+          name: g.name,
+          held: g.held,
+          target: g.targetAmount,
+          targetDate: g.targetDate,
+          progressPct: g.progressPct,
+          remaining: g.remainingToTarget,
+          achieved: g.achieved,
+        })),
+        totalHeld: vm.totalHeld,
+      });
+    }
+    case "goal": {
+      const goal = findGoal(ctx, args.id);
+      if (!goal) return { error: "Cần id quỹ (g1…)" };
+      const vm = await getGoalDetail({ goalId: goal.id });
+      return slim({ ...vm, history: vm.history.slice(0, 10) });
+    }
+    case "recurring": {
+      const vm = await getRecurringList();
+      if (vm.rules.length === 0) return { rules: [] };
+      return slim({
+        rules: vm.rules.map((r) => ({
+          id: r.id,
+          name: r.name,
+          kind: r.kind,
+          status: r.status,
+          amount: r.direction === "in" ? r.amount : -r.amount,
+          account: r.account.name,
+          category: r.category?.name,
+          frequency: r.frequencyLabel,
+          startDate: r.startDate,
+          endDate: r.endDate,
+          next: r.upcoming.slice(0, 2).map((u) => u.date),
+        })),
+      });
+    }
+    case "people":
+      return orNone(slim(await getPeopleBalances()));
+    case "settings": {
+      const vm = await getSettings();
+      return slim({
+        ...vm.settings,
+        categories: vm.categories
+          .filter((c) => !c.archived)
+          .map((c) => ({
+            ref: refAlias(ctx, "category", c.id),
+            name: c.name,
+            kind: c.kind,
+            group: c.spendingGroup,
+            defaultLimit: c.defaultLimit,
+          })),
+      });
+    }
+    case "alerts":
+      return orNone(slim(await getAlerts()));
+    case "savings":
+      return orNone(slim(await getSavingsOverview()));
+    default:
+      return { error: `what phải là: ${LOOKUP_KINDS.join(", ")}` };
+  }
+}
+
+/* ---------------------------------------------------------------- công cụ */
+
+const S = { type: "string" } as const;
+const I = { type: "integer" } as const;
+const OBJ = (properties: Record<string, unknown>, required?: string[]) => ({
+  type: "object",
+  properties,
+  ...(required ? { required } : {}),
+});
 
 export const READ_TOOLS: ReadTool[] = [
   {
     kind: "read",
     name: "get_app_guide",
-    description:
-      "Đọc hướng dẫn sử dụng Sổ Tiền (cách nhập giao dịch, ngân sách, thẻ tín dụng, quỹ, định kỳ, " +
-      "nhập CSV, chia tiền, sao lưu, câu hỏi thường gặp). Dùng khi người dùng hỏi cách dùng app.",
-    parameters: {
-      type: "object",
-      properties: {
-        topic: { type: "string", description: "Từ khóa chủ đề (bỏ trống = toàn bộ)" },
-      },
-    },
-    run: async (args) => ({ guide: guideSection(optionalString(args.topic)) }),
+    description: "Hướng dẫn dùng app, từng mục.",
+    parameters: OBJ({
+      topic: { type: "string", enum: GUIDE_TOPIC_NAMES },
+      q: { type: "string", description: "từ khóa" },
+    }),
+    run: async (args) => readGuide(args.topic, optionalString(args.q)),
   },
   {
     kind: "read",
     name: "get_overview",
     description:
-      "Tổng quan tài chính trong một kỳ: tổng thu, chi, còn tiêu được, số dư, sắp đến hạn, cảnh báo.",
-    parameters: { type: "object", properties: { period: PERIOD_PARAM } },
-    run: async (args) => getOverview({ time: parsePeriod(args.period) }),
+      "Tổng quan: còn tiêu được đến kỳ lương, số dư, chi so kỳ trước, thu, ngân sách, sắp đến hạn.",
+    parameters: OBJ({ period: S }),
+    run: runOverview,
   },
   {
     kind: "read",
     name: "list_transactions",
     description:
-      "Liệt kê giao dịch theo bộ lọc (kỳ, tài khoản, danh mục, loại, từ khóa cửa hàng/ghi chú), " +
-      "kèm tổng thu/chi của toàn bộ kết quả. 50 dòng mỗi trang.",
-    parameters: {
-      type: "object",
-      properties: {
-        period: PERIOD_PARAM,
-        accountId: { type: "string" },
-        categoryId: { type: "string" },
-        type: { type: "string", enum: [...TRANSACTION_TYPES] },
-        q: { type: "string", description: "Tìm trong cửa hàng/ghi chú" },
-        page: { type: "integer", minimum: 1 },
-      },
-    },
-    run: async (args) => {
-      const type = TRANSACTION_TYPES.find((t) => t === args.type);
-      const vm = await listTransactions({
-        time: parsePeriod(args.period),
-        accountId: optionalString(args.accountId, 64),
-        categoryId: optionalString(args.categoryId, 64),
-        ...(type ? { type } : {}),
-        q: optionalString(args.q),
-        page: typeof args.page === "number" && args.page >= 1 ? Math.floor(args.page) : 1,
-        pageSize: 50,
-      });
-      return {
-        range: vm.range,
-        totals: vm.totals,
-        pagination: vm.pagination,
-        items: vm.items.map(compactTransaction),
-      };
-    },
-  },
-  {
-    kind: "read",
-    name: "get_transaction",
-    description: "Chi tiết một giao dịch theo id (dùng trước khi đề xuất sửa/xóa).",
-    parameters: {
-      type: "object",
-      properties: { id: { type: "string" } },
-      required: ["id"],
-    },
-    run: async (args) => {
-      const row = await getTransaction(optionalString(args.id, 64) ?? "");
-      return row ? compactTransaction(row) : { notFound: true };
-    },
+      'Giao dịch theo bộ lọc. mode="summary": tổng theo danh mục/tài khoản + khoản lớn nhất, ' +
+      'dùng cho câu hỏi "chi bao nhiêu". id: một giao dịch.',
+    parameters: OBJ({
+      period: S,
+      accountId: S,
+      categoryId: S,
+      type: { type: "string", enum: [...TRANSACTION_TYPES] },
+      q: { type: "string", description: "tìm cửa hàng/ghi chú" },
+      minAmount: I,
+      mode: { type: "string", enum: ["list", "summary"] },
+      limit: I,
+      page: I,
+      id: S,
+    }),
+    run: runListTransactions,
   },
   {
     kind: "read",
     name: "get_budget",
-    description:
-      "Ngân sách của kỳ chứa ngày anchor (bỏ trống = kỳ hiện tại): hạn mức, đã chi, còn lại từng " +
-      "danh mục, chưa phân bổ, trạng thái kỳ (periodStart dùng cho đề xuất ngân sách).",
-    parameters: {
-      type: "object",
-      properties: { anchor: { type: "string", description: "YYYY-MM-DD" } },
-    },
-    run: async (args) => getBudgetPeriod({ anchor: optionalString(args.anchor, 10) }),
+    description: "Ngân sách kỳ chứa ngày anchor (mặc định hôm nay): hạn mức, đã chi, còn lại.",
+    parameters: OBJ({ anchor: S }),
+    run: runBudget,
   },
   {
     kind: "read",
     name: "get_cashflow",
-    description: "Dòng tiền: số dư theo thời gian, dự báo các khoản sắp thu/chi theo lịch.",
-    parameters: { type: "object", properties: { period: PERIOD_PARAM } },
-    run: async (args) => getCashflow({ time: parsePeriod(args.period) }),
-  },
-  {
-    kind: "read",
-    name: "get_accounts",
-    description: "Các tài khoản (tiền mặt, ngân hàng, ví điện tử, thẻ tín dụng) và số dư.",
-    parameters: EMPTY,
-    run: async () => getAccounts(),
-  },
-  {
-    kind: "read",
-    name: "get_goals",
-    description: "Danh sách quỹ mục tiêu: số đang giữ, mục tiêu, hạn.",
-    parameters: {
-      type: "object",
-      properties: { filter: { type: "string", enum: ["active", "archived"] } },
-    },
-    run: async (args) => getGoalsList({ filter: optionalString(args.filter, 10) }),
-  },
-  {
-    kind: "read",
-    name: "get_goal",
-    description: "Chi tiết một quỹ mục tiêu theo id.",
-    parameters: {
-      type: "object",
-      properties: { goalId: { type: "string" } },
-      required: ["goalId"],
-    },
-    run: async (args) => getGoalDetail({ goalId: optionalString(args.goalId, 64) ?? "" }),
-  },
-  {
-    kind: "read",
-    name: "get_recurring",
-    description: "Các lịch định kỳ (lương, hóa đơn, thuê nhà…) và các lần sắp tới.",
-    parameters: EMPTY,
-    run: async () => getRecurringList(),
+    description: "Dòng tiền đến kỳ lương: số dư từng tài khoản, khoản sắp thu/chi, điểm thấp nhất.",
+    parameters: OBJ({}),
+    run: runCashflow,
   },
   {
     kind: "read",
     name: "get_spending_report",
+    description: "So sánh chi với cùng mốc kỳ trước và trung bình, theo danh mục/cửa hàng/nhóm.",
+    parameters: OBJ({ period: S, by: { type: "string", enum: [...REPORT_BREAKDOWNS] } }),
+    run: runReport,
+  },
+  {
+    kind: "read",
+    name: "lookup",
     description:
-      "Báo cáo so sánh chi tiêu kỳ này với kỳ trước và trung bình: theo nhóm, danh mục, cửa hàng.",
-    parameters: { type: "object", properties: { period: PERIOD_PARAM } },
-    run: async (args) => getComparisonReport({ time: parsePeriod(args.period) }),
-  },
-  {
-    kind: "read",
-    name: "get_settings",
-    description:
-      "Cài đặt: đơn vị tiền, ngày lương, chế độ ngân sách, danh mục (kèm hạn mức mặc định).",
-    parameters: EMPTY,
-    run: async () => getSettings(),
-  },
-  {
-    kind: "read",
-    name: "get_alerts",
-    description: "Cảnh báo đang có (vượt ngân sách, ngưỡng chi tiêu…).",
-    parameters: EMPTY,
-    run: async () => getAlerts(),
-  },
-  {
-    kind: "read",
-    name: "get_people_balances",
-    description: "Chia tiền với người khác: ai đang nợ ai bao nhiêu.",
-    parameters: EMPTY,
-    run: async () => getPeopleBalances(),
-  },
-  {
-    kind: "read",
-    name: "get_savings_overview",
-    description: "Tiết kiệm: bảng lãi suất, kịch bản, nhắc nhở đã lưu.",
-    parameters: EMPTY,
-    run: async () => getSavingsOverview(),
+      'Tra cứu: accounts (số dư), goals (quỹ; id="archived": quỹ đã lưu trữ), goal (chi tiết quỹ, cần id), ' +
+      "recurring (lịch định kỳ), " +
+      "people (chia tiền, ai nợ ai), settings, alerts, savings (lãi tiết kiệm).",
+    parameters: OBJ({ what: { type: "string", enum: [...LOOKUP_KINDS] }, id: S }, ["what"]),
+    run: runLookup,
   },
   {
     kind: "read",
     name: "suggest_category",
-    description:
-      "Gợi ý danh mục cho một cửa hàng/tên món theo quy tắc phân loại người dùng đã đặt.",
-    parameters: {
-      type: "object",
-      properties: {
-        name: { type: "string", description: "Tên cửa hàng hoặc món" },
-        kind: { type: "string", enum: ["expense", "income"] },
-      },
-      required: ["name"],
-    },
-    run: async (args) =>
-      (await getCategorySuggestion({
+    description: "Gợi ý danh mục cho tên cửa hàng/món theo quy tắc người dùng đặt.",
+    parameters: OBJ({ name: S, kind: { type: "string", enum: ["expense", "income"] } }, ["name"]),
+    run: async (args, ctx) => {
+      const s = await getCategorySuggestion({
         name: optionalString(args.name, 256) ?? "",
         kind: args.kind === "income" ? "income" : "expense",
-      })) ?? { suggestion: null },
+      });
+      return s
+        ? {
+            category: s.category.name,
+            ref: refAlias(ctx, "category", s.category.id),
+            rule: s.ruleName,
+          }
+        : { category: null };
+    },
   },
 ];

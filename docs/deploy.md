@@ -59,9 +59,13 @@ turso db tokens create so-tien-prod --read-only --expiration 30d
 | `APP_FIXED_NOW`                             | **không đặt** (bị cấm ở production)                | không đặt                      | tuỳ ý                                      |
 | `GROQ_API_KEY`                              | key Groq (Secret) để bật trợ lý AI (D24)           | tuỳ chọn                       | tuỳ chọn                                   |
 | `GROQ_MODEL`                                | bỏ trống = `qwen/qwen3.8-27b`                      | bỏ trống                       | bỏ trống                                   |
+| `GROQ_INPUT_TOKEN_BUDGET`                   | bỏ trống = `6000` (gói miễn phí, D24a)             | bỏ trống                       | bỏ trống                                   |
+| `GROQ_MAX_COMPLETION_TOKENS`                | bỏ trống = `900` (gói miễn phí, D24a)              | bỏ trống                       | bỏ trống                                   |
+| `GROQ_MAX_WAIT_SECONDS`                     | bỏ trống = `60` (0–90, D24a)                       | bỏ trống                       | bỏ trống                                   |
 
 Lưu ý:
 
+- Trợ lý AI (D24a): trang `/tro-ly` đặt `maxDuration = 120` giây vì có thể phải chờ giới hạn theo phút của Groq gói miễn phí. Cần Vercel Fluid Compute (mặc định cho project mới; gói Hobby cho tối đa 300 giây). Nếu project tắt Fluid Compute, gói Hobby chỉ cho 60 giây: đặt `GROQ_MAX_WAIT_SECONDS` ≤ 30.
 - Ứng dụng **từ chối khởi động** nếu `AUTH_DEV_LOGIN=1` hoặc `APP_FIXED_NOW` có mặt khi `NODE_ENV=production`. Vercel đặt `NODE_ENV=production` cho cả Production lẫn Preview, nên **không đặt `AUTH_DEV_LOGIN=1` ở Preview**.
 - **Preview (SEC-10)**: Vercel đặt `NODE_ENV=production` cho Preview nên env schema bắt buộc đủ `TURSO_DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` và `OWNER_EMAIL` cho Preview; thiếu một biến thì server **không khởi động** (kiểm lúc boot qua `src/instrumentation.ts`) và smoke đỏ. Không có chế độ "bỏ Google ở Preview". Cách làm:
   1. Gán **một domain Preview cố định** cho nhánh (Vercel → Domains → Git Branch), ví dụ `https://preview.<domain>`; đặt `BETTER_AUTH_URL` (scope Preview, theo nhánh đó) bằng domain này.

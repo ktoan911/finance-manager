@@ -1,19 +1,33 @@
 import "server-only";
 import { AppError } from "@/contracts";
-import type { AssistantMessage, AssistantProposal, AssistantReply } from "@/contracts/assistant";
-import type { ChatCompletionFn, ChatMessage, ChatToolDefinition } from "./groq";
+import {
+  ASSISTANT_RECEIPT_LABEL,
+  type AssistantMessage,
+  type AssistantProposal,
+  type AssistantReply,
+} from "@/contracts/assistant";
+import {
+  GroqError,
+  type ChatCompletionFn,
+  type ChatMessage,
+  type ChatToolDefinition,
+} from "./groq";
 import { READ_TOOLS } from "./read-tools";
+import { readReceipt } from "./receipt";
 import { buildSystemPrompt } from "./system-prompt";
+import { DEFAULT_INPUT_TOKEN_BUDGET, fitToBudget } from "./token-budget";
 import { ToolArgumentError, type AssistantContext, type AssistantTool } from "./tool-types";
-import { WRITE_TOOLS } from "./write-tools";
+import { resolveWriteAction, WRITE_TOOLS } from "./write-tools";
 
 export const ALL_TOOLS: AssistantTool[] = [...READ_TOOLS, ...WRITE_TOOLS];
 
 /** Số vòng gọi công cụ tối đa mỗi lượt hỏi. */
 export const MAX_TOOL_ROUNDS = 6;
-/** Kết quả công cụ dài quá thì cắt (giữ ngữ cảnh model gọn). */
-export const MAX_TOOL_RESULT_CHARS = 16_000;
+/** Kết quả công cụ dài quá thì cắt (D24a: giữ mỗi request dưới ngân sách token). */
+export const MAX_TOOL_RESULT_CHARS = 3_000;
 export const MAX_PROPOSALS = 10;
+/** Gặp 413 thì thử lại một lần với ngân sách nhỏ hơn theo tỷ lệ này. */
+const RETRY_413_BUDGET_RATIO = 0.65;
 
 export function toolDefinitions(tools: AssistantTool[]): ChatToolDefinition[] {
   return tools.map((t) => ({
@@ -26,7 +40,8 @@ export function serializeToolResult(value: unknown): string {
   const text = JSON.stringify(value ?? null);
   return text.length <= MAX_TOOL_RESULT_CHARS
     ? text
-    : `${text.slice(0, MAX_TOOL_RESULT_CHARS)}… (đã cắt bớt, hãy lọc hẹp hơn)`;
+    : `${text.slice(0, MAX_TOOL_RESULT_CHARS)}… (đã cắt bớt: lọc hẹp hơn, ví dụ period ngắn hơn, ` +
+        `mode="summary" hoặc limit nhỏ hơn)`;
 }
 
 function parseArgs(raw: string): Record<string, unknown> | null {
@@ -44,10 +59,29 @@ export interface RunAssistantOptions {
   chat: ChatCompletionFn;
   ctx: AssistantContext;
   messages: AssistantMessage[];
-  /** Ảnh (data URL) gửi kèm tin nhắn cuối. */
+  /** Ảnh (data URL) gửi kèm tin nhắn cuối: đọc ở bước riêng rồi ghép dạng chữ (D24a). */
   image?: string | undefined;
   tools?: AssistantTool[];
   newId?: () => string;
+  /** Ngân sách token đầu vào mỗi request (mặc định cho gói miễn phí). */
+  inputTokenBudget?: number;
+}
+
+/** Gọi model sau khi cắt cho vừa ngân sách; 413 → cắt mạnh hơn và thử lại đúng một lần. */
+async function callWithinBudget(
+  chat: ChatCompletionFn,
+  messages: ChatMessage[],
+  tools: ChatToolDefinition[] | undefined,
+  budget: number,
+) {
+  const fitted = fitToBudget(messages, tools, budget);
+  try {
+    return await chat({ messages: fitted.messages, tools, estimatedInputTokens: fitted.estimate });
+  } catch (error) {
+    if (!(error instanceof GroqError) || error.status !== 413) throw error;
+    const smaller = fitToBudget(messages, tools, Math.floor(budget * RETRY_413_BUDGET_RATIO));
+    return chat({ messages: smaller.messages, tools, estimatedInputTokens: smaller.estimate });
+  }
 }
 
 /**
@@ -59,21 +93,25 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
   const byName = new Map(tools.map((t) => [t.name, t]));
   const definitions = toolDefinitions(tools);
   const newId = options.newId ?? (() => crypto.randomUUID());
+  const budget = options.inputTokenBudget ?? DEFAULT_INPUT_TOKEN_BUDGET;
+  const toolsUsed = new Set<string>();
+
+  // Bước 1 của hóa đơn: đọc ảnh riêng, không kèm công cụ.
+  const lastIndex = options.messages.length - 1;
+  const lastText = options.messages[lastIndex]?.content ?? "";
+  let receipt: string | undefined;
+  if (options.image) {
+    receipt = await readReceipt(options.chat, options.image, lastText);
+    toolsUsed.add("read_receipt");
+  }
 
   const history: ChatMessage[] = options.messages.map((m, i) => {
-    const isLast = i === options.messages.length - 1;
-    if (m.role === "user" && isLast && options.image) {
-      return {
-        role: "user",
-        content: [
-          { type: "text", text: m.content || "Đọc hóa đơn này và ghi giúp mình." },
-          { type: "image_url", image_url: { url: options.image } },
-        ],
-      };
-    }
-    return m.role === "user"
-      ? { role: "user", content: m.content }
-      : { role: "assistant", content: m.content };
+    if (m.role === "assistant") return { role: "assistant", content: m.content };
+    const content =
+      i === lastIndex && receipt !== undefined
+        ? `${m.content || "Ghi giúp mình hóa đơn này."}\n\n${ASSISTANT_RECEIPT_LABEL}\n${receipt}`
+        : m.content;
+    return { role: "user", content };
   });
   const messages: ChatMessage[] = [
     { role: "system", content: buildSystemPrompt(options.ctx) },
@@ -81,18 +119,22 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
   ];
 
   const proposals: AssistantProposal[] = [];
-  const toolsUsed = new Set<string>();
+  const reply = (content: string | null): AssistantReply => ({
+    message: content?.trim() || "Mình chưa có câu trả lời. Bạn thử hỏi lại nhé.",
+    proposals,
+    toolsUsed: [...toolsUsed],
+    ...(receipt !== undefined ? { receipt } : {}),
+  });
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const lastRound = round === MAX_TOOL_ROUNDS;
-    const res = await options.chat({ messages, tools: lastRound ? undefined : definitions });
-    if (res.toolCalls.length === 0 || lastRound) {
-      return {
-        message: res.content?.trim() || "Mình chưa có câu trả lời. Bạn thử hỏi lại nhé.",
-        proposals,
-        toolsUsed: [...toolsUsed],
-      };
-    }
+    const res = await callWithinBudget(
+      options.chat,
+      messages,
+      lastRound ? undefined : definitions,
+      budget,
+    );
+    if (res.toolCalls.length === 0 || lastRound) return reply(res.content);
     messages.push({ role: "assistant", content: res.content, tool_calls: res.toolCalls });
     for (const call of res.toolCalls) {
       const tool = byName.get(call.function.name);
@@ -110,11 +152,11 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
           } else if (proposals.length >= MAX_PROPOSALS) {
             result = { error: `Tối đa ${MAX_PROPOSALS} đề xuất mỗi lượt` };
           } else {
-            const proposal = { id: newId(), ...(await tool.propose(args, options.ctx)) };
+            const action = resolveWriteAction(tool, args);
+            const proposal = { id: newId(), ...(await action.propose(args, options.ctx)) };
             proposals.push(proposal);
             result = {
               status: "proposed",
-              proposalId: proposal.id,
               title: proposal.title,
               note: "Chưa ghi. Người dùng sẽ bấm Xác nhận trên thẻ đề xuất.",
             };
@@ -132,5 +174,5 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
     }
   }
   /* c8 ignore next */
-  return { message: "", proposals, toolsUsed: [...toolsUsed] };
+  return reply("");
 }

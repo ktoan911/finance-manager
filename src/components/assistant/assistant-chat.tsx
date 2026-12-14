@@ -7,6 +7,7 @@ import type { Result } from "@/contracts";
 import {
   ASSISTANT_MAX_HISTORY,
   ASSISTANT_MAX_MESSAGE_CHARS,
+  ASSISTANT_RECEIPT_LABEL,
   type AskAssistantInput,
   type AssistantMessage,
   type AssistantProposal,
@@ -25,6 +26,8 @@ interface Turn {
   content: string;
   /** Ảnh hóa đơn đã gửi (chỉ giữ trong phiên, không lưu). */
   image?: string;
+  /** D24a: nội dung hóa đơn server đọc từ ảnh; gửi lại dạng chữ ở các lượt sau thay cho ảnh. */
+  receipt?: string;
   proposals?: { proposal: AssistantProposal; status: ProposalStatus; note?: string }[];
   toolsUsed?: string[];
   error?: boolean;
@@ -75,13 +78,43 @@ export function toHistory(turns: Turn[]): AssistantMessage[] {
       const notes = (t.proposals ?? []).map(
         (p) => `[Đề xuất "${p.proposal.title}": ${STATUS_NOTE[p.status]}]`,
       );
-      const content = [t.content, ...notes].filter(Boolean).join("\n");
+      const receipt = t.receipt ? `${ASSISTANT_RECEIPT_LABEL}\n${t.receipt}` : "";
+      const content = [t.content, receipt, ...notes].filter(Boolean).join("\n");
       return {
         role: t.role,
         content: content.slice(0, ASSISTANT_MAX_MESSAGE_CHARS) || (t.image ? "(ảnh hóa đơn)" : "…"),
       };
     })
     .slice(-ASSISTANT_MAX_HISTORY);
+}
+
+/**
+ * D24a: trạng thái chờ dễ hiểu. Gói Groq miễn phí giới hạn token theo phút, server có thể phải chờ
+ * rồi thử lại, nên một câu hỏi có thể mất vài chục giây.
+ */
+function PendingNote({ withImage }: { withImage: boolean }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const text =
+    seconds < 6
+      ? withImage
+        ? "Đang đọc hóa đơn…"
+        : "Đang suy nghĩ…"
+      : seconds < 45
+        ? `Đang tra cứu… gói miễn phí có thể mất 20–40 giây (${seconds}s)`
+        : `Vẫn đang chờ Groq (giới hạn theo phút của gói miễn phí)… ${seconds}s`;
+  return (
+    <p
+      role="status"
+      className="mr-auto rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground"
+    >
+      {text}
+    </p>
+  );
 }
 
 /** Bỏ dấu ** của markdown cho dễ đọc ở dạng chữ thường. */
@@ -103,6 +136,7 @@ export function AssistantChat({
   const [text, setText] = useState("");
   const [image, setImage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [pendingWithImage, setPendingWithImage] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -142,6 +176,7 @@ export function AssistantChat({
     setText("");
     const sentImage = image;
     setImage(null);
+    setPendingWithImage(Boolean(sentImage));
     setPending(true);
     try {
       const result = await ask({
@@ -162,7 +197,11 @@ export function AssistantChat({
             content: result.error.message,
             error: true,
           };
-      setTurns((current) => [...current, reply]);
+      const receipt = result.ok ? result.data.receipt : undefined;
+      setTurns((current) => [
+        ...current.map((t) => (t.id === userTurn.id && receipt ? { ...t, receipt } : t)),
+        reply,
+      ]);
     } catch {
       setTurns((current) => [
         ...current,
@@ -248,11 +287,7 @@ export function AssistantChat({
             ))}
           </div>
         ))}
-        {pending ? (
-          <p className="mr-auto rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
-            Đang suy nghĩ…
-          </p>
-        ) : null}
+        {pending ? <PendingNote withImage={pendingWithImage} /> : null}
         <div ref={endRef} />
       </div>
 

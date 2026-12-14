@@ -3,12 +3,18 @@ import "server-only";
 /**
  * Client tối giản cho Groq Chat Completions (API tương thích OpenAI), gọi bằng `fetch`.
  * Không thêm thư viện: chỉ cần chat + gọi công cụ + ảnh.
+ *
+ * D24a: chịu được giới hạn theo phút của gói miễn phí. Đọc `retry-after` và
+ * `x-ratelimit-*-tokens` để (1) chờ trước khi gửi nếu request chắc chắn vượt phần token còn lại,
+ * (2) gặp 429 thì chờ rồi thử lại; tổng thời gian chờ có trần (`maxWaitMs`) và không vượt `deadline`
+ * (giữ dưới `maxDuration` của trang trợ lý).
  */
 export const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
+export const DEFAULT_MAX_COMPLETION_TOKENS = 900;
+export const DEFAULT_MAX_WAIT_MS = 60_000;
 
 export type ChatContentPart =
-  | { type: "text"; text: string }
-  | { type: "image_url"; image_url: { url: string } };
+  { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 
 export interface ChatToolCall {
   id: string;
@@ -30,6 +36,10 @@ export interface ChatToolDefinition {
 export interface ChatCompletionRequest {
   messages: ChatMessage[];
   tools?: ChatToolDefinition[];
+  /** Ước tính token đầu vào (`token-budget.ts`), để chờ trước khi vượt giới hạn theo phút. */
+  estimatedInputTokens?: number;
+  /** Ghi đè `max_completion_tokens` cho request này. */
+  maxCompletionTokens?: number;
 }
 
 export interface ChatCompletionResult {
@@ -45,6 +55,8 @@ export class GroqError extends Error {
   constructor(
     message: string,
     readonly status: number | null,
+    /** Groq bảo chờ bao lâu (giây) khi bị giới hạn mà không chờ được nữa. */
+    readonly retryAfterSeconds: number | null = null,
   ) {
     super(message);
     this.name = "GroqError";
@@ -77,59 +89,185 @@ export function stripThinking(text: string): string {
   return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }
 
-export function createGroqChat(options: {
+/** Khoảng thời gian kiểu Groq ("7.66s", "1m2.5s", "120ms", "2h3m") → ms; sai → null. */
+export function parseGroqDuration(value: string | null): number | null {
+  if (!value) return null;
+  const v = value.trim();
+  if (/^\d+(\.\d+)?$/.test(v)) return Math.round(Number(v) * 1000);
+  const re = /(\d+(?:\.\d+)?)(ms|h|m|s)/g;
+  let total = 0;
+  let matched = "";
+  for (const m of v.matchAll(re)) {
+    const n = Number(m[1]);
+    total += m[2] === "h" ? n * 3_600_000 : m[2] === "m" ? n * 60_000 : m[2] === "s" ? n * 1000 : n;
+    matched += m[0];
+  }
+  return matched === v && matched !== "" ? Math.round(total) : null;
+}
+
+interface TokenWindow {
+  limit: number | null;
+  remaining: number;
+  /** Thời điểm (ms) bộ đếm token hồi đầy. */
+  resetAt: number;
+}
+
+/** Giới hạn token theo phút đọc được lần gần nhất, theo model (dùng chung giữa các lượt hỏi). */
+const tokenWindows = new Map<string, TokenWindow>();
+
+export function resetGroqRateState() {
+  tokenWindows.clear();
+}
+
+function readTokenWindow(headers: Headers, now: number): TokenWindow | null {
+  const remaining = Number(headers.get("x-ratelimit-remaining-tokens"));
+  const reset = parseGroqDuration(headers.get("x-ratelimit-reset-tokens"));
+  if (headers.get("x-ratelimit-remaining-tokens") === null || !Number.isFinite(remaining)) {
+    return null;
+  }
+  const limit = Number(headers.get("x-ratelimit-limit-tokens"));
+  return {
+    limit: Number.isFinite(limit) && limit > 0 ? limit : null,
+    remaining,
+    resetAt: now + (reset ?? 60_000),
+  };
+}
+
+/** Chờ bao lâu để có đủ `needed` token (bộ đếm hồi đều theo phút; không quá lúc hồi đầy). */
+export function waitForTokens(window: TokenWindow, needed: number, now: number): number {
+  if (window.resetAt <= now || needed <= window.remaining) return 0;
+  const untilFull = window.resetAt - now;
+  if (!window.limit) return untilFull;
+  const proportional = Math.ceil(((needed - window.remaining) / window.limit) * 60_000);
+  return Math.min(untilFull, proportional + 500);
+}
+
+function retryAfterMs(res: Response): number | null {
+  const header = res.headers.get("retry-after");
+  if (header !== null && /^\d+(\.\d+)?$/.test(header.trim())) {
+    return Math.ceil(Number(header) * 1000);
+  }
+  return parseGroqDuration(res.headers.get("x-ratelimit-reset-tokens"));
+}
+
+export interface GroqChatOptions {
   apiKey: string;
   model: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
-}): ChatCompletionFn {
+  maxCompletionTokens?: number;
+  /** Tổng thời gian được phép chờ do giới hạn theo phút, cho cả lượt hỏi. */
+  maxWaitMs?: number;
+  /** Mốc (ms) phải xong trước; không bắt đầu chờ nếu chờ xong sẽ quá mốc này. */
+  deadline?: number;
+  /** Báo cho người gọi mỗi lần phải chờ (ghi log). */
+  onWait?: (ms: number, reason: "preflight" | "429") => void;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+}
+
+/** Ước thời gian một request cần sau khi chờ, để không chờ sát mốc rồi bị cắt ngang. */
+const MIN_REQUEST_MS = 8_000;
+const MAX_429_RETRIES = 3;
+
+export function createGroqChat(options: GroqChatOptions): ChatCompletionFn {
   const doFetch = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? 45_000;
+  const maxCompletion = options.maxCompletionTokens ?? DEFAULT_MAX_COMPLETION_TOKENS;
+  const maxWaitMs = options.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
+  const now = options.now ?? Date.now;
+  const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  let waited = 0;
+
+  const canWait = (ms: number) =>
+    ms > 0 &&
+    waited + ms <= maxWaitMs &&
+    (options.deadline === undefined || now() + ms + MIN_REQUEST_MS <= options.deadline);
+
+  async function wait(ms: number, reason: "preflight" | "429") {
+    options.onWait?.(ms, reason);
+    waited += ms;
+    await sleep(ms);
+  }
+
   return async (request) => {
-    let res: Response;
-    try {
-      res = await doFetch(GROQ_CHAT_URL, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${options.apiKey}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          model: options.model,
-          messages: request.messages,
-          ...(request.tools && request.tools.length > 0
-            ? { tools: request.tools, tool_choice: "auto", parallel_tool_calls: true }
-            : {}),
-          // Suy nghĩ ít cho nhanh và ẩn phần suy nghĩ; chỉ lấy câu trả lời cuối.
-          reasoning_effort: "low",
-          reasoning_format: "hidden",
-          temperature: 0.6,
-          max_completion_tokens: 4_096,
-        }),
-        signal: AbortSignal.timeout(timeoutMs),
-        cache: "no-store",
-      });
-    } catch (error) {
-      const timedOut = error instanceof Error && error.name === "TimeoutError";
-      throw new GroqError(timedOut ? "Groq phản hồi quá lâu" : "Không gọi được Groq", null);
+    const body = JSON.stringify({
+      model: options.model,
+      messages: request.messages,
+      ...(request.tools && request.tools.length > 0
+        ? { tools: request.tools, tool_choice: "auto", parallel_tool_calls: true }
+        : {}),
+      // Suy nghĩ ít cho nhanh và ẩn phần suy nghĩ; chỉ lấy câu trả lời cuối.
+      reasoning_effort: "low",
+      reasoning_format: "hidden",
+      temperature: 0.6,
+      max_completion_tokens: request.maxCompletionTokens ?? maxCompletion,
+    });
+
+    // Chờ trước nếu chắc chắn vượt phần token còn lại trong phút này.
+    const window = tokenWindows.get(options.model);
+    if (window && request.estimatedInputTokens) {
+      const ms = waitForTokens(window, request.estimatedInputTokens, now());
+      if (canWait(ms)) await wait(ms, "preflight");
     }
-    if (!res.ok) {
-      let detail = "";
+
+    for (let attempt = 0; ; attempt++) {
+      const remainingTime =
+        options.deadline === undefined ? timeoutMs : Math.max(1_000, options.deadline - now());
+      let res: Response;
       try {
-        const body = (await res.json()) as { error?: { message?: unknown } };
-        if (typeof body.error?.message === "string") detail = body.error.message.slice(0, 300);
-      } catch {
-        // bỏ qua: body không phải JSON
+        res = await doFetch(GROQ_CHAT_URL, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${options.apiKey}`,
+            "content-type": "application/json",
+          },
+          body,
+          signal: AbortSignal.timeout(Math.min(timeoutMs, remainingTime)),
+          cache: "no-store",
+        });
+      } catch (error) {
+        const timedOut = error instanceof Error && error.name === "TimeoutError";
+        throw new GroqError(timedOut ? "Groq phản hồi quá lâu" : "Không gọi được Groq", null);
       }
-      throw new GroqError(`Groq trả lỗi ${res.status}${detail ? `: ${detail}` : ""}`, res.status);
+      const tw = readTokenWindow(res.headers, now());
+      if (tw) tokenWindows.set(options.model, tw);
+
+      if (res.status === 429) {
+        const ms = retryAfterMs(res) ?? 10_000;
+        if (attempt < MAX_429_RETRIES && canWait(ms)) {
+          await wait(ms, "429");
+          continue;
+        }
+        const detail = await errorDetail(res);
+        throw new GroqError(
+          `Groq trả lỗi 429${detail ? `: ${detail}` : ""}`,
+          429,
+          Math.ceil(ms / 1000),
+        );
+      }
+      if (!res.ok) {
+        const detail = await errorDetail(res);
+        throw new GroqError(`Groq trả lỗi ${res.status}${detail ? `: ${detail}` : ""}`, res.status);
+      }
+      const data = (await res.json()) as { choices?: RawChoice[] };
+      const choice = data.choices?.[0];
+      const content = typeof choice?.message?.content === "string" ? choice.message.content : null;
+      return {
+        content: content === null ? null : stripThinking(content),
+        toolCalls: parseToolCalls(choice?.message?.tool_calls),
+        finishReason: typeof choice?.finish_reason === "string" ? choice.finish_reason : null,
+      };
     }
-    const data = (await res.json()) as { choices?: RawChoice[] };
-    const choice = data.choices?.[0];
-    const content = typeof choice?.message?.content === "string" ? choice.message.content : null;
-    return {
-      content: content === null ? null : stripThinking(content),
-      toolCalls: parseToolCalls(choice?.message?.tool_calls),
-      finishReason: typeof choice?.finish_reason === "string" ? choice.finish_reason : null,
-    };
   };
+}
+
+async function errorDetail(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: { message?: unknown } };
+    if (typeof body.error?.message === "string") return body.error.message.slice(0, 300);
+  } catch {
+    // bỏ qua: body không phải JSON
+  }
+  return "";
 }

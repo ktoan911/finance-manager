@@ -2,6 +2,7 @@
 
 import { err, ok, type Result } from "@/contracts";
 import {
+  ASSISTANT_MAX_DURATION_SECONDS,
   askAssistantInputSchema,
   executeProposalInputSchema,
   type AskAssistantInput,
@@ -27,27 +28,41 @@ import {
 } from "@/server/actions/transactions";
 import { runAssistant } from "@/server/ai/assistant";
 import { createGroqChat, GroqError } from "@/server/ai/groq";
+import { TokenBudgetError } from "@/server/ai/token-budget";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getServerEnv } from "@/server/env";
 import { getFormOptions } from "@/server/queries/reference";
 import { getAppStatus } from "@/server/queries/settings";
 
 const NOT_CONFIGURED = "Trợ lý AI chưa được bật (thiếu GROQ_API_KEY trên server).";
+const TOO_LARGE =
+  'Câu hỏi hoặc cuộc trò chuyện quá dài cho giới hạn của Groq. Bấm "Cuộc mới" hoặc hỏi ngắn hơn.';
+
+function waitText(seconds: number | null): string {
+  if (seconds === null) return "một lát";
+  if (seconds < 90) return `khoảng ${Math.max(1, seconds)} giây`;
+  if (seconds < 3_600) return `khoảng ${Math.ceil(seconds / 60)} phút`;
+  return `khoảng ${Math.ceil(seconds / 3_600)} giờ (có thể đã hết lượt trong ngày)`;
+}
 
 function groqMessage(error: GroqError): string {
   if (error.status === 401 || error.status === 403)
     return "API key Groq không hợp lệ hoặc đã bị thu hồi.";
-  if (error.status === 429) return "Groq đang giới hạn số lượt gọi. Đợi một lát rồi thử lại.";
-  if (error.status === 413)
-    return "Ảnh hoặc cuộc trò chuyện quá lớn. Thử ảnh nhỏ hơn hoặc bắt đầu cuộc mới.";
+  if (error.status === 429)
+    return `Groq đang giới hạn lượt gọi (gói miễn phí). Thử lại sau ${waitText(error.retryAfterSeconds)}.`;
+  if (error.status === 413) return TOO_LARGE;
   if (error.status === null) return `${error.message}. Thử lại nhé.`;
   return "Trợ lý AI đang gặp lỗi. Thử lại sau ít phút.";
 }
+
+/** Chừa thời gian cho phần việc sau lần gọi Groq cuối (đọc DB, trả kết quả). */
+const DEADLINE_MARGIN_MS = 10_000;
 
 /** D24: hỏi trợ lý. Chỉ đọc dữ liệu; thao tác ghi trả về dạng đề xuất (`proposals`). */
 export async function askAssistant(input: AskAssistantInput): Promise<Result<AssistantReply>> {
   const auth = await requireOwnerForAction();
   if (!auth.ok) return auth;
+  const startedAt = Date.now();
   const parsed = parseInput(askAssistantInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
@@ -55,7 +70,14 @@ export async function askAssistant(input: AskAssistantInput): Promise<Result<Ass
     if (!env.GROQ_API_KEY) return err("NOT_IMPLEMENTED", NOT_CONFIGURED);
     const [status, options] = await Promise.all([getAppStatus(), getFormOptions()]);
     const reply = await runAssistant({
-      chat: createGroqChat({ apiKey: env.GROQ_API_KEY, model: env.GROQ_MODEL }),
+      chat: createGroqChat({
+        apiKey: env.GROQ_API_KEY,
+        model: env.GROQ_MODEL,
+        maxCompletionTokens: env.GROQ_MAX_COMPLETION_TOKENS,
+        maxWaitMs: env.GROQ_MAX_WAIT_SECONDS * 1000,
+        deadline: startedAt + ASSISTANT_MAX_DURATION_SECONDS * 1000 - DEADLINE_MARGIN_MS,
+        onWait: (ms, reason) => console.info("[assistant] groq rate limit wait", reason, ms),
+      }),
       ctx: {
         today: status.today,
         currency: status.currency,
@@ -66,9 +88,14 @@ export async function askAssistant(input: AskAssistantInput): Promise<Result<Ass
       },
       messages: parsed.data.messages,
       image: parsed.data.image,
+      inputTokenBudget: env.GROQ_INPUT_TOKEN_BUDGET,
     });
     return ok(reply);
   } catch (error) {
+    if (error instanceof TokenBudgetError) {
+      console.error("[assistant] over token budget", error.estimate);
+      return err("VALIDATION", TOO_LARGE);
+    }
     if (error instanceof GroqError) {
       console.error("[assistant] groq", error.status, error.message);
       return err("INTERNAL", groqMessage(error));
