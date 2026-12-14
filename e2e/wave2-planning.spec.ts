@@ -41,6 +41,39 @@ test("Dự báo: biểu đồ có bảng thay thế, chọn ngày bằng bàn ph
   expect(errors.filter((e) => !/Download the React DevTools/.test(e))).toEqual([]);
 });
 
+test("Dự báo: nhãn trục, mốc và chú thích không chồng nhau, không tràn mép (D26)", async ({
+  page,
+}) => {
+  await page.goto("/dong-tien");
+  const chart = page.getByTestId("forecast-chart");
+  await expect(chart.getByText(/^Ngày lương · /)).toBeVisible();
+  const { boxes, frame } = await chart.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return {
+      frame: { left: r.left, right: r.right },
+      boxes: [...el.querySelectorAll("svg text")]
+        .filter((t) => (t.textContent ?? "").trim() !== "")
+        .map((t) => {
+          const b = t.getBoundingClientRect();
+          return { text: t.textContent, l: b.left, r: b.right, t: b.top, b: b.bottom };
+        }),
+    };
+  });
+  expect(boxes.length).toBeGreaterThan(4);
+  for (const a of boxes) {
+    expect(a.l, `"${a.text}" tràn mép trái`).toBeGreaterThanOrEqual(frame.left - 0.5);
+    expect(a.r, `"${a.text}" tràn mép phải`).toBeLessThanOrEqual(frame.right + 0.5);
+  }
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i]!;
+      const b = boxes[j]!;
+      const overlap = a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5;
+      expect(overlap, `"${a.text}" chồng "${b.text}"`).toBe(false);
+    }
+  }
+});
+
 test("Kế hoạch: lọc theo nguồn, mở khớp với giao dịch", async ({ page }) => {
   await page.goto("/dong-tien?tab=ke-hoach");
   await expect(page.getByTestId("plan-tab")).toBeVisible();
