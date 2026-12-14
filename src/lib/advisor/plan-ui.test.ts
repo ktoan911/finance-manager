@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { samplePlan } from "../../../tests/fixtures/advisor-sample";
-import { bucketSegments, planChanges, retryAfterText, savingsBreakdown } from "./plan-ui";
+import {
+  bucketSegments,
+  pct,
+  planChanges,
+  ratioRows,
+  retryAfterText,
+  savingsBreakdown,
+} from "./plan-ui";
 
 describe("planChanges", () => {
   it("chỉ liệt kê hạn mức đổi và quỹ được nạp", () => {
@@ -38,5 +45,27 @@ describe("retryAfterText", () => {
   it("làm tròn lên phút", () => {
     expect(retryAfterText(30_000)).toBe("Thử lại sau khoảng 1 phút.");
     expect(retryAfterText(300_001)).toBe("Thử lại sau khoảng 6 phút.");
+  });
+});
+
+describe("ratioRows", () => {
+  it("mục tiêu 50/30/20, đánh dấu dòng lệch", () => {
+    const p = {
+      ...samplePlan("balanced"),
+      ratios: { needsPct: 52.3, wantsPct: 27.7, savingsPct: 20 },
+    };
+    const rows = ratioRows(p);
+    expect(rows.map((r) => [r.target, r.actual, r.off])).toEqual([
+      [50, 52.3, true],
+      [30, 27.7, true],
+      [20, 20, false],
+    ]);
+  });
+  it("phương án cũ không có ratios thì không hiện", () => {
+    expect(ratioRows(samplePlan("balanced"))).toEqual([]);
+  });
+  it("pct dùng dấu phẩy thập phân", () => {
+    expect(pct(52.3)).toBe("52,3 %");
+    expect(pct(20)).toBe("20 %");
   });
 });
