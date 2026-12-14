@@ -339,10 +339,10 @@ export interface AdvisorRecommendationVM {
   refId: string | null;
 }
 
-/** Diễn giải có cấu trúc (AI hoặc văn bản theo luật khi Groq lỗi/chưa cấu hình). */
+/** Diễn giải có cấu trúc (AI hoặc văn bản theo luật khi AI lỗi/chưa cấu hình). */
 export interface AdvisorNarrativeVM {
   source: "ai" | "rules";
-  /** Model Groq đã dùng; null khi `rules`. */
+  /** Model AI đã dùng; null khi `rules`. */
   model: string | null;
   title: string;
   /** Đúng 3 điểm chính (ít hơn khi dữ liệu quá ít). */

@@ -301,7 +301,7 @@ const NARRATIVE_RULES: AdvisorNarrativeVM = {
   source: "rules",
   model: null,
   title: "Kỳ 25/10–24/11: chi cao hơn trung vị ¥9.520",
-  fallbackReason: "Groq đang giới hạn số lượt gọi.",
+  fallbackReason: "AI đang giới hạn lượt gọi; đây là nhận xét theo luật.",
 };
 
 export function sampleReview(opts: { narrative?: "ai" | "rules" } = {}): MonthlyReviewVM {

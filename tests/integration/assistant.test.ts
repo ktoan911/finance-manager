@@ -8,6 +8,7 @@ import type { Db } from "@/db/create-client";
 import { buildFixture, FX } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { createTestDb, type TestDb } from "../support/test-db";
+import type * as CloudflareModule from "@/server/ai/cloudflare";
 import type * as GroqModule from "@/server/ai/groq";
 
 type ChatCompletionFn = GroqModule.ChatCompletionFn;
@@ -22,6 +23,8 @@ const state = vi.hoisted(() => ({
   script: [] as (ChatCompletionResult | Error)[],
   budget: 6_000,
   requests: [] as ChatCompletionRequest[],
+  cloudflare: false,
+  created: [] as { provider: string; options: Record<string, unknown> }[],
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -39,6 +42,9 @@ vi.mock("@/server/env", () => ({
     GROQ_MAX_COMPLETION_TOKENS: 900,
     GROQ_MAX_WAIT_SECONDS: 0,
     GROQ_REASONING_EFFORT: "low",
+    ...(state.cloudflare
+      ? { CLOUDFLARE_ACCOUNT_ID: "acc-test", CLOUDFLARE_AI_API_TOKEN: "cf-token" }
+      : {}),
   }),
 }));
 vi.mock("@/server/ai/groq", async (importOriginal) => {
@@ -50,7 +56,30 @@ vi.mock("@/server/ai/groq", async (importOriginal) => {
     if (next instanceof Error) throw next;
     return next;
   };
-  return { ...actual, createGroqChat: vi.fn(() => chat) };
+  return {
+    ...actual,
+    createGroqChat: vi.fn((options: Record<string, unknown>) => {
+      state.created.push({ provider: "groq", options });
+      return chat;
+    }),
+  };
+});
+vi.mock("@/server/ai/cloudflare", async (importOriginal) => {
+  const actual = await importOriginal<typeof CloudflareModule>();
+  const chat: ChatCompletionFn = async (request) => {
+    state.requests.push(structuredClone(request));
+    const next = state.script.shift();
+    if (!next) throw new Error("kịch bản Workers AI đã hết");
+    if (next instanceof Error) throw next;
+    return next;
+  };
+  return {
+    ...actual,
+    createCloudflareChat: vi.fn((options: Record<string, unknown>) => {
+      state.created.push({ provider: "cloudflare", options });
+      return chat;
+    }),
+  };
 });
 vi.mock("@/server/auth/require-owner", () => {
   const session = { userId: "u1", email: "owner@example.com", name: "Chủ" };
@@ -71,7 +100,7 @@ vi.mock("@/server/auth/require-owner", () => {
 import { askAssistant, executeAssistantProposal } from "@/server/actions/assistant";
 import { planAllocation } from "@/server/actions/advisor";
 import { ALL_TOOLS } from "@/server/ai/assistant";
-import { GroqError } from "@/server/ai/groq";
+import { AiProviderError, GroqError } from "@/server/ai/groq";
 import { estimateRequestTokens } from "@/server/ai/token-budget";
 import { getBudgetPeriod } from "@/server/queries/budget";
 import { listTransactions, getTransaction } from "@/server/queries/transactions";
@@ -117,6 +146,8 @@ beforeEach(async () => {
   state.script = [];
   state.requests = [];
   state.budget = 6_000;
+  state.cloudflare = false;
+  state.created = [];
   await insertFixture(t.db, buildFixture(TODAY));
 });
 afterEach(() => t?.cleanup());
@@ -762,5 +793,52 @@ describe("D24a đợt 3: tư vấn phân bổ bằng bộ tính tất định (D
     expect(toolResult(state.requests[1], "w1")).toMatchObject({
       error: expect.stringContaining("g99"),
     });
+  });
+});
+
+describe("D24b: nhà cung cấp AI", () => {
+  it("đủ biến Cloudflare → dùng Workers AI (ưu tiên hơn Groq), cùng cấu hình chung", async () => {
+    state.cloudflare = true;
+    state.script = [textTurn("Chào bạn")];
+    expect(await ask("chào")).toMatchObject({ ok: true, data: { message: "Chào bạn" } });
+    expect(state.created.map((c) => c.provider)).toEqual(["cloudflare"]);
+    expect(state.created[0]!.options).toMatchObject({
+      accountId: "acc-test",
+      apiToken: "cf-token",
+      model: "@cf/qwen/qwen3.8-27b",
+      maxCompletionTokens: 900,
+      reasoningEffort: "low",
+    });
+  });
+
+  it("không có Cloudflare → Groq như cũ", async () => {
+    state.script = [textTurn("Chào")];
+    await ask("chào");
+    expect(state.created.map((c) => c.provider)).toEqual(["groq"]);
+  });
+
+  it("hết 10.000 neurons trong ngày (3036) → báo hết lượt, reset 9:00 giờ Tokyo", async () => {
+    state.cloudflare = true;
+    state.script = [
+      new AiProviderError("Workers AI trả lỗi 429 (3036)", 429, null, {
+        provider: "cloudflare",
+        code: 3036,
+        dailyQuota: true,
+      }),
+    ];
+    const res = await ask("chào");
+    expect(res).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("hết lượt AI miễn phí hôm nay") },
+    });
+    expect(!res.ok && res.error.message).toContain("9:00 sáng giờ Tokyo");
+    expect(!res.ok && res.error.message).toContain("Cloudflare Workers AI");
+  });
+
+  it("chưa cấu hình nhà cung cấp nào → thông báo trung lập, không nhắc Groq", async () => {
+    state.groqKey = undefined;
+    const res = await ask("chào");
+    expect(res).toMatchObject({ ok: false, error: { code: "NOT_IMPLEMENTED" } });
+    expect(!res.ok && res.error.message).not.toMatch(/groq/i);
   });
 });

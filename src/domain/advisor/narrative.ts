@@ -1,5 +1,5 @@
 /**
- * Diễn giải theo luật (khi Groq lỗi/chưa cấu hình) và kiểm số trong lời AI (D25 §5).
+ * Diễn giải theo luật (khi AI lỗi/chưa cấu hình) và kiểm số trong lời AI (D25 §5).
  * Mọi con số trong văn bản lấy từ kết quả bộ tính; AI không được tạo số mới.
  */
 import { formatRangeVi } from "../dates";

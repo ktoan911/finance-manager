@@ -8,7 +8,7 @@ import { z } from "zod";
 export const ASSISTANT_MAX_HISTORY = 30;
 export const ASSISTANT_MAX_MESSAGE_CHARS = 6_000;
 /**
- * D24a: thời gian tối đa (giây) của trang/action trợ lý, gồm cả lúc chờ giới hạn theo phút của Groq.
+ * D24a: thời gian tối đa (giây) của trang/action trợ lý, gồm cả lúc chờ giới hạn theo phút của nhà cung cấp AI.
  * Phải khớp `export const maxDuration` trong `src/app/(app)/tro-ly/page.tsx` (có test kiểm).
  */
 export const ASSISTANT_MAX_DURATION_SECONDS = 120;

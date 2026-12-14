@@ -5,7 +5,7 @@ import { reseed } from "./helpers/db";
 
 /**
  * D26 · AI làm trung tâm: trang chủ mới, nav mới, panel trợ lý mở từ mọi trang, URL cũ của Tổng
- * quan chuyển hướng. E2E chạy không có GROQ_API_KEY nên khung chat hiện "chưa bật"; phần tư vấn
+ * quan chuyển hướng. E2E chạy không cấu hình nhà cung cấp AI nên khung chat hiện "chưa bật"; phần tư vấn
  * (D25) có thể chưa có server, nên chỉ kiểm thẻ đánh giá hiện ra (có số, rỗng hoặc báo lỗi).
  */
 test.beforeAll(() => reseed());
