@@ -36,7 +36,7 @@ Cần **Node.js 24** (`.nvmrc`) và **pnpm 12**. Phiên bản pnpm chính xác n
 
 ## Xác thực
 
-Better Auth dùng Google OAuth và Drizzle. Ứng dụng chỉ cấp quyền khi Google đã xác minh email và email khớp `OWNER_EMAIL` sau khi bỏ khoảng trắng ở hai đầu và bỏ phân biệt hoa thường. Session dùng cookie `HttpOnly`, `SameSite=Lax`, có `Secure` ở production và hết hạn sau 7 ngày. Proxy phụ trách điều hướng. Mỗi page, query, action và API kiểm quyền chủ sở hữu bằng `requireOwner()`, `requireOwnerForAction()` hoặc `requireOwnerForRoute()` trước khi đọc hoặc ghi dữ liệu. API trả dữ liệu tài chính dùng `Cache-Control: private, no-store`.
+Better Auth dùng Google OAuth và Drizzle. Ứng dụng chỉ cấp quyền khi Google đã xác minh email và email khớp `OWNER_EMAIL` sau khi bỏ khoảng trắng ở hai đầu và bỏ phân biệt hoa thường. Ngoài Google còn đăng nhập được bằng email + mật khẩu: trang `/dang-ky` chỉ nhận `OWNER_EMAIL` và chỉ đăng ký được một lần, hoặc đặt mật khẩu trong Cài đặt sau khi đăng nhập Google. [D8a](docs/decisions.md#d8a-đăng-nhập-bằng-email--mật-khẩu) Session dùng cookie `HttpOnly`, `SameSite=Lax`, có `Secure` ở production và hết hạn sau 7 ngày. Proxy phụ trách điều hướng. Mỗi page, query, action và API kiểm quyền chủ sở hữu bằng `requireOwner()`, `requireOwnerForAction()` hoặc `requireOwnerForRoute()` trước khi đọc hoặc ghi dữ liệu. API trả dữ liệu tài chính dùng `Cache-Control: private, no-store`.
 
 ### Google OAuth
 

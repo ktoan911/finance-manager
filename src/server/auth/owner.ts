@@ -12,16 +12,20 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/** Email trùng OWNER_EMAIL (trim, không phân biệt hoa thường; không so chuỗi con). */
+export function isOwnerEmail(email: unknown, ownerEmail: string): boolean {
+  if (typeof email !== "string") return false;
+  const owner = normalizeEmail(ownerEmail);
+  return owner !== "" && normalizeEmail(email) === owner;
+}
+
 /**
  * Chỉ đúng một danh tính: email trùng khớp tuyệt đối với `ownerEmail` (sau trim, không phân biệt
  * hoa thường) VÀ `emailVerified === true`. Không so tiền tố/hậu tố/chuỗi con.
  */
 export function isOwnerIdentity(candidate: OwnerCandidate, ownerEmail: string): boolean {
   if (candidate.emailVerified !== true) return false;
-  if (typeof candidate.email !== "string") return false;
-  const owner = normalizeEmail(ownerEmail);
-  if (owner === "") return false;
-  return normalizeEmail(candidate.email) === owner;
+  return isOwnerEmail(candidate.email, ownerEmail);
 }
 
 /** D8: đăng nhập dev chỉ khi NODE_ENV !== 'production' VÀ AUTH_DEV_LOGIN=1. */

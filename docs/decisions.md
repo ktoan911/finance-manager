@@ -108,6 +108,14 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
 - Đăng nhập dev chỉ bật khi `NODE_ENV !== 'production'` VÀ `AUTH_DEV_LOGIN=1`, và đăng nhập thành `OWNER_EMAIL`. Ứng dụng phải ném lỗi khi khởi động nếu `AUTH_DEV_LOGIN=1` ở production. Có đăng nhập dev thì mới chạy được e2e và chụp màn hình mà không cần Google.
 - Trang tài chính dùng `dynamic = 'force-dynamic'`. Phản hồi dữ liệu tài chính có `Cache-Control: private, no-store`.
 
+## D8a. Đăng nhập bằng email + mật khẩu
+
+- Hai cách đăng nhập: Google (D8) và email + mật khẩu (Better Auth `emailAndPassword`). Mật khẩu tối thiểu 12 ký tự, băm scrypt của Better Auth.
+- Trang `/dang-ky` cho đăng ký bằng mật khẩu, chỉ nhận đúng `OWNER_EMAIL` (`validateUserInfo` và hook tạo user trong `src/server/auth/gates.ts`). Không có email xác minh, nên hook tạo user ghi `emailVerified = true` cho lần đăng ký này; các cổng session và `requireOwner()` giữ nguyên.
+- Chỉ đăng ký được một lần: email đã có user (do đăng ký trước hoặc đăng nhập Google trước) thì Better Auth từ chối, cột `user.email` là UNIQUE. Rủi ro còn lại: trước lần đăng ký/đăng nhập đầu của chủ sở hữu, ai biết `OWNER_EMAIL` có thể đăng ký trước. Chủ sở hữu nên đăng ký hoặc đăng nhập Google ngay sau khi triển khai.
+- Đã có tài khoản từ Google thì đặt mật khẩu trong Cài đặt (`setOwnerPassword`, gọi `setPassword`), đổi mật khẩu bằng `changePassword` và thu hồi các phiên khác.
+- Giới hạn tần suất của Better Auth (bật ở production, lưu trong bộ nhớ của từng instance): `/sign-in/email` 5 lần/phút, `/sign-up/email` 3 lần/phút.
+
 ## D9. Môi trường
 
 - `src/server/env.ts` dùng `import 'server-only'` + Zod. Các biến `TURSO_DATABASE_URL` (local mặc định `file:./.data/dev.db`), `TURSO_AUTH_TOKEN` (để trống khi local), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL`, `AUTH_DEV_LOGIN`.

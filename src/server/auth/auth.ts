@@ -9,6 +9,7 @@ import { getServerEnv, type ServerEnv } from "@/server/env";
 import { devLoginPlugin } from "./dev-login-plugin";
 import { createOwnerGates } from "./gates";
 import { isDevLoginEnabled } from "./owner";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/contracts/inputs/password";
 
 const SESSION_DAYS = 7;
 
@@ -29,7 +30,21 @@ async function createAuth(env: ServerEnv) {
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(db, { provider: "sqlite", schema: authSchema }),
-    // Không có đăng nhập email/mật khẩu: chỉ Google (và đăng nhập dev khi được bật).
+    // D8a: hai cách đăng nhập, Google và email + mật khẩu. Đăng ký bằng mật khẩu chỉ nhận
+    // OWNER_EMAIL và chỉ được một lần (email đã có user thì Better Auth từ chối), xem `gates.ts`.
+    // Đã đăng nhập Google thì đặt mật khẩu trong Cài đặt (`setOwnerPassword`).
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: PASSWORD_MIN_LENGTH,
+      maxPasswordLength: PASSWORD_MAX_LENGTH,
+    },
+    rateLimit: {
+      // Mặc định chỉ bật ở production. Siết riêng đường đăng nhập bằng mật khẩu.
+      customRules: {
+        "/sign-in/email": { window: 60, max: 5 },
+        "/sign-up/email": { window: 60, max: 3 },
+      },
+    },
     socialProviders:
       env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? {
@@ -65,7 +80,7 @@ async function createAuth(env: ServerEnv) {
       },
       user: {
         // Lớp 2: không tạo user cho người lạ.
-        create: { before: (user) => gates.beforeUserCreate(user) },
+        create: { before: (user, ctx) => gates.beforeUserCreate(user, ctx) },
       },
       session: {
         // Lớp 3: kiểm lại danh tính chủ sở hữu mỗi lần tạo session.
