@@ -5,7 +5,7 @@ import { buildCsp, generateNonce } from "@/lib/csp";
 const isProd = process.env.NODE_ENV === "production";
 
 function isPublicPath(pathname: string): boolean {
-  return /^\/(login|api\/auth)(\/|$)/.test(pathname);
+  return /^\/(login|dang-ky|api\/auth)(\/|$)/.test(pathname);
 }
 
 /**
