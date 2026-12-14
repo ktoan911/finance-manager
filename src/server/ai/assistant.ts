@@ -13,7 +13,8 @@ import {
   type ChatToolDefinition,
 } from "./groq";
 import { READ_TOOLS } from "./read-tools";
-import { readReceipt } from "./receipt";
+import { normalizeMoneyText } from "./money-text";
+import { planReceipt, readReceipt } from "./receipt";
 import { buildSystemPrompt } from "./system-prompt";
 import { DEFAULT_INPUT_TOKEN_BUDGET, fitToBudget } from "./token-budget";
 import { ToolArgumentError, type AssistantContext, type AssistantTool } from "./tool-types";
@@ -53,6 +54,19 @@ function parseArgs(raw: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+/** Câu trả lời theo mẫu khi vòng cuối chỉ tạo đề xuất. */
+export function proposalsSummary(modelText: string | null, created: AssistantProposal[]): string {
+  const intro = modelText?.trim();
+  return [
+    ...(intro ? [intro] : []),
+    created.length === 1
+      ? "Mình đã chuẩn bị đề xuất:"
+      : `Mình đã chuẩn bị ${created.length} đề xuất:`,
+    ...created.map((p) => `• ${p.title}`),
+    "Chưa ghi gì: bấm Xác nhận trên thẻ đề xuất để ghi.",
+  ].join("\n");
 }
 
 export interface RunAssistantOptions {
@@ -96,20 +110,45 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
   const budget = options.inputTokenBudget ?? DEFAULT_INPUT_TOKEN_BUDGET;
   const toolsUsed = new Set<string>();
 
-  // Bước 1 của hóa đơn: đọc ảnh riêng, không kèm công cụ.
+  const proposals: AssistantProposal[] = [];
+  let receipt: string | undefined;
+  /** Chỗ chưa chắc khi hóa đơn phải quay về vòng trợ lý thường; nói ở đầu câu trả lời. */
+  let uncertain: string | undefined;
+  const reply = (content: string | null): AssistantReply => {
+    const body = normalizeMoneyText(
+      content?.trim() || "Mình chưa có câu trả lời. Bạn thử hỏi lại nhé.",
+    );
+    return {
+      message: uncertain ? `${uncertain}\n${body}` : body,
+      proposals,
+      toolsUsed: [...toolsUsed],
+      ...(receipt !== undefined ? { receipt } : {}),
+    };
+  };
+
+  // Hóa đơn: MỘT lượt gọi đọc ảnh; server tự tính và dựng đề xuất (receipt.ts).
   const lastIndex = options.messages.length - 1;
   const lastText = options.messages[lastIndex]?.content ?? "";
-  let receipt: string | undefined;
   if (options.image) {
-    receipt = await readReceipt(options.chat, options.image, lastText);
+    const reading = await readReceipt(options.chat, options.image, lastText, options.ctx);
     toolsUsed.add("read_receipt");
+    receipt = reading.text;
+    const plan = reading.data
+      ? await planReceipt(reading.data, options.ctx)
+      : { ok: false as const, reasons: ["chưa đọc được hóa đơn thành dữ liệu có cấu trúc"] };
+    if (plan.ok) {
+      proposals.push({ id: newId(), ...plan.proposal });
+      return { message: plan.message, proposals, toolsUsed: [...toolsUsed], receipt };
+    }
+    uncertain = `Chưa chắc: ${plan.reasons.join("; ")}.`;
   }
 
   const history: ChatMessage[] = options.messages.map((m, i) => {
     if (m.role === "assistant") return { role: "assistant", content: m.content };
     const content =
       i === lastIndex && receipt !== undefined
-        ? `${m.content || "Ghi giúp mình hóa đơn này."}\n\n${ASSISTANT_RECEIPT_LABEL}\n${receipt}`
+        ? `${m.content || "Ghi giúp mình hóa đơn này."}\n\n${ASSISTANT_RECEIPT_LABEL}\n${receipt}` +
+          `\n[${uncertain} Hãy nói rõ điều này với người dùng.]`
         : m.content;
     return { role: "user", content };
   });
@@ -117,14 +156,6 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
     { role: "system", content: buildSystemPrompt(options.ctx) },
     ...history,
   ];
-
-  const proposals: AssistantProposal[] = [];
-  const reply = (content: string | null): AssistantReply => ({
-    message: content?.trim() || "Mình chưa có câu trả lời. Bạn thử hỏi lại nhé.",
-    proposals,
-    toolsUsed: [...toolsUsed],
-    ...(receipt !== undefined ? { receipt } : {}),
-  });
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const lastRound = round === MAX_TOOL_ROUNDS;
@@ -136,10 +167,13 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
     );
     if (res.toolCalls.length === 0 || lastRound) return reply(res.content);
     messages.push({ role: "assistant", content: res.content, tool_calls: res.toolCalls });
+    const roundProposals: AssistantProposal[] = [];
+    let roundNeedsModel = false;
     for (const call of res.toolCalls) {
       const tool = byName.get(call.function.name);
       let result: unknown;
       const args = parseArgs(call.function.arguments);
+      if (!tool || tool.kind === "read") roundNeedsModel = true;
       if (!tool) {
         result = { error: `Không có công cụ ${call.function.name}` };
       } else if (args === null) {
@@ -155,6 +189,7 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
             const action = resolveWriteAction(tool, args);
             const proposal = { id: newId(), ...(await action.propose(args, options.ctx)) };
             proposals.push(proposal);
+            roundProposals.push(proposal);
             result = {
               status: "proposed",
               title: proposal.title,
@@ -170,7 +205,13 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
           }
         }
       }
+      if (result && typeof result === "object" && "error" in result) roundNeedsModel = true;
       messages.push({ role: "tool", tool_call_id: call.id, content: serializeToolResult(result) });
+    }
+    // D24a (đợt 2): vòng chỉ gồm propose_* thành công → trả lời theo mẫu, không gọi model thêm
+    // một vòng chỉ để nói "đã tạo thẻ đề xuất" (tiết kiệm token đầu vào/ra và thời gian chờ).
+    if (!roundNeedsModel && roundProposals.length > 0) {
+      return reply(proposalsSummary(res.content, proposals));
     }
   }
   /* c8 ignore next */

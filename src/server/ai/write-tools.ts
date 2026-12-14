@@ -164,7 +164,7 @@ async function recurringRule(id: unknown) {
 
 /* ------------------------------------------------------------- giao dịch */
 
-const createTransaction: ProposeFn = async (args, ctx) => {
+export const proposeCreateTransaction: ProposeFn = async (args, ctx) => {
   const type = (["expense", "income", "refund"] as const).find((t) => t === args.type);
   if (!type) throw new ToolArgumentError("type phải là expense, income hoặc refund");
   const acc = account(ctx, args.accountId);
@@ -596,7 +596,7 @@ export const WRITE_TOOLS: WriteTool[] = [
       required: ["action"],
     },
     actions: {
-      create: { proposalKind: "createTransaction", propose: createTransaction },
+      create: { proposalKind: "createTransaction", propose: proposeCreateTransaction },
       update: { proposalKind: "updateTransaction", propose: updateTransaction },
       delete: { proposalKind: "deleteTransaction", propose: deleteTransaction },
     },

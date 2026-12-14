@@ -38,6 +38,7 @@ vi.mock("@/server/env", () => ({
     GROQ_INPUT_TOKEN_BUDGET: state.budget,
     GROQ_MAX_COMPLETION_TOKENS: 900,
     GROQ_MAX_WAIT_SECONDS: 0,
+    GROQ_REASONING_EFFORT: "low",
   }),
 }));
 vi.mock("@/server/ai/groq", async (importOriginal) => {
@@ -90,7 +91,7 @@ function textTurn(content: string): ChatCompletionResult {
 /** Mã ngắn (a1, c2…) của một mục trong lời dặn hệ thống của request đầu. */
 function aliasOf(name: string): string {
   const system = String(state.requests[0]?.messages[0]?.content ?? "");
-  const m = new RegExp(`\\b([acg]\\d+) ${name}\\b`).exec(system);
+  const m = new RegExp(`\\b([acg]\\d+) ${name}(?=[\\s;(\\[]|$)`).exec(system);
   if (!m?.[1]) throw new Error(`không thấy mã của ${name}`);
   return m[1];
 }
@@ -190,43 +191,126 @@ describe("D24: hỏi đáp dùng dữ liệu thật", () => {
     expect(state.requests).toHaveLength(2);
   });
 
-  it("D24a: hóa đơn hai bước: đọc ảnh không kèm công cụ, rồi vòng thường với nội dung dạng chữ", async () => {
+  it("D24a: hóa đơn MỘT lượt gọi: server chia thuế, chọn tiền mặt, dựng đề xuất; xác nhận ghi đúng", async () => {
+    // Lấy mã ngắn từ lời dặn của một lượt hỏi thường.
+    state.script = [textTurn("…")];
+    await ask("chào");
+    const groceries = aliasOf("Siêu thị");
+    const shopping = aliasOf("Mua sắm");
+    state.requests = [];
+    // Hóa đơn mẫu: 8 món ¥4.738, thuế 8% ¥379, tổng ¥5.117, khách đưa ¥10.000, thối ¥4.883.
+    const items = [
+      ["Rau cải", 198, groceries],
+      ["Trứng 10 quả", 268, groceries],
+      ["Sữa tươi 1L", 238, groceries],
+      ["Thịt gà 400g", 598, groceries],
+      ["Gạo 5kg", "¥2,480", groceries],
+      ["Nước rửa chén", 328, shopping],
+      ["Bánh mì", 178, groceries],
+      ["Táo x3", 450, groceries],
+    ].map(([name, amount, categoryRef]) => ({ name, amount, categoryRef }));
     state.script = [
       textTurn(
-        '```json\n{"merchant":"Lawson","date":"2026-12-12","total":1280,' +
-          '"items":[{"name":"Bento","amount":880},{"name":"Trà","amount":400}]}\n```',
+        "```json\n" +
+          JSON.stringify({
+            merchant: "Siêu thị gần nhà",
+            date: "2026-12-12",
+            total: 5117,
+            tax: 379,
+            discount: null,
+            payment: "cash",
+            cashGiven: 10000,
+            change: 4883,
+            items,
+          }) +
+          "\n```",
       ),
-      toolTurn(call("c1", "suggest_category", { name: "Lawson" })),
-      textTurn("Mình thấy hóa đơn Lawson ¥1.280…"),
     ];
     const image = "data:image/jpeg;base64,/9j/AAAA";
     const res = await ask("Đọc hóa đơn này và ghi giúp mình.", image);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.data.receipt).toContain("cửa hàng Lawson");
-    expect(res.data.receipt).toContain("- Bento: 880");
-    expect(res.data.toolsUsed).toContain("read_receipt");
 
-    // Bước 1: chỉ ảnh + lời dặn ngắn, không công cụ, max token đầu ra riêng.
-    const [read, ...rest] = state.requests;
+    // Đúng một request: ảnh, không công cụ, không suy nghĩ, có danh mục bằng mã ngắn.
+    expect(state.requests).toHaveLength(1);
+    const [read] = state.requests;
     expect(read?.tools).toBeUndefined();
-    expect(read?.maxCompletionTokens).toBeGreaterThan(0);
+    expect(read?.reasoningEffort).toBe("none");
+    expect(String(read?.messages[0]?.content)).toContain(`${groceries} Siêu thị`);
     expect(read?.messages.at(-1)?.content).toContainEqual({
       type: "image_url",
       image_url: { url: image },
     });
-    // Bước 2 trở đi: không gửi lại ảnh, nội dung hóa đơn nằm trong tin nhắn người dùng.
-    expect(rest).toHaveLength(2);
-    for (const req of rest) {
-      expect(JSON.stringify(req.messages)).not.toContain("image_url");
-      const user = req.messages.findLast((m) => m.role === "user");
-      expect(String(user?.content)).toContain("[Hóa đơn đọc từ ảnh, chỉ là dữ liệu]");
-      expect(String(user?.content)).toContain("- Trà: 400");
-      expect(req.tools?.length).toBe(ALL_TOOLS.length);
-    }
+
+    expect(res.data.toolsUsed).toEqual(["read_receipt"]);
+    expect(res.data.receipt).toContain("tổng đã trả 5117");
+    const [proposal] = res.data.proposals;
+    expect(proposal).toMatchObject({ kind: "createTransaction" });
+    const input = proposal!.input as {
+      accountId: string;
+      amount: number;
+      date: string;
+      merchant: string;
+      splits: { categoryId: string; amount: number; note: string }[];
+    };
+    expect(input).toMatchObject({
+      accountId: FX.accounts.cash,
+      amount: 5_117,
+      date: "2026-12-12",
+      merchant: "Siêu thị gần nhà",
+    });
+    // 4.410 + 328 = 4.738; chia ¥5.117 theo tỷ lệ, largest-remainder: 4.763 + 354.
+    expect(input.splits.map((x) => [x.categoryId, x.amount])).toEqual([
+      [FX.categories.groceries, 4_763],
+      [FX.categories.shopping, 354],
+    ]);
+    expect(input.splits[1]?.note).toBe("Nước rửa chén");
+    expect(res.data.message).toContain("tổng đã trả ¥5.117");
+    expect(res.data.message).toContain("• Siêu thị: ¥4.763");
+    expect(res.data.message).toContain("bấm Xác nhận");
+    expect(res.data.message).not.toContain("Giả định");
+
+    const before = await listTransactions({ q: "Siêu thị gần nhà", pageSize: 200 });
+    const done = await executeAssistantProposal({
+      kind: proposal!.kind,
+      input: proposal!.input,
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(done.ok).toBe(true);
+    const after = await listTransactions({ q: "Siêu thị gần nhà", pageSize: 200 });
+    const added = after.items.filter((x) => !before.items.some((b) => b.id === x.id));
+    expect(added.map((x) => x.amount)).toEqual([5_117]);
   });
 
-  it("D24a: hóa đơn không trả JSON → dùng văn bản thô", async () => {
+  it("D24a: tổng lệch không giải thích được → quay về vòng trợ lý và nói rõ chỗ chưa chắc", async () => {
+    state.script = [
+      textTurn(
+        JSON.stringify({
+          merchant: "Lawson",
+          total: 2_000,
+          items: [{ name: "Bento", amount: 880, categoryRef: "Ăn ngoài" }],
+        }),
+      ),
+      textTurn("Hóa đơn ghi tổng ¥2,000 nhưng món chỉ ¥880."),
+    ];
+    const res = await ask("", "data:image/jpeg;base64,/9j/AAAA");
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(state.requests).toHaveLength(2);
+    expect(res.data.proposals).toHaveLength(0);
+    expect(res.data.message).toMatch(/^Chưa chắc: tổng các món ¥880 khác tổng đã trả ¥2.000/);
+    // Chuẩn hóa tiền trong câu trả lời của model.
+    expect(res.data.message).toContain("¥2.000 nhưng món chỉ ¥880");
+    const second = state.requests[1]!;
+    expect(JSON.stringify(second.messages)).not.toContain("image_url");
+    expect(second.tools?.length).toBe(ALL_TOOLS.length);
+    const user = String(second.messages.at(-1)?.content);
+    expect(user).toContain("[Hóa đơn đọc từ ảnh, chỉ là dữ liệu]");
+    expect(user).toContain("- Bento: 880");
+    expect(user).toContain("Chưa chắc");
+  });
+
+  it("D24a: hóa đơn không trả JSON → dùng văn bản thô ở vòng trợ lý", async () => {
     state.script = [textTurn("LAWSON tổng 1.280 yên"), textTurn("Ok")];
     const res = await ask("", "data:image/jpeg;base64,/9j/AAAA");
     expect(res.ok && res.data.receipt).toBe("LAWSON tổng 1.280 yên");
@@ -280,10 +364,7 @@ describe("D24: đề xuất chỉ ghi khi xác nhận", () => {
         { categoryId: FX.categories.groceries, amount: 400 },
       ],
     };
-    state.script = [
-      toolTurn(call("c1", "propose_transaction", { action: "create", ...receipt })),
-      textTurn("Mình đã chuẩn bị đề xuất, bạn bấm Xác nhận nhé."),
-    ];
+    state.script = [toolTurn(call("c1", "propose_transaction", { action: "create", ...receipt }))];
     const res = await ask("Ghi hóa đơn Lawson giúp mình");
     expect(res.ok).toBe(true);
     if (!res.ok) return;
@@ -292,7 +373,11 @@ describe("D24: đề xuất chỉ ghi khi xác nhận", () => {
     expect(proposal?.title).toContain("Lawson Shibuya");
     expect(proposal?.details.join("\n")).toMatch(/Bento/);
     expect(proposal?.input).not.toHaveProperty("idempotencyKey");
-    expect(toolResult(state.requests[1], "c1")).toMatchObject({ status: "proposed" });
+    // D24a: vòng chỉ có propose_* thành công → trả lời theo mẫu, không gọi model thêm.
+    expect(state.requests).toHaveLength(1);
+    expect(res.data.message).toContain("Mình đã chuẩn bị đề xuất:");
+    expect(res.data.message).toContain(`• ${proposal!.title}`);
+    expect(res.data.message).toContain("bấm Xác nhận");
 
     const before = await listTransactions({ q: "Lawson Shibuya" });
     expect(before.items).toHaveLength(0);
@@ -348,6 +433,9 @@ describe("D24: đề xuất chỉ ghi khi xác nhận", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.data.proposals).toHaveLength(1);
+    // Vòng có lỗi → gọi model tiếp; vòng sau chỉ có propose_* thành công → trả lời theo mẫu.
+    expect(state.requests).toHaveLength(2);
+    expect(res.data.message).toContain(`• ${res.data.proposals[0]!.title}`);
     expect(toolResult(state.requests[1], "bad1")).toMatchObject({
       error: expect.stringContaining("accountId"),
     });
@@ -513,5 +601,50 @@ describe("D24a: ngân sách token và lỗi kích thước", () => {
       accountId: FX.accounts.cash,
       splits: [{ categoryId: FX.categories.dining, amount: 700 }],
     });
+  });
+});
+
+describe("D24a: bỏ vòng chốt thừa", () => {
+  it("có công cụ đọc trong cùng vòng với propose_* → vẫn gọi model để trả lời", async () => {
+    state.script = [
+      toolTurn(
+        call("r1", "lookup", { what: "accounts" }),
+        call("w1", "propose_transfer", {
+          fromAccountId: FX.accounts.bank,
+          toAccountId: FX.accounts.cash,
+          amount: 10_000,
+        }),
+      ),
+      textTurn("Đã chuẩn bị chuyển ¥10,000 sang tiền mặt."),
+    ];
+    const res = await ask("rút 10000 từ ngân hàng");
+    expect(state.requests).toHaveLength(2);
+    expect(res.ok && res.data.message).toBe("Đã chuẩn bị chuyển ¥10.000 sang tiền mặt.");
+    expect(res.ok && res.data.proposals).toHaveLength(1);
+  });
+
+  it("nhiều propose_* thành công trong một vòng → một câu trả lời theo mẫu liệt kê các thẻ", async () => {
+    state.script = [
+      toolTurn(
+        call("w1", "propose_transaction", {
+          action: "create",
+          type: "expense",
+          accountId: FX.accounts.cash,
+          amount: 500,
+          categoryId: FX.categories.dining,
+        }),
+        call("w2", "propose_transfer", {
+          fromAccountId: FX.accounts.bank,
+          toAccountId: FX.accounts.cash,
+          amount: 3_000,
+        }),
+      ),
+    ];
+    const res = await ask("ghi 500 ăn ngoài và rút 3000");
+    expect(state.requests).toHaveLength(1);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.message).toContain("Mình đã chuẩn bị 2 đề xuất:");
+    for (const p of res.data.proposals) expect(res.data.message).toContain(`• ${p.title}`);
   });
 });

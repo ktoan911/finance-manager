@@ -14,6 +14,9 @@ export const DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b";
 export const DEFAULT_GROQ_INPUT_TOKEN_BUDGET = 6_000;
 export const DEFAULT_GROQ_MAX_COMPLETION_TOKENS = 900;
 export const DEFAULT_GROQ_MAX_WAIT_SECONDS = 60;
+/** D24a đợt 2: mức suy nghĩ của model (token suy nghĩ tính vào giới hạn đầu ra/phút). */
+export const GROQ_REASONING_EFFORTS = ["none", "low", "medium", "high", "default"] as const;
+export const DEFAULT_GROQ_REASONING_EFFORT = "low";
 
 const emptyToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 const optionalString = z.preprocess(emptyToUndefined, z.string().optional());
@@ -78,6 +81,11 @@ export const serverEnvSchema = databaseEnvSchema
     GROQ_MAX_COMPLETION_TOKENS: intWithDefault(128, 32_768, DEFAULT_GROQ_MAX_COMPLETION_TOKENS),
     /** D24a: tổng thời gian (giây) được chờ giới hạn theo phút của Groq trong một lượt hỏi. */
     GROQ_MAX_WAIT_SECONDS: intWithDefault(0, 90, DEFAULT_GROQ_MAX_WAIT_SECONDS),
+    /** D24a: `reasoning_effort` cho vòng trợ lý; đọc hóa đơn luôn dùng "none". */
+    GROQ_REASONING_EFFORT: z.preprocess(
+      emptyToUndefined,
+      z.enum(GROQ_REASONING_EFFORTS).default(DEFAULT_GROQ_REASONING_EFFORT),
+    ),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return;

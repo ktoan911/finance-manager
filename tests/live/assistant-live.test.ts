@@ -50,6 +50,7 @@ vi.mock("@/server/env", () => ({
     GROQ_INPUT_TOKEN_BUDGET: Number(state.env.GROQ_INPUT_TOKEN_BUDGET || 6000),
     GROQ_MAX_COMPLETION_TOKENS: Number(state.env.GROQ_MAX_COMPLETION_TOKENS || 900),
     GROQ_MAX_WAIT_SECONDS: Number(state.env.GROQ_MAX_WAIT_SECONDS || 60),
+    GROQ_REASONING_EFFORT: state.env.GROQ_REASONING_EFFORT || "low",
   }),
 }));
 vi.mock("@/server/ai/groq", async (importOriginal) => {

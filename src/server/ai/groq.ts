@@ -12,6 +12,10 @@ import "server-only";
 export const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
 export const DEFAULT_MAX_COMPLETION_TOKENS = 900;
 export const DEFAULT_MAX_WAIT_MS = 60_000;
+/** Mức suy nghĩ Groq nhận cho model Qwen; "none" = không sinh token suy nghĩ (D24a đợt 2). */
+export const REASONING_EFFORTS = ["none", "low", "medium", "high", "default"] as const;
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+export const DEFAULT_REASONING_EFFORT: ReasoningEffort = "low";
 
 export type ChatContentPart =
   { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
@@ -40,6 +44,8 @@ export interface ChatCompletionRequest {
   estimatedInputTokens?: number;
   /** Ghi đè `max_completion_tokens` cho request này. */
   maxCompletionTokens?: number;
+  /** Ghi đè mức suy nghĩ cho request này (đọc hóa đơn luôn "none"). */
+  reasoningEffort?: ReasoningEffort;
 }
 
 export interface ChatCompletionResult {
@@ -156,6 +162,7 @@ export interface GroqChatOptions {
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   maxCompletionTokens?: number;
+  reasoningEffort?: ReasoningEffort;
   /** Tổng thời gian được phép chờ do giới hạn theo phút, cho cả lượt hỏi. */
   maxWaitMs?: number;
   /** Mốc (ms) phải xong trước; không bắt đầu chờ nếu chờ xong sẽ quá mốc này. */
@@ -197,8 +204,9 @@ export function createGroqChat(options: GroqChatOptions): ChatCompletionFn {
       ...(request.tools && request.tools.length > 0
         ? { tools: request.tools, tool_choice: "auto", parallel_tool_calls: true }
         : {}),
-      // Suy nghĩ ít cho nhanh và ẩn phần suy nghĩ; chỉ lấy câu trả lời cuối.
-      reasoning_effort: "low",
+      // Token suy nghĩ tính vào giới hạn đầu ra/phút; ẩn phần suy nghĩ, chỉ lấy câu trả lời cuối.
+      reasoning_effort:
+        request.reasoningEffort ?? options.reasoningEffort ?? DEFAULT_REASONING_EFFORT,
       reasoning_format: "hidden",
       temperature: 0.6,
       max_completion_tokens: request.maxCompletionTokens ?? maxCompletion,

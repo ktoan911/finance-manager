@@ -75,6 +75,7 @@ export async function askAssistant(input: AskAssistantInput): Promise<Result<Ass
         model: env.GROQ_MODEL,
         maxCompletionTokens: env.GROQ_MAX_COMPLETION_TOKENS,
         maxWaitMs: env.GROQ_MAX_WAIT_SECONDS * 1000,
+        reasoningEffort: env.GROQ_REASONING_EFFORT,
         deadline: startedAt + ASSISTANT_MAX_DURATION_SECONDS * 1000 - DEADLINE_MARGIN_MS,
         onWait: (ms, reason) => console.info("[assistant] groq rate limit wait", reason, ms),
       }),
