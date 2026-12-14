@@ -620,13 +620,7 @@ export function SettingsView({
         </h2>
         <p className="text-sm text-muted-foreground">
           Tải bản sao dữ liệu, khôi phục từ tệp (có xem trước) và xuất CSV ở{" "}
-          <Link
-            href="/cai-dat/sao-luu"
-            className="font-medium text-primary underline-offset-4 hover:underline"
-          >
-            Sao lưu và khôi phục
-          </Link>
-          .
+          <strong>Sao lưu và khôi phục</strong> (lối vào ở mục ngay dưới).
         </p>
       </section>
 

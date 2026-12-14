@@ -97,6 +97,8 @@ describe("10 · Lịch lương", () => {
     });
     const ov = await getOverview();
     expect(ov.period).toMatchObject({ start: "2027-01-31", endExclusive: "2027-02-28" });
-    expect(ov.daysUntilPayday).toBe(13);
+    // D28 (lương về sớm, mặc định bật): 28/02/2027 là Chủ nhật nên tiền về thứ Sáu 26/02,
+    // đếm ngược tới ngày tiền về là 11 ngày; ranh giới kỳ (D4) vẫn là 28/02 như dòng trên.
+    expect(ov.daysUntilPayday).toBe(11);
   });
 });
