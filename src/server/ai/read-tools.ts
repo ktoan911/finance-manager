@@ -43,10 +43,46 @@ const PERIOD_KIND: Record<string, Exclude<TimeFilter["kind"], "custom">> = {
  * "YYYY-MM-DD..YYYY-MM-DD" (gồm cả ngày cuối). Vẫn nhận dạng object `TimeFilter`. Sai thì bỏ
  * (query dùng kỳ mặc định).
  */
+/** Lùi `months` tháng, giữ ngày (kẹp về ngày cuối tháng nếu tháng đích ngắn hơn). */
+function monthsBefore(date: LocalDate, months: number): LocalDate {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const index = y * 12 + (m - 1) - months;
+  const year = Math.floor(index / 12);
+  const month = (index % 12) + 1;
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${year}-${pad(month)}-${pad(Math.min(d, last))}` as LocalDate;
+}
+
+/**
+ * Bí danh tương đối model hay tự đặt (đo thật trên Workers AI: `period: "this_month"`):
+ * this|current|last|previous + month|week|quarter|year|pay_period.
+ */
+function relativePeriod(v: string, today: LocalDate): TimeFilter | undefined {
+  const m =
+    /^(this|current|last|previous|prev)[\s_-]?(month|week|quarter|year|pay[\s_-]?period)$/i.exec(v);
+  if (!m) return undefined;
+  const unit = m[2]!.toLowerCase().replace(/[\s_-]/g, "");
+  const kind = PERIOD_KIND[unit]!;
+  const past = /^(last|previous|prev)$/i.test(m[1]!);
+  if (!past) return { kind, anchor: today };
+  const anchor =
+    kind === "week"
+      ? addDays(today, -7)
+      : kind === "quarter"
+        ? monthsBefore(today, 3)
+        : kind === "year"
+          ? monthsBefore(today, 12)
+          : monthsBefore(today, 1);
+  return { kind, anchor };
+}
+
 export function parsePeriod(value: unknown, today: LocalDate): TimeFilter | undefined {
   let candidate: unknown = value;
   if (typeof value === "string") {
     const v = value.trim();
+    const relative = relativePeriod(v, today);
+    if (relative) return relative;
     const custom = /^(\d{4}-\d{2}-\d{2})\s*\.\.\s*(\d{4}-\d{2}-\d{2})$/.exec(v);
     const named = /^([a-z]+)(?:@(\d{4}-\d{2}-\d{2}))?$/i.exec(v);
     const month = /^(\d{4}-\d{2})$/.exec(v);
