@@ -3,7 +3,6 @@ import {
   ChartNoAxesCombined,
   House,
   Layers,
-  LayoutDashboard,
   PiggyBank,
   ListOrdered,
   Settings,
@@ -23,7 +22,6 @@ export interface NavItem {
 
 const ASSISTANT: NavItem = { href: "/tro-ly", label: "Trợ lý AI", icon: Sparkles };
 const HOME: NavItem = { href: "/", label: "Trang chủ", icon: House };
-const OVERVIEW: NavItem = { href: "/tong-quan", label: "Tổng quan", icon: LayoutDashboard };
 const TRANSACTIONS: NavItem = { href: "/giao-dich", label: "Giao dịch", icon: ListOrdered };
 const BUDGET: NavItem = { href: "/ngan-sach", label: "Ngân sách", icon: Layers };
 const CASHFLOW: NavItem = { href: "/dong-tien", label: "Dòng tiền", icon: ChartNoAxesCombined };
@@ -32,13 +30,12 @@ const SAVINGS: NavItem = { href: "/tiet-kiem", label: "Tiết kiệm", icon: Pig
 const REPORTS: NavItem = { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn };
 
 /**
- * Điều hướng chính (D26: AI làm trung tâm): "Trợ lý AI" lên đầu, "Trang chủ" là trung tâm AI,
- * "Tổng quan" chi tiết cũ ở `/tong-quan`; các nhóm còn lại giữ nguyên thứ tự.
+ * Điều hướng chính (D26: AI làm trung tâm): "Trợ lý AI" lên đầu, "Trang chủ" là trung tâm AI.
+ * D31: "Tổng quan" đã gộp vào Trang chủ, Dòng tiền, Ngân sách và Báo cáo (`/tong-quan` → `/`).
  */
 export const PRIMARY_NAV: readonly NavItem[] = [
   ASSISTANT,
   HOME,
-  OVERVIEW,
   TRANSACTIONS,
   BUDGET,
   CASHFLOW,
@@ -61,7 +58,6 @@ export const BOTTOM_NAV_START: readonly NavItem[] = [HOME, TRANSACTIONS];
 export const BOTTOM_NAV_END: readonly NavItem[] = [BUDGET];
 export const MORE_NAV: readonly NavItem[] = [
   ASSISTANT,
-  OVERVIEW,
   CASHFLOW,
   GOALS,
   SAVINGS,

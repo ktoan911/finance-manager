@@ -231,11 +231,12 @@ test("mobile: hành động xem trước nằm trong khung và KPI VND giữ s�
   await dialog.getByTestId("currency-continue").click();
   await dialog.getByTestId("currency-confirm").click();
   await expect(page.getByTestId("currency-current")).toContainText("VND");
-  await page.goto("/tong-quan");
-  const balance = page.getByTestId("kpi-balance");
+  // D31: Tổng quan đã gộp; số dư hiện tại và "Thấp nhất" nằm ở Dòng tiền.
+  await page.goto("/dong-tien");
+  const balance = page.getByTestId("cf-balance");
   await expect(balance).toContainText("₫");
   const fits = await balance.evaluate((card) => {
-    const value = card.querySelector(".num > span")!;
+    const value = card.querySelector("dd.num")!;
     return value.getBoundingClientRect().right <= card.getBoundingClientRect().right;
   });
   expect(fits).toBe(true);

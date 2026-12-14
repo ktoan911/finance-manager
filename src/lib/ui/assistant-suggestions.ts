@@ -115,6 +115,5 @@ export function assistantContextFor(
   const ctx: Ctx = { money, example: (jpy) => (currency === "VND" ? jpy * 100 : jpy) };
   const rule = RULES.find((r) => pathname === r.prefix || pathname.startsWith(`${r.prefix}/`));
   if (rule) return rule.build(ctx);
-  if (pathname === "/tong-quan") return { ...DEFAULT(ctx), page: "Tổng quan" };
   return DEFAULT(ctx);
 }

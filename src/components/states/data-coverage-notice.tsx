@@ -25,8 +25,3 @@ export function DataCoverageNotice({ nav }: { nav?: TimeFilterNavVM; today: Loca
   }
   return <PartialDataNotice start={start} dismissKey={`partial-data:${nav.dataStartDate ?? ""}`} />;
 }
-
-/** Có dữ liệu cho kỳ so sánh không (để ẩn "Bằng kỳ trước"/"Tăng …" khi thiếu). */
-export function hasComparableData(nav?: TimeFilterNavVM): boolean {
-  return !nav || (nav.periodHasData !== "none" && nav.previousPeriodHasData === "full");
-}

@@ -7,7 +7,7 @@ import {
 } from "@/contracts";
 import type { DateRange } from "@/domain/dates";
 
-/** Tham số URL lưu trang nguồn nội bộ khi drill-down ("Về Tổng quan"). */
+/** Tham số URL lưu trang nguồn nội bộ khi drill-down ("Về Ngân sách", "Về Báo cáo"…). */
 export const BACK_PARAM = "back";
 
 const SAFE_BASE = "http://so-tien.invalid";
@@ -38,7 +38,6 @@ export function safeBackHref(value: string | undefined | null): string | null {
 
 export const PAGE_NAMES: Record<string, string> = {
   "/": "Trang chủ",
-  "/tong-quan": "Tổng quan",
   "/giao-dich": "Giao dịch",
   "/ngan-sach": "Ngân sách",
   "/dong-tien": "Dòng tiền",
@@ -49,9 +48,8 @@ export const PAGE_NAMES: Record<string, string> = {
 };
 
 export function pageNameOf(href: string): string {
-  const [path = "/", query = ""] = href.split("?");
-  // D26: liên kết cũ "/?range=…" là Tổng quan (trang chủ chuyển hướng sang /tong-quan).
-  if (path === "/" && hasTimeFilterParams(new URLSearchParams(query))) return "Tổng quan";
+  // D31: Tổng quan đã gộp; liên kết cũ "/?range=…" về Trang chủ.
+  const [path = "/"] = href.split("?");
   return PAGE_NAMES[path] ?? "trang trước";
 }
 

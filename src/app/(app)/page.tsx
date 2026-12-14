@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ArrowRight } from "lucide-react";
 import { formatMoney } from "@/domain/money";
 import { AlertsBanner } from "@/components/alerts/alerts-banner";
 import { MonthlyReviewCard } from "@/components/advisor/monthly-review-card";
@@ -42,13 +41,14 @@ function toSearchParams(params: Record<string, string | string[] | undefined>): 
 
 /**
  * Trang chủ = trung tâm AI (D26 §6): ô hỏi lớn + gợi ý nhanh, đánh giá tháng + phân bổ đề xuất,
- * cột số chính (còn tiêu được đến kỳ lương, ngân sách còn, sắp tới, cảnh báo). Tổng quan chi tiết
- * cũ ở `/tong-quan`; URL cũ "/?range=…" (bộ lọc thời gian của Tổng quan) chuyển hướng sang đó.
+ * cột số chính (còn tiêu được đến kỳ lương, ngân sách còn, sắp tới, cảnh báo). D31: Tổng quan đã
+ * gộp vào đây; `/tong-quan` và URL cũ "/?range=…" chuyển hướng về `/`.
  */
 export default async function HomePage({ searchParams }: { searchParams: PageSearchParams }) {
   await requireOwner();
   const query = toSearchParams(await searchParams);
-  if (hasTimeFilterParams(query)) redirect(`/tong-quan?${query.toString()}`);
+  // D31: Tổng quan đã gộp vào Trang chủ; URL cũ có bộ lọc thời gian chuyển về trang chủ (307).
+  if (hasTimeFilterParams(query)) redirect("/");
 
   const [ctx, vm, review] = await Promise.all([
     getPageContext(),
@@ -196,11 +196,6 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
           <AlertsBanner context="overview" />
 
           <HomeReminders currency={currency} />
-
-          <TextLink href="/tong-quan" className="self-start" data-testid="home-overview-link">
-            Xem Tổng quan chi tiết
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </TextLink>
         </aside>
       </div>
     </div>

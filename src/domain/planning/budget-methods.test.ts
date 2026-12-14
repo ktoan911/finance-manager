@@ -365,9 +365,9 @@ describe("50/30/20", () => {
     const state = baseState({ income: { amount: yen(100001), source: "actual" } });
     const p = previewFiftyThirtyTwenty(state, { ratios: DEFAULT_RATIOS, assignments: [] });
     expect(p.details.groups.map((g) => [g.group, g.label, g.amount])).toEqual([
-      ["needs", "Thiết yếu", 50000],
-      ["wants", "Linh hoạt", 30000],
-      ["savings", "Tiết kiệm và trả nợ", 20001],
+      ["needs", "Nhu cầu thiết yếu", 50000],
+      ["wants", "Sở thích", 30000],
+      ["savings", "Tiết kiệm / trả nợ", 20001],
     ]);
     expect(p.details.provisional).toBe(false);
     expect(p.proposals).toEqual([]);

@@ -336,7 +336,11 @@ export function BudgetMethodsView({
             className="flex flex-wrap gap-2"
             data-testid="method-chips"
           >
-            {BUDGET_METHODS.map((m) => (
+            {/* D31: 50/30/20 của mẫu trùng phương án mặc định của trợ lý (D25b) → chỉ còn hiện khi
+                đang dùng hoặc đã chọn; dùng mới thì sang Phân bổ đề xuất ở Trang chủ. */}
+            {BUDGET_METHODS.filter(
+              (m) => m !== "fifty_thirty_twenty" || savedEnabled.has(m) || selected.includes(m),
+            ).map((m) => (
               <button
                 key={m}
                 type="button"
@@ -353,6 +357,17 @@ export function BudgetMethodsView({
               </button>
             ))}
           </div>
+          <p className="text-sm text-muted-foreground" data-testid="ftt-ai-link">
+            Chia theo 50/30/20 (50 % nhu cầu thiết yếu · 30 % sở thích · 20 % tiết kiệm / trả nợ)?
+            Trợ lý tính sẵn mỗi kỳ ở{" "}
+            <Link
+              href="/#danh-gia"
+              className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Phân bổ đề xuất
+            </Link>
+            .
+          </p>
           <h3 className="font-semibold">Đã chọn để xem trước</h3>
           {selected.length === 0 ? (
             <p className="text-sm text-muted-foreground">Chưa chọn phương pháp.</p>

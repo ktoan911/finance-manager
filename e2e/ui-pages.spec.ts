@@ -93,7 +93,7 @@ test("Banner thiếu dữ liệu: Đã hiểu thì không hiện lại ở trang
   await expect(notice).toBeVisible();
   await page.getByTestId("partial-data-dismiss").click();
   await expect(notice).toHaveCount(0);
-  await page.goto("/tong-quan?range=month&anchor=2026-10-01");
+  await page.goto("/ngan-sach?range=month&anchor=2026-10-01");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByTestId("partial-data-notice")).toHaveCount(0);
 });
@@ -149,4 +149,25 @@ test("PWA: manifest có lối tắt; ?mo= mở đúng hộp thoại", async ({ p
   await expect(dialog).toBeVisible();
   await expect(dialog.getByTestId("receipt-shortcut-pick")).toBeVisible();
   await expectNoSeriousA11yViolations(page, "[data-testid=receipt-shortcut-dialog]");
+});
+
+test("D31: Mẫu ngân sách hạ cấp thành liên kết phụ; 50/30/20 dẫn sang phân bổ AI; Kakeibo theo kỳ", async ({
+  page,
+}) => {
+  await page.goto("/ngan-sach");
+  await expect(page.getByRole("link", { name: "Mẫu ngân sách", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Kakeibo", exact: true })).toHaveCount(0);
+  await page.getByTestId("open-budget-methods").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Mẫu ngân sách" })).toBeVisible();
+  await expect(page.getByTestId("ftt-ai-link").getByRole("link")).toHaveAttribute(
+    "href",
+    "/#danh-gia",
+  );
+  const chips = page.getByTestId("method-chips");
+  await expect(chips.getByRole("button", { name: "Phong bì" })).toBeVisible();
+  await expect(chips.getByRole("button", { name: "50/30/20" })).toHaveCount(0);
+
+  await page.goto("/ngan-sach/kakeibo?ky=2026-10-25");
+  await expect(page.getByTestId("time-filter-range")).toContainText("25/10");
+  await expectNoSeriousA11yViolations(page);
 });

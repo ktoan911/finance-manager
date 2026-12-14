@@ -112,21 +112,6 @@ export function BudgetView({
         title="Ngân sách"
         actions={
           <>
-            <Button asChild variant="outline">
-              <Link
-                href={`/ngan-sach/phuong-phap?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`}
-                data-testid="open-budget-methods"
-              >
-                Mẫu ngân sách
-              </Link>
-            </Button>
-            <Button asChild variant="ghost">
-              <Link
-                href={`/ngan-sach/kakeibo?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`}
-              >
-                Kakeibo
-              </Link>
-            </Button>
             {closeProminent ? (
               <Button
                 type="button"
@@ -296,6 +281,18 @@ export function BudgetView({
           </Button>
         </div>
       ) : null}
+
+      {/* D31: Mẫu ngân sách hạ cấp thành liên kết phụ; phân bổ chính là đề xuất của trợ lý (D25b). */}
+      <p className="text-sm text-muted-foreground">
+        Muốn chia theo cách khác (phong bì, phân bổ về 0, trích quỹ trước…)?{" "}
+        <Link
+          href={`/ngan-sach/phuong-phap?range=${vm.period.mode === "calendar_month" ? "month" : "payPeriod"}&anchor=${vm.period.start}`}
+          className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+          data-testid="open-budget-methods"
+        >
+          Các cách chia khác
+        </Link>
+      </p>
 
       {dialog?.kind === "transfer" ? (
         <TransferBudgetDialog

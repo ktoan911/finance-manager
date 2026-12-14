@@ -536,11 +536,11 @@ export function previewSinkingFunds(
 export const FIFTY_THIRTY_TWENTY_GROUPS = ["needs", "wants", "savings"] as const;
 export type FiftyThirtyTwentyGroup = (typeof FIFTY_THIRTY_TWENTY_GROUPS)[number];
 
-/** Nhãn hiển thị (copy-vi-wave2). */
+/** Nhãn hiển thị, khớp phương án 50/30/20 của trợ lý (D25b, D31). */
 export const FIFTY_THIRTY_TWENTY_LABELS: Record<FiftyThirtyTwentyGroup, string> = {
-  needs: "Thiết yếu",
-  wants: "Linh hoạt",
-  savings: "Tiết kiệm và trả nợ",
+  needs: "Nhu cầu thiết yếu",
+  wants: "Sở thích",
+  savings: "Tiết kiệm / trả nợ",
 };
 
 export const DEFAULT_RATIOS: Record<FiftyThirtyTwentyGroup, number> = {
