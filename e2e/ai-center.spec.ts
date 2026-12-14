@@ -21,11 +21,20 @@ test("Trang chủ: ô hỏi, đánh giá tháng, số chính (D31: không còn l
   await expect(page.getByRole("heading", { level: 1, name: "Trang chủ" })).toBeVisible();
   await expect(page.getByTestId("home-ask")).toBeVisible();
   await expect(page.getByTestId("monthly-review")).toBeVisible();
-  await expect(page.getByTestId("kpi-available")).toContainText("Còn tiêu được đến kỳ lương");
-  await expect(page.getByTestId("kpi-budget-left")).toContainText("Ngân sách còn");
+  await expect(page.getByTestId("kpi-available")).toContainText("Tiền khả dụng đến kỳ lương");
   await expect(page.getByTestId("alerts-banner")).toBeVisible();
-  // D25a: seed mới có 1 kỳ đầy đủ nên dòng thiết yếu/cố định ghi lý do giữ hạn mức.
+  // UX #5: số chính trả lời "hôm nay còn tiêu được" theo ngày, hai số còn lại có nhãn rõ.
+  await expect(page.getByTestId("daily-allowance")).toContainText("/ngày");
+  await expect(page.getByTestId("kpi-budget-left")).toContainText("Ngân sách còn");
+  // UX #6: đánh giá thu gọn mặc định, mở bằng nút; D25a: lý do giữ hạn mức hiện một lần mỗi nhóm.
+  // Seed có kỳ đã đóng nên đánh giá được tạo lười khi mở trang.
+  const toggle = page.getByTestId("review-toggle");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("plan-view")).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByTestId("plan-line-reason").first()).toContainText("kỳ dữ liệu");
+  await expect(page.getByTestId("plan-saving-total")).toContainText("Để dành kỳ tới");
   await expectNoSeriousA11yViolations(page);
   await expect(page.getByRole("link", { name: /Tổng quan/ })).toHaveCount(0);
   await expect(page.getByTestId("review-kakeibo-link")).toHaveAttribute(
@@ -33,6 +42,16 @@ test("Trang chủ: ô hỏi, đánh giá tháng, số chính (D31: không còn l
     /\/ngan-sach\/kakeibo\?ky=\d{4}-\d{2}-\d{2}$/,
   );
   expect(errors.filter((e) => /Content Security Policy|Hydration/i.test(e))).toEqual([]);
+});
+
+test("Mobile: số chính đứng trước ô hỏi và đánh giá (UX #6)", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "Thứ tự riêng cho mobile");
+  await page.goto("/");
+  const y = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
+  const numbers = await y("home-numbers");
+  expect(numbers).toBeLessThan(await y("home-ask"));
+  expect(await y("home-ask")).toBeLessThan(await y("monthly-review"));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test("D31: /tong-quan và URL cũ /?range=… chuyển hướng 307 về Trang chủ", async ({ page }) => {
@@ -50,13 +69,16 @@ test("D31: /tong-quan và URL cũ /?range=… chuyển hướng 307 về Trang c
   await expect(page.getByRole("heading", { level: 1, name: "Trang chủ" })).toBeVisible();
 });
 
-test("Desktop: sidebar có Trợ lý AI đầu tiên; Ctrl+K mở panel, bẫy Tab, Esc đóng, trả focus", async ({
+test("Desktop: sidebar không trùng lối vào trợ lý, có Chi hộ; Ctrl+K mở panel, bẫy Tab, Esc đóng, trả focus", async ({
   page,
 }, info) => {
   test.skip(info.project.name === "mobile", "Sidebar chỉ có trên desktop");
   await page.goto("/ngan-sach");
   const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
-  await expect(nav.getByRole("link").first()).toHaveText("Trợ lý AI");
+  // UX #18: trợ lý vào qua nút "Hỏi Sổ Tiền", không còn là mục nav; UX #29: có Chi hộ.
+  await expect(nav.getByRole("link", { name: "Trợ lý AI" })).toHaveCount(0);
+  await expect(nav.getByRole("link").first()).toHaveText("Trang chủ");
+  await expect(nav.getByRole("link", { name: "Chi hộ" })).toHaveAttribute("href", "/nguoi");
   await expect(nav.getByRole("link", { name: "Tổng quan" })).toHaveCount(0);
 
   await page.locator("body").click({ position: { x: 600, y: 10 } });
@@ -101,11 +123,23 @@ test("Mobile: thanh dưới 5 ô với nút Trợ lý ở giữa mở toàn màn
   const box = await panel.boundingBox();
   expect(box?.width).toBe(390);
   expect(box?.height).toBe(844);
-  await expect(panel.getByRole("button", { name: "Chụp hoặc tải ảnh hóa đơn" })).toBeVisible();
+  // Trang trợ lý toàn trang vẫn vào được từ panel (UX #18).
+  await expect(panel.getByRole("link", { name: "Mở trợ lý toàn trang" })).toHaveAttribute(
+    "href",
+    "/tro-ly",
+  );
+  // UX: chỉ còn một nút ảnh (cạnh ô nhập, hiện khi trợ lý bật); đầu panel không lặp nút ảnh.
+  await expect(panel.getByRole("button", { name: "Chụp hoặc tải ảnh hóa đơn" })).toHaveCount(0);
   await expectNoSeriousA11yViolations(page);
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(page.getByTestId("nav-assistant")).toBeFocused();
+
+  // Menu Thêm: có Chi hộ, không lặp Trợ lý AI.
+  await page.getByRole("button", { name: /Mở thêm mục/ }).click();
+  const more = page.getByRole("dialog", { name: "Thêm mục" });
+  await expect(more.getByRole("link", { name: "Chi hộ" })).toBeVisible();
+  await expect(more.getByRole("link", { name: "Trợ lý AI" })).toHaveCount(0);
 });
 
 test("Mobile: nút + tròn không chồng nút Trợ lý, cuối trang cuộn lên trên nút", async ({

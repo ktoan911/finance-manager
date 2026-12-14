@@ -1,27 +1,38 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { formatMoney } from "@/domain/money";
+import { BalanceWarnings } from "@/components/accounts/balance-warnings";
 import { AlertsBanner } from "@/components/alerts/alerts-banner";
+import { AdvisorActionsLog } from "@/components/advisor/advisor-actions-log";
 import { MonthlyReviewCard } from "@/components/advisor/monthly-review-card";
-import { ApproxVnd } from "@/components/common/approx-vnd";
-import { KpiCard } from "@/components/common/kpi-card";
+import { PeriodPlanCard } from "@/components/advisor/period-plan-card";
 import { TextLink } from "@/components/common/text-link";
 import { HomeAskBox } from "@/components/home/home-ask-box";
+import { HomeNumbers } from "@/components/home/home-numbers";
 import { HomeReminders } from "@/components/home/home-reminders";
+import { StartChecklist } from "@/components/home/start-checklist";
+import { JarTransferButton } from "@/components/jars/jar-transfer-dialog";
 import { UpcomingList } from "@/components/overview/upcoming-list";
 import { PageHeader } from "@/components/shell/page-header";
 import { hasTimeFilterParams, pageHref } from "@/lib/ui/drilldown";
-import { fmtDate, fmtRange, shortfallText } from "@/lib/ui/format";
+import { fmtDate, fmtRange, paydayShiftNote } from "@/lib/ui/format";
 import { getPageContext, type PageSearchParams } from "@/lib/ui/page-context";
-import { cn } from "@/lib/utils";
 import {
   applyAllocationPlan,
   dismissMonthlyReview,
   ensureMonthlyReview,
   planAllocation,
   regenerateMonthlyReview,
+  savePeriodPlan,
+  undoAdvisorAction,
 } from "@/server/actions/advisor";
-import { getLatestMonthlyReview } from "@/server/queries/advisor";
+import { listJars, transferBetweenJars, undoJarTransfer } from "@/server/actions/jars";
+import {
+  getLatestMonthlyReview,
+  getPeriodPlan,
+  listAdvisorActions,
+} from "@/server/queries/advisor";
+import { getFormOptions } from "@/server/queries/reference";
+import { getLoanReminders } from "@/server/queries/loans";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getOverview } from "@/server/queries/overview";
 
@@ -40,9 +51,10 @@ function toSearchParams(params: Record<string, string | string[] | undefined>): 
 }
 
 /**
- * Trang chủ = trung tâm AI (D26 §6): ô hỏi lớn + gợi ý nhanh, đánh giá tháng + phân bổ đề xuất,
- * cột số chính (còn tiêu được đến kỳ lương, ngân sách còn, sắp tới, cảnh báo). D31: Tổng quan đã
- * gộp vào đây; `/tong-quan` và URL cũ "/?range=…" chuyển hướng về `/`.
+ * Trang chủ = trung tâm AI (D26 §6): ô hỏi lớn + gợi ý nhanh, đánh giá tháng + phân bổ đề xuất
+ * (thu gọn), số chính (≈ ¥X/ngày, ngân sách còn, tiền khả dụng đến kỳ lương), sắp tới, cảnh báo,
+ * dải "Cần chú ý" (D30: trả thẻ, hóa đơn, kỳ cần chốt, quỹ, vay & nợ). D31: Tổng quan đã gộp vào
+ * đây; `/tong-quan` và URL cũ "/?range=…" chuyển hướng 307 về `/` (src/proxy.ts).
  */
 export default async function HomePage({ searchParams }: { searchParams: PageSearchParams }) {
   await requireOwner();
@@ -50,139 +62,71 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
   // D31: Tổng quan đã gộp vào Trang chủ; URL cũ có bộ lọc thời gian chuyển về trang chủ (307).
   if (hasTimeFilterParams(query)) redirect("/");
 
-  const [ctx, vm, review] = await Promise.all([
+  const [ctx, vm, review, periodPlan, autoActions, options, loanReminders] = await Promise.all([
     getPageContext(),
     getOverview(),
     getLatestMonthlyReview(),
+    getPeriodPlan(),
+    listAdvisorActions({ limit: 5 }),
+    getFormOptions(),
+    getLoanReminders(),
   ]);
   const currency = ctx.settings.settings.currency;
-  const fmtMoney = (amount: number) => formatMoney(amount, currency);
   const today = vm.today;
-  const available = vm.headline.availableUntilPayday;
   const budget = vm.budget;
   const budgetHref = pageHref("/ngan-sach", {
     kind: ctx.defaultKind,
     anchor: budget.period.start,
   });
 
+  // UX #6: mobile xếp số chính → cảnh báo → kế hoạch tháng → ô hỏi → đánh giá (thu gọn) → sắp tới
+  // → AI đã làm. Desktop hai cột (trái: kế hoạch tháng, ô hỏi, đánh giá, sắp tới; phải: số chính,
+  // cảnh báo, AI đã làm). Hai cột dùng `contents` dưới
+  // 1024 px để các khối con xếp chung một cột theo `order`, không lặp DOM.
   return (
     <div className="flex flex-col gap-5 lg:gap-6">
       <PageHeader
         title="Trang chủ"
         description={
           <span className="num">
-            {/* Mobile: số chính nằm dưới đánh giá tháng, nên nhắc con số ưu tiên ngay đầu trang. */}
-            <span className="lg:hidden">
-              Còn tiêu được{" "}
-              <span
-                className={cn("font-semibold text-foreground", available < 0 && "text-negative")}
-              >
-                {fmtMoney(available)}
-              </span>{" "}
-              ·{" "}
-            </span>
             Kỳ {fmtRange(vm.period, today)} · còn {vm.daysUntilPayday} ngày đến ngày lương{" "}
             {fmtDate(vm.nextPayday, today)}
+            {paydayShiftNote(vm.paydayShiftedFrom, today)}
           </span>
         }
       />
 
-      <HomeAskBox />
-
-      <div className="grid items-start gap-5 lg:grid-cols-12 lg:gap-6">
-        <div className="min-w-0 lg:col-span-8" id="danh-gia">
-          <MonthlyReviewCard
-            initialReview={review}
-            actions={{
-              ensure: ensureMonthlyReview,
-              regenerate: regenerateMonthlyReview,
-              dismiss: dismissMonthlyReview,
-              plan: planAllocation,
-              apply: applyAllocationPlan,
-            }}
-          />
-        </div>
-
-        <aside aria-label="Số chính" className="flex min-w-0 flex-col gap-4 lg:col-span-4">
-          <KpiCard
-            primary
-            testId="kpi-available"
-            label="Còn tiêu được đến kỳ lương"
-            value={
-              <span
-                className={cn(
-                  "whitespace-nowrap max-sm:text-[clamp(1.125rem,8.5vw,2.25rem)] lg:type-kpi",
-                  available < 0 && "text-negative",
-                )}
-              >
-                {fmtMoney(available)}
-                <ApproxVnd value={available} className="block" testId="approx-vnd-available" />
-              </span>
-            }
-            status={
-              vm.shortfall ? (
-                <span className="num font-semibold text-negative">
-                  {shortfallText(vm.shortfall, today, currency)}
-                </span>
-              ) : null
-            }
-            caption={
-              <span className="num">
-                Đến trước ngày lương {fmtDate(vm.nextPayday, today)} · còn {vm.daysUntilPayday} ngày
-              </span>
-            }
-            action={<TextLink href="/dong-tien#cau-thanh">Xem cách tính</TextLink>}
-          />
-
-          <KpiCard
-            testId="kpi-budget-left"
-            label="Ngân sách còn"
-            value={
-              budget.isPreview ? (
-                "—"
-              ) : (
-                <span
-                  className={cn(
-                    "whitespace-nowrap",
-                    budget.totals.remaining < 0 && "text-negative",
-                  )}
-                >
-                  {fmtMoney(budget.totals.remaining)}
-                  <ApproxVnd
-                    value={budget.totals.remaining}
-                    className="block"
-                    testId="approx-vnd-budget-left"
-                  />
-                </span>
-              )
-            }
-            status={
-              !budget.isPreview && budget.overspentCount > 0 ? (
-                <span className="font-semibold text-over-budget">
-                  {budget.overspentCount} danh mục vượt hạn mức
-                </span>
-              ) : null
-            }
-            caption={
-              budget.isPreview ? (
-                `Chưa có ngân sách cho ${fmtRange(budget.period, today)}.`
-              ) : (
-                <span className="num">
-                  Đã chi {fmtMoney(budget.totals.spent)} / hạn mức{" "}
-                  {fmtMoney(budget.totals.adjustedLimit)} · kỳ {fmtRange(budget.period, today)}
-                </span>
-              )
-            }
-            action={
-              <TextLink href={budgetHref}>
-                {budget.isPreview ? "Thiết lập ngân sách" : "Xem ngân sách"}
-              </TextLink>
-            }
-          />
-
+      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+        <div className="contents lg:col-span-8 lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
+          {vm.isEmpty ? <StartChecklist className="order-first lg:order-none" /> : null}
+          {periodPlan ? (
+            <PeriodPlanCard
+              plan={periodPlan}
+              today={today}
+              categories={options.categories}
+              save={savePeriodPlan}
+              undo={undoAdvisorAction}
+              className="order-3 lg:order-none"
+            />
+          ) : null}
+          <div className="order-4 lg:order-none">
+            <HomeAskBox />
+          </div>
+          <div className="order-5 min-w-0 lg:order-none" id="danh-gia">
+            <MonthlyReviewCard
+              initialReview={review}
+              actions={{
+                ensure: ensureMonthlyReview,
+                regenerate: regenerateMonthlyReview,
+                dismiss: dismissMonthlyReview,
+                plan: planAllocation,
+                apply: applyAllocationPlan,
+              }}
+            />
+          </div>
           <section
             aria-labelledby="home-upcoming-h"
-            className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:p-5"
+            className="order-6 flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:order-none lg:p-5"
           >
             <div className="flex items-baseline justify-between gap-2">
               <h2 id="home-upcoming-h" className="text-sm font-semibold text-muted-foreground">
@@ -192,11 +136,33 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
             </div>
             <UpcomingList items={vm.upcoming.slice(0, 4)} today={today} currency={currency} />
           </section>
+        </div>
 
-          <AlertsBanner context="overview" />
-
-          <HomeReminders currency={currency} />
-        </aside>
+        <div className="contents lg:col-span-4 lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+          <HomeNumbers
+            vm={vm}
+            currency={currency}
+            budgetHref={budgetHref}
+            className="order-1 lg:order-none"
+          />
+          <div className="order-2 flex flex-col gap-4 empty:hidden lg:order-none">
+            <BalanceWarnings warnings={vm.accountWarnings} />
+            {/* D30: một dải nhắc duy nhất; gồm cả vay/nợ quá hạn hoặc đến hạn trong 7 ngày (D27). */}
+            <HomeReminders currency={currency} loans={loanReminders.items} loansHref="/vay-no" />
+            <AlertsBanner context="overview" />
+          </div>
+          {/* D29: chuyển giữa hạn mức danh mục, tiết kiệm và quỹ mục tiêu ngay từ trang chủ. */}
+          <JarTransferButton
+            actions={{ listJars, transferBetweenJars, undoJarTransfer }}
+            today={today}
+            className="order-2 w-full lg:order-none"
+          />
+          <AdvisorActionsLog
+            actions={autoActions}
+            undo={undoAdvisorAction}
+            className="order-7 lg:order-none"
+          />
+        </div>
       </div>
     </div>
   );

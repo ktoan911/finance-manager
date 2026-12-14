@@ -251,6 +251,14 @@ export function ReportView({
             ? ` Số tiền trung bình được làm tròn đến ${money.unitWord}.`
             : ""}
         </p>
+        {t.spendingGap ? (
+          // #31: giải thích vì sao khác "Đã chi" ở Giao dịch (D31: Tổng quan đã gộp).
+          <p className="num text-muted-foreground" data-testid="report-spending-gap">
+            Tổng chi trừ hoàn tiền cùng khoảng là {money.format(t.spendingGap.spending)} (con số
+            &ldquo;Chi&rdquo; ở Giao dịch). Chênh {money.format(t.spendingGap.difference)} là phần
+            người khác chịu và hoàn tiền được tính vào ngày mua gốc.
+          </p>
+        ) : null}
       </div>
 
       {noCurrentData ? (

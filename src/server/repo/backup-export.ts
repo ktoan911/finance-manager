@@ -20,7 +20,8 @@ import { DEFAULT_SETTINGS, readSettings } from "./settings";
 export const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
   income: "Thu nhập",
   expense: "Chi tiêu",
-  transfer: "Chuyển khoản",
+  // UX #20: cùng nhãn với giao diện (TRANSACTION_TYPE_UI).
+  transfer: "Chuyển nội bộ",
   refund: "Hoàn tiền",
   adjustment: "Điều chỉnh số dư",
 };

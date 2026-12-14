@@ -13,7 +13,7 @@
  */
 import type { AccountType, PlannedDirection, PlannedStatus } from "@/contracts/enums";
 import { addDays, eachDayOfRange, type LocalDate } from "../dates";
-import { yen, type Yen } from "../money";
+import { formatMoney, yen, type Currency, type Yen } from "../money";
 import { accountBalances, balanceEffects, type LedgerTransaction } from "../transactions";
 
 export interface CashflowAccount {
@@ -39,9 +39,10 @@ export interface PlannedFlow {
   /**
    * Nguồn của khoản (mặc định `planned` = bản ghi `planned_items`). Khoản "ảo" chưa được sinh thành
    * bản ghi: `recurring` (lần định kỳ ngoài tầm sinh, D13), `card` (còn phải trả của kỳ sao kê chưa có
-   * kế hoạch, D13.1/D13.3). Id của khoản ảo là khóa ổn định (occurrenceKey / khóa kỳ sao kê).
+   * kế hoạch, D13.1/D13.3), `loan` (lần trả nợ đến hạn, D27). Id của khoản ảo là khóa ổn định
+   * (occurrenceKey / khóa kỳ sao kê / `loan:<id>:<lần>`).
    */
-  origin?: "planned" | "recurring" | "card";
+  origin?: "planned" | "recurring" | "card" | "loan";
 }
 
 export function isLiquid(a: Pick<CashflowAccount, "includeInCashflow" | "archived">): boolean {
@@ -61,6 +62,51 @@ export interface CurrentBalance {
   accounts: AccountBalanceRow[];
 }
 
+/** Loại tài khoản không thể âm ngoài đời thật: tiền mặt, ví điện tử (PASMO) (#30, D28). */
+export const NON_NEGATIVE_ACCOUNT_TYPES: readonly AccountType[] = ["cash", "ewallet"];
+
+const NEGATIVE_HINT: Partial<Record<AccountType, string>> = {
+  cash: "Có thể thiếu giao dịch rút tiền hoặc nạp tiền mặt. Kiểm lại rồi điều chỉnh số dư.",
+  ewallet: "Có thể thiếu giao dịch nạp tiền. Kiểm lại rồi điều chỉnh số dư.",
+};
+
+export interface NegativeBalanceWarning {
+  code: "NEGATIVE_BALANCE";
+  accountId: string;
+  accountName: string;
+  accountType: AccountType;
+  balance: Yen;
+  /** Câu hiển thị theo đơn vị sổ. */
+  message: string;
+}
+
+/**
+ * #30: tài khoản tiền mặt/ví điện tử chưa lưu trữ có số dư âm, thường do thiếu giao dịch nạp/rút.
+ * Ngân hàng và thẻ tín dụng không xét (thấu chi, dư nợ là hợp lệ). Giữ thứ tự đầu vào.
+ */
+export function negativeBalanceWarnings(
+  accounts: readonly {
+    id: string;
+    name: string;
+    type: AccountType;
+    balance: number;
+    archived?: boolean;
+  }[],
+  currency: Currency,
+): NegativeBalanceWarning[] {
+  return accounts
+    .filter((a) => !a.archived && a.balance < 0 && NON_NEGATIVE_ACCOUNT_TYPES.includes(a.type))
+    .map((a) => ({
+      code: "NEGATIVE_BALANCE",
+      accountId: a.id,
+      accountName: a.name,
+      accountType: a.type,
+      balance: yen(a.balance),
+      message:
+        `${a.name} đang âm ${formatMoney(a.balance, currency)}. ${NEGATIVE_HINT[a.type] ?? ""}`.trim(),
+    }));
+}
+
 /** Số dư mọi tài khoản (cuối ngày `today`) và tổng thanh khoản. */
 export function computeCurrentBalance(
   accounts: readonly CashflowAccount[],
@@ -78,7 +124,7 @@ export function computeCurrentBalance(
   return { total: yen(total), accounts: rows };
 }
 
-export type FlowSource = "planned" | "transaction" | "recurring" | "card";
+export type FlowSource = "planned" | "transaction" | "recurring" | "card" | "loan";
 
 /** Một dòng tương lai ảnh hưởng số dư thanh khoản. `amount` có dấu (+ vào, − ra). */
 export interface CashflowItem {

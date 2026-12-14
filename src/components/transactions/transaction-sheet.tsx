@@ -13,8 +13,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { showAutoActionToasts, useAdvisorUndo } from "@/components/advisor/auto-actions";
 import { transactionsHref } from "@/lib/ui/drilldown";
-import { TransactionForm, type TransactionActions } from "./transaction-form";
+import {
+  type TransactionPrefill,
+  TransactionForm,
+  type TransactionActions,
+} from "./transaction-form";
 
 /**
  * Ngăn thêm/sửa giao dịch: bên phải 480–560 px trên desktop, toàn màn hình trên mobile.
@@ -29,7 +34,10 @@ export function TransactionSheet({
   categories,
   actions,
   currentRange,
+  prefill,
 }: {
+  /** UX #14: điền sẵn từ thẻ "Mở form điền sẵn" của trợ lý. */
+  prefill?: TransactionPrefill;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initial?: TransactionRowVM;
@@ -41,6 +49,7 @@ export function TransactionSheet({
   currentRange?: DateRange;
 }) {
   const router = useRouter();
+  const undoAdvisor = useAdvisorUndo();
   const dirtyRef = useRef(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -70,6 +79,8 @@ export function TransactionSheet({
     } else {
       toast.success(mode === "create" ? "Đã thêm giao dịch." : "Đã lưu thay đổi giao dịch.");
     }
+    // D25b §4: AI tự bù chi lố sau khi ghi/sửa → toast kèm "Hoàn tác".
+    showAutoActionToasts(result.autoActions, undoAdvisor, () => router.refresh());
     router.refresh();
   };
 
@@ -114,6 +125,7 @@ export function TransactionSheet({
               <TransactionForm
                 key={formKey}
                 initial={initial}
+                prefill={prefill}
                 today={today}
                 accounts={accounts}
                 categories={categories}

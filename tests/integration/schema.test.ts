@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ADVISOR_TABLE_NAMES } from "@/db/advisor-schema";
 import { IMPORT_TABLE_NAMES } from "@/db/import-schema";
+import { LOANS_TABLE_NAMES } from "@/db/loans-schema";
 import { PLANNING_TABLE_NAMES } from "@/db/planning-schema";
 import { SAVINGS_TABLE_NAMES } from "@/db/savings-schema";
 import * as s from "@/db/schema";
@@ -52,6 +53,7 @@ describe("migration", () => {
       ...IMPORT_TABLE_NAMES,
       ...SAVINGS_TABLE_NAMES,
       ...ADVISOR_TABLE_NAMES,
+      ...LOANS_TABLE_NAMES,
     ]);
     const names = res.rows.map((r) => String(r.name));
     for (const table of wave23) expect(names).toContain(table);

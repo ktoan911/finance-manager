@@ -18,9 +18,10 @@ import {
 } from "@/domain/budget";
 import type { LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
-import { formatYen, yen, type Yen } from "@/domain/money";
+import { formatMoney, yen, type Yen } from "@/domain/money";
 import type { Executor } from "./executor";
 import { toBudgetMovement } from "./mappers";
+import { readCurrency } from "./settings";
 
 // ---------------------------------------------------------------------------
 // Đọc
@@ -183,7 +184,7 @@ export async function setGoalArchived(
     if (held !== 0) {
       throw new DomainError(
         "CONFLICT",
-        `Quỹ còn giữ ${formatYen(held)}. Rút về Chưa phân bổ trước khi lưu trữ.`,
+        `Quỹ còn giữ ${formatMoney(held, await readCurrency(ex))}. Rút về Chưa phân bổ trước khi lưu trữ.`,
       );
     }
     const sources = await rolloverSourceCategories(ex, id);
@@ -282,7 +283,7 @@ export async function movementExists(ex: Executor, idempotencyKey: string): Prom
 
 /** Rút không vượt số đang giữ (VALIDATION, trường `amount`, kèm số tối đa). */
 export async function assertCanRelease(ex: Executor, goalId: string, amount: number) {
-  assertWithinHeld(await heldOf(ex, goalId), amount);
+  assertWithinHeld(await heldOf(ex, goalId), amount, await readCurrency(ex));
 }
 
 // ---------------------------------------------------------------------------
@@ -328,7 +329,7 @@ export async function linkGoalSpending(
   }
   if (input.amount > tx.amount)
     throw new DomainError("VALIDATION", "Số dùng quỹ vượt số tiền giao dịch", {
-      amount: [`Tối đa ${formatYen(tx.amount)}`],
+      amount: [`Tối đa ${formatMoney(tx.amount, await readCurrency(ex))}`],
     });
   const linkedOther = await ex
     .select({ n: sql<number>`coalesce(sum(${p.goalSpendings.amount}), 0)` })
@@ -337,10 +338,15 @@ export async function linkGoalSpending(
     .get();
   if ((linkedOther?.n ?? 0) + input.amount > tx.amount)
     throw new DomainError("VALIDATION", "Tổng số dùng quỹ vượt số tiền giao dịch", {
-      amount: [`Tối đa ${formatYen(tx.amount - (linkedOther?.n ?? 0))}`],
+      amount: [`Tối đa ${formatMoney(tx.amount - (linkedOther?.n ?? 0), await readCurrency(ex))}`],
     });
   if (goal.archivedAt !== null) throw new DomainError("ARCHIVED", "Quỹ đã lưu trữ");
-  assertWithinHeld(await heldOf(ex, input.goalId), input.amount, "Số dùng quỹ");
+  assertWithinHeld(
+    await heldOf(ex, input.goalId),
+    input.amount,
+    await readCurrency(ex),
+    "Số dùng quỹ",
+  );
   const inserted = await ex
     .insert(p.goalSpendings)
     .values({

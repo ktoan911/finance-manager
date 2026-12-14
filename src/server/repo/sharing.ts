@@ -20,7 +20,7 @@ import type {
 } from "@/contracts/wave3/sharing";
 import { DomainError } from "@/domain/errors";
 import type { LocalDate } from "@/domain/dates";
-import { allocateByWeights, yen } from "@/domain/money";
+import { allocateByWeights, formatMoney, yen, type Currency } from "@/domain/money";
 import {
   computeSharedExpense,
   summarizeSharing,
@@ -30,6 +30,7 @@ import {
 } from "@/domain/sharing";
 import type { Executor } from "./executor";
 import { toLocalDate } from "./mappers";
+import { readCurrency } from "./settings";
 
 // ---------------------------------------------------------------------------
 // Nạp trạng thái
@@ -45,6 +46,8 @@ export interface SharingState {
   transactions: Map<string, s.TransactionRow>;
   splitsByTx: Map<string, s.TransactionSplitRow[]>;
   categories: Map<string, s.CategoryRow>;
+  /** Đơn vị sổ cho thông điệp (#3/D28). */
+  currency: Currency;
 }
 
 async function chunked<T>(ids: readonly string[], run: (part: string[]) => Promise<T[]>) {
@@ -58,14 +61,16 @@ export async function loadSharingState(
   ex: Executor,
   extraTransactionIds: readonly string[] = [],
 ): Promise<SharingState> {
-  const [shares, participants, people, receipts, refundLinks, categories] = await Promise.all([
-    ex.select().from(w3.costShares),
-    ex.select().from(w3.costShareParticipants).orderBy(asc(w3.costShareParticipants.sortOrder)),
-    ex.select().from(w3.people).orderBy(asc(w3.people.name)),
-    ex.select().from(w3.reimbursementLinks),
-    ex.select().from(w3.refundLinks),
-    ex.select().from(s.categories),
-  ]);
+  const [shares, participants, people, receipts, refundLinks, categories, currency] =
+    await Promise.all([
+      ex.select().from(w3.costShares),
+      ex.select().from(w3.costShareParticipants).orderBy(asc(w3.costShareParticipants.sortOrder)),
+      ex.select().from(w3.people).orderBy(asc(w3.people.name)),
+      ex.select().from(w3.reimbursementLinks),
+      ex.select().from(w3.refundLinks),
+      ex.select().from(s.categories),
+      readCurrency(ex),
+    ]);
   const txIds = [
     ...shares.map((x) => x.transactionId),
     ...receipts.map((x) => x.incomeTransactionId),
@@ -96,6 +101,7 @@ export async function loadSharingState(
     transactions: new Map(txRows.map((t) => [t.id, t])),
     splitsByTx,
     categories: new Map(categories.map((c) => [c.id, c])),
+    currency,
   };
 }
 
@@ -168,6 +174,7 @@ export function computeShare(state: SharingState, share: w3.CostShareRow): Share
     })),
     refunds: refundsForSplit(state, share),
     receipts,
+    currency: state.currency,
   });
   if (!outcome.ok) throw new DomainError("VALIDATION", issueMessage(outcome.issues));
   return { share, split, transaction, participants, result: outcome.result };
@@ -413,10 +420,12 @@ export async function upsertCostShare(
   }
   const sum = input.myShare + resolved.reduce((a, r) => a + r.amount, 0);
   if (sum !== split.amount) {
+    const currency = await readCurrency(ex);
+    const total = formatMoney(split.amount, currency);
     throw new DomainError(
       "VALIDATION",
-      `Tổng các phần phải bằng ¥${split.amount}. Đang lệch ${split.amount - sum}.`,
-      { participants: [`Tổng các phần phải bằng ¥${split.amount}`] },
+      `Tổng các phần phải bằng ${total}. Đang lệch ${formatMoney(split.amount - sum, currency)}.`,
+      { participants: [`Tổng các phần phải bằng ${total}`] },
     );
   }
 
@@ -731,9 +740,14 @@ export async function linkRefund(
     .filter((l) => l.refundTransactionId === refund.id)
     .reduce((a, l) => a + l.amount, 0);
   if (used > refund.amount) {
-    throw new DomainError("VALIDATION", `Tổng liên kết vượt số tiền hoàn ¥${refund.amount}.`, {
-      amount: [`Tối đa ¥${refund.amount - (used - input.amount)}`],
-    });
+    const money = (v: number) => formatMoney(v, state.currency);
+    throw new DomainError(
+      "VALIDATION",
+      `Tổng liên kết vượt số tiền hoàn ${money(refund.amount)}.`,
+      {
+        amount: [`Tối đa ${money(refund.amount - (used - input.amount))}`],
+      },
+    );
   }
   // Σ hoàn theo dòng gốc ≤ số dòng gốc (không chia tiền: kiểm trực tiếp; có chia tiền: domain cũng kiểm).
   const status = refundStatusVM(state, original.id);

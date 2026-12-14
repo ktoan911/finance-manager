@@ -22,7 +22,7 @@ import {
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import {
-  ACCOUNT_TYPES,
+  ALL_ACCOUNT_TYPES,
   BUDGET_MODES,
   CATEGORY_KINDS,
   CURRENCY_CHANGE_MODES,
@@ -79,6 +79,11 @@ export const settings = sqliteTable(
     /** D18: một đơn vị tiền cho cả ứng dụng (JPY/VND, đều không có phần lẻ). */
     currency: text("currency", { enum: CURRENCIES }).notNull().default("JPY"),
     moneyEpoch: integer("money_epoch").notNull().default(0),
+    /**
+     * #33/D28: lương rơi vào cuối tuần/ngày lễ Nhật thì tiền về ngày làm việc trước. Chỉ đổi ngày
+     * tiền về trong dự báo dòng tiền, không đổi ranh giới kỳ ngân sách (D4).
+     */
+    paydayEarly: integer("payday_early", { mode: "boolean" }).notNull().default(true),
     onboardingCompleted: integer("onboarding_completed", { mode: "boolean" })
       .notNull()
       .default(false),
@@ -166,7 +171,7 @@ export const accounts = sqliteTable(
   {
     id: id(),
     name: text("name").notNull(),
-    type: text("type", { enum: ACCOUNT_TYPES }).notNull(),
+    type: text("type", { enum: ALL_ACCOUNT_TYPES }).notNull(),
     /** Số dư đầu tại `opening_date` (thẻ tín dụng: âm = dư nợ). */
     openingBalance: integer("opening_balance").notNull().default(0),
     openingDate: text("opening_date").$type<LocalDate>().notNull(),
@@ -181,7 +186,7 @@ export const accounts = sqliteTable(
   },
   (t) => [
     check("accounts_name", sql`length(trim(${t.name})) > 0`),
-    check("accounts_type", sql`${t.type} IN (${inList(ACCOUNT_TYPES)})`),
+    check("accounts_type", sql`${t.type} IN (${inList(ALL_ACCOUNT_TYPES)})`),
     check("accounts_opening_balance", yenRangeCheck(t.openingBalance)),
     check("accounts_opening_date", isoDateCheck(t.openingDate)),
   ],

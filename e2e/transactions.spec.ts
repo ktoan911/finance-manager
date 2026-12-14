@@ -63,6 +63,45 @@ test("Giao dịch: thêm khoản chi bằng ngăn nhập nhanh", async ({ page }
   await expect(sheet).toBeHidden();
 });
 
+test("Thêm chi nhanh (UX #8): tài khoản chọn sẵn, chip danh mục, nhớ lần trước", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  const open = async () => {
+    if (info.project.name === "mobile") await page.getByTestId("fab-add-transaction").click();
+    else await page.getByRole("button", { name: "Thêm giao dịch" }).first().click();
+  };
+  await open();
+  const sheet = page.getByTestId("transaction-sheet");
+  const amount = sheet.getByLabel("Số tiền (JPY)");
+  await expect(amount).toHaveAttribute("placeholder", "0");
+  // Lần đầu: tài khoản đã chọn sẵn nên chỉ cần số tiền + một chạm danh mục.
+  await expect(sheet.getByLabel("Tài khoản")).not.toHaveValue("");
+  await amount.fill("850");
+  const chips = sheet.getByRole("group", { name: "Hay dùng" });
+  await chips.getByRole("button", { name: "Siêu thị" }).click();
+  await expect(chips.getByRole("button", { name: "Siêu thị" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await sheet.getByLabel("Tài khoản").selectOption({ label: "PASMO · Ví/PASMO" });
+  await sheet.getByTestId("submit-transaction").click();
+  await expect(page.getByText("Đã thêm giao dịch.")).toBeVisible();
+  await expect(sheet).toBeHidden();
+
+  // Lần sau: nhớ tài khoản, danh mục vừa dùng đứng đầu hàng chip.
+  await open();
+  await expect(sheet.getByLabel("Tài khoản")).toHaveValue(
+    await sheet
+      .getByLabel("Tài khoản")
+      .locator("option", { hasText: "PASMO" })
+      .getAttribute("value")
+      .then((v) => v ?? ""),
+  );
+  await expect(chips.getByRole("button").first()).toHaveText("Siêu thị");
+  await expectNoSeriousA11yViolations(page, "[data-testid=transaction-sheet]");
+});
+
 test("Giao dịch: xóa cần xác nhận, focus vào Hủy", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "Chạy một lần trên desktop");
   await page.goto("/giao-dich");

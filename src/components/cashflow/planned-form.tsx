@@ -49,7 +49,10 @@ export function PlannedFormSheet({
   accounts,
   categories,
   actions,
+  prefill,
 }: {
+  /** UX #14: điền sẵn từ thẻ của trợ lý (label, direction, date, amount, accountId, categoryId). */
+  prefill?: Record<string, string>;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   initial?: PlannedItemRef;
@@ -62,12 +65,16 @@ export function PlannedFormSheet({
   const router = useRouter();
   const form = useActionForm();
   const formRef = useRef<HTMLFormElement>(null);
-  const [label, setLabel] = useState(initial?.label ?? "");
-  const [direction, setDirection] = useState<"in" | "out">(initial?.direction ?? "out");
-  const [date, setDate] = useState<string>(initial?.date ?? today);
-  const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
-  const [accountId, setAccountId] = useState(initial?.account.id ?? "");
-  const [categoryId, setCategoryId] = useState(initial?.category?.id ?? "");
+  const [label, setLabel] = useState(prefill?.label ?? initial?.label ?? "");
+  const [direction, setDirection] = useState<"in" | "out">(
+    prefill?.direction === "in" || prefill?.direction === "out"
+      ? prefill.direction
+      : (initial?.direction ?? "out"),
+  );
+  const [date, setDate] = useState<string>(prefill?.date ?? initial?.date ?? today);
+  const [amount, setAmount] = useState(prefill?.amount ?? (initial ? String(initial.amount) : ""));
+  const [accountId, setAccountId] = useState(prefill?.accountId ?? initial?.account.id ?? "");
+  const [categoryId, setCategoryId] = useState(prefill?.categoryId ?? initial?.category?.id ?? "");
   const [confirmed, setConfirmed] = useState(initial?.confirmed ?? false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const all = { ...form.fieldErrors, ...errors };

@@ -11,6 +11,7 @@ import { createTransaction, createTransfer } from "@/server/actions/transactions
 import { getFormOptions } from "@/server/queries/reference";
 import { createTestDb, type TestDb } from "../../support/test-db";
 import { harness } from "./state";
+import { updateAdvisorSettings } from "@/server/actions/advisor";
 
 export const key = () => randomUUID();
 
@@ -128,6 +129,10 @@ export async function onboard(overrides: Partial<CompleteOnboardingInput> = {}):
     await completeOnboarding(standardOnboarding(overrides)),
     "completeOnboarding",
   );
+  // D25b §4: "AI tự phân bổ và tự bù" mặc định BẬT sẽ tự chuyển hạn mức khi chi vượt. Nghiệm thu
+  // Đợt 1 kiểm cơ chế thủ công của D6 (chuyển/ứng/chuyển dư theo chính sách) nên tắt tự động;
+  // hành vi tự động có test riêng ở tests/integration/advisor-d25b.test.ts.
+  expectOk(await updateAdvisorSettings({ autoEnabled: false }), "updateAdvisorSettings");
   const opts = await getFormOptions();
   const accountId = (name: string) => {
     const a = opts.accounts.find((x) => x.name === name);

@@ -3,15 +3,19 @@
 import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { useState } from "react";
+import { useAiPrefill, type AiPrefill } from "@/hooks/use-ai-prefill";
+
+const AI_GOAL_FORMS = ["goal"] as const;
 import { ArrowLeft, Plus } from "lucide-react";
 import type { CategoryRef } from "@/contracts";
 import type { GoalDetailVM, GoalLedgerKind, GoalsListVM, GoalSummaryVM } from "@/contracts/wave2";
-import type { LocalDate } from "@/domain/dates";
+import { tokyoDateOf, type LocalDate } from "@/domain/dates";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { LinkTabs, SectionHeader, StatusPill, linkClass } from "@/components/cashflow/w2-ui";
+import { JarTransferButton, type JarActions } from "@/components/jars/jar-transfer-dialog";
 import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 import {
@@ -146,24 +150,36 @@ export function GoalsListView({
   today,
   actions,
   hint,
+  jarActions,
 }: {
   vm: GoalsListVM;
   today: LocalDate;
   actions: Pick<GoalActions, "createGoal" | "updateGoal">;
   /** D26: thẻ gợi ý AI ngay dưới tiêu đề. */
   hint?: React.ReactNode;
+  /** D29: "Chuyển giữa các hũ". */
+  jarActions?: JarActions;
 }) {
   const money = useMoney();
   const [creating, setCreating] = useState(false);
+  const [aiFill, setAiFill] = useState<AiPrefill | undefined>(undefined);
+  // UX #14: `?ai=1&form=goal&name=…&targetAmount=…` từ trợ lý → mở form tạo quỹ đã điền sẵn.
+  useAiPrefill(AI_GOAL_FORMS, (p) => {
+    setAiFill(p);
+    setCreating(true);
+  });
   return (
     <div className="flex flex-col gap-5" data-testid="goals-view">
       <PageHeader
         title="Quỹ mục tiêu"
         actions={
-          <Button type="button" onClick={() => setCreating(true)} data-testid="create-goal">
-            <Plus aria-hidden="true" />
-            Tạo quỹ
-          </Button>
+          <>
+            {jarActions ? <JarTransferButton actions={jarActions} today={today} /> : null}
+            <Button type="button" onClick={() => setCreating(true)} data-testid="create-goal">
+              <Plus aria-hidden="true" />
+              Tạo quỹ
+            </Button>
+          </>
         }
       />
       {hint}
@@ -193,7 +209,11 @@ export function GoalsListView({
       {creating ? (
         <GoalFormPanel
           open
-          onOpenChange={setCreating}
+          onOpenChange={(o) => {
+            setCreating(o);
+            if (!o) setAiFill(undefined);
+          }}
+          prefill={aiFill}
           goal={null}
           today={today}
           actions={actions}
@@ -211,6 +231,7 @@ export function GoalDetailView({
   periods,
   categories,
   actions,
+  jarActions,
 }: {
   list: GoalsListVM;
   detail: GoalDetailVM;
@@ -218,10 +239,19 @@ export function GoalDetailView({
   periods: PeriodOption[];
   categories: CategoryRef[];
   actions: GoalActions;
+  /** D29: "Chuyển sang hũ khác" (nguồn là quỹ này). */
+  jarActions?: JarActions;
 }) {
   const money = useMoney();
   const g = detail.goal;
   const [panel, setPanel] = useState<"edit" | "date" | "hold" | "release" | "archive" | null>(null);
+  const [aiFill, setAiFill] = useState<AiPrefill | undefined>(undefined);
+  // UX #14: `?ai=1&form=goal&panel=hold|release|edit|archive&amount=…` → mở đúng ngăn đã điền sẵn.
+  useAiPrefill(AI_GOAL_FORMS, (p) => {
+    const target = (["edit", "hold", "release", "archive"] as const).find((x) => x === p.panel);
+    setAiFill(p);
+    setPanel(target ?? "hold");
+  });
   const backHref = list.filter === "archived" ? "/quy-muc-tieu?loc=da-luu-tru" : "/quy-muc-tieu";
   const next = g.contributionPlan[0];
   return (
@@ -269,6 +299,14 @@ export function GoalDetailView({
                 >
                   Rút quỹ
                 </Button>
+                {jarActions ? (
+                  <JarTransferButton
+                    actions={jarActions}
+                    today={today}
+                    initialFrom={`goal:${g.id}`}
+                    label="Chuyển sang hũ khác"
+                  />
+                ) : null}
                 <Button type="button" variant="outline" onClick={() => setPanel("edit")}>
                   Sửa
                 </Button>
@@ -405,11 +443,8 @@ export function GoalDetailView({
                 </thead>
                 <tbody>
                   {detail.history.map((e) => {
-                    const day = new Date(e.createdAt).toLocaleDateString("vi-VN", {
-                      timeZone: "Asia/Tokyo",
-                      day: "2-digit",
-                      month: "2-digit",
-                    });
+                    // UX #20 (D12): dd/MM theo ngày Tokyo, có năm khi khác năm hiện tại.
+                    const day = fmtDate(tokyoDateOf(e.createdAt), today);
                     return (
                       <tr key={e.id} className="border-t border-border">
                         <td className="num px-3 py-1">{day}</td>
@@ -454,6 +489,7 @@ export function GoalDetailView({
           goal={g}
           today={today}
           actions={actions}
+          prefill={aiFill}
           focusDate={panel === "date"}
         />
       ) : null}
@@ -462,6 +498,7 @@ export function GoalDetailView({
           open
           onOpenChange={(o) => !o && setPanel(null)}
           kind={panel}
+          prefill={aiFill}
           goal={g}
           periods={periods}
           categories={categories}

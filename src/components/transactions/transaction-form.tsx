@@ -30,6 +30,14 @@ import {
   type FieldErrors,
 } from "@/hooks/use-action-form";
 import { ACCOUNT_TYPE_UI, TRANSACTION_TYPE_ORDER, TRANSACTION_TYPE_UI } from "@/lib/ui/labels";
+import {
+  chipCategories,
+  defaultAccountId,
+  readQuickAddMemory,
+  rememberQuickAdd,
+  writeQuickAddMemory,
+  type QuickAddMemory,
+} from "@/lib/ui/quick-add-memory";
 import { cn } from "@/lib/utils";
 
 export interface TransactionActions {
@@ -53,13 +61,76 @@ const isCategorized = (t: TransactionType): t is CategorizedType =>
 
 const FEE_CATEGORY_NAME = "Phí giao dịch";
 
-function initialState(initial: TransactionRowVM | undefined, today: LocalDate) {
+/**
+ * UX #14: dữ liệu điền sẵn từ thẻ "Mở form điền sẵn" của trợ lý (`?ai=1&form=transaction…`).
+ * Mọi trường là chuỗi từ URL; người dùng vẫn xem và bấm Lưu.
+ */
+export interface TransactionPrefill {
+  type?: string;
+  date?: string;
+  amount?: string;
+  accountId?: string;
+  toAccountId?: string;
+  categoryId?: string;
+  merchant?: string;
+  note?: string;
+}
+
+function withPrefill<T extends ReturnType<typeof baseState>>(
+  state: T,
+  prefill: TransactionPrefill | undefined,
+): T {
+  if (!prefill) return state;
+  const type = TRANSACTION_TYPE_ORDER.find((t) => t === prefill.type);
+  const amount =
+    prefill.amount && /^-?\d+$/.test(prefill.amount)
+      ? String(Math.abs(Number(prefill.amount)))
+      : undefined;
+  const splits =
+    prefill.categoryId || amount
+      ? [
+          {
+            ...(state.splits[0] ?? { key: 0, categoryId: "", amount: "" }),
+            ...(prefill.categoryId ? { categoryId: prefill.categoryId } : {}),
+            ...(amount && state.splits.length <= 1 ? { amount } : {}),
+          },
+          ...state.splits.slice(1),
+        ]
+      : state.splits;
+  return {
+    ...state,
+    ...(type ? { type } : {}),
+    ...(prefill.date && /^\d{4}-\d{2}-\d{2}$/.test(prefill.date) ? { date: prefill.date } : {}),
+    ...(amount ? { amount } : {}),
+    ...(prefill.accountId ? { accountId: prefill.accountId } : {}),
+    ...(prefill.toAccountId ? { toAccountId: prefill.toAccountId } : {}),
+    ...(prefill.merchant !== undefined ? { merchant: prefill.merchant.slice(0, 100) } : {}),
+    ...(prefill.note !== undefined ? { note: prefill.note.slice(0, 500) } : {}),
+    splits,
+  };
+}
+
+function initialState(
+  initial: TransactionRowVM | undefined,
+  today: LocalDate,
+  defaults: { accountId: string } = { accountId: "" },
+  prefill?: TransactionPrefill,
+) {
+  return withPrefill(baseState(initial, today, defaults), prefill);
+}
+
+function baseState(
+  initial: TransactionRowVM | undefined,
+  today: LocalDate,
+  defaults: { accountId: string } = { accountId: "" },
+) {
   if (!initial) {
     return {
       type: "expense" as TransactionType,
       date: today as string,
       amount: "",
-      accountId: "",
+      // UX #8: chọn sẵn tài khoản lần trước (hoặc tài khoản đầu) để lần đầu bấm Lưu không lỗi.
+      accountId: defaults.accountId,
       merchant: "",
       note: "",
       splits: [{ key: 0, categoryId: "", amount: "" }] as SplitLine[],
@@ -107,7 +178,10 @@ export function TransactionForm({
   onSaved,
   onCancel,
   onDirtyChange,
+  prefill,
 }: {
+  /** UX #14: điền sẵn từ thẻ của trợ lý. */
+  prefill?: TransactionPrefill;
   initial?: TransactionRowVM;
   today: LocalDate;
   accounts: AccountRef[];
@@ -119,7 +193,19 @@ export function TransactionForm({
 }) {
   const money = useMoney();
   const mode = initial ? "edit" : "create";
-  const [state, setState] = useState(() => initialState(initial, today));
+  // UX #8: nhớ tài khoản và danh mục lần trước (chỉ khi thêm mới; form chỉ dựng phía client).
+  const [memory] = useState<QuickAddMemory | null>(() =>
+    initial || typeof window === "undefined" ? null : readQuickAddMemory(),
+  );
+  const [defaults] = useState(() => ({
+    accountId: initial
+      ? ""
+      : defaultAccountId(
+          accounts.filter((a) => !a.archived),
+          memory?.accountId ?? null,
+        ),
+  }));
+  const [state, setState] = useState(() => initialState(initial, today, defaults, prefill));
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
   const nextKey = useRef(state.splits.length);
   const formRef = useRef<HTMLFormElement>(null);
@@ -130,6 +216,10 @@ export function TransactionForm({
   const activeAccounts = accounts.filter(
     (a) => !a.archived || a.id === initial?.account.id || a.id === initial?.toAccount?.id,
   );
+  // D27: tài khoản vay/nợ không có trong ô chọn chung; sửa giao dịch đang trỏ tới thì vẫn giữ.
+  for (const ref of [initial?.account, initial?.toAccount]) {
+    if (ref && !activeAccounts.some((a) => a.id === ref.id)) activeAccounts.push(ref);
+  }
   const expenseCategories = categories.filter(
     (c) =>
       c.kind === "expense" && (!c.archived || initial?.splits.some((s) => s.category.id === c.id)),
@@ -141,8 +231,8 @@ export function TransactionForm({
   const lineCategories = state.type === "income" ? incomeCategories : expenseCategories;
 
   const dirty = useMemo(
-    () => JSON.stringify(state) !== JSON.stringify(initialState(initial, today)),
-    [state, initial, today],
+    () => JSON.stringify(state) !== JSON.stringify(initialState(initial, today, defaults)),
+    [state, initial, today, defaults],
   );
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -330,6 +420,17 @@ export function TransactionForm({
     if (!result) return;
     if (result.ok) {
       setDetachItems(null);
+      if (memory && isCategorized(state.type)) {
+        writeQuickAddMemory(
+          rememberQuickAdd(memory, {
+            accountId: state.accountId,
+            kind: state.type === "income" ? "income" : "expense",
+            categoryIds: state.splits.map((l) => l.categoryId),
+          }),
+        );
+      } else if (memory && state.accountId) {
+        writeQuickAddMemory({ ...memory, accountId: state.accountId });
+      }
       onSaved(result.data, mode);
       return;
     }
@@ -430,6 +531,7 @@ export function TransactionForm({
                 name="amount"
                 value={state.amount}
                 onValueChange={(v) => set("amount", v)}
+                placeholder="0"
                 autoFocus
               />
             )}
@@ -487,6 +589,45 @@ export function TransactionForm({
                 <p className="type-caption font-medium text-muted-foreground">
                   Giảm tiền đã chi của danh mục trong kỳ nhận lại.
                 </p>
+              ) : null}
+              {!multi && mode === "create" ? (
+                // UX #8: chạm một lần để chọn danh mục hay dùng; danh sách đủ vẫn ở ô chọn bên dưới.
+                <div
+                  role="group"
+                  aria-label="Hay dùng"
+                  className="flex flex-wrap gap-1.5"
+                  data-testid="category-chips"
+                >
+                  {chipCategories(
+                    lineCategories,
+                    memory?.recent[state.type === "income" ? "income" : "expense"] ?? [],
+                  ).map((c) => {
+                    const selected = state.splits[0]?.categoryId === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          const key = state.splits[0]!.key;
+                          setLine(key, { categoryId: selected ? "" : c.id });
+                          setClientErrors((e) => {
+                            const { ["splits.0.categoryId"]: _removed, ...rest } = e;
+                            return rest;
+                          });
+                        }}
+                        className={cn(
+                          "inline-flex min-h-10 items-center rounded-full border px-3 text-sm font-medium",
+                          selected
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-input bg-card hover:bg-muted",
+                        )}
+                      >
+                        {c.name}
+                      </button>
+                    );
+                  })}
+                </div>
               ) : null}
               {state.splits.map((line, i) => (
                 <div

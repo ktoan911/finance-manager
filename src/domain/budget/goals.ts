@@ -13,7 +13,7 @@
  */
 import type { LocalDate } from "../dates";
 import { DomainError } from "../errors";
-import { formatYen, yen, type Yen } from "../money";
+import { formatMoney, yen, type Currency, type Yen } from "../money";
 import { movementEffectKind, type BudgetMovement } from "./compute";
 
 export interface GoalSpending {
@@ -157,10 +157,15 @@ export function goalTransfersByLine(
 }
 
 /** Rút/chi không được vượt số đang giữ. Ném VALIDATION kèm số tối đa ở trường `amount`. */
-export function assertWithinHeld(held: Yen, amount: number, what = "Số rút"): void {
+export function assertWithinHeld(
+  held: Yen,
+  amount: number,
+  currency: Currency,
+  what = "Số rút",
+): void {
   if (amount > held) {
     throw new DomainError("VALIDATION", `${what} vượt số quỹ đang giữ`, {
-      amount: [`Tối đa ${formatYen(Math.max(0, held))}`],
+      amount: [`Tối đa ${formatMoney(Math.max(0, held), currency)}`],
     });
   }
 }

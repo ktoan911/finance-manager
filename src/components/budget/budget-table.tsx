@@ -91,7 +91,7 @@ function RowMenu({
         {!closed ? (
           <>
             <DropdownMenuItem className="min-h-11" onSelect={() => onAction("transfer")}>
-              Chuyển ngân sách
+              Chuyển hạn mức danh mục
             </DropdownMenuItem>
             <DropdownMenuItem className="min-h-11" onSelect={() => onAction("advance")}>
               Ứng kỳ sau

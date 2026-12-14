@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useId, useState } from "react";
-import { Check, ChevronDown, ChevronUp, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Pencil, X } from "lucide-react";
 import type { Result } from "@/contracts";
 import type {
   AssistantProposal,
@@ -10,6 +10,13 @@ import type {
   ExecuteProposalResult,
 } from "@/contracts/assistant";
 import { Button } from "@/components/ui/button";
+import { isoDatesToVi } from "@/lib/ui/text-dates";
+
+/** Năm hiện tại theo giờ Tokyo (để quyết định có ghi năm sau ngày dd/MM). */
+const CURRENT_YEAR = Number(
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric" }).format(new Date()),
+);
+import { TransactionProposalEditor } from "./proposal-edit";
 
 export type ExecuteProposalAction = (
   input: ExecuteProposalInput,
@@ -27,17 +34,21 @@ export function ProposalCard({
   status,
   execute,
   onStatus,
+  onChange,
 }: {
   proposal: AssistantProposal;
   status: ProposalStatus;
   execute: ExecuteProposalAction;
   onStatus: (status: ProposalStatus, note: string) => void;
+  /** UX #15: người dùng sửa thẻ trước khi xác nhận. */
+  onChange?: (next: AssistantProposal) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneHref, setDoneHref] = useState<string | null>(null);
   // Một khóa cho mỗi thẻ: bấm lại sau lỗi mạng không ghi trùng.
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
   const collapsible = proposal.details.length > COLLAPSE_AFTER;
@@ -67,20 +78,34 @@ export function ProposalCard({
   return (
     <div
       className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-3"
-      aria-label={`Đề xuất: ${proposal.title}`}
+      aria-label={`Đề xuất: ${isoDatesToVi(proposal.title, CURRENT_YEAR)}`}
     >
-      <p className="font-medium break-words">{proposal.title}</p>
-      {proposal.details.length > 0 ? (
+      <p className="font-medium break-words">{isoDatesToVi(proposal.title, CURRENT_YEAR)}</p>
+      {editing && proposal.edit ? (
+        <TransactionProposalEditor
+          proposal={proposal}
+          options={proposal.edit}
+          onCancel={() => setEditing(false)}
+          onSave={(next) => {
+            // Nội dung đổi → khóa mới, tránh trùng với một lần gửi lỗi trước đó.
+            setIdempotencyKey(crypto.randomUUID());
+            setError(null);
+            setEditing(false);
+            onChange?.(next);
+          }}
+        />
+      ) : null}
+      {proposal.details.length > 0 && !editing ? (
         <ul
           id={listId}
           className="num flex flex-col gap-0.5 text-sm break-words text-muted-foreground"
         >
           {lines.map((line, i) => (
-            <li key={i}>{line}</li>
+            <li key={i}>{isoDatesToVi(line, CURRENT_YEAR)}</li>
           ))}
         </ul>
       ) : null}
-      {collapsible ? (
+      {collapsible && !editing ? (
         <Button
           type="button"
           size="sm"
@@ -94,7 +119,7 @@ export function ProposalCard({
           {expanded ? "Thu gọn" : `Xem thêm ${hiddenCount} dòng`}
         </Button>
       ) : null}
-      {status === "pending" ? (
+      {status === "pending" && !editing ? (
         <div className="flex flex-wrap gap-2 pt-1">
           <Button size="sm" onClick={confirm} disabled={busy}>
             <Check aria-hidden="true" />
@@ -109,8 +134,14 @@ export function ProposalCard({
             <X aria-hidden="true" />
             Bỏ qua
           </Button>
+          {proposal.edit && onChange ? (
+            <Button size="sm" variant="ghost" onClick={() => setEditing(true)} disabled={busy}>
+              <Pencil aria-hidden="true" />
+              Sửa
+            </Button>
+          ) : null}
         </div>
-      ) : (
+      ) : status === "pending" ? null : (
         <p className="text-sm font-medium">
           {status === "done" ? "✓ Đã thực hiện" : "Đã bỏ qua"}
           {status === "done" && doneHref ? (

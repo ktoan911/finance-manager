@@ -10,7 +10,14 @@
  * Ví dụ: chi ¥6.000, phần mình ¥3.000, A nợ ¥2.000, B nợ ¥1.000, đã nhận ¥2.000 →
  * wallet −¥4.000, phần mình ¥3.000, còn cần nhận ¥1.000.
  */
-import { allocateByWeights, splitEvenly, yen, type Yen } from "../money";
+import {
+  allocateByWeights,
+  formatMoney,
+  splitEvenly,
+  yen,
+  type Currency,
+  type Yen,
+} from "../money";
 
 export interface SharedPerson {
   id: string;
@@ -54,6 +61,8 @@ export interface SharedExpenseInput {
   people: readonly SharedPerson[];
   refunds?: readonly SharedRefund[];
   receipts?: readonly ReceiptLink[];
+  /** Đơn vị sổ cho thông điệp (D18, #3/D28); mặc định JPY. */
+  currency?: Currency;
 }
 
 export type SharingIssueCode =
@@ -148,24 +157,25 @@ export function computeSharedExpense(input: SharedExpenseInput): SharedExpenseOu
   const issues: SharingIssue[] = [];
   const bad = (code: SharingIssueCode, message: string, extra: Partial<SharingIssue> = {}) =>
     issues.push({ code, message, ...extra });
+  const money = (v: number) => formatMoney(v, input.currency ?? "JPY");
 
   if (!isInt(input.total) || input.total <= 0 || !isInt(input.myShare) || input.myShare < 0) {
-    bad("invalid_amount", "Nhập số nguyên yên hợp lệ cho tổng tiền và phần của bạn.");
+    bad("invalid_amount", "Nhập số nguyên hợp lệ cho tổng tiền và phần của bạn.");
   }
   const ids = new Set<string>();
   for (const p of input.people) {
     if (!isInt(p.owed) || p.owed < 0)
-      bad("invalid_amount", `Phần của ${p.name} phải là số nguyên yên không âm.`, { refId: p.id });
+      bad("invalid_amount", `Phần của ${p.name} phải là số nguyên không âm.`, { refId: p.id });
     if (ids.has(p.id)) bad("duplicate_person", `${p.name} xuất hiện nhiều lần.`, { refId: p.id });
     ids.add(p.id);
   }
   for (const r of input.refunds ?? []) {
     if (!isInt(r.amount) || r.amount <= 0)
-      bad("invalid_amount", "Số tiền hoàn phải là số nguyên yên lớn hơn 0.", { refId: r.id });
+      bad("invalid_amount", "Số tiền hoàn phải là số nguyên lớn hơn 0.", { refId: r.id });
   }
   for (const l of input.receipts ?? []) {
     if (!isInt(l.amount) || l.amount <= 0)
-      bad("invalid_amount", "Số tiền nhận lại phải là số nguyên yên lớn hơn 0.", { refId: l.id });
+      bad("invalid_amount", "Số tiền nhận lại phải là số nguyên lớn hơn 0.", { refId: l.id });
     if (!ids.has(l.personId))
       bad("unknown_person", "Khoản nhận lại gắn với người không có trong phần chia.", {
         refId: l.id,
@@ -177,7 +187,7 @@ export function computeSharedExpense(input: SharedExpenseInput): SharedExpenseOu
   if (sharesSum !== input.total) {
     bad(
       "share_sum_mismatch",
-      `Tổng các phần phải bằng ¥${input.total}. Đang lệch ${input.total - sharesSum}.`,
+      `Tổng các phần phải bằng ${money(input.total)}. Đang lệch ${money(input.total - sharesSum)}.`,
       {
         amount: input.total - sharesSum,
       },
@@ -193,7 +203,7 @@ export function computeSharedExpense(input: SharedExpenseInput): SharedExpenseOu
   for (const r of input.refunds ?? []) {
     const left = input.total - refundedTotal;
     if (r.amount > left) {
-      bad("refund_exceeds_refundable", `Dòng này còn có thể hoàn ¥${left}.`, {
+      bad("refund_exceeds_refundable", `Dòng này còn có thể hoàn ${money(left)}.`, {
         amount: left,
         refId: r.id,
       });
@@ -209,7 +219,7 @@ export function computeSharedExpense(input: SharedExpenseInput): SharedExpenseOu
         continue;
       }
       if (parts.some((x) => !isInt(x) || x < 0) || parts.reduce((s, x) => s + x, 0) !== r.amount) {
-        bad("refund_allocation_mismatch", `Tổng các phần phải bằng ¥${r.amount}.`, {
+        bad("refund_allocation_mismatch", `Tổng các phần phải bằng ${money(r.amount)}.`, {
           amount: r.amount,
           refId: r.id,
         });
@@ -326,6 +336,7 @@ export function planSplit(
   total: number,
   parties: readonly SplitParty[],
   mode: "equal" | "amount",
+  currency: Currency = "JPY",
 ): SplitOutcome {
   if (!isInt(total) || total <= 0 || parties.length === 0) {
     return {
@@ -333,7 +344,7 @@ export function planSplit(
       issues: [
         {
           code: "invalid_amount",
-          message: "Nhập tổng tiền nguyên yên lớn hơn 0 và ít nhất một bên.",
+          message: "Nhập tổng tiền là số nguyên lớn hơn 0 và ít nhất một bên.",
         },
       ],
     };
@@ -354,7 +365,7 @@ export function planSplit(
   if (amounts.some((a) => !isInt(a) || a < 0)) {
     return {
       ok: false,
-      issues: [{ code: "invalid_amount", message: "Nhập số nguyên yên không âm cho từng bên." }],
+      issues: [{ code: "invalid_amount", message: "Nhập số nguyên không âm cho từng bên." }],
     };
   }
   const sum = (amounts as number[]).reduce((a, b) => a + b, 0);
@@ -364,7 +375,7 @@ export function planSplit(
       issues: [
         {
           code: "share_sum_mismatch",
-          message: `Tổng các phần phải bằng ¥${total}. Đang lệch ${total - sum}.`,
+          message: `Tổng các phần phải bằng ${formatMoney(total, currency)}. Đang lệch ${formatMoney(total - sum, currency)}.`,
           amount: total - sum,
         },
       ],

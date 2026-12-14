@@ -13,7 +13,7 @@ Chọn **Tiếp tục với Google** để đăng nhập, rồi bấm **Bắt đ
 3. **Lương**: nhập lương thực nhận và tài khoản nhận lương. Sổ Tiền tạo lịch lương định kỳ và gợi ý hạn mức theo lương.
 4. **Danh mục**: chọn danh mục như **Ăn ngoài**, **Siêu thị** hoặc **Tàu điện** và đặt **Hạn mức mặc định**. Nếu bạn hay gửi tiền về nhà, thêm danh mục **Gửi tiền về nhà** hoặc tạo quỹ cùng tên sau khi thiết lập. Chọn **Hoàn tất thiết lập** để vào **Trang chủ**.
 
-**Trang chủ** là nơi mở app mỗi ngày. Trên cùng là số chính: hôm nay còn tiêu được khoảng bao nhiêu mỗi ngày theo ngân sách, **Ngân sách còn** và tiền khả dụng đến kỳ lương. Dải **Cần chú ý** nhắc tối đa bốn việc sắp đến hạn: trả thẻ, hóa đơn định kỳ, kỳ ngân sách cần chốt, quỹ chậm tiến độ và khoản vay hoặc nợ đến hạn. Bấm một dòng để mở đúng trang. Bên dưới là ô hỏi trợ lý, **Đánh giá tháng** kèm phân bổ đề xuất, và **Sắp tới**. Sổ mới có danh sách **Bắt đầu** gợi ý các bước đầu tiên. Trang **Tổng quan** cũ đã gộp vào đây: biểu đồ số dư ở **Dòng tiền**, thanh ngân sách theo danh mục ở **Ngân sách**, chi so với kỳ trước ở **Báo cáo**; đường dẫn cũ tự mở Trang chủ.
+**Trang chủ** là nơi mở app mỗi ngày. Trên cùng là số chính: hôm nay còn tiêu được khoảng bao nhiêu mỗi ngày theo ngân sách, **Ngân sách còn** và tiền khả dụng đến kỳ lương. Dải **Cần chú ý** nhắc tối đa bốn việc sắp đến hạn: trả thẻ, hóa đơn định kỳ, kỳ ngân sách cần chốt, quỹ chậm tiến độ và khoản vay hoặc nợ đến hạn. Bấm một dòng để mở đúng trang. Bên dưới là thẻ **Kế hoạch tháng này** (khoản cần dùng tiền trong kỳ và mức tối đa, trợ lý dùng để chia ngân sách), ô hỏi trợ lý, **Đánh giá tháng** kèm phân bổ đề xuất, **Sắp tới**, nút **Chuyển giữa các hũ** và **AI đã làm gần đây** (việc trợ lý tự làm như chia hạn mức đầu kỳ hay bù khi chi lố, mỗi việc có nút hoàn tác). Bật hoặc tắt việc tự làm ở **Cài đặt → Trợ lý tự động**. Sổ mới có danh sách **Bắt đầu** gợi ý các bước đầu tiên. Trang **Tổng quan** cũ đã gộp vào đây: biểu đồ số dư ở **Dòng tiền**, thanh ngân sách theo danh mục ở **Ngân sách**, chi so với kỳ trước ở **Báo cáo**; đường dẫn cũ tự mở Trang chủ.
 
 Trợ lý mở từ mọi trang: bấm **Hỏi Sổ Tiền…**, nút **Trợ lý** giữa thanh dưới, ô hỏi ở Trang chủ hoặc nhấn **Ctrl K**. Bạn có thể hỏi "Còn tiêu được bao nhiêu đến kỳ lương?", nhờ "Ghi giúp: ăn trưa 1.200 bằng tiền mặt", hoặc bấm biểu tượng máy ảnh để chụp hóa đơn. Mỗi việc làm thay đổi sổ hiện thành thẻ đề xuất. Bạn sửa được thẻ trước khi bấm **Xác nhận**, và trợ lý không ghi gì nếu bạn chưa xác nhận.
 
@@ -45,7 +45,7 @@ Mỗi tháng, khi kỳ trước có dữ liệu, **Trang chủ → Đánh giá t
 
 - **Hạn mức cơ bản** là số gốc của danh mục trong kỳ. Trong kỳ đang mở, vào menu của danh mục và chọn **Sửa hạn mức cơ bản** để thay số gốc.
 - **Điều chỉnh hạn mức** ghi một khoản tăng hoặc giảm có lý do vào cột **Điều chỉnh / Ngoại lệ** và **Lịch sử phân bổ**. Xem trước **Hạn mức sau điều chỉnh** và **Còn lại** trước khi lưu.
-- **Chuyển ngân sách** dời một phần hạn mức giữa hai danh mục trong cùng kỳ. Danh sách nguồn ghi số còn lại của từng danh mục, chọn sẵn nơi còn nhiều nhất, và không cho chọn nguồn đã hết hoặc đang âm. **Ứng kỳ sau** cấp thêm hạn mức trong kỳ này và giảm phần còn dùng của kỳ nguồn. Cả hai thao tác làm đổi phân bổ ngân sách, số dư tài khoản vẫn theo giao dịch đã ghi. Hộp thoại ứng cho xem kỳ nguồn còn bao nhiêu. Khi nguồn sẽ thiếu, đọc số thiếu trước khi chọn **Vẫn ứng**.
+- **Chuyển hạn mức danh mục** (nút ở cuối trang hoặc menu của từng danh mục) dời một phần hạn mức giữa hai danh mục, hoặc với **Chưa phân bổ**, trong cùng kỳ. Muốn chuyển cả sang quỹ mục tiêu, dùng **Chuyển giữa các hũ** bên dưới. Danh sách nguồn ghi số còn lại của từng danh mục, chọn sẵn nơi còn nhiều nhất, và không cho chọn nguồn đã hết hoặc đang âm. **Ứng kỳ sau** cấp thêm hạn mức trong kỳ này và giảm phần còn dùng của kỳ nguồn. Cả hai thao tác làm đổi phân bổ ngân sách, số dư tài khoản vẫn theo giao dịch đã ghi. Hộp thoại ứng cho xem kỳ nguồn còn bao nhiêu. Khi nguồn sẽ thiếu, đọc số thiếu trước khi chọn **Vẫn ứng**.
 
 Ví dụ, **Ăn ngoài** có hạn mức cơ bản **¥30.000** và đã chi **¥36.000**, tức vượt ¥6.000.
 
@@ -56,6 +56,14 @@ Ví dụ, **Ăn ngoài** có hạn mức cơ bản **¥30.000** và đã chi **�
 | Ứng ¥4.000 từ **Ăn ngoài** kỳ sau | ¥36.000 | ¥0 |
 
 Nếu kỳ sau có hạn mức gốc ¥30.000 và chưa chi gì, phần còn dùng của kỳ sau là **¥26.000**. Trong **Ngân sách**, bấm **Xem khoản ứng** ở dòng **Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000** để mở lịch sử. Muốn hoàn tác một khoản phân bổ đã ghi, mở **Ngân sách → Lịch sử phân bổ → Đảo khoản** và xem tác động trước khi xác nhận.
+
+### Chuyển giữa các hũ
+
+Mỗi **hũ** là một chỗ giữ tiền theo mục đích: hạn mức còn lại của một danh mục (ví dụ **Mua sắm**), **Chưa phân bổ / Tiết kiệm** (gồm tiền thừa kỳ trước) và từng **quỹ mục tiêu**. Bấm **Chuyển giữa các hũ** ở **Ngân sách**, **Quỹ mục tiêu** hoặc **Trang chủ**, chọn **Từ hũ**, **Đến hũ** (mỗi hũ có số còn bên cạnh, nút ⇅ đổi chỗ hai bên), nhập số tiền và lý do nếu muốn, xem số trước → sau rồi bấm **Chuyển**. Ví dụ, chuyển ¥1.000 từ **Mua sắm** sang **Quỹ du lịch**: Mua sắm còn ¥6.200 → ¥5.200, quỹ giữ ¥0 → ¥1.000.
+
+- Không chuyển được quá số còn của hũ nguồn. Sổ Tiền báo "Tối đa ¥X" và nói rõ hũ đó còn bao nhiêu.
+- Đây chỉ là chuyển phân bổ, số dư tài khoản giữ nguyên. Muốn chuyển tiền thật giữa ngân hàng và PASMO, dùng **Thêm giao dịch → Chuyển nội bộ**.
+- Ngay sau khi chuyển, bấm **Hoàn tác** trên thông báo để trả lại như cũ. Lần chuyển hiện trong lịch sử của danh mục và quỹ liên quan với nhãn **Chuyển hũ: A → B**.
 
 Khi kỳ sắp hết hoặc đã kết thúc, nút **Chốt kỳ** hiện trên trang Ngân sách và Trang chủ nhắc bạn chốt. Giữa kỳ, nút này nằm trong menu **Thao tác khác**, kèm ngày bắt đầu chốt được. Kiểm tra thâm hụt, bù từ danh mục khác hoặc kỳ sau nếu cần, rồi xem nơi chuyển phần dư trước khi xác nhận. Khoản thiếu còn lại được ghi trong số liệu chốt. Nếu giao dịch hoặc phân bổ liên quan thay đổi sau đó, mở **Xem thay đổi** ở cờ **Kỳ đã chốt có thay đổi cần xem lại**. Đối chiếu số lúc chốt với số mới. Nếu cần sửa hạn mức của kỳ đã chốt, chọn **Tạo điều chỉnh** để ghi lý do và giữ dấu vết.
 
@@ -135,6 +143,25 @@ Ví dụ, bạn trả cả bàn ¥6.000, trong đó phần mình là ¥3.000. Kh
 Mở **Cài đặt → Sao lưu và khôi phục**. Chọn **Tải bản sao lưu** để tải tệp JSON. Tệp chứa dữ liệu tài chính của bạn, nên lưu ở nơi bạn kiểm soát quyền truy cập.
 
 Để khôi phục, chọn **Khôi phục từ tệp** và mở tệp JSON. Xem số bản ghi trước và sau, các mục sẽ thay thế và lỗi nếu có. **Khôi phục thay thế toàn bộ dữ liệu tài chính hiện tại bằng dữ liệu trong tệp.** Tải bản sao hiện tại nếu cần giữ lại dữ liệu đang dùng, rồi bấm **Xác nhận khôi phục**. Nếu tệp lỗi hoặc phiên bản chưa được hỗ trợ, chọn bản sao khác có thể đọc được. Sau khi khôi phục, mở **Đối soát tài khoản** để kiểm tra số dư.
+
+## 9. Cho vay và đang nợ
+
+Mở **Vay & nợ** trong nhóm **Quản lý** (trên điện thoại nằm trong **Thêm**). Hai số đầu trang là **Người khác nợ tôi** và **Tôi đang nợ**.
+
+1. Bấm **Cho vay** khi bạn đưa tiền cho ai mượn, hoặc **Ghi khoản nợ** khi bạn vay. Chọn người có sẵn, **Người mới…** hoặc **Tổ chức** (ví dụ ngân hàng), nhập số tiền, ngày bắt đầu và tài khoản đưa hoặc nhận tiền.
+2. Chọn **Cách trả**: **Không có**, **Một ngày** (một hạn trả) hoặc **Trả góp** (mỗi kỳ trả bao nhiêu, ngày trả kỳ đầu, mấy tháng một lần).
+3. Nếu khoản vay có từ trước khi dùng Sổ Tiền, đánh dấu **Khoản có từ trước**. Sổ Tiền chỉ ghi số còn nợ, không ghi tiền ra vào tài khoản.
+
+Ví dụ, bạn cho An mượn ¥50.000 từ ngân hàng. Số dư ngân hàng giảm ¥50.000, còn **Người khác nợ tôi** tăng ¥50.000. Đây là **chuyển nội bộ** nên không tính là chi tiêu và không trừ ngân sách. Khi An trả ¥20.000, bấm **Ghi được trả** ở khoản đó: ngân hàng tăng ¥20.000, khoản còn ¥30.000. Bấm **Tất toán** để ghi trả đủ phần còn lại.
+
+Với khoản bạn đang nợ, bấm **Ghi trả nợ**. Nếu có tiền lãi, nhập ở **Tiền lãi**: Sổ Tiền ghi thành khoản chi riêng trong danh mục **Lãi vay** (khoản cho vay có lãi thì ghi thành khoản thu **Lãi cho vay**). Không được trả quá số còn lại.
+
+- Khoản trả nợ đến hạn hiện trong **Dòng tiền** như một khoản kế hoạch và đã được trừ trong **Còn tiêu được đến kỳ lương**. Trả trước hạn thì lần đến hạn tự giảm, không bị tính hai lần. Tiền người khác sẽ trả bạn không được cộng trước, vì chưa chắc chắn.
+- **Trang chủ** nhắc các khoản quá hạn hoặc đến hạn trong 7 ngày tới. **Sắp đến hạn** ở trang Vay & nợ liệt kê 31 ngày tới.
+- Không đòi được tiền cho vay: bấm **Xóa nợ khó đòi** và xác nhận. Phần còn lại được ghi thành khoản chi **Nợ khó đòi** (một khoản lỗ), khoản cho vay về 0, tiền trong tài khoản không đổi. Nếu bên cho vay tha nợ cho bạn, bấm **Được miễn nợ**: phần còn lại được ghi thành khoản thu **Được miễn nợ**.
+- Ghi nhầm một khoản: bấm **Xóa khoản** (chỉ hiện khi chưa có lần trả nào). Giao dịch đưa hoặc nhận tiền vay bị xóa theo, số dư tài khoản trở lại như cũ. Bấm **Hoàn tác** ngay trên thông báo nếu xóa nhầm.
+- Bấm tên khoản để xem lịch còn lại và lịch sử. Muốn sửa hoặc xóa một lần trả, mở giao dịch đó trong **Giao dịch**; số còn lại tự tính lại. Khoản đã tất toán có thể **Lưu trữ**.
+- Trang **Chi hộ** hiện cả số chờ nhận từ chia tiền lẫn số vay/nợ theo từng người.
 
 ## Câu hỏi thường gặp
 

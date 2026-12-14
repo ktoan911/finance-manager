@@ -64,7 +64,11 @@ export interface TransactionInput {
   idempotencyKey?: string | null;
 }
 
-async function draftContext(ex: Executor, allowArchivedIds: ReadonlySet<string> = new Set()) {
+async function draftContext(
+  ex: Executor,
+  allowArchivedIds: ReadonlySet<string> = new Set(),
+  allowLoanAccountIds?: ReadonlySet<string>,
+) {
   const [accs, cats] = await Promise.all([
     ex.select().from(s.accounts),
     ex.select().from(s.categories),
@@ -83,7 +87,13 @@ async function draftContext(ex: Executor, allowArchivedIds: ReadonlySet<string> 
   const categories = new Map<string, CategoryInfo>(
     cats.map((c) => [c.id, { id: c.id, kind: c.kind, archived: c.archivedAt !== null }]),
   );
-  return { accounts, categories, allowArchivedIds, rows: { accounts: accs, categories: cats } };
+  return {
+    accounts,
+    categories,
+    allowArchivedIds,
+    allowLoanAccountIds,
+    rows: { accounts: accs, categories: cats },
+  };
 }
 
 function toDraft(input: TransactionInput): TransactionDraft {
@@ -190,6 +200,8 @@ async function insertFee(
 export async function createTransaction(
   ex: Executor,
   input: TransactionInput,
+  /** D27: chỉ `writeOffLoan` dùng để ghi chi/thu xóa nợ lên tài khoản vay. */
+  opts: { allowLoanAccountIds?: ReadonlySet<string> } = {},
 ): Promise<WriteOutcome<TransactionWithSplits>> {
   const replay = async (
     originalId: string,
@@ -218,7 +230,7 @@ export async function createTransaction(
       return replay(original.id);
     }
   }
-  const ctx = await draftContext(ex);
+  const ctx = await draftContext(ex, new Set(), opts.allowLoanAccountIds);
   assertValidTransactionDraft(toDraft(input), ctx);
 
   const inserted = await ex
@@ -794,6 +806,8 @@ export interface PagedFilter {
   type?: TransactionType;
   /** Tìm trong cửa hàng/ghi chú (không phân biệt hoa thường, có dấu tiếng Việt). */
   q?: string;
+  /** Hôm nay: phần chi có ngày sau mốc này được tách riêng (#31). */
+  asOf?: LocalDate;
 }
 
 export interface PagedResult {
@@ -801,6 +815,8 @@ export interface PagedResult {
   totalItems: number;
   income: number;
   spending: number;
+  /** Phần của `spending` có ngày sau `asOf` (0 khi không có `asOf`). */
+  spendingAfterToday: number;
   transferCount: number;
 }
 
@@ -844,6 +860,9 @@ export async function pagedTransactionIds(
     ex
       .select({
         total: sql<number>`coalesce(sum(case ${t.type} when 'expense' then ${s.transactionSplits.amount} when 'refund' then -${s.transactionSplits.amount} else 0 end), 0)`,
+        future: f.asOf
+          ? sql<number>`coalesce(sum(case when ${t.date} > ${f.asOf} then (case ${t.type} when 'expense' then ${s.transactionSplits.amount} when 'refund' then -${s.transactionSplits.amount} else 0 end) else 0 end), 0)`
+          : sql<number>`0`,
       })
       .from(t)
       .innerJoin(s.transactionSplits, eq(s.transactionSplits.transactionId, t.id))
@@ -871,15 +890,18 @@ export async function pagedTransactionIds(
       `${r.merchant ?? ""} ${r.note ?? ""}`.toLocaleLowerCase("vi").includes(q),
     );
     let spending = 0;
+    let spendingAfterToday = 0;
     for (let i = 0; i < hits.length; i += 500) {
       const [row] = await spendingRows(hits.slice(i, i + 500).map((h) => h.id));
       spending += Number(row?.total ?? 0);
+      spendingAfterToday += Number(row?.future ?? 0);
     }
     return {
       ids: hits.slice(page.offset, page.offset + page.limit).map((h) => h.id),
       totalItems: hits.length,
       income: hits.filter((h) => h.type === "income").reduce((a, h) => a + h.amount, 0),
       spending,
+      spendingAfterToday,
       transferCount: hits.filter((h) => h.type === "transfer").length,
     };
   }
@@ -907,6 +929,7 @@ export async function pagedTransactionIds(
     totalItems: Number(totals[0]?.totalItems ?? 0),
     income: Number(totals[0]?.income ?? 0),
     spending: Number(spend[0]?.total ?? 0),
+    spendingAfterToday: Number(spend[0]?.future ?? 0),
     transferCount: Number(totals[0]?.transferCount ?? 0),
   };
 }

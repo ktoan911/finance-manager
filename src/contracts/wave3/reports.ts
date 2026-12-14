@@ -54,6 +54,12 @@ export interface ReportComparisonVM {
   excludedPeriods: { range: DateRangeVM; reason: string }[];
   /** Kỳ đang dở so với trung bình trọn kỳ. */
   partialPeriod: { daysElapsed: number; daysTotal: number } | null;
+  /**
+   * #31 (D28): đối chiếu với "Đã chi" ở Tổng quan/Giao dịch (Σ chi − Σ hoàn theo ngày giao dịch, cùng bộ
+   * lọc và cùng khoảng `current`). Chỉ có với `my_cost` khi hai số khác nhau; `difference` = `spending` −
+   * `current` (phần người khác chịu, hoàn tiền tính theo ngày mua gốc). `null`/vắng = trùng hoặc `wallet`.
+   */
+  spendingGap?: { spending: Yen; difference: Yen } | null;
 }
 
 export interface ReportRowVM {

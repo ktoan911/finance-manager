@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `payday_early` integer DEFAULT true NOT NULL;

@@ -50,6 +50,8 @@ export interface TemplateStateInput {
   computation: BudgetPeriodComputation;
   /** Quỹ đang dùng (chưa lưu trữ). */
   goals: readonly TemplateGoalInput[];
+  /** Đơn vị sổ cho thông điệp (#3/D28). */
+  currency?: PlanningBudgetState["currency"];
 }
 
 /** Trạng thái kỳ cho các phương pháp ngân sách (xem quy ước đầu file). */
@@ -74,6 +76,7 @@ export function templateState(input: TemplateStateInput): PlanningBudgetState {
       remaining: l.remaining,
     })),
     goals,
+    ...(input.currency ? { currency: input.currency } : {}),
   };
 }
 

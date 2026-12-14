@@ -67,7 +67,7 @@ export function bucketSegments(plan: AllocationPlanVM): BucketSegment[] {
       amount: b.amount,
     })),
     { key: "other" as const, label: "Định kỳ khác", amount: plan.otherCommitments },
-    { key: "leftover" as const, label: "Phần dư", amount: plan.leftover },
+    { key: "leftover" as const, label: "Chưa giao", amount: plan.leftover },
   ].filter((s) => s.amount > 0);
   const total = raw.reduce((s, x) => s + x.amount, 0);
   if (total <= 0) return [];
@@ -85,8 +85,67 @@ export function bucketSegments(plan: AllocationPlanVM): BucketSegment[] {
   return raw.map((s, i) => ({ ...s, pct: floors[i]! }));
 }
 
+export interface SavingsBreakdown {
+  /** Tổng để dành kỳ tới = nạp quỹ + tiết kiệm + chưa giao. */
+  total: number;
+  goals: number;
+  savings: number;
+  /** Phần dư chưa gán hạn mức hay quỹ (`leftover`), cũng nằm lại trong Chưa phân bổ. */
+  unassigned: number;
+}
+
+/**
+ * UX #12: một con số "để dành kỳ tới" thay cho "Tiết kiệm được", "Phần dư", xô tiết kiệm và dòng
+ * "Tiết kiệm (để lại Chưa phân bổ)" hiện cùng lúc. Chỉ cộng số của phương án, không tính số mới.
+ */
+export function savingsBreakdown(plan: AllocationPlanVM): SavingsBreakdown {
+  const goals = plan.goals.reduce((s, g) => s + g.proposed, 0);
+  const savings = Math.max(0, plan.savings);
+  const unassigned = Math.max(0, plan.leftover);
+  return { total: goals + savings + unassigned, goals, savings, unassigned };
+}
+
 /** "Thử lại sau 5 phút" / "Thử lại sau chưa đầy 1 phút". */
 export function retryAfterText(ms: number): string {
   const minutes = Math.ceil(ms / 60_000);
   return minutes <= 1 ? "Thử lại sau khoảng 1 phút." : `Thử lại sau khoảng ${minutes} phút.`;
+}
+
+export interface RatioRow {
+  key: "needs" | "wants" | "savings";
+  label: string;
+  /** Tỷ lệ mục tiêu của quy tắc 50/30/20. */
+  target: number;
+  /** Tỷ lệ thực tế của phương án (%). */
+  actual: number;
+  /** Lệch so với mục tiêu quá 0,5 điểm % (để làm nổi bật). */
+  off: boolean;
+}
+
+/** D25b §2: ba dòng nhu cầu · sở thích · tiết kiệm, mục tiêu 50/30/20 và thực tế. */
+export function ratioRows(plan: AllocationPlanVM): RatioRow[] {
+  const r = plan.ratios;
+  if (!r) return [];
+  const row = (key: RatioRow["key"], label: string, target: number, actual: number) => ({
+    key,
+    label,
+    target,
+    actual,
+    off: Math.abs(actual - target) > 0.5,
+  });
+  return [
+    row("needs", "Nhu cầu thiết yếu", 50, r.needsPct),
+    row("wants", "Sở thích", 30, r.wantsPct),
+    row(
+      "savings",
+      r.debtPct ? `Tiết kiệm / trả nợ (trả nợ ${pct(r.debtPct)})` : "Tiết kiệm / trả nợ",
+      20,
+      r.savingsPct,
+    ),
+  ];
+}
+
+/** Định dạng phần trăm 1 chữ số kiểu Việt: 52,3 %. */
+export function pct(n: number): string {
+  return `${n.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} %`;
 }

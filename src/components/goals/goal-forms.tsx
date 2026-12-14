@@ -55,7 +55,10 @@ export function GoalFormPanel({
   actions,
   onSaved,
   focusDate = false,
+  prefill,
 }: {
+  /** UX #14: điền sẵn từ thẻ của trợ lý (name, targetAmount, targetDate, note). */
+  prefill?: Record<string, string>;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   goal: GoalSummaryVM | null;
@@ -68,10 +71,12 @@ export function GoalFormPanel({
   const router = useRouter();
   const form = useActionForm();
   const ref = useRef<HTMLFormElement>(null);
-  const [name, setName] = useState(goal?.name ?? "");
-  const [target, setTarget] = useState(goal?.targetAmount ? String(goal.targetAmount) : "");
-  const [date, setDate] = useState<string>(goal?.targetDate ?? "");
-  const [note, setNote] = useState(goal?.note ?? "");
+  const [name, setName] = useState(prefill?.name ?? goal?.name ?? "");
+  const [target, setTarget] = useState(
+    prefill?.targetAmount ?? (goal?.targetAmount ? String(goal.targetAmount) : ""),
+  );
+  const [date, setDate] = useState<string>(prefill?.targetDate ?? goal?.targetDate ?? "");
+  const [note, setNote] = useState(prefill?.note ?? goal?.note ?? "");
   const [errors, setErrors] = useState<FieldErrors>({});
   const all = { ...form.fieldErrors, ...errors };
 
@@ -183,7 +188,10 @@ export function GoalMovementPanel({
   periods,
   categories,
   actions,
+  prefill,
 }: {
+  /** UX #14: điền sẵn từ thẻ của trợ lý (amount, reason, fromCategoryId). */
+  prefill?: Record<string, string>;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   kind: "hold" | "release";
@@ -197,9 +205,11 @@ export function GoalMovementPanel({
   const form = useActionForm();
   const ref = useRef<HTMLFormElement>(null);
   const [periodStart, setPeriodStart] = useState<string>(periods[0]?.start ?? "");
-  const [source, setSource] = useState("");
-  const [amount, setAmount] = useState("");
-  const [reason, setReason] = useState("");
+  const [source, setSource] = useState(prefill?.fromCategoryId ?? "");
+  const [amount, setAmount] = useState(
+    prefill?.amount && /^\d+$/.test(prefill.amount) ? prefill.amount : "",
+  );
+  const [reason, setReason] = useState(prefill?.reason ?? "");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [preview, setPreview] = useState<GoalMovementResult | null>(null);
   const [confirm, setConfirm] = useState(false);

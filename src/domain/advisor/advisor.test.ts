@@ -481,6 +481,7 @@ describe("buildAllocationPlan: danh mục có chi thật không về 0", () => {
       cat("fees", "flexible", 110, 1_000),
       cat("eat", "flexible", 33_000, 30_000),
       cat("unused", "flexible", 0, 300),
+      cat("never", "flexible", 0, 1_000),
     ],
     goals: [],
     liquidUnreserved: Y(1_000_000),
@@ -502,7 +503,11 @@ describe("buildAllocationPlan: danh mục có chi thật không về 0", () => {
       const p = buildAllocationPlan(input({ variant, desiredSavings: Y(50_000) }));
       expect(line(p, "fees").proposed).toBe(500);
       expect(line(p, "fees").cut).toBe(0);
-      expect(line(p, "unused").proposed).toBe(0);
+      // #27: hạn mức ¥300 chênh < 1 bước so với đề xuất ¥0 ⇒ giữ nguyên.
+      expect(line(p, "unused").proposed).toBe(300);
+      expect(line(p, "unused").unchanged).toBe(true);
+      // Không có chi nào ⇒ được đề xuất ¥0 (chênh ≥ 1 bước nên không giữ nguyên).
+      expect(line(p, "never").proposed).toBe(0);
       sumOk(p);
     }
     const vnd = buildAllocationPlan(
@@ -535,6 +540,209 @@ describe("buildAllocationPlan: danh mục có chi thật không về 0", () => {
     const p = buildAllocationPlan(input({ income: Y(85_000) }));
     expect(p.totalAllocated).toBeLessThanOrEqual(85_000);
     sumOk(p);
+  });
+});
+
+describe("D25b: #11 số đã chi, #27 thay đổi vụn, 50/30/20, khoản đặc biệt", () => {
+  const cat = (
+    id: string,
+    bucket: PlanCategoryInput["bucket"],
+    median: number,
+    currentLimit: number | null,
+    over: Partial<PlanCategoryInput> = {},
+  ): PlanCategoryInput => ({
+    id,
+    name: id,
+    bucket,
+    median: Y(median),
+    periods: 3,
+    volatilityPct: 0,
+    last: Y(median),
+    currentLimit: currentLimit === null ? null : Y(currentLimit),
+    commitment: Y(0),
+    ...over,
+  });
+  const CATS = [
+    cat("rent", "fixed", 85_000, 85_000),
+    cat("food", "essential", 40_000, 40_000),
+    cat("train", "essential", 8_000, 8_000),
+    cat("eat", "flexible", 33_000, 30_000),
+  ];
+  const input = (over: Partial<PlanInput> = {}): PlanInput => ({
+    variant: "rule_50_30_20",
+    currency: "JPY",
+    income: Y(300_000),
+    fullPeriods: 3,
+    otherCommitments: Y(0),
+    categories: CATS,
+    goals: [],
+    liquidUnreserved: Y(1_000_000),
+    ...over,
+  });
+  const line = (p: ReturnType<typeof buildAllocationPlan>, id: string) =>
+    p.categories.find((c) => c.categoryId === id)!;
+  const sumOk = (p: ReturnType<typeof buildAllocationPlan>) => {
+    const limits = p.categories.reduce((a, c) => a + c.proposed, 0);
+    const goals = p.goals.reduce((a, g) => a + g.proposed, 0);
+    expect(
+      limits + p.uncategorizedSpecial + goals + p.savings + p.otherCommitments + p.debtTotal,
+    ).toBe(p.totalAllocated);
+    expect(p.totalAllocated + p.leftover).toBe(p.income);
+    expect(p.leftover).toBeGreaterThanOrEqual(0);
+  };
+
+  it("#11: kỳ đang chạy không đề xuất thấp hơn số đã chi", () => {
+    for (const variant of ["rule_50_30_20", "balanced", "aggressive"] as const) {
+      const p = buildAllocationPlan(
+        input({
+          variant,
+          categories: [
+            ...CATS.slice(0, 3),
+            cat("eat", "flexible", 33_000, 30_000, { spentSoFar: Y(41_500) }),
+          ],
+        }),
+      );
+      expect(line(p, "eat").proposed).toBeGreaterThanOrEqual(41_500);
+      expect(line(p, "eat").spentSoFar).toBe(41_500);
+      expect(line(p, "eat").reason).toContain("đã chi");
+      sumOk(p);
+    }
+  });
+
+  it("#27: chênh dưới một bước so với hạn mức hiện tại ⇒ giữ nguyên (VND)", () => {
+    const p = buildAllocationPlan(
+      input({
+        variant: "balanced",
+        currency: "VND",
+        income: Y(30_000_000),
+        categories: [
+          cat("eat", "flexible", 5_350_000, 5_355_000),
+          cat("food", "essential", 4_000_000, 4_000_000),
+        ],
+      }),
+    );
+    expect(line(p, "eat").proposed).toBe(5_355_000);
+    expect(line(p, "eat").unchanged).toBe(true);
+    expect(line(p, "eat").deltaVsCurrent).toBe(0);
+    expect(line(p, "food").unchanged).toBe(true);
+    sumOk(p);
+  });
+
+  it("50/30/20: giữ 20 % trước, phần dư của nhu cầu + sở thích vào tiết kiệm", () => {
+    const p = buildAllocationPlan(input());
+    expect(p.desiredSavings).toBe(60_000);
+    expect(line(p, "rent").proposed).toBe(85_000);
+    expect(line(p, "eat").proposed).toBe(33_000);
+    expect(p.leftover).toBe(0);
+    expect(p.achievedSavings).toBe(300_000 - 85_000 - 40_000 - 8_000 - 33_000);
+    expect(p.ratios!.needsPct).toBe(44.3);
+    expect(p.ratios!.needsPct + p.ratios!.wantsPct + p.ratios!.savingsPct).toBeCloseTo(100, 0);
+    expect(p.notes[0]).toContain("Nhu cầu 44,3 %");
+    sumOk(p);
+  });
+
+  it("50/30/20: thiếu thì cắt sở thích, không bao giờ cắt nhu cầu", () => {
+    const p = buildAllocationPlan(input({ income: Y(200_000) }));
+    expect(line(p, "rent").proposed).toBe(85_000);
+    expect(line(p, "food").proposed).toBe(40_000);
+    expect(line(p, "train").proposed).toBe(8_000);
+    expect(line(p, "eat").proposed).toBe(200_000 - 40_000 - 133_000);
+    expect(p.achievedSavings).toBe(40_000);
+    sumOk(p);
+    const tight = buildAllocationPlan(input({ income: Y(150_000) }));
+    expect(line(tight, "food").proposed).toBe(40_000);
+    expect(line(tight, "eat").proposed).toBe(500); // tối thiểu một bước
+    expect(tight.feasible).toBe(false);
+    expect(tight.notes[0]).toContain("Nhu cầu vượt 50 %");
+    sumOk(tight);
+  });
+
+  it("khoản đặc biệt: lấy trước từ sở thích, rồi tiết kiệm (cảnh báo), không từ nhu cầu", () => {
+    const small = buildAllocationPlan(
+      input({
+        specialItems: [{ id: "s1", name: "Đám cưới", amount: Y(30_000), categoryId: null }],
+      }),
+    );
+    expect(small.specialItems[0]).toMatchObject({
+      amount: 30_000,
+      fromWants: 30_000,
+      fromSavings: 0,
+    });
+    expect(small.uncategorizedSpecial).toBe(30_000);
+    expect(line(small, "eat").proposed).toBe(33_000);
+    sumOk(small);
+
+    const big = buildAllocationPlan(
+      input({
+        specialItems: [
+          { id: "s1", name: "Sửa xe", amount: Y(100_000), categoryId: null },
+          { id: "s2", name: "Ăn mừng", amount: Y(20_000), categoryId: "eat" },
+        ],
+      }),
+    );
+    for (const id of ["rent", "food", "train"]) {
+      expect(line(big, id).proposed).toBe(line(buildAllocationPlan(input()), id).proposed);
+    }
+    expect(line(big, "eat").special).toBe(20_000);
+    expect(line(big, "eat").proposed).toBe(20_000 + 500);
+    const fromSavings = big.specialItems.reduce((a, x) => a + x.fromSavings, 0);
+    expect(fromSavings).toBeGreaterThan(0);
+    expect(big.notes.join(" ")).toContain("từ tiết kiệm");
+    sumOk(big);
+  });
+
+  const debt = (amount: number, overdue = false) => ({
+    id: `debt:l1:2026-12-10`,
+    loanId: "l1",
+    label: "Vay bạn A",
+    counterpartyName: "Bạn A",
+    date: "2026-12-10" as LocalDate,
+    amount: Y(amount),
+    overdue,
+  });
+
+  it("trả nợ: tính trước trong xô 20 %, phần còn lại cho tiết kiệm", () => {
+    const p = buildAllocationPlan(input({ debtRepayments: [debt(30_000)] }));
+    expect(p.debtTotal).toBe(30_000);
+    expect(p.desiredSavings).toBe(30_000); // 60.000 − 30.000
+    expect(line(p, "eat").proposed).toBe(33_000);
+    expect(p.achievedSavings).toBe(300_000 - 133_000 - 33_000 - 30_000);
+    expect(p.buckets.find((b) => b.bucket === "savings")!.amount).toBe(p.savings + 30_000);
+    expect(p.ratios!.debtPct).toBe(10);
+    expect(p.notes.join(" ")).toContain("tính trước trong xô 20 %");
+    sumOk(p);
+  });
+
+  it("trả nợ vượt 20 %: lấy tiếp từ sở thích, không từ nhu cầu", () => {
+    const p = buildAllocationPlan(input({ debtRepayments: [debt(150_000, true)] }));
+    for (const id of ["rent", "food", "train"])
+      expect(line(p, id).proposed).toBe(line(buildAllocationPlan(input()), id).proposed);
+    expect(line(p, "eat").proposed).toBe(300_000 - 133_000 - 150_000);
+    expect(p.achievedSavings).toBe(0);
+    expect(p.debtRepayments[0]!.overdue).toBe(true);
+    expect(p.notes.join(" ")).toContain("vượt xô 20 %");
+    sumOk(p);
+  });
+
+  it("biến thể khác: trả nợ trừ khỏi thu nhập như khoản cam kết", () => {
+    const p = buildAllocationPlan(input({ variant: "balanced", debtRepayments: [debt(20_000)] }));
+    expect(p.totalAllocated).toBeLessThanOrEqual(300_000);
+    expect(p.notes.join(" ")).toContain("trừ khỏi thu nhập");
+    sumOk(p);
+  });
+
+  it("các biến thể cũ vẫn chạy, tổng khớp với khoản đặc biệt", () => {
+    for (const variant of ["balanced", "aggressive", "target"] as const) {
+      const p = buildAllocationPlan(
+        input({
+          variant,
+          desiredSavings: Y(50_000),
+          specialItems: [{ id: "s1", name: "Quà", amount: Y(10_000), categoryId: "eat" }],
+        }),
+      );
+      expect(line(p, "eat").special).toBe(10_000);
+      sumOk(p);
+    }
   });
 });
 

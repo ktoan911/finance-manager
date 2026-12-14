@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { ChartFrame } from "@/components/charts/chart-frame";
 import { Notice } from "@/components/states/notice";
 import { buildBalanceRows } from "@/lib/ui/balance-series";
-import { fmtDate, fmtRange, shortfallText } from "@/lib/ui/format";
+import { fmtDate, fmtRange, paydayShiftNote, shortfallText } from "@/lib/ui/format";
 import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { cn } from "@/lib/utils";
 import {
@@ -110,6 +110,7 @@ export function ForecastTab({
       );
       if (card) return { href: cardHref(card.card.id, card.statementKey) };
     }
+    if (c.source === "loan") return { href: "/vay-no" };
     if (c.plannedItemId) {
       const p = vm.plannedItems.find((x) => x.id === c.plannedItemId);
       if (p) return { onClick: () => onOpenPlanned(p) };
@@ -323,7 +324,8 @@ export function ForecastTab({
                 {money.format(vm.availableUntilPayday)}
               </dd>
               <dd className="num type-caption text-muted-foreground">
-                Trước ngày lương {fmtDate(vm.nextPayday, today)} ·{" "}
+                Trước ngày lương {fmtDate(vm.nextPayday, today)}
+              {paydayShiftNote(vm.paydayShiftedFrom, today)} ·{" "}
                 <a href="#cau-thanh" className={linkClass}>
                   Xem cách tính
                 </a>

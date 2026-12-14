@@ -9,10 +9,12 @@ import {
   AssistantProvider,
   type AssistantActions,
 } from "@/components/assistant/assistant-panel";
+import { AdvisorUndoProvider, type UndoAdvisorAction } from "@/components/advisor/auto-actions";
 import { AddTransactionFab } from "./add-transaction-button";
 import { AppSidebar } from "./app-sidebar";
 import { MobileNav } from "./mobile-nav";
 import { PwaShortcutLauncher } from "./pwa-shortcut-launcher";
+import { useAiPrefill } from "@/hooks/use-ai-prefill";
 import { QuickAddProvider, useQuickAdd } from "./quick-add-context";
 import { SkipLink } from "./skip-link";
 
@@ -22,9 +24,20 @@ function QuickAddSheet(props: {
   categories: CategoryRef[];
   actions: TransactionActions;
 }) {
-  const { open, setOpen } = useQuickAdd();
-  return <TransactionSheet open={open} onOpenChange={setOpen} {...props} />;
+  const { open, setOpen, prefill, openQuickAdd } = useQuickAdd();
+  // UX #14: thẻ "Mở form điền sẵn" của trợ lý → mở ngăn thêm giao dịch/chuyển tiền đã điền sẵn.
+  useAiPrefill(AI_QUICK_ADD_FORMS, (p) =>
+    openQuickAdd({
+      ...p,
+      ...(p.form === "transfer"
+        ? { type: "transfer", accountId: p.fromAccountId ?? p.accountId }
+        : {}),
+    }),
+  );
+  return <TransactionSheet open={open} onOpenChange={setOpen} prefill={prefill} {...props} />;
 }
+
+const AI_QUICK_ADD_FORMS = ["transaction", "transfer"] as const;
 
 /**
  * Vỏ ứng dụng: sidebar desktop, thanh dưới + nút "Thêm giao dịch" trên mobile, ngăn nhập nhanh.
@@ -38,6 +51,7 @@ export function AppShell({
   categories,
   actions,
   assistant,
+  undoAdvisorAction,
 }: {
   children: React.ReactNode;
   today: LocalDate;
@@ -45,43 +59,47 @@ export function AppShell({
   categories: CategoryRef[];
   actions: TransactionActions;
   assistant: AssistantActions;
+  /** D25b §4: hoàn tác việc AI tự làm (toast sau khi ghi giao dịch). */
+  undoAdvisorAction?: UndoAdvisorAction;
 }) {
   return (
-    <AssistantProvider actions={assistant}>
-      <QuickAddProvider>
-        <AssistantInertFrame>
-          <SkipLink />
-          {/*
+    <AdvisorUndoProvider undo={undoAdvisorAction}>
+      <AssistantProvider actions={assistant}>
+        <QuickAddProvider>
+          <AssistantInertFrame>
+            <SkipLink />
+            {/*
         UI-3/D26: dưới 1024 px khung là một cột cao đúng màn hình; chỉ vùng nội dung cuộn, thanh
         dưới nằm trong luồng ở đáy. Nút tròn "Thêm giao dịch" nổi phía trên thanh, nên nội dung có
         đệm đáy 6 rem để phần cuối trang cuộn lên trên nút. Từ 1024 px cuộn cả trang, có sidebar.
       */}
-          <div className="flex h-dvh flex-col lg:h-auto lg:min-h-dvh lg:flex-row">
-            <AppSidebar />
-            <div
-              data-scroll-root
-              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto scroll-pt-4 scroll-pb-24 lg:overflow-visible lg:scroll-pb-4"
-            >
-              <main
-                id="noi-dung"
-                tabIndex={-1}
-                className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-4 pb-24 outline-none md:px-6 lg:pt-8 lg:pb-12 desk:px-8"
+            <div className="flex h-dvh flex-col lg:h-auto lg:min-h-dvh lg:flex-row">
+              <AppSidebar />
+              <div
+                data-scroll-root
+                className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto scroll-pt-4 scroll-pb-24 lg:overflow-visible lg:scroll-pb-4"
               >
-                {children}
-              </main>
+                <main
+                  id="noi-dung"
+                  tabIndex={-1}
+                  className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-4 pb-24 outline-none md:px-6 lg:pt-8 lg:pb-12 desk:px-8"
+                >
+                  {children}
+                </main>
+              </div>
+              <AddTransactionFab />
+              <MobileNav />
             </div>
-            <AddTransactionFab />
-            <MobileNav />
-          </div>
-        </AssistantInertFrame>
-        <QuickAddSheet
-          today={today}
-          accounts={accounts}
-          categories={categories}
-          actions={actions}
-        />
-        <PwaShortcutLauncher />
-      </QuickAddProvider>
-    </AssistantProvider>
+          </AssistantInertFrame>
+          <QuickAddSheet
+            today={today}
+            accounts={accounts}
+            categories={categories}
+            actions={actions}
+          />
+          <PwaShortcutLauncher />
+        </QuickAddProvider>
+      </AssistantProvider>
+    </AdvisorUndoProvider>
   );
 }

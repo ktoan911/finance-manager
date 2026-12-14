@@ -56,6 +56,7 @@ import {
   type DateRange,
   type LocalDate,
 } from "@/domain/dates";
+import { negativeBalanceWarnings } from "@/domain/cashflow";
 import { sumYen, yen, type Yen } from "@/domain/money";
 import type {
   AccountRow,
@@ -699,6 +700,7 @@ export function fixtureOverviewVM(fx: Fixture, time?: TimeFilter): OverviewVM {
       lowestProjected: cashflow.lowestPoint,
     },
     shortfall: cashflow.shortfall,
+    accountWarnings: fixtureAccountsVM(fx).warnings,
     spending: {
       range: toDateRangeVM(filter.elapsed, yearOf(fx.today)),
       thisPeriod: compare(totalSpent(spentNow), totalSpent(spentPrev)),
@@ -892,6 +894,7 @@ export function fixtureAccountsVM(fx: Fixture): AccountsVM {
   return {
     asOf: fx.today,
     accounts,
+    warnings: negativeBalanceWarnings(accounts, "JPY"),
     totals: {
       liquid: sumYen(active.filter((a) => a.includeInCashflow).map((a) => a.balance)),
       creditCardDebt: sumYen(
@@ -1057,6 +1060,7 @@ export function fixtureSettingsVM(
       budgetMode: fx.settings.budgetMode,
       reserveAmount: yen(fx.settings.reserveAmount),
       forecastExtraDays: fx.settings.forecastExtraDays,
+      paydayEarly: fx.settings.paydayEarly,
       currency: fx.settings.currency,
       onboardingCompleted: fx.settings.onboardingCompleted,
     },

@@ -1,12 +1,13 @@
 import {
   ChartColumn,
   ChartNoAxesCombined,
+  HandCoins,
+  Handshake,
   House,
   Layers,
   PiggyBank,
   ListOrdered,
   Settings,
-  Sparkles,
   Target,
   WalletCards,
   type LucideIcon,
@@ -20,7 +21,6 @@ export interface NavItem {
   soon?: boolean;
 }
 
-const ASSISTANT: NavItem = { href: "/tro-ly", label: "Trợ lý AI", icon: Sparkles };
 const HOME: NavItem = { href: "/", label: "Trang chủ", icon: House };
 const TRANSACTIONS: NavItem = { href: "/giao-dich", label: "Giao dịch", icon: ListOrdered };
 const BUDGET: NavItem = { href: "/ngan-sach", label: "Ngân sách", icon: Layers };
@@ -30,11 +30,11 @@ const SAVINGS: NavItem = { href: "/tiet-kiem", label: "Tiết kiệm", icon: Pig
 const REPORTS: NavItem = { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn };
 
 /**
- * Điều hướng chính (D26: AI làm trung tâm): "Trợ lý AI" lên đầu, "Trang chủ" là trung tâm AI.
+ * Điều hướng chính (D26). Trợ lý không còn là một mục nav (UX #18): lối vào là nút "Hỏi Sổ Tiền"
+ * đầu sidebar, nút giữa thanh dưới và ô hỏi trang chủ; trang `/tro-ly` mở từ nút ⤢ trong panel.
  * D31: "Tổng quan" đã gộp vào Trang chủ, Dòng tiền, Ngân sách và Báo cáo (`/tong-quan` → `/`).
  */
 export const PRIMARY_NAV: readonly NavItem[] = [
-  ASSISTANT,
   HOME,
   TRANSACTIONS,
   BUDGET,
@@ -47,6 +47,10 @@ export const PRIMARY_NAV: readonly NavItem[] = [
 /** Nhóm quản lý dưới đường phân cách. */
 export const MANAGE_NAV: readonly NavItem[] = [
   { href: "/tai-khoan", label: "Tài khoản", icon: WalletCards },
+  // UX #29: Chi hộ và chia tiền trước đây chỉ vào được qua một giao dịch.
+  { href: "/nguoi", label: "Chi hộ", icon: HandCoins },
+  // D27 (spec 2026-12-15 §5): Vay & nợ ngay sau "Chi hộ".
+  { href: "/vay-no", label: "Vay & nợ", icon: Handshake },
   { href: "/cai-dat", label: "Cài đặt", icon: Settings },
 ];
 
@@ -57,7 +61,6 @@ export const MANAGE_NAV: readonly NavItem[] = [
 export const BOTTOM_NAV_START: readonly NavItem[] = [HOME, TRANSACTIONS];
 export const BOTTOM_NAV_END: readonly NavItem[] = [BUDGET];
 export const MORE_NAV: readonly NavItem[] = [
-  ASSISTANT,
   CASHFLOW,
   GOALS,
   SAVINGS,

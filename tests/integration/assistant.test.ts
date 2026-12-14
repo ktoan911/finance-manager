@@ -1,5 +1,5 @@
 /**
- * D24: trợ lý AI chạy với query/action thật trên DB đã migrate + fixture; Groq được thay bằng
+ * D24: trợ lý AI chạy với query/action thật trên DB đã migrate + fixture; Workers AI được thay bằng
  * kịch bản cố định. Kiểm: cổng chủ sở hữu, công cụ đọc, đề xuất (không ghi), xác nhận (ghi qua
  * action có sẵn, idempotent), sửa giao dịch, hạn mức ngân sách, lỗi đối số được trả lại cho AI.
  */
@@ -9,21 +9,20 @@ import { buildFixture, FX } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { createTestDb, type TestDb } from "../support/test-db";
 import type * as CloudflareModule from "@/server/ai/cloudflare";
-import type * as GroqModule from "@/server/ai/groq";
+import type * as ChatModule from "@/server/ai/chat";
 
-type ChatCompletionFn = GroqModule.ChatCompletionFn;
-type ChatCompletionRequest = GroqModule.ChatCompletionRequest;
-type ChatCompletionResult = GroqModule.ChatCompletionResult;
+type ChatCompletionFn = ChatModule.ChatCompletionFn;
+type ChatCompletionRequest = ChatModule.ChatCompletionRequest;
+type ChatCompletionResult = ChatModule.ChatCompletionResult;
 
 const state = vi.hoisted(() => ({
   db: null as unknown as Db,
   authorized: true,
   getDbCalls: 0,
-  groqKey: "test-groq-key" as string | undefined,
+  aiEnabled: true,
   script: [] as (ChatCompletionResult | Error)[],
   budget: 6_000,
   requests: [] as ChatCompletionRequest[],
-  cloudflare: false,
   created: [] as { provider: string; options: Record<string, unknown> }[],
 }));
 
@@ -36,34 +35,15 @@ vi.mock("@/db/client", () => ({
 }));
 vi.mock("@/server/env", () => ({
   getServerEnv: () => ({
-    GROQ_API_KEY: state.groqKey,
-    GROQ_MODEL: "test-model",
-    GROQ_INPUT_TOKEN_BUDGET: state.budget,
-    GROQ_MAX_COMPLETION_TOKENS: 900,
-    GROQ_MAX_WAIT_SECONDS: 0,
-    GROQ_REASONING_EFFORT: "low",
-    ...(state.cloudflare
+    AI_INPUT_TOKEN_BUDGET: state.budget,
+    AI_MAX_COMPLETION_TOKENS: 900,
+    AI_MAX_WAIT_SECONDS: 0,
+    AI_REASONING_EFFORT: "low",
+    ...(state.aiEnabled
       ? { CLOUDFLARE_ACCOUNT_ID: "acc-test", CLOUDFLARE_AI_API_TOKEN: "cf-token" }
       : {}),
   }),
 }));
-vi.mock("@/server/ai/groq", async (importOriginal) => {
-  const actual = await importOriginal<typeof GroqModule>();
-  const chat: ChatCompletionFn = async (request) => {
-    state.requests.push(structuredClone(request));
-    const next = state.script.shift();
-    if (!next) throw new Error("kịch bản Groq đã hết");
-    if (next instanceof Error) throw next;
-    return next;
-  };
-  return {
-    ...actual,
-    createGroqChat: vi.fn((options: Record<string, unknown>) => {
-      state.created.push({ provider: "groq", options });
-      return chat;
-    }),
-  };
-});
 vi.mock("@/server/ai/cloudflare", async (importOriginal) => {
   const actual = await importOriginal<typeof CloudflareModule>();
   const chat: ChatCompletionFn = async (request) => {
@@ -101,7 +81,7 @@ import { askAssistant, executeAssistantProposal } from "@/server/actions/assista
 import { planAllocation } from "@/server/actions/advisor";
 import { getSpendingAssessment } from "@/server/queries/advisor";
 import { ALL_TOOLS } from "@/server/ai/assistant";
-import { AiProviderError, GroqError } from "@/server/ai/groq";
+import { AiProviderError } from "@/server/ai/chat";
 import { estimateRequestTokens } from "@/server/ai/token-budget";
 import { getBudgetPeriod } from "@/server/queries/budget";
 import { listTransactions, getTransaction } from "@/server/queries/transactions";
@@ -143,11 +123,10 @@ beforeEach(async () => {
   state.db = t.db;
   state.authorized = true;
   state.getDbCalls = 0;
-  state.groqKey = "test-groq-key";
+  state.aiEnabled = true;
   state.script = [];
   state.requests = [];
   state.budget = 6_000;
-  state.cloudflare = false;
   state.created = [];
   await insertFixture(t.db, buildFixture(TODAY));
 });
@@ -157,7 +136,7 @@ const ask = (content: string, image?: string) =>
   askAssistant({ messages: [{ role: "user", content }], ...(image ? { image } : {}) });
 
 describe("D24: cổng và cấu hình", () => {
-  it("chưa đăng nhập → UNAUTHORIZED, không đọc DB, không gọi Groq", async () => {
+  it("chưa đăng nhập → UNAUTHORIZED, không đọc DB, không gọi AI", async () => {
     state.authorized = false;
     expect(await ask("chào")).toMatchObject({ ok: false, error: { code: "UNAUTHORIZED" } });
     expect(
@@ -171,8 +150,8 @@ describe("D24: cổng và cấu hình", () => {
     expect(state.requests).toHaveLength(0);
   });
 
-  it("thiếu GROQ_API_KEY → NOT_IMPLEMENTED", async () => {
-    state.groqKey = undefined;
+  it("thiếu biến Cloudflare → NOT_IMPLEMENTED", async () => {
+    state.aiEnabled = false;
     expect(await ask("chào")).toMatchObject({ ok: false, error: { code: "NOT_IMPLEMENTED" } });
   });
 
@@ -298,8 +277,13 @@ describe("D24: hỏi đáp dùng dữ liệu thật", () => {
       [FX.categories.shopping, 354],
     ]);
     expect(input.splits[1]?.note).toBe("Nước rửa chén");
+    // UX #15: thẻ giao dịch kèm lựa chọn để sửa trước khi xác nhận (chỉ danh mục chi, tài khoản đang dùng).
+    expect(proposal!.edit?.kind).toBe("transaction");
+    expect(proposal!.edit?.categories.map((c) => c.name)).toContain("Mua sắm");
+    expect(proposal!.edit?.categories.map((c) => c.name)).not.toContain("Thu nhập");
+    expect(proposal!.edit?.accounts.map((a) => a.id)).toContain(FX.accounts.cash);
     expect(res.data.message).toContain("tổng đã trả ¥5.117");
-    expect(res.data.message).toContain("• Siêu thị: ¥4.763");
+    expect(res.data.message).not.toContain("• Siêu thị");
     expect(res.data.message).toContain("bấm Xác nhận");
     expect(res.data.message).not.toContain("Giả định");
 
@@ -408,8 +392,8 @@ describe("D24: đề xuất chỉ ghi khi xác nhận", () => {
     expect(proposal?.input).not.toHaveProperty("idempotencyKey");
     // D24a: vòng chỉ có propose_* thành công → trả lời theo mẫu, không gọi model thêm.
     expect(state.requests).toHaveLength(1);
-    expect(res.data.message).toContain("Mình đã chuẩn bị đề xuất:");
-    expect(res.data.message).toContain(`• ${proposal!.title}`);
+    expect(res.data.message).toContain("Mình đã chuẩn bị đề xuất bên dưới");
+    expect(res.data.message).not.toContain(proposal!.title);
     expect(res.data.message).toContain("bấm Xác nhận");
 
     const before = await listTransactions({ q: "Lawson Shibuya" });
@@ -468,7 +452,7 @@ describe("D24: đề xuất chỉ ghi khi xác nhận", () => {
     expect(res.data.proposals).toHaveLength(1);
     // Vòng có lỗi → gọi model tiếp; vòng sau chỉ có propose_* thành công → trả lời theo mẫu.
     expect(state.requests).toHaveLength(2);
-    expect(res.data.message).toContain(`• ${res.data.proposals[0]!.title}`);
+    expect(res.data.message).toContain("đề xuất bên dưới");
     expect(toolResult(state.requests[1], "bad1")).toMatchObject({
       error: expect.stringContaining("accountId"),
     });
@@ -578,13 +562,16 @@ describe("D24a: ngân sách token và lỗi kích thước", () => {
       content: `tin ${i} ` + "y".repeat(3_000),
     }));
     const messages = [...history, { role: "user" as const, content: "Hỏi tiếp" }];
-    state.script = [new GroqError("Groq trả lỗi 413", 413), textTurn("Ok")];
+    state.script = [new AiProviderError("Workers AI trả lỗi 413", 413), textTurn("Ok")];
     expect((await askAssistant({ messages })).ok).toBe(true);
     expect(state.requests).toHaveLength(2);
     expect(state.requests[1]!.messages.length).toBeLessThan(state.requests[0]!.messages.length);
 
     state.requests = [];
-    state.script = [new GroqError("Groq trả lỗi 413", 413), new GroqError("Groq trả lỗi 413", 413)];
+    state.script = [
+      new AiProviderError("Workers AI trả lỗi 413", 413),
+      new AiProviderError("Workers AI trả lỗi 413", 413),
+    ];
     const res = await askAssistant({ messages });
     expect(res).toMatchObject({
       ok: false,
@@ -592,7 +579,7 @@ describe("D24a: ngân sách token và lỗi kích thước", () => {
     });
   });
 
-  it("vượt ngân sách dù đã cắt hết → báo lỗi thân thiện, không gọi Groq", async () => {
+  it("vượt ngân sách dù đã cắt hết → báo lỗi thân thiện, không gọi AI", async () => {
     state.budget = 2_000;
     const res = await ask("Hỏi " + "z".repeat(5_900));
     expect(res).toMatchObject({
@@ -603,7 +590,7 @@ describe("D24a: ngân sách token và lỗi kích thước", () => {
   });
 
   it("429 không chờ được nữa → thông báo có thời gian chờ", async () => {
-    state.script = [new GroqError("Groq trả lỗi 429", 429, 45)];
+    state.script = [new AiProviderError("Workers AI trả lỗi 429", 429, 45)];
     const res = await ask("chào");
     expect(res).toMatchObject({
       ok: false,
@@ -677,8 +664,8 @@ describe("D24a: bỏ vòng chốt thừa", () => {
     expect(state.requests).toHaveLength(1);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.data.message).toContain("Mình đã chuẩn bị 2 đề xuất:");
-    for (const p of res.data.proposals) expect(res.data.message).toContain(`• ${p.title}`);
+    expect(res.data.message).toContain("Mình đã chuẩn bị 2 đề xuất bên dưới");
+    for (const p of res.data.proposals) expect(res.data.message).not.toContain(p.title);
   });
 });
 
@@ -690,6 +677,12 @@ describe("D24a đợt 3: tư vấn phân bổ bằng bộ tính tất định (D
     ];
     const res = await ask("Muốn tiết kiệm thêm ¥30.000/tháng thì cắt gì?");
     expect(res.ok).toBe(true);
+    // UX #10: model không gọi apply_plan nhưng câu trả lời vẫn có thẻ áp dụng đúng phương án đó.
+    const applyCard = res.ok
+      ? res.data.proposals.find((p) => p.kind === "applyAllocationPlan")
+      : null;
+    expect(applyCard?.input).toMatchObject({ variant: "target", desiredSavings: 30_000 });
+    expect(state.requests).toHaveLength(2);
     const raw = state.requests[1]!.messages.find(
       (m) => m.role === "tool" && m.tool_call_id === "c1",
     );
@@ -781,13 +774,13 @@ describe("D24a đợt 3: tư vấn phân bổ bằng bộ tính tất định (D
     expect(state.requests).toHaveLength(1);
     const [proposal] = res.data.proposals;
     expect(proposal).toMatchObject({ kind: "applyAllocationPlan" });
-    expect(proposal!.title).toContain("Áp dụng phương án Cân bằng");
+    expect(proposal!.title).toContain("Áp dụng phương án 50/30/20");
     expect(proposal!.details[0]).toMatch(/^Thu nhập ¥/);
     expect(proposal!.details.some((d) => d.includes(" → "))).toBe(true);
-    const direct = await planAllocation({ variant: "balanced" });
+    const direct = await planAllocation({ variant: "rule_50_30_20" });
     if (!direct.ok) throw new Error("plan failed");
     expect(proposal!.input).toMatchObject({
-      variant: "balanced",
+      variant: "rule_50_30_20",
       targetPeriodStart: direct.data.plan.targetPeriod.start,
       planHash: direct.data.plan.planHash,
       moneyEpoch: 0,
@@ -810,7 +803,8 @@ describe("D24a đợt 3: tư vấn phân bổ bằng bộ tính tất định (D
       idempotencyKey: crypto.randomUUID(),
     });
     expect(done).toMatchObject({ ok: true, data: { href: "/ngan-sach" } });
-    const budget = await getBudgetPeriod({});
+    // D25b #11: kỳ đang chạy đã qua quá nửa ⇒ phương án nhắm kỳ kế.
+    const budget = await getBudgetPeriod({ anchor: direct.data.plan.targetPeriod.start });
     for (const line of direct.data.plan.categories) {
       expect(budget.lines.find((l) => l.category.id === line.category.id)?.base).toBe(
         line.proposed,
@@ -832,8 +826,7 @@ describe("D24a đợt 3: tư vấn phân bổ bằng bộ tính tất định (D
 });
 
 describe("D24b: nhà cung cấp AI", () => {
-  it("đủ biến Cloudflare → dùng Workers AI (ưu tiên hơn Groq), cùng cấu hình chung", async () => {
-    state.cloudflare = true;
+  it("đủ biến Cloudflare → dùng Workers AI với cấu hình chung AI_*", async () => {
     state.script = [textTurn("Chào bạn")];
     expect(await ask("chào")).toMatchObject({ ok: true, data: { message: "Chào bạn" } });
     expect(state.created.map((c) => c.provider)).toEqual(["cloudflare"]);
@@ -846,14 +839,7 @@ describe("D24b: nhà cung cấp AI", () => {
     });
   });
 
-  it("không có Cloudflare → Groq như cũ", async () => {
-    state.script = [textTurn("Chào")];
-    await ask("chào");
-    expect(state.created.map((c) => c.provider)).toEqual(["groq"]);
-  });
-
   it("hết 10.000 neurons trong ngày (3036) → báo hết lượt, reset 9:00 giờ Tokyo", async () => {
-    state.cloudflare = true;
     state.script = [
       new AiProviderError("Workers AI trả lỗi 429 (3036)", 429, null, {
         provider: "cloudflare",
@@ -871,9 +857,429 @@ describe("D24b: nhà cung cấp AI", () => {
   });
 
   it("chưa cấu hình nhà cung cấp nào → thông báo trung lập, không nhắc Groq", async () => {
-    state.groqKey = undefined;
+    state.aiEnabled = false;
     const res = await ask("chào");
     expect(res).toMatchObject({ ok: false, error: { code: "NOT_IMPLEMENTED" } });
     expect(!res.ok && res.error.message).not.toMatch(/groq/i);
+  });
+});
+
+describe("UX #14: parity, các thao tác ghi mới đi qua đề xuất kèm Xác nhận", () => {
+  async function proposeOne(toolName: string, args: Record<string, unknown>) {
+    state.requests = [];
+    state.script = [toolTurn(call("w1", toolName, args)), textTurn("Lỗi rồi.")];
+    const res = await ask("làm giúp");
+    if (!res.ok) throw new Error(res.error.message);
+    return { res: res.data, toolResult: toolResult(state.requests[1], "w1") };
+  }
+  async function confirm(proposal: { kind: string; input: Record<string, unknown> }) {
+    return executeAssistantProposal({
+      kind: proposal.kind as never,
+      input: proposal.input,
+      idempotencyKey: crypto.randomUUID(),
+    });
+  }
+
+  it("ngân sách: điều chỉnh hạn mức và đảo khoản phân bổ", async () => {
+    const { res } = await proposeOne("propose_budget", {
+      action: "adjust",
+      categoryId: FX.categories.dining,
+      amount: 2_000,
+      reason: "Tiệc sinh nhật",
+    });
+    const [adjust] = res.proposals;
+    expect(adjust).toMatchObject({ kind: "adjustBudget" });
+    expect(adjust!.title).toContain("+¥2.000");
+    const before = (await getBudgetPeriod({})).lines.find(
+      (l) => l.category.id === FX.categories.dining,
+    )!;
+    expect((await confirm(adjust!)).ok).toBe(true);
+    const after = (await getBudgetPeriod({})).lines.find(
+      (l) => l.category.id === FX.categories.dining,
+    )!;
+    expect(after.adjustedLimit).toBe(before.adjustedLimit + 2_000);
+
+    // get_budget trả id khoản còn đảo được; đảo khoản chuyển hạn mức có sẵn trong fixture.
+    state.script = [toolTurn(call("r1", "get_budget", {})), textTurn("…")];
+    await ask("xem ngân sách");
+    const budget = toolResult(state.requests.at(-1), "r1") as { movements: { id: string }[] };
+    expect(budget.movements.map((m) => m.id)).toContain(FX.movements.transferA);
+    const { res: rev } = await proposeOne("propose_budget", {
+      action: "reverse",
+      id: FX.movements.transferA,
+      reason: "Ghi nhầm",
+    });
+    expect(rev.proposals[0]).toMatchObject({ kind: "reverseMovement" });
+    expect((await confirm(rev.proposals[0]!)).ok).toBe(true);
+  });
+
+  it("chốt kỳ chưa được (kỳ chưa kết thúc) → lỗi trả lại cho model, không có thẻ", async () => {
+    const { res, toolResult: r } = await proposeOne("propose_budget", { action: "close" });
+    expect(res.proposals).toHaveLength(0);
+    expect(r).toMatchObject({ error: expect.stringContaining("Chưa chốt được kỳ") });
+  });
+
+  it("kế hoạch dòng tiền: thêm khoản dự kiến chi", async () => {
+    const { res } = await proposeOne("propose_plan_item", {
+      action: "create",
+      date: "2026-12-20",
+      direction: "out",
+      amount: 15_000,
+      accountId: FX.accounts.bank,
+      label: "Quà Giáng sinh",
+    });
+    expect(res.proposals[0]).toMatchObject({ kind: "createPlannedItem" });
+    expect((await confirm(res.proposals[0]!)).ok).toBe(true);
+    state.script = [toolTurn(call("r1", "get_cashflow", {})), textTurn("…")];
+    await ask("dòng tiền");
+    const cash = toolResult(state.requests.at(-1), "r1") as {
+      upcoming: { id: string; label: string }[];
+    };
+    const item = cash.upcoming.find((u) => u.label === "Quà Giáng sinh");
+    expect(item?.id).toBeTruthy();
+    const { res: cancel } = await proposeOne("propose_plan_item", {
+      action: "cancel",
+      id: item!.id,
+    });
+    expect(cancel.proposals[0]!.title).toContain("Quà Giáng sinh");
+    expect((await confirm(cancel.proposals[0]!)).ok).toBe(true);
+  });
+
+  it("chia tiền: chia đều bữa ăn với một người mới, phần lẻ vào phần của bạn", async () => {
+    const list = await listTransactions({ type: "expense", pageSize: 200 });
+    const meal =
+      list.items.find((t) => t.splits.length === 1 && t.amount % 2 === 1) ??
+      list.items.find((t) => t.splits.length === 1)!;
+    const { res } = await proposeOne("propose_share", {
+      transactionId: meal.id,
+      people: [{ name: "An" }],
+    });
+    const [share] = res.proposals;
+    expect(share).toMatchObject({ kind: "upsertCostShare" });
+    const input = share!.input as { myShare: number; participants: { amount: number }[] };
+    expect(input.myShare + input.participants[0]!.amount).toBe(meal.amount);
+    expect(input.myShare - input.participants[0]!.amount).toBeLessThanOrEqual(1);
+    expect(share!.details.join("\n")).toContain("An (người mới)");
+    expect((await confirm(share!)).ok).toBe(true);
+  });
+
+  it("cài đặt và quỹ: đổi dự phòng, lưu trữ quỹ", async () => {
+    const { res } = await proposeOne("propose_settings", { reserveAmount: 50_000 });
+    expect(res.proposals[0]).toMatchObject({
+      kind: "updateSettings",
+      input: { reserveAmount: 50_000 },
+    });
+    expect((await confirm(res.proposals[0]!)).ok).toBe(true);
+    const { res: archive } = await proposeOne("propose_goal", {
+      action: "archive",
+      id: FX.goals.travel,
+    });
+    expect(archive.proposals[0]).toMatchObject({ kind: "archiveGoal" });
+    expect((await confirm(archive.proposals[0]!)).ok).toBe(true);
+  });
+
+  it("sửa giao dịch chuyển giữ nguyên phí và kiểm phiên bản", async () => {
+    const list = await listTransactions({ type: "transfer", pageSize: 200 });
+    const transfer = list.items.find((t) => t.toAccount && !t.inClosedPeriod)!;
+    const { res } = await proposeOne("propose_transfer", {
+      action: "update",
+      id: transfer.id,
+      amount: transfer.amount + 1_000,
+    });
+    expect(res.proposals[0]).toMatchObject({
+      kind: "updateTransfer",
+      input: { id: transfer.id, expectedUpdatedAt: transfer.updatedAt },
+    });
+    expect((await confirm(res.proposals[0]!)).ok).toBe(true);
+    expect((await getTransaction(transfer.id))?.amount).toBe(transfer.amount + 1_000);
+  });
+
+  it("thao tác chưa có công cụ → thẻ Mở form điền sẵn, không gọi model thêm", async () => {
+    state.requests = [];
+    state.script = [
+      toolTurn(
+        call("f1", "open_form", {
+          form: "reconcile",
+          prefill: { accountId: FX.accounts.bank, statementBalance: 651_590 },
+        }),
+      ),
+    ];
+    const res = await ask("số dư ngân hàng hôm nay ¥651.590, đối soát giúp");
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(state.requests).toHaveLength(1);
+    expect(res.data.proposals).toHaveLength(0);
+    expect(res.data.forms).toEqual([
+      expect.objectContaining({
+        title: "Mở Đối soát số dư",
+        href: `/tai-khoan/${FX.accounts.bank}/doi-soat?ai=1&form=reconcile&statementBalance=651590`,
+      }),
+    ]);
+    // Phần (4): đường dẫn cho các hộp thoại chính, mã ngắn đổi sang id thật cho trình duyệt.
+    const list = await listTransactions({ type: "expense", pageSize: 200 });
+    const tx = list.items[0]!;
+    const links: URL[] = [];
+    for (const [i, args] of [
+      { form: "transaction", prefill: { amount: 1200, accountId: "a1", categoryId: "Ăn ngoài" } },
+      { form: "transaction_edit", prefill: { id: tx.id, amount: tx.amount + 100 } },
+      { form: "share", prefill: { transactionId: tx.id, kind: "split" } },
+      { form: "recurring", prefill: { name: "Tiền điện", amount: 6800 } },
+    ].entries()) {
+      state.requests = [];
+      state.script = [toolTurn(call(`f${i}`, "open_form", args))];
+      const r = await ask("mở form");
+      if (!r.ok) throw new Error(r.error.message);
+      links.push(new URL(`http://x${r.data.forms![0]!.href}`));
+    }
+    const [create, editTx, share, rule] = links as [URL, URL, URL, URL];
+    expect(create.pathname).toBe("/giao-dich");
+    expect(Object.fromEntries(create.searchParams)).toMatchObject({
+      ai: "1",
+      form: "transaction",
+      amount: "1200",
+      categoryId: FX.categories.dining,
+    });
+    expect(create.searchParams.get("accountId")).toMatch(/^acc_/);
+    expect(editTx.searchParams.get("id")).toBe(tx.id);
+    expect(editTx.searchParams.get("form")).toBe("transaction_edit");
+    expect(editTx.searchParams.toString()).toContain(tx.date);
+    expect(share.pathname).toBe("/nguoi");
+    expect(share.searchParams.get("giao-dich")).toBe(tx.id);
+    expect(rule.searchParams.get("tab")).toBe("dinh-ky");
+    // Form không cần tài khoản thì không đòi accountId; form lạ → lỗi trả lại cho model.
+    const { toolResult: bad } = await proposeOne("open_form", { form: "khong_co" });
+    expect(bad).toMatchObject({ error: expect.stringContaining("form phải là") });
+  });
+});
+
+describe("D25b/D29 qua trợ lý: kế hoạch tháng, nhật ký AI, tự động, chuyển hũ", () => {
+  async function propose(toolName: string, args: Record<string, unknown>) {
+    state.requests = [];
+    state.script = [toolTurn(call("w1", toolName, args)), textTurn("Lỗi rồi.")];
+    const res = await ask("làm giúp");
+    if (!res.ok) throw new Error(res.error.message);
+    return { data: res.data, toolResult: toolResult(state.requests[1], "w1") };
+  }
+  async function read(args: Record<string, unknown>) {
+    state.requests = [];
+    state.script = [toolTurn(call("r1", "lookup", args)), textTurn("…")];
+    await ask("xem");
+    return toolResult(state.requests[1], "r1") as Record<string, unknown>;
+  }
+  const confirm = (p: { kind: string; input: Record<string, unknown> }) =>
+    executeAssistantProposal({
+      kind: p.kind as never,
+      input: p.input,
+      idempotencyKey: crypto.randomUUID(),
+    });
+
+  it("kế hoạch tháng bằng chat: thêm khoản, gộp theo tên, đọc lại 'tháng này có khoản gì'", async () => {
+    const first = await propose("propose_budget", {
+      action: "month_plan",
+      items: [{ name: "Đám cưới bạn", amount: 30_000 }],
+    });
+    const [p1] = first.data.proposals;
+    expect(p1).toMatchObject({ kind: "savePeriodPlan" });
+    expect(p1!.details[0]).toContain("Đám cưới bạn: tối đa ¥30.000");
+    expect((await confirm(p1!)).ok).toBe(true);
+
+    // Lượt sau thêm khoản khác: danh sách cũ được giữ (savePeriodPlan ghi đè cả danh sách).
+    const second = await propose("propose_budget", {
+      action: "month_plan",
+      items: [{ name: "Sửa xe", amount: 20_000, categoryId: FX.categories.shopping }],
+    });
+    const items = (second.data.proposals[0]!.input as { items: { name: string; id?: string }[] })
+      .items;
+    expect(items.map((x) => x.name)).toEqual(["Đám cưới bạn", "Sửa xe"]);
+    expect(items[0]!.id).toBeTruthy();
+    expect((await confirm(second.data.proposals[0]!)).ok).toBe(true);
+
+    const plan = await read({ what: "month_plan" });
+    expect(plan).toMatchObject({
+      status: "answered",
+      total: 50_000,
+      items: [
+        { name: "Đám cưới bạn", max: 30_000 },
+        { name: "Sửa xe", max: 20_000, category: "Mua sắm" },
+      ],
+    });
+  });
+
+  it("nhật ký AI đã làm: đọc ai_log và hoàn tác qua đề xuất; tắt tự động qua propose_settings", async () => {
+    const plan = await propose("propose_budget", {
+      action: "month_plan",
+      items: [{ name: "Quà Tết", amount: 10_000 }],
+    });
+    expect((await confirm(plan.data.proposals[0]!)).ok).toBe(true);
+    const log = (await read({ what: "ai_log" })) as {
+      actions: { id: string; undoable?: boolean; title: string }[];
+    };
+    const undoable = log.actions.find((a) => a.undoable);
+    expect(undoable).toBeTruthy();
+    const undo = await propose("propose_budget", { action: "undo_ai", id: undoable!.id });
+    expect(undo.data.proposals[0]).toMatchObject({ kind: "undoAdvisorAction" });
+    expect(undo.data.proposals[0]!.title).toContain(undoable!.title);
+    expect((await confirm(undo.data.proposals[0]!)).ok).toBe(true);
+
+    const off = await propose("propose_settings", { action: "ai", autoEnabled: false });
+    expect(off.data.proposals[0]).toMatchObject({
+      kind: "updateAdvisorSettings",
+      input: { autoEnabled: false },
+    });
+    expect((await confirm(off.data.proposals[0]!)).ok).toBe(true);
+    expect(await read({ what: "settings" })).toMatchObject({ aiAuto: false });
+  });
+
+  it("chuyển hũ: đọc số còn, đề xuất chuyển, không vượt số còn; hoàn tác bằng mã chuyển", async () => {
+    const jars = (await read({ what: "jars" })) as {
+      jars: { ref: string; name: string; available: number }[];
+    };
+    const source = jars.jars.find((j) => j.ref.startsWith("c") && j.available >= 2_000)!;
+    expect(jars.jars.map((j) => j.ref)).toContain("unassigned");
+
+    const tooMuch = await propose("propose_jar_transfer", {
+      from: source.ref,
+      to: "unassigned",
+      amount: source.available + 1,
+    });
+    expect(tooMuch.data.proposals).toHaveLength(0);
+    expect(tooMuch.toolResult).toMatchObject({ error: expect.stringContaining("chỉ còn") });
+
+    const ok1 = await propose("propose_jar_transfer", {
+      from: source.ref,
+      to: "tiết kiệm",
+      amount: 2_000,
+      reason: "Để dành",
+    });
+    const [card] = ok1.data.proposals;
+    expect(card).toMatchObject({ kind: "transferBetweenJars" });
+    expect(card!.title).toContain("¥2.000");
+    const done = await executeAssistantProposal({
+      kind: "transferBetweenJars",
+      input: card!.input,
+      idempotencyKey: "7b0e1f3a-8c1d-4c2e-9f00-0123456789ab",
+    });
+    expect(done).toMatchObject({
+      ok: true,
+      data: { message: expect.stringContaining("7b0e1f3a-8c1d-4c2e-9f00-0123456789ab") },
+    });
+    const after = (await read({ what: "jars" })) as typeof jars;
+    expect(after.jars.find((j) => j.ref === source.ref)?.available).toBe(source.available - 2_000);
+
+    const undo = await propose("propose_jar_transfer", {
+      action: "undo",
+      id: "7b0e1f3a-8c1d-4c2e-9f00-0123456789ab",
+    });
+    expect(undo.data.proposals[0]).toMatchObject({ kind: "undoJarTransfer" });
+    expect((await confirm(undo.data.proposals[0]!)).ok).toBe(true);
+    const back = (await read({ what: "jars" })) as typeof jars;
+    expect(back.jars.find((j) => j.ref === source.ref)?.available).toBe(source.available);
+  });
+});
+
+describe("D27 qua trợ lý: vay và nợ", () => {
+  async function propose(args: Record<string, unknown>) {
+    state.requests = [];
+    state.script = [toolTurn(call("w1", "propose_loan", args)), textTurn("Lỗi rồi.")];
+    const res = await ask("làm giúp");
+    if (!res.ok) throw new Error(res.error.message);
+    return { data: res.data, toolResult: toolResult(state.requests[1], "w1") };
+  }
+  async function loans() {
+    state.requests = [];
+    state.script = [toolTurn(call("r1", "lookup", { what: "loans" })), textTurn("…")];
+    await ask("xem");
+    return toolResult(state.requests[1], "r1") as {
+      totals: { owedToMe: number; iOwe: number };
+      byPerson?: { name: string; owedToMe: number; iOwe: number }[];
+      loans?: {
+        id: string;
+        person: string;
+        outstanding: number;
+        due?: string;
+        settled?: boolean;
+      }[];
+      upcoming?: { person: string; date: string; amount: number }[];
+    };
+  }
+  const confirm = (p: { kind: string; input: Record<string, unknown> }) =>
+    executeAssistantProposal({
+      kind: p.kind as never,
+      input: p.input,
+      idempotencyKey: crypto.randomUUID(),
+    });
+
+  it("'cho An mượn ¥20.000 hôm nay, hẹn cuối tháng trả' → 'An trả ¥5.000 rồi' → tất toán → lưu trữ", async () => {
+    const created = await propose({
+      action: "create",
+      direction: "lent",
+      person: "An",
+      amount: 20_000,
+      accountId: FX.accounts.cash,
+      dueDate: "2026-12-31",
+    });
+    const [card] = created.data.proposals;
+    expect(card).toMatchObject({ kind: "createLoan", title: "Cho An mượn ¥20.000" });
+    expect(card!.details).toContain("Hẹn trả: 2026-12-31");
+    expect((await confirm(card!)).ok).toBe(true);
+
+    const view = await loans();
+    expect(view.totals).toMatchObject({ owedToMe: 20_000, iOwe: 0 });
+    expect(view.byPerson).toEqual([{ name: "An", owedToMe: 20_000, iOwe: 0 }]);
+    expect(view.loans?.[0]).toMatchObject({ person: "An", outstanding: 20_000, due: "2026-12-31" });
+    expect(view.upcoming?.[0]).toMatchObject({ person: "An", date: "2026-12-31", amount: 20_000 });
+
+    // Không đưa id: tìm khoản đang mở theo tên người; trả quá số còn → báo lại cho model.
+    const tooMuch = await propose({ action: "pay", person: "an", amount: 25_000 });
+    expect(tooMuch.data.proposals).toHaveLength(0);
+    expect(tooMuch.toolResult).toMatchObject({ error: expect.stringContaining("settle") });
+    const paid = await propose({ action: "pay", person: "An", amount: 5_000 });
+    expect(paid.data.proposals[0]).toMatchObject({
+      kind: "recordLoanPayment",
+      title: "An trả ¥5.000",
+    });
+    expect(paid.data.proposals[0]!.details[1]).toContain("¥20.000 → ¥15.000");
+    expect((await confirm(paid.data.proposals[0]!)).ok).toBe(true);
+    expect((await loans()).totals.owedToMe).toBe(15_000);
+
+    const edit = await propose({ action: "update", person: "An", dueDate: null });
+    expect(edit.data.proposals[0]).toMatchObject({ kind: "updateLoan", details: ["Bỏ hạn trả"] });
+    expect((await confirm(edit.data.proposals[0]!)).ok).toBe(true);
+
+    const early = await propose({ action: "archive", person: "An" });
+    expect(early.toolResult).toMatchObject({ error: expect.stringContaining("trả hết") });
+    const settle = await propose({ action: "settle", person: "An" });
+    expect(settle.data.proposals[0]).toMatchObject({ kind: "settleLoan" });
+    expect(settle.data.proposals[0]!.details[0]).toContain("¥15.000");
+    expect((await confirm(settle.data.proposals[0]!)).ok).toBe(true);
+
+    const archive = await propose({ action: "archive", person: "An" });
+    expect(archive.data.proposals[0]).toMatchObject({ kind: "archiveLoan" });
+    expect((await confirm(archive.data.proposals[0]!)).ok).toBe(true);
+    const end = await loans();
+    expect(end.totals).toMatchObject({ owedToMe: 0, iOwe: 0 });
+    expect(end.loans ?? []).toHaveLength(0);
+  });
+
+  it("mình vay: tiền vào tài khoản, 'Tôi đang nợ'; khoản có từ trước không ghi chuyển tiền", async () => {
+    const borrowed = await propose({
+      action: "create",
+      direction: "borrowed",
+      person: "Bình",
+      amount: 8_000,
+      accountId: FX.accounts.bank,
+      opening: true,
+    });
+    expect(borrowed.data.proposals[0]).toMatchObject({
+      kind: "createLoan",
+      title: "Vay Bình ¥8.000",
+      input: { recordDisbursement: false, direction: "borrowed" },
+    });
+    expect((await confirm(borrowed.data.proposals[0]!)).ok).toBe(true);
+    const view = await loans();
+    expect(view.totals.iOwe).toBe(8_000);
+    const pay = await propose({ action: "pay", person: "Bình", amount: 3_000 });
+    expect(pay.data.proposals[0]!.title).toBe("Trả Bình ¥3.000");
+    expect(pay.data.proposals[0]!.details[1]).toContain("Bạn còn nợ Bình");
   });
 });

@@ -20,6 +20,7 @@ import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { Notice } from "@/components/states/notice";
 import { transactionsHref } from "@/lib/ui/drilldown";
 import { fmtDate, fmtRange } from "@/lib/ui/format";
+import { JarTransferButton, type JarActions } from "@/components/jars/jar-transfer-dialog";
 import type { BudgetActions } from "./budget-actions";
 import {
   AdjustBudgetDialog,
@@ -38,12 +39,22 @@ import {
 import { BudgetSummary, daysLeftInPeriod } from "./budget-summary";
 import { BudgetTable, type BudgetRowAction } from "./budget-table";
 import { ClosedSnapshotPanel } from "./closed-snapshot";
+import { prefillInt, useAiPrefill } from "@/hooks/use-ai-prefill";
+
+const AI_BUDGET_FORMS = ["budget"] as const;
+const positive = (v: string | undefined) => {
+  const n = prefillInt(v);
+  return n !== undefined && n > 0 ? String(n) : undefined;
+};
+
+/** UX #14: số tiền / lý do điền sẵn từ thẻ "Mở form điền sẵn" của trợ lý. */
+type AiFill = { amount?: string; reason?: string };
 
 type OpenDialog =
-  | { kind: "transfer"; from?: string | null; to?: string | null }
-  | { kind: "advance"; categoryId: string | null }
+  | ({ kind: "transfer"; from?: string | null; to?: string | null } & AiFill)
+  | ({ kind: "advance"; categoryId: string | null } & AiFill)
   | { kind: "base"; categoryId: string }
-  | { kind: "adjust"; categoryId?: string | null; flagIds?: string[] }
+  | ({ kind: "adjust"; categoryId?: string | null; flagIds?: string[] } & AiFill)
   | { kind: "history" }
   | { kind: "close" }
   | null;
@@ -58,12 +69,15 @@ export function BudgetView({
   actions,
   filter,
   initialHistoryOpen = false,
+  jarActions,
 }: {
   vm: BudgetPeriodVM;
   payDay: number;
   actions: BudgetActions;
   filter: React.ReactNode;
   initialHistoryOpen?: boolean;
+  /** D29: "Chuyển giữa các hũ" (hạn mức danh mục ↔ Chưa phân bổ/tiết kiệm ↔ quỹ). */
+  jarActions?: JarActions;
 }) {
   const money = useMoney();
   const pathname = usePathname();
@@ -87,6 +101,26 @@ export function BudgetView({
     setDialog(d);
   };
   const close = (o: boolean) => !o && setDialog(null);
+
+  // UX #14: `?ai=1&form=budget&dialog=transfer|advance|adjust|base|close|history&…` từ trợ lý.
+  useAiPrefill(AI_BUDGET_FORMS, (p) => {
+    const fill = { amount: p.amount, reason: p.reason };
+    const nullable = (v: string | undefined) => (v === undefined || v === "" ? null : v);
+    if (p.dialog === "transfer")
+      open({
+        kind: "transfer",
+        from: nullable(p.fromCategoryId),
+        to: nullable(p.toCategoryId),
+        ...fill,
+      });
+    else if (p.dialog === "advance")
+      open({ kind: "advance", categoryId: nullable(p.categoryId), ...fill });
+    else if (p.dialog === "adjust")
+      open({ kind: "adjust", categoryId: nullable(p.categoryId), ...fill });
+    else if (p.dialog === "base" && p.categoryId) open({ kind: "base", categoryId: p.categoryId });
+    else if (p.dialog === "close") open({ kind: "close" });
+    else if (p.dialog === "history") open({ kind: "history" });
+  });
 
   const onRowAction = (action: BudgetRowAction, categoryId: string | null) => {
     if (action === "base" && categoryId) open({ kind: "base", categoryId });
@@ -241,6 +275,17 @@ export function BudgetView({
 
       {!notCreated && !closed ? (
         <div className="flex flex-wrap gap-2">
+          {jarActions ? (
+            <JarTransferButton
+              actions={jarActions}
+              periodStart={vm.period.start}
+              today={vm.today}
+              variant="default"
+            />
+          ) : null}
+          {/* D29 + D30: "Chuyển giữa các hũ" là lối chính (danh mục, Chưa phân bổ/tiết kiệm, quỹ).
+              Giữ "Chuyển hạn mức danh mục" (chỉ trong kỳ, kiểm số nguồn đổi giữa chừng) vì menu
+              từng dòng, hộp thoại chốt kỳ (bù thâm hụt) và form điền sẵn của trợ lý mở hộp thoại này. */}
           <Button
             type="button"
             variant="outline"
@@ -248,7 +293,7 @@ export function BudgetView({
             data-testid="open-transfer-budget"
           >
             <ArrowLeftRight aria-hidden="true" />
-            Chuyển ngân sách
+            Chuyển hạn mức danh mục
           </Button>
           <Button
             type="button"
@@ -302,6 +347,8 @@ export function BudgetView({
           onOpenChange={close}
           initialFrom={dialog.from}
           initialTo={dialog.to}
+          initialAmount={positive(dialog.amount)}
+          initialReason={dialog.reason}
         />
       ) : null}
       {dialog?.kind === "advance" ? (
@@ -311,6 +358,8 @@ export function BudgetView({
           open
           onOpenChange={close}
           initialCategoryId={dialog.categoryId}
+          initialAmount={positive(dialog.amount)}
+          initialReason={dialog.reason}
         />
       ) : null}
       {dialog?.kind === "base" ? (
@@ -330,6 +379,8 @@ export function BudgetView({
           onOpenChange={close}
           categoryId={dialog.categoryId}
           resolvesReviewFlagIds={dialog.flagIds}
+          initialDelta={prefillInt(dialog.amount)}
+          initialReason={dialog.reason}
         />
       ) : null}
       {dialog?.kind === "history" ? (

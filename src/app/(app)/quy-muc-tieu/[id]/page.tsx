@@ -13,6 +13,7 @@ import {
   releaseFromGoal,
   updateGoal,
 } from "@/server/actions/goals";
+import { listJars, transferBetweenJars, undoJarTransfer } from "@/server/actions/jars";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getGoalDetail, getGoalsList } from "@/server/queries/goals";
 import { getFormOptions } from "@/server/queries/reference";
@@ -60,6 +61,7 @@ export default async function GoalDetailPage({
       periods={periods}
       categories={options.categories}
       actions={{ createGoal, updateGoal, archiveGoal, holdToGoal, releaseFromGoal }}
+      jarActions={{ listJars, transferBetweenJars, undoJarTransfer }}
     />
   );
 }

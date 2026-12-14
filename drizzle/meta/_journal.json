@@ -113,6 +113,34 @@
       "when": 1797256305734,
       "tag": "0015_advisor",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1797261573478,
+      "tag": "0016_payday_early",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797262620878,
+      "tag": "0017_advisor_auto",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797263151163,
+      "tag": "0018_loans",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797263961951,
+      "tag": "0019_loans_deleted",
+      "breakpoints": true
     }
   ]
 }

@@ -10,7 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMoney } from "@/components/providers/currency-provider";
 import { retryAfterText } from "@/lib/advisor/plan-ui";
+import { useRouter } from "next/navigation";
 import { AllocationPlanner } from "./allocation-planner";
+import { showAutoActionToasts, useAdvisorUndo } from "./auto-actions";
 import type { AdvisorActions } from "./types";
 
 const TREND: Record<AdvisorTrend, string> = {
@@ -47,6 +49,8 @@ export function MonthlyReviewCard({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const ensure = useRef(actions.ensure);
+  const router = useRouter();
+  const undo = useAdvisorUndo();
 
   useEffect(() => {
     let alive = true;
@@ -57,6 +61,11 @@ export function MonthlyReviewCard({
         if (res.ok) {
           if (res.data.review) setReview(res.data.review);
           setState("ready");
+          // D25b §4: việc AI vừa tự làm khi mở app (tự phân bổ sau 3 ngày, nạp quỹ khi có tiền).
+          if (res.data.autoActions?.length) {
+            showAutoActionToasts(res.data.autoActions, undo, () => router.refresh());
+            router.refresh();
+          }
         } else {
           setLoadError(res.error.message);
           setState("error");
@@ -70,7 +79,8 @@ export function MonthlyReviewCard({
     return () => {
       alive = false;
     };
-  }, [attempt]);
+    // `undo` (server action) và `router` ổn định; chỉ chạy lại khi bấm Thử lại.
+  }, [attempt, undo, router]);
 
   if (review) return <ReviewBody review={review} onReview={setReview} actions={actions} />;
 
@@ -137,7 +147,23 @@ function ReviewBody({
   const n = review.narrative;
   const [busy, setBusy] = useState<"regenerate" | "dismiss" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState(review.status !== "dismissed");
+  const [hidden, setHidden] = useState(review.status === "dismissed");
+  // UX #6: thu gọn mặc định (trang chủ để xem số và ghi chi); liên kết "/#phan-bo" mở sẵn.
+  const [open, setOpen] = useState(false);
+  const hashTarget = useRef<string | null>(null);
+  useEffect(() => {
+    const target = window.location.hash.slice(1);
+    if (target === "phan-bo" || target === "danh-gia") {
+      hashTarget.current = target;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- đọc hash một lần sau hydrate
+      setOpen(true);
+    }
+  }, []);
+  useEffect(() => {
+    if (!open || !hashTarget.current) return;
+    document.getElementById(hashTarget.current)?.scrollIntoView({ block: "start" });
+    hashTarget.current = null;
+  }, [open]);
 
   async function regenerate() {
     setBusy("regenerate");
@@ -162,7 +188,8 @@ function ReviewBody({
       const res = await actions.dismiss({ periodStart: review.period.start });
       if (res.ok) {
         onReview(res.data);
-        setExpanded(false);
+        setHidden(true);
+        setOpen(false);
       } else setMessage(res.error.message);
     } catch {
       setMessage("Mất kết nối tới server. Thử lại nhé.");
@@ -172,16 +199,18 @@ function ReviewBody({
   }
 
   const deltaTotal = a.totalSpent - a.medianTotalSpent;
+  const detailsId = `${id}-details`;
+  const lead = leadSentence(n.title, review.period.label);
+  // Câu theo luật thường đã nêu số để dành; khi đó không lặp dòng tóm tắt.
+  const showSummary = !lead.includes(money.format(a.saved));
 
   return (
     <section className={CARD} aria-labelledby={`${id}-h`} data-testid="monthly-review">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={`${id}-h`} className="type-caption font-semibold text-muted-foreground uppercase">
-            Đánh giá kỳ {review.period.label}
-          </h2>
-          <p className="type-block font-[650] text-balance lg:type-block-lg">{n.title}</p>
-        </div>
+        {/* UX #21: tiêu đề tất định theo kỳ; câu của AI đứng dưới, không hiện tên model. */}
+        <h2 id={`${id}-h`} className="type-block font-[650] lg:type-block-lg">
+          Đánh giá kỳ {review.period.label}
+        </h2>
         {n.source === "ai" ? (
           <Badge variant="secondary" className="gap-1">
             <Sparkles aria-hidden="true" className="size-3" />
@@ -192,148 +221,195 @@ function ReviewBody({
         )}
       </div>
 
-      {!expanded ? (
-        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+      {hidden ? (
+        <div className="-mt-2 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           Bạn đã ẩn đánh giá này.
-          <Button type="button" variant="outline" size="sm" onClick={() => setExpanded(true)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setHidden(false);
+              setOpen(true);
+            }}
+          >
             Xem lại
           </Button>
         </div>
       ) : (
         <>
-          {n.source === "rules" ? (
-            <Notice tone="info" title="Nhận xét theo luật">
-              {n.fallbackReason
-                ? n.fallbackReason.replace(/\.?$/, ".")
-                : "Trợ lý AI chưa diễn giải được."}{" "}
-              Mọi con số vẫn đầy đủ và tính từ dữ liệu của bạn.
-            </Notice>
-          ) : null}
-          {a.dataStatus === "insufficient_data" && a.dataNote ? (
-            <Notice tone="info">{a.dataNote}</Notice>
-          ) : null}
-
-          <dl className="grid grid-cols-3 gap-3 rounded-lg bg-muted/60 p-3">
-            <div className="flex min-w-0 flex-col">
-              <dt className="type-caption text-muted-foreground">Thu nhập</dt>
-              <dd className="num truncate font-semibold">{money.format(a.income.amount)}</dd>
-            </div>
-            <div className="flex min-w-0 flex-col">
-              <dt className="type-caption text-muted-foreground">Đã chi</dt>
-              <dd className="num truncate font-semibold">{money.format(a.totalSpent)}</dd>
-              <dd className="type-caption text-muted-foreground">
-                {deltaTotal === 0 ? (
-                  "Bằng trung vị"
-                ) : (
-                  <>
-                    <span className="num whitespace-nowrap">
-                      {money.format(deltaTotal, { sign: "always" })}
-                    </span>{" "}
-                    so với trung vị
-                  </>
-                )}
-              </dd>
-            </div>
-            <div className="flex min-w-0 flex-col">
-              <dt className="type-caption text-muted-foreground">Tiết kiệm</dt>
-              <dd
-                className={`num truncate font-semibold ${a.saved < 0 ? "text-negative" : "text-positive"}`}
-              >
+          <div className="-mt-2 flex flex-col gap-1">
+            <p className="text-pretty">{lead}</p>
+            <p
+              className="num type-caption text-muted-foreground"
+              data-testid="review-summary"
+              hidden={!showSummary}
+            >
+              Đã chi {money.format(a.totalSpent)} · để dành được{" "}
+              <span className={a.saved < 0 ? "text-negative" : "font-semibold text-positive"}>
                 {money.format(a.saved)}
-              </dd>
-              {a.savingsRatePct !== null ? (
-                <dd className="type-caption text-muted-foreground">
-                  <span className="num">{a.savingsRatePct.toLocaleString("vi-VN")} %</span> thu nhập
-                </dd>
-              ) : null}
-            </div>
-          </dl>
-
-          {n.highlights.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <h3 className="text-sm font-semibold">Điểm chính</h3>
-              <ul className="flex flex-col gap-1.5 text-sm">
-                {n.highlights.map((h) => (
-                  <li key={h} className="flex gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="mt-2 size-1.5 shrink-0 rounded-full bg-primary"
-                    />
-                    <span className="num">{h}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {a.flags.length > 0 ? (
-            <ul className="flex flex-wrap gap-2" aria-label="Cờ chi tiêu">
-              {a.flags.map((f) => (
-                <li
-                  key={`${f.code}-${f.refId}`}
-                  className="num inline-flex items-center gap-1.5 rounded-full border border-warning/40 bg-warning-surface px-2.5 py-1 type-caption font-medium text-warning"
-                >
-                  <TriangleAlert aria-hidden="true" className="size-3.5" />
-                  {f.message}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-
-          {n.recommendations.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <h3 className="text-sm font-semibold">Khuyến nghị</h3>
-              <ol className="flex flex-col gap-1.5 text-sm">
-                {n.recommendations.map((r, i) => (
-                  <li key={r.text} className="flex gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="num flex size-5 shrink-0 items-center justify-center rounded-full bg-accent type-caption font-semibold text-accent-foreground"
-                    >
-                      {i + 1}
-                    </span>
-                    <span className="num">{r.text}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ) : null}
-
-          <CategoryDetails review={review} />
-
-          <hr className="border-border" />
-          <AllocationPlanner
-            review={review}
-            actions={actions}
-            onApplied={(r) =>
-              onReview({
-                ...review,
-                status: "applied",
-                appliedVariant: r.variant,
-                appliedAt: r.appliedAt,
-              })
-            }
-          />
+              </span>
+              {a.savingsRatePct !== null
+                ? ` (${a.savingsRatePct.toLocaleString("vi-VN")} % thu nhập)`
+                : ""}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant={open ? "ghost" : "outline"}
+            className="self-start"
+            aria-expanded={open}
+            aria-controls={detailsId}
+            onClick={() => setOpen((v) => !v)}
+            data-testid="review-toggle"
+          >
+            <ChevronDown
+              aria-hidden="true"
+              className={open ? "rotate-180 transition-transform" : "transition-transform"}
+            />
+            {open ? "Thu gọn" : "Xem đánh giá & phân bổ"}
+          </Button>
         </>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void regenerate()}
-          disabled={busy !== null || !review.canRegenerate}
-          data-testid="regenerate-review"
-        >
-          {busy === "regenerate" ? (
-            <Loader2 aria-hidden="true" className="animate-spin" />
-          ) : (
-            <RefreshCw aria-hidden="true" />
-          )}
-          Đánh giá lại
-        </Button>
-        {expanded && review.status !== "dismissed" ? (
+      <div id={detailsId} hidden={!open || hidden} className="flex flex-col gap-5">
+        {open && !hidden ? (
+          <>
+            {n.source === "rules" ? (
+              <Notice tone="info" title="Nhận xét theo luật">
+                {n.fallbackReason
+                  ? n.fallbackReason.replace(/\.?$/, ".")
+                  : "Trợ lý AI chưa diễn giải được."}{" "}
+                Mọi con số vẫn đầy đủ và tính từ dữ liệu của bạn.
+              </Notice>
+            ) : null}
+            {a.dataStatus === "insufficient_data" && a.dataNote ? (
+              <Notice tone="info">{a.dataNote}</Notice>
+            ) : null}
+
+            <dl className="grid grid-cols-3 gap-3 rounded-lg bg-muted/60 p-3">
+              <div className="flex min-w-0 flex-col">
+                <dt className="type-caption text-muted-foreground">Thu nhập</dt>
+                <dd className="num truncate font-semibold">{money.format(a.income.amount)}</dd>
+              </div>
+              <div className="flex min-w-0 flex-col">
+                <dt className="type-caption text-muted-foreground">Đã chi</dt>
+                <dd className="num truncate font-semibold">{money.format(a.totalSpent)}</dd>
+                <dd className="type-caption text-muted-foreground">
+                  {deltaTotal === 0 ? (
+                    "Bằng trung vị"
+                  ) : (
+                    <>
+                      <span className="num whitespace-nowrap">
+                        {money.format(deltaTotal, { sign: "always" })}
+                      </span>{" "}
+                      so với trung vị
+                    </>
+                  )}
+                </dd>
+              </div>
+              <div className="flex min-w-0 flex-col">
+                <dt className="type-caption text-muted-foreground">Để dành được</dt>
+                <dd
+                  className={`num truncate font-semibold ${a.saved < 0 ? "text-negative" : "text-positive"}`}
+                >
+                  {money.format(a.saved)}
+                </dd>
+                {a.savingsRatePct !== null ? (
+                  <dd className="type-caption text-muted-foreground">
+                    <span className="num">{a.savingsRatePct.toLocaleString("vi-VN")} %</span> thu
+                    nhập
+                  </dd>
+                ) : null}
+              </div>
+            </dl>
+
+            {n.highlights.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                <h3 className="text-sm font-semibold">Điểm chính</h3>
+                <ul className="flex flex-col gap-1.5 text-sm">
+                  {n.highlights.map((h) => (
+                    <li key={h} className="flex gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="mt-2 size-1.5 shrink-0 rounded-full bg-primary"
+                      />
+                      <span className="num">{h}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {a.flags.length > 0 ? (
+              <ul className="flex flex-wrap gap-2" aria-label="Cờ chi tiêu">
+                {a.flags.map((f) => (
+                  <li
+                    key={`${f.code}-${f.refId}`}
+                    className="num inline-flex items-center gap-1.5 rounded-full border border-warning/40 bg-warning-surface px-2.5 py-1 type-caption font-medium text-warning"
+                  >
+                    <TriangleAlert aria-hidden="true" className="size-3.5" />
+                    {f.message}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            {n.recommendations.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                <h3 className="text-sm font-semibold">Khuyến nghị</h3>
+                <ol className="flex flex-col gap-1.5 text-sm">
+                  {n.recommendations.map((r, i) => (
+                    <li key={r.text} className="flex gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="num flex size-5 shrink-0 items-center justify-center rounded-full bg-accent type-caption font-semibold text-accent-foreground"
+                      >
+                        {i + 1}
+                      </span>
+                      <span className="num">{r.text}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : null}
+
+            <CategoryDetails review={review} />
+
+            <hr className="border-border" />
+            <AllocationPlanner
+              review={review}
+              actions={actions}
+              onApplied={(r) =>
+                onReview({
+                  ...review,
+                  status: "applied",
+                  appliedVariant: r.variant,
+                  appliedAt: r.appliedAt,
+                })
+              }
+            />
+          </>
+        ) : null}
+      </div>
+
+      {open && !hidden ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void regenerate()}
+            disabled={busy !== null || !review.canRegenerate}
+            data-testid="regenerate-review"
+          >
+            {busy === "regenerate" ? (
+              <Loader2 aria-hidden="true" className="animate-spin" />
+            ) : (
+              <RefreshCw aria-hidden="true" />
+            )}
+            Đánh giá lại
+          </Button>
           <Button
             type="button"
             variant="ghost"
@@ -343,29 +419,37 @@ function ReviewBody({
           >
             Ẩn đánh giá
           </Button>
-        ) : null}
-        {/* D31 (ui-pages): Kakeibo hạ cấp thành ghi chú cuối kỳ, mở từ đánh giá tháng. */}
-        <Link
-          href={`/ngan-sach/kakeibo?ky=${review.period.start}`}
-          className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
-          data-testid="review-kakeibo-link"
-        >
-          Ghi chú cuối kỳ
-        </Link>
-        <p className="num ml-auto type-caption text-muted-foreground">
-          {n.source === "ai" && n.model ? `Diễn giải bởi ${n.model} · ` : ""}
-          {!review.canRegenerate && review.regenerateAvailableAt
-            ? `Đánh giá lại được từ ${TIME.format(review.regenerateAvailableAt)}`
-            : `Tính từ ${a.historyPeriods.length} kỳ`}
-        </p>
-        {message ? (
-          <p role="status" className="w-full text-sm text-warning">
-            {message}
+          {/* D31 (ui-pages): Kakeibo hạ cấp thành ghi chú cuối kỳ, mở từ đánh giá tháng. */}
+          <Link
+            href={`/ngan-sach/kakeibo?ky=${review.period.start}`}
+            className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
+            data-testid="review-kakeibo-link"
+          >
+            Ghi chú cuối kỳ
+          </Link>
+          <p className="num ml-auto type-caption text-muted-foreground">
+            {!review.canRegenerate && review.regenerateAvailableAt
+              ? `Đánh giá lại được từ ${TIME.format(review.regenerateAvailableAt)}`
+              : `Tính từ ${a.historyPeriods.length} kỳ`}
           </p>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
+      <p role="status" className="text-sm text-warning empty:hidden">
+        {busy === "regenerate" ? "Đang đánh giá lại, có thể mất vài giây…" : message}
+      </p>
     </section>
   );
+}
+
+/**
+ * Câu dẫn của đánh giá: bỏ tiền tố "Kỳ 25/10–24/11:" vì tiêu đề thẻ đã ghi kỳ (UX #21), viết hoa
+ * chữ đầu.
+ */
+export function leadSentence(title: string, periodLabel: string): string {
+  const prefix = `Kỳ ${periodLabel}`;
+  let t = title.trim();
+  if (t.startsWith(prefix)) t = t.slice(prefix.length).replace(/^\s*[:·,–-]\s*/, "");
+  return t ? t.charAt(0).toLocaleUpperCase("vi-VN") + t.slice(1) : title;
 }
 
 function CategoryDetails({ review }: { review: MonthlyReviewVM }) {

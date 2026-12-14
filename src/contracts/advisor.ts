@@ -306,6 +306,21 @@ export interface PlanRatiosVM {
   savingsPct: number;
   /** D25b: tiền thừa kỳ trước (`carryoverSavings`) so với thu nhập kỳ này; đứng ngoài tỷ lệ 20 %. Thiếu = 0. */
   carryoverPct?: number;
+  /** D25b: trả nợ đến hạn trong kỳ / thu nhập (đã gồm trong `savingsPct` của 50/30/20). Thiếu = 0. */
+  debtPct?: number;
+}
+
+/** D25b: một lần trả nợ đến hạn trong kỳ đích (module Vay & nợ, D27). */
+export interface PlanDebtLineVM {
+  /** `debt:<loanId>:<ngày>`. */
+  id: string;
+  loanId: string;
+  label: string;
+  counterpartyName: string;
+  date: LocalDate;
+  amount: Yen;
+  /** Đến hạn trước hôm nay mà chưa trả. */
+  overdue: boolean;
 }
 
 /**
@@ -391,6 +406,15 @@ export interface AllocationPlanVM {
    */
   carryoverSavings?: Yen;
   carryoverProjected?: boolean;
+  /**
+   * D25b: khoản trả nợ đến hạn trong kỳ đích (gồm quá hạn chưa trả). 50/30/20: tính TRƯỚC trong
+   * xô 20 %, phần còn lại mới chia cho quỹ/dự phòng/tiết kiệm; vượt 20 % thì lấy tiếp từ sở thích
+   * (có ghi chú), không bao giờ từ nhu cầu. Biến thể khác: trừ khỏi thu nhập như khoản cam kết.
+   * Gồm trong `totalAllocated` và trong xô `savings` của `buckets`; KHÔNG gồm trong
+   * `savings`/`achievedSavings`. Áp dụng phương án không ghi gì cho khoản này (trả nợ là giao dịch thật).
+   */
+  debtRepayments?: PlanDebtLineVM[];
+  debtTotal?: Yen;
 }
 
 /** "Muốn có T sau H kỳ → mỗi kỳ cần bao nhiêu?" */
@@ -593,6 +617,9 @@ export type PeriodPlanStatus = (typeof PERIOD_PLAN_STATUSES)[number];
 export const PERIOD_PLAN_AUTO_DAYS = 3;
 export const PERIOD_PLAN_MAX_ITEMS = 20;
 export const PERIOD_PLAN_QUESTION = "Tháng này có khoản nào cần dùng tiền không? Tối đa bao nhiêu?";
+/** Câu hỏi khi kế hoạch là cho kỳ kế (kỳ hiện tại đã qua quá nửa). */
+export const PERIOD_PLAN_QUESTION_NEXT =
+  "Kỳ tới có khoản nào cần dùng tiền không? Tối đa bao nhiêu?";
 /** Tên danh mục tạo cho khoản đặc biệt không chọn danh mục. */
 export const SPECIAL_CATEGORY_NAME = "Khoản đặc biệt tháng này";
 
@@ -604,8 +631,14 @@ export interface SpecialItemVM {
 }
 
 export interface PeriodPlanVM {
-  /** Kỳ ngân sách (đã lưu hoặc dự kiến) của kế hoạch. */
+  /**
+   * Kỳ ngân sách (đã lưu hoặc dự kiến) của kế hoạch. D25b: mặc định là KỲ ĐÍCH của phương án
+   * (kỳ chứa hôm nay, hoặc kỳ kế khi kỳ hiện tại đã qua quá nửa — #11), để khoản đặc biệt luôn hiện
+   * trong bảng phân bổ đang xem.
+   */
   period: DateRangeVM;
+  /** Kế hoạch cho kỳ kế (kỳ hiện tại đã qua quá nửa); câu hỏi đổi thành "Kỳ tới…". Thiếu = false. */
+  isNextPeriod?: boolean;
   status: PeriodPlanStatus;
   question: string;
   items: SpecialItemVM[];
@@ -634,7 +667,7 @@ const specialItemInputSchema = z.object({
  */
 export const savePeriodPlanInputSchema = z.object({
   ...moneyWriteBase.shape,
-  /** Bỏ trống = kỳ chứa hôm nay. */
+  /** Bỏ trống = kỳ đích mặc định của phương án (như `getPeriodPlan`). */
   periodStart: localDateSchema.optional(),
   noSpecial: z.boolean().default(false),
   items: z.array(specialItemInputSchema).max(PERIOD_PLAN_MAX_ITEMS).default([]),
@@ -729,7 +762,10 @@ export interface AdvisorAutoRunResult {
 // ---------------------------------------------------------------------------
 
 export interface AdvisorHintVM {
-  /** Phương án mặc định tính trực tiếp từ dữ liệu hiện tại cho kỳ chứa hôm nay; null khi chưa có dữ liệu. */
+  /**
+   * Phương án mặc định tính trực tiếp từ dữ liệu hiện tại cho kỳ đích mặc định (kỳ chứa hôm nay,
+   * hoặc kỳ kế khi đã qua quá nửa — cùng kỳ với `getPeriodPlan`); null khi chưa có dữ liệu.
+   */
   plan: AllocationPlanVM | null;
   /** Lần áp dụng gần nhất cho kỳ đó; có giá trị ⇒ thẻ hiện "Đã áp dụng ngày dd/MM · Xem". */
   applied: { appliedAt: number; variant: AdvisorVariant; periodStart: LocalDate } | null;

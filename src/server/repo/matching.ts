@@ -9,7 +9,7 @@ import * as p from "@/db/planning-schema";
 import * as s from "@/db/schema";
 import { addDays, diffDays, type LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
-import { formatYen, yen } from "@/domain/money";
+import { formatMoney, yen, type Currency } from "@/domain/money";
 import { balanceEffects } from "@/domain/transactions";
 import type { Executor } from "./executor";
 import {
@@ -18,6 +18,7 @@ import {
   keepRemainder,
   type MatchRemainderChoice,
 } from "./matching-remainder";
+import { readCurrency } from "./settings";
 import { groupJoined, loadFeesOf, loadTransactionsByIds } from "./transactions";
 import { plannedRef, transactionRowVM, type CoreData } from "./views";
 
@@ -63,12 +64,13 @@ interface Ranked {
   elsewhere: boolean;
 }
 
-function reasonsOf(r: Ranked): string[] {
+function reasonsOf(r: Ranked, currency: Currency): string[] {
+  const m = (v: number) => formatMoney(v, currency);
   const out: string[] = [];
   out.push(
     r.amountMatches
       ? "Cùng số tiền"
-      : `Số tiền khác ${formatYen(Math.abs(effectOn(r.tx, r.plan.accountId)))} so với ${formatYen(r.plan.amount)}`,
+      : `Số tiền khác ${m(Math.abs(effectOn(r.tx, r.plan.accountId)))} so với ${m(r.plan.amount)}`,
   );
   out.push(r.dayDiff === 0 ? "Cùng ngày" : `Lệch ${Math.abs(r.dayDiff)} ngày`);
   if (r.elsewhere) out.push("Đã được khớp ở nơi khác");
@@ -169,7 +171,7 @@ export async function buildMatchCandidates(
       plannedItem: null,
       dayDiff: r.dayDiff,
       amountMatches: r.amountMatches,
-      reasons: reasonsOf(r),
+      reasons: reasonsOf(r, ds.settings.currency),
       alreadyMatchedElsewhere: r.elsewhere,
     }));
     return {
@@ -215,7 +217,7 @@ export async function buildMatchCandidates(
       plannedItem: plannedRef(ds, r.plan, today),
       dayDiff: r.dayDiff,
       amountMatches: r.amountMatches,
-      reasons: reasonsOf(r),
+      reasons: reasonsOf(r, ds.settings.currency),
       alreadyMatchedElsewhere: r.elsewhere,
     })),
     autoSelectedId: matchedTx.has(tx.id) ? null : autoSelect(ranked, (r) => r.plan.id),
@@ -287,9 +289,10 @@ export async function matchWithRemainder(
   const actual = Math.abs(effectOn(tx, plan.accountId));
   const shortfall = plan.amount - actual;
   if (shortfall > 0 && !opts.remainder) {
+    const currency = await readCurrency(ex);
     throw new DomainError("VALIDATION", "Dữ liệu chưa hợp lệ", {
       remainder: [
-        `Giao dịch ít hơn kế hoạch ${formatYen(shortfall)}. Chọn giữ phần còn lại hoặc đóng kế hoạch.`,
+        `Giao dịch ít hơn kế hoạch ${formatMoney(shortfall, currency)}. Chọn giữ phần còn lại hoặc đóng kế hoạch.`,
       ],
     });
   }

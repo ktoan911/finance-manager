@@ -9,6 +9,7 @@ import {
   ASSISTANT_MAX_MESSAGE_CHARS,
   ASSISTANT_RECEIPT_LABEL,
   type AskAssistantInput,
+  type AssistantFormLink,
   type AssistantMessage,
   type AssistantProposal,
   type AssistantReply,
@@ -16,6 +17,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { resizeImageToDataUrl } from "@/lib/image-resize";
+import { AssistantMarkdown } from "./markdown";
+import { VoiceInputButton } from "./voice-input";
+import { FormLinkCard } from "./form-link-card";
 import { ProposalCard, type ExecuteProposalAction, type ProposalStatus } from "./proposal-card";
 
 export type AskAssistantAction = (input: AskAssistantInput) => Promise<Result<AssistantReply>>;
@@ -29,6 +33,8 @@ interface Turn {
   /** D24a: nội dung hóa đơn server đọc từ ảnh; gửi lại dạng chữ ở các lượt sau thay cho ảnh. */
   receipt?: string;
   proposals?: { proposal: AssistantProposal; status: ProposalStatus; note?: string }[];
+  /** UX #14: thẻ "Mở form điền sẵn". */
+  forms?: AssistantFormLink[];
   toolsUsed?: string[];
   error?: boolean;
 }
@@ -76,7 +82,8 @@ export function toHistory(turns: Turn[]): AssistantMessage[] {
     .filter((t) => !t.error)
     .map((t) => {
       const notes = (t.proposals ?? []).map(
-        (p) => `[Đề xuất "${p.proposal.title}": ${STATUS_NOTE[p.status]}]`,
+        (p) =>
+          `[Đề xuất "${p.proposal.title}": ${STATUS_NOTE[p.status]}${p.status === "done" && p.note ? `. ${p.note}` : ""}]`,
       );
       const receipt = t.receipt ? `${ASSISTANT_RECEIPT_LABEL}\n${t.receipt}` : "";
       const content = [t.content, receipt, ...notes].filter(Boolean).join("\n");
@@ -89,10 +96,11 @@ export function toHistory(turns: Turn[]): AssistantMessage[] {
 }
 
 /**
- * D24a: trạng thái chờ dễ hiểu. Gói AI miễn phí có giới hạn theo phút, server có thể phải chờ
- * rồi thử lại, nên một câu hỏi có thể mất vài chục giây.
+ * Trạng thái chờ dễ hiểu (D24a, UX #10). Workers AI mất 9–15 giây mỗi request, một câu có thể cần
+ * vài request; không có giới hạn theo phút nên không nói "giới hạn gói miễn phí". Sau 20 giây có
+ * nút Hủy (bỏ qua câu trả lời đang chờ, hỏi lại được ngay).
  */
-function PendingNote({ withImage }: { withImage: boolean }) {
+function PendingNote({ withImage, onCancel }: { withImage: boolean; onCancel: () => void }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const started = Date.now();
@@ -105,21 +113,20 @@ function PendingNote({ withImage }: { withImage: boolean }) {
         ? "Đang đọc hóa đơn…"
         : "Đang suy nghĩ…"
       : seconds < 45
-        ? `Đang tra cứu… gói miễn phí có thể mất 20–40 giây (${seconds}s)`
-        : `Vẫn đang chờ AI (giới hạn của gói miễn phí)… ${seconds}s`;
+        ? `Đang tra cứu… thường mất 10–40 giây (${seconds}s)`
+        : `Vẫn đang chờ AI trả lời… ${seconds}s`;
   return (
-    <p
-      role="status"
-      className="mr-auto rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground"
-    >
-      {text}
-    </p>
+    <div className="mr-auto flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2">
+      <p role="status" className="text-sm text-muted-foreground">
+        {text}
+      </p>
+      {seconds >= 20 ? (
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+          Hủy
+        </Button>
+      ) : null}
+    </div>
   );
-}
-
-/** Bỏ dấu ** của markdown cho dễ đọc ở dạng chữ thường. */
-function plain(text: string): string {
-  return text.replace(/\*\*(.+?)\*\*/g, "$1");
 }
 
 /** D26: tin gửi từ ngoài vào khung chat (ô hỏi trang chủ, gợi ý nhanh, lối tắt hóa đơn). */
@@ -173,6 +180,8 @@ export function AssistantChat({
   const endRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const handledInbox = useRef<string | null>(null);
+  /** Lượt đang chờ; Hủy đổi giá trị này để bỏ qua câu trả lời đến sau. */
+  const activeRequest = useRef<string | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- khôi phục phiên một lần sau hydrate
@@ -227,17 +236,21 @@ export function AssistantChat({
     setImage(null);
     setPendingWithImage(Boolean(sentImage));
     setPending(true);
+    const requestId = userTurn.id;
+    activeRequest.current = requestId;
     try {
       const result = await ask({
         messages: toHistory(next),
         ...(sentImage ? { image: sentImage } : {}),
       });
+      if (activeRequest.current !== requestId) return;
       const reply: Turn = result.ok
         ? {
             id: crypto.randomUUID(),
             role: "assistant",
             content: result.data.message,
             proposals: result.data.proposals.map((proposal) => ({ proposal, status: "pending" })),
+            ...(result.data.forms?.length ? { forms: result.data.forms } : {}),
             toolsUsed: result.data.toolsUsed,
           }
         : {
@@ -252,6 +265,7 @@ export function AssistantChat({
         reply,
       ]);
     } catch {
+      if (activeRequest.current !== requestId) return;
       setTurns((current) => [
         ...current,
         {
@@ -262,11 +276,28 @@ export function AssistantChat({
         },
       ]);
     } finally {
-      setPending(false);
+      if (activeRequest.current === requestId) {
+        activeRequest.current = null;
+        setPending(false);
+      }
     }
   }
 
-  function setProposalStatus(turnId: string, proposalId: string, status: ProposalStatus) {
+  function cancelPending() {
+    activeRequest.current = null;
+    setPending(false);
+    setTurns((current) => [
+      ...current,
+      {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: "Đã hủy câu hỏi này. Bạn có thể hỏi lại hoặc hỏi ngắn hơn.",
+        error: true,
+      },
+    ]);
+  }
+
+  function replaceProposal(turnId: string, next: AssistantProposal) {
     setTurns((current) =>
       current.map((t) =>
         t.id !== turnId
@@ -274,7 +305,28 @@ export function AssistantChat({
           : {
               ...t,
               proposals: t.proposals?.map((p) =>
-                p.proposal.id === proposalId ? { ...p, status } : p,
+                p.proposal.id === next.id ? { ...p, proposal: next } : p,
+              ),
+            },
+      ),
+    );
+  }
+
+  function setProposalStatus(
+    turnId: string,
+    proposalId: string,
+    status: ProposalStatus,
+    note?: string,
+  ) {
+    setTurns((current) =>
+      current.map((t) =>
+        t.id !== turnId
+          ? t
+          : {
+              ...t,
+              proposals: t.proposals?.map((p) =>
+                // Ghi chú kết quả (ví dụ mã chuyển hũ) đi vào lịch sử để AI hoàn tác được.
+                p.proposal.id === proposalId ? { ...p, status, ...(note ? { note } : {}) } : p,
               ),
             },
       ),
@@ -328,21 +380,29 @@ export function AssistantChat({
               // eslint-disable-next-line @next/next/no-img-element -- ảnh data URL tạm thời
               <img src={t.image} alt="Ảnh hóa đơn đã gửi" className="max-h-48 w-auto rounded-md" />
             ) : null}
-            <p className={`whitespace-pre-wrap text-sm ${t.error ? "text-destructive" : ""}`}>
-              {plain(t.content)}
-            </p>
+            {t.role === "assistant" && !t.error ? (
+              <AssistantMarkdown text={t.content} />
+            ) : (
+              <p className={`text-sm whitespace-pre-wrap ${t.error ? "text-destructive" : ""}`}>
+                {t.content}
+              </p>
+            )}
             {t.proposals?.map((p) => (
               <ProposalCard
                 key={p.proposal.id}
                 proposal={p.proposal}
                 status={p.status}
                 execute={execute}
-                onStatus={(status) => setProposalStatus(t.id, p.proposal.id, status)}
+                onStatus={(status, note) => setProposalStatus(t.id, p.proposal.id, status, note)}
+                onChange={(next) => replaceProposal(t.id, next)}
               />
+            ))}
+            {t.forms?.map((f) => (
+              <FormLinkCard key={f.id} form={f} />
             ))}
           </div>
         ))}
-        {pending ? <PendingNote withImage={pendingWithImage} /> : null}
+        {pending ? <PendingNote withImage={pendingWithImage} onCancel={cancelPending} /> : null}
         <div ref={endRef} />
       </div>
 
@@ -380,7 +440,9 @@ export function AssistantChat({
           id="assistant-input"
           value={text}
           maxLength={ASSISTANT_MAX_MESSAGE_CHARS}
-          placeholder="Hỏi hoặc nhờ trợ lý… (Enter để gửi, Shift+Enter xuống dòng)"
+          // UX #19: nhãn ngắn (không bị cắt trên điện thoại); gợi ý phím chỉ hiện trên desktop.
+          placeholder="Hỏi Sổ Tiền…"
+          aria-describedby="assistant-input-hint"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -390,6 +452,9 @@ export function AssistantChat({
           }}
           disabled={pending}
         />
+        <p id="assistant-input-hint" className="hidden text-xs text-muted-foreground lg:block">
+          Enter để gửi, Shift+Enter xuống dòng.
+        </p>
         <div className="flex items-center justify-between gap-2">
           <div className="flex gap-1">
             <input
@@ -412,6 +477,18 @@ export function AssistantChat({
               <ImagePlus aria-hidden="true" />
               Ảnh hóa đơn
             </Button>
+            <VoiceInputButton
+              disabled={pending}
+              onError={setImageError}
+              onText={(spoken) =>
+                setText((current) =>
+                  (current.trim() ? `${current.trimEnd()} ${spoken}` : spoken).slice(
+                    0,
+                    ASSISTANT_MAX_MESSAGE_CHARS,
+                  ),
+                )
+              }
+            />
             {turns.length > 0 ? (
               <Button
                 type="button"
