@@ -157,7 +157,17 @@ Thiết kế: `docs/superpowers/specs/2026-12-14-ai-center-design.md` và `2026-
 - Khoảng trống sở thích cho khoản đặc biệt được tính trên hạn mức cả kỳ, không trừ phần đã tiêu trong kỳ.
 
 ### Cổng kiểm tra cuối v1.1.0
-(điền khi chạy xong)
+
+| Cổng | Kết quả |
+|---|---|
+| `pnpm typecheck`, `pnpm lint` | đạt |
+| `pnpm test` (Vitest) | 1.680 đạt, 14 bỏ qua (kiểm thử sống chỉ chạy với `LIVE_AI=1`), 0 lỗi; test parity AI đạt |
+| `pnpm test:acceptance` | 57/57. Ca lịch lương 31 được cập nhật theo D28 (28/02/2027 là Chủ nhật nên tiền về 26/02; ranh giới kỳ giữ 28/02) |
+| `pnpm build` | đạt |
+| `pnpm test:e2e` (desktop, mobile, CSP production) | 181 đạt, 0 lỗi |
+| `pnpm check:secrets` | sạch |
+| Migrate DB trống 0000→0019 + seed | đạt; `drizzle-kit generate` báo không có thay đổi schema |
+| Kiểm thử sống Cloudflare | 13 câu mẫu đạt sau các bản sửa |
 
 ## Vai trò thực tế
 

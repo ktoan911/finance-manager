@@ -100,3 +100,9 @@ Cổng cuối trên a870b6f: lint/typecheck 0 lỗi; vitest 1.347 đạt (0 it.f
 - D31 (điều phối quyết): gộp Tổng quan, hạ cấp Mẫu ngân sách — giao ui-pages.
 - Tài khoản: Claude system 71% (reset 4:20) → đã chọn account 2 nbt.linh (28%) cho launch mới; hết cả hai → Codex.
 - Cổng cuối trước main: full test (parity phải xanh), build, e2e đầy đủ, check:secrets, migrate DB trống, kiểm thử sống Cloudflare, rà BACKLOG-2026-12-15.md, cập nhật HANDOFF/deploy (migration 0015–0018 trên Turso; env CLOUDFLARE_*; xóa GROQ_*), rồi merge main + push (chủ dự án đã cho phép).
+
+## 2026-12-15 — v1.1.0 hoàn tất
+
+- Mọi nhánh của giai đoạn "AI làm trung tâm" đã merge vào develop. Cổng cuối: test 1.680, nghiệm thu 57/57, build, e2e 181/0, check:secrets sạch, migrate 0000→0019 + seed, kiểm thử sống Cloudflare 13 câu.
+- Sửa ở bước cổng cuối: link sao lưu trùng ở Cài đặt; nghiệm thu lịch lương theo D28; hover nút chính đủ tương phản (`--primary-hover`); axe đợi hiệu ứng kết thúc.
+- main fast-forward lên develop, tag v1.1.0, push (chủ dự án đã cho phép). Việc của chủ dự án: migration 0015–0019 trên Turso, env CLOUDFLARE_* trên Vercel, xóa GROQ_*, đổi key/token đã dán vào chat.
