@@ -62,6 +62,7 @@ turso db tokens create so-tien-prod --read-only --expiration 30d
 | `GROQ_INPUT_TOKEN_BUDGET`                   | bỏ trống = `6000` (gói miễn phí, D24a)             | bỏ trống                       | bỏ trống                                   |
 | `GROQ_MAX_COMPLETION_TOKENS`                | bỏ trống = `900` (gói miễn phí, D24a)              | bỏ trống                       | bỏ trống                                   |
 | `GROQ_MAX_WAIT_SECONDS`                     | bỏ trống = `60` (0–90, D24a)                       | bỏ trống                       | bỏ trống                                   |
+| `GROQ_REASONING_EFFORT`                     | bỏ trống = `low` (none/low/medium/high/default)    | bỏ trống                       | bỏ trống                                   |
 
 Lưu ý:
 

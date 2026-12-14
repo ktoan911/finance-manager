@@ -18,7 +18,16 @@ import { APP_GUIDE_MARKDOWN } from "@/server/ai/app-guide";
 import type { ChatMessage } from "@/server/ai/groq";
 import { GUIDE_MAX_CHARS, GUIDE_TOPIC_NAMES, readGuide } from "@/server/ai/guide";
 import { parsePeriod, summarizeTransactions } from "@/server/ai/read-tools";
-import { parseReceipt, receiptToText } from "@/server/ai/receipt";
+import {
+  allocateLargestRemainder,
+  buildReceiptPrompt,
+  parseReceipt,
+  planReceipt,
+  receiptToText,
+  type ReceiptData,
+} from "@/server/ai/receipt";
+import { normalizeMoneyText } from "@/server/ai/money-text";
+import { proposalsSummary } from "@/server/ai/assistant";
 import { findCategory, refAlias } from "@/server/ai/refs";
 import { buildSystemPrompt } from "@/server/ai/system-prompt";
 import {
@@ -405,5 +414,208 @@ describe("D24a: maxDuration của trang trợ lý", () => {
   it("khớp ASSISTANT_MAX_DURATION_SECONDS (route segment config phải là số literal)", () => {
     const page = readFileSync(join(process.cwd(), "src/app/(app)/tro-ly/page.tsx"), "utf8");
     expect(page).toContain(`export const maxDuration = ${ASSISTANT_MAX_DURATION_SECONDS};`);
+  });
+});
+
+describe("D24a đợt 2: hóa đơn một lượt gọi (phần tất định)", () => {
+  function ctx(): AssistantContext {
+    return {
+      today: "2026-12-14",
+      currency: "JPY",
+      moneyEpoch: 0,
+      accounts: [
+        { id: "acc_bank", name: "Ngân hàng", type: "bank", archived: false },
+        { id: "acc_cash", name: "Tiền mặt", type: "cash", archived: false },
+        { id: "acc_card", name: "Thẻ", type: "credit_card", archived: false },
+      ],
+      categories: [
+        {
+          id: "cat_g",
+          name: "Siêu thị",
+          kind: "expense",
+          spendingGroup: "essential",
+          archived: false,
+        },
+        {
+          id: "cat_s",
+          name: "Mua sắm",
+          kind: "expense",
+          spendingGroup: "flexible",
+          archived: false,
+        },
+        { id: "cat_i", name: "Thu nhập", kind: "income", spendingGroup: null, archived: false },
+      ],
+      goals: [],
+    };
+  }
+  const base = (over: Partial<ReceiptData> = {}): ReceiptData => ({
+    merchant: "Siêu thị gần nhà",
+    date: "2026-12-12",
+    total: 5_117,
+    tax: 379,
+    discount: null,
+    fee: null,
+    payment: null,
+    cashGiven: 10_000,
+    change: 4_883,
+    accountRef: null,
+    items: [
+      { name: "Rau cải", amount: 198, categoryRef: "c1" },
+      { name: "Trứng 10 quả", amount: 268, categoryRef: "c1" },
+      { name: "Sữa tươi 1L", amount: 238, categoryRef: "c1" },
+      { name: "Thịt gà 400g", amount: 598, categoryRef: "c1" },
+      { name: "Gạo 5kg", amount: 2_480, categoryRef: "c1" },
+      { name: "Nước rửa chén", amount: 328, categoryRef: "c2" },
+      { name: "Bánh mì", amount: 178, categoryRef: "c1" },
+      { name: "Táo x3", amount: 450, categoryRef: "c1" },
+    ],
+    ...over,
+  });
+
+  it("largest-remainder: tổng đúng bằng total, phần dư cho phần lẻ lớn nhất", () => {
+    expect(allocateLargestRemainder(5_117, [4_410, 328])).toEqual([4_763, 354]);
+    expect(allocateLargestRemainder(100, [1, 1, 1])).toEqual([34, 33, 33]);
+    expect(allocateLargestRemainder(10, [5, 5])).toEqual([5, 5]);
+    const big = allocateLargestRemainder(9_999_999_999, [123_456_789, 987_654_321, 5]);
+    expect(big.reduce((a, b) => a + b, 0)).toBe(9_999_999_999);
+    expect(() => allocateLargestRemainder(10, [1, 0])).toThrow();
+  });
+
+  it("ca mẫu: thuế 8% chia theo tỷ lệ, có tiền thối → tài khoản tiền mặt", async () => {
+    const plan = await planReceipt(base(), ctx());
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.proposal.kind).toBe("createTransaction");
+    expect(plan.proposal.input).toMatchObject({
+      type: "expense",
+      accountId: "acc_cash",
+      amount: 5_117,
+      date: "2026-12-12",
+      splits: [
+        { categoryId: "cat_g", amount: 4_763 },
+        { categoryId: "cat_s", amount: 354, note: "Nước rửa chén" },
+      ],
+    });
+    expect(plan.message).toContain("tổng đã trả ¥5.117 (thuế ¥379)");
+    expect(plan.message).toContain(
+      "Đề xuất ghi chi từ Tiền mặt (đã chia thuế/giảm giá/phí theo tỷ lệ):",
+    );
+    expect(plan.message).toContain("• Mua sắm: ¥354 (Nước rửa chén)");
+    expect(plan.message).not.toContain("Giả định");
+  });
+
+  it("thuế đã gồm trong giá món, giảm giá, phí: đều giải thích được", async () => {
+    const inclusive = await planReceipt(base({ total: 4_738, change: 5_262 }), ctx());
+    expect(inclusive.ok).toBe(true);
+    const discounted = await planReceipt(
+      base({ total: 4_917, discount: 200, cashGiven: null, change: null }),
+      ctx(),
+    );
+    expect(discounted.ok).toBe(true);
+    // Lệch 1 do làm tròn thuế vẫn chấp nhận.
+    expect(
+      (await planReceipt(base({ total: 5_118, cashGiven: null, change: null }), ctx())).ok,
+    ).toBe(true);
+  });
+
+  it("tổng lệch không giải thích được, tiền thối lệch, JSON thiếu → không đề xuất, nêu lý do", async () => {
+    const off = await planReceipt(base({ total: 6_000, cashGiven: null, change: null }), ctx());
+    expect(off).toMatchObject({ ok: false });
+    expect(!off.ok && off.reasons[0]).toContain("tổng các món ¥4.738 khác tổng đã trả ¥6.000");
+    const change = await planReceipt(base({ change: 4_000 }), ctx());
+    expect(!change.ok && change.reasons.join()).toContain("tiền thối");
+    expect(await planReceipt(base({ total: null }), ctx())).toMatchObject({ ok: false });
+    expect(await planReceipt(base({ items: [] }), ctx())).toMatchObject({ ok: false });
+    const noCategory = base({
+      total: 4_738,
+      cashGiven: null,
+      change: null,
+      items: base().items.map((it) => ({ ...it, categoryRef: "c3" })), // c3 là danh mục thu
+    });
+    expect(await planReceipt(noCategory, ctx())).toMatchObject({ ok: false });
+  });
+
+  it("món chưa rõ danh mục, thiếu ngày, không rõ cách trả → giả định nói rõ", async () => {
+    const data = base({
+      date: null,
+      cashGiven: null,
+      change: null,
+      items: base().items.map((it, i) => (i === 0 ? { ...it, categoryRef: null } : it)),
+    });
+    const plan = await planReceipt(data, ctx());
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.proposal.input).toMatchObject({ date: "2026-12-14", accountId: "acc_cash" });
+    expect(plan.message).toContain("Chưa rõ danh mục của Rau cải nên mình xếp vào Siêu thị.");
+    expect(plan.message).toContain("Không đọc được ngày");
+    expect(plan.message).toContain("không ghi rõ cách trả nên mình chọn tài khoản Tiền mặt");
+  });
+
+  it("thẻ → tài khoản thẻ; accountRef người dùng nói được ưu tiên khi không có tiền mặt", async () => {
+    const card = await planReceipt(base({ cashGiven: null, change: null, payment: "card" }), ctx());
+    expect(card.ok && card.proposal.input.accountId).toBe("acc_card");
+    const named = await planReceipt(
+      base({ cashGiven: null, change: null, accountRef: "a1" }),
+      ctx(),
+    );
+    expect(named.ok && named.proposal.input.accountId).toBe("acc_bank");
+  });
+
+  it("lời dặn đọc ảnh có danh mục chi và tài khoản bằng mã ngắn, không có danh mục thu", () => {
+    const prompt = buildReceiptPrompt(ctx());
+    expect(prompt).toContain("c1 Siêu thị; c2 Mua sắm");
+    expect(prompt).not.toContain("Thu nhập");
+    expect(prompt).toContain("a2 Tiền mặt (cash)");
+    expect(prompt).toContain("năm 2026");
+  });
+
+  it("parse trường mới: cách trả, tiền đưa/thối, mã danh mục; giảm giá lấy trị tuyệt đối", () => {
+    const data = parseReceipt(
+      '{"total":"5,117","payment":"CASH","cashGiven":"¥10,000","change":4883,"discount":-200,' +
+        '"items":[{"name":"Gạo","amount":2480,"categoryRef":"c1"}]}',
+    );
+    expect(data).toMatchObject({
+      total: 5_117,
+      payment: "cash",
+      cashGiven: 10_000,
+      change: 4_883,
+      discount: 200,
+      items: [{ name: "Gạo", amount: 2_480, categoryRef: "c1" }],
+    });
+    expect(receiptToText(data!)).toContain("- Gạo: 2480 [c1]");
+  });
+});
+
+describe("D24a đợt 2: chuẩn hóa tiền trong câu trả lời", () => {
+  it("dấu phẩy ngăn nghìn → dấu chấm (JPY, VND, số trần)", () => {
+    expect(normalizeMoneyText("Bạn đã chi ¥36,000 cho ăn uống.")).toBe(
+      "Bạn đã chi ¥36.000 cho ăn uống.",
+    );
+    expect(normalizeMoneyText("Còn 1,234,567 ₫ và 36,000đ")).toBe("Còn 1.234.567 ₫ và 36.000đ");
+    expect(normalizeMoneyText("−¥4,000, rồi ¥500")).toBe("−¥4.000, rồi ¥500");
+  });
+  it("không đụng code block, ngày tháng, số thập phân", () => {
+    const code = "Xem `amount: 36,000` và\n```\n1,000,000\n```";
+    expect(normalizeMoneyText(code)).toBe(code);
+    expect(normalizeMoneyText("Ngày 2026-12-12, 12/12/2026")).toBe("Ngày 2026-12-12, 12/12/2026");
+    expect(normalizeMoneyText("Tăng 2,5% và 1,5 triệu; tỷ lệ 1,234.5")).toBe(
+      "Tăng 2,5% và 1,5 triệu; tỷ lệ 1,234.5",
+    );
+    expect(normalizeMoneyText("¥36.000 giữ nguyên")).toBe("¥36.000 giữ nguyên");
+  });
+  it("câu trả lời mẫu khi chỉ tạo đề xuất", () => {
+    const p = (title: string) => ({
+      id: title,
+      kind: "createTransaction" as const,
+      title,
+      details: [],
+      input: {},
+    });
+    expect(proposalsSummary(null, [p("Thêm chi ¥980")])).toBe(
+      "Mình đã chuẩn bị đề xuất:\n• Thêm chi ¥980\nChưa ghi gì: bấm Xác nhận trên thẻ đề xuất để ghi.",
+    );
+    expect(proposalsSummary("Ok.", [p("A"), p("B")])).toContain(
+      "Ok.\nMình đã chuẩn bị 2 đề xuất:\n• A\n• B",
+    );
   });
 });

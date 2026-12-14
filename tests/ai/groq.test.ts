@@ -136,6 +136,26 @@ describe("D24: client Groq", () => {
     await expect(chat({ messages: [] })).rejects.toMatchObject({ status: null });
   });
 
+  it("D24a: reasoning_effort mặc định low, cấu hình được, ghi đè theo request", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(OK_BODY));
+    const efforts = async (option?: "none" | "high") => {
+      fetchImpl.mockClear();
+      const chat = createGroqChat({
+        apiKey: "k",
+        model: "m",
+        ...(option ? { reasoningEffort: option } : {}),
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      });
+      await chat({ messages: [] });
+      await chat({ messages: [], reasoningEffort: "none" });
+      return fetchImpl.mock.calls.map(
+        (c) => JSON.parse(String((c as unknown as [string, RequestInit])[1].body)).reasoning_effort,
+      );
+    };
+    expect(await efforts()).toEqual(["low", "none"]);
+    expect(await efforts("high")).toEqual(["high", "none"]);
+  });
+
   it("D24a: 429 → chờ theo retry-after rồi thử lại", async () => {
     const responses = [
       jsonResponse({ error: { message: "Rate limit reached" } }, 429, { "retry-after": "7" }),
