@@ -13,7 +13,7 @@ test("Tổng quan: KPI, Bù kỳ sau, biểu đồ có bảng, bộ lọc trên 
   const errors = collectConsoleErrors(page);
   await page.goto("/tong-quan");
   await expect(page.getByRole("heading", { level: 1, name: "Tổng quan" })).toBeVisible();
-  await expect(page.getByTestId("kpi-available")).toContainText("Còn tiêu được đến kỳ lương");
+  await expect(page.getByTestId("kpi-available")).toContainText("Tiền khả dụng đến kỳ lương");
   await expect(page.getByTestId("kpi-balance")).toContainText("Số dư hiện tại");
   await expect(page.getByTestId("kpi-spent")).toContainText("Đã chi trong kỳ");
   await expect(page.getByTestId("advance-summary")).toContainText("Bù kỳ sau ¥4.000");

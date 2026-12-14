@@ -14,6 +14,7 @@ import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { Notice } from "@/components/states/notice";
 import { transactionsHref } from "@/lib/ui/drilldown";
 import { fmtRange } from "@/lib/ui/format";
+import { JarTransferButton, type JarActions } from "@/components/jars/jar-transfer-dialog";
 import type { BudgetActions } from "./budget-actions";
 import {
   AdjustBudgetDialog,
@@ -48,12 +49,15 @@ export function BudgetView({
   actions,
   filter,
   initialHistoryOpen = false,
+  jarActions,
 }: {
   vm: BudgetPeriodVM;
   payDay: number;
   actions: BudgetActions;
   filter: React.ReactNode;
   initialHistoryOpen?: boolean;
+  /** D29: "Chuyển giữa các hũ" (hạn mức danh mục ↔ Chưa phân bổ/tiết kiệm ↔ quỹ). */
+  jarActions?: JarActions;
 }) {
   const money = useMoney();
   const pathname = usePathname();
@@ -206,6 +210,14 @@ export function BudgetView({
 
       {!notCreated && !closed ? (
         <div className="flex flex-wrap gap-2">
+          {jarActions ? (
+            <JarTransferButton
+              actions={jarActions}
+              periodStart={vm.period.start}
+              today={vm.today}
+              variant="default"
+            />
+          ) : null}
           <Button
             type="button"
             variant="outline"

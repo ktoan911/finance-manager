@@ -301,7 +301,7 @@ function explain(
     severityLabel: SEVERITY_LABEL[s.severity],
     message: localizeMoneyText(s.message, currency),
     note: s.note ? localizeMoneyText(s.note, currency) : null,
-    condition: CONDITIONS[s.code] ?? "",
+    condition: localizeMoneyText(CONDITIONS[s.code] ?? "", currency),
     why: [...why, ...extra],
   };
 }

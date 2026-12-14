@@ -1,7 +1,7 @@
 /**
  * Thu nhỏ ảnh hóa đơn ngay trong trình duyệt trước khi gửi cho trợ lý (JPEG).
  *
- * D24a: số token ảnh của Groq tỷ lệ với SỐ ĐIỂM ẢNH, không phải cạnh dài. Giới hạn theo tổng điểm
+ * D24a: số token ảnh của model tỷ lệ với SỐ ĐIỂM ẢNH, không phải cạnh dài. Giới hạn theo tổng điểm
  * ảnh (≈1,23 MP, tức 1.280×960 với ảnh 4:3, ~1.300–1.550 token) thay vì cạnh dài cố định, nên hóa
  * đơn dài và hẹp vẫn giữ được bề ngang đủ nét để đọc chữ; cạnh dài vẫn có trần `RECEIPT_MAX_SIDE`.
  */

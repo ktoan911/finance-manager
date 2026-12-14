@@ -82,7 +82,7 @@ export function MobileNav() {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
   // Trang Trợ lý đã được đánh dấu ở nút giữa.
-  const inMore = MORE_NAV.some((item) => item.href !== "/tro-ly" && isActive(pathname, item.href));
+  const inMore = MORE_NAV.some((item) => isActive(pathname, item.href));
 
   return (
     <>

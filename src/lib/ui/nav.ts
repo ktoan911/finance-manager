@@ -2,13 +2,13 @@ import {
   ChartColumn,
   ChartNoAxesCombined,
   HandCoins,
+  Handshake,
   House,
   Layers,
   LayoutDashboard,
   PiggyBank,
   ListOrdered,
   Settings,
-  Sparkles,
   Target,
   WalletCards,
   type LucideIcon,
@@ -22,7 +22,6 @@ export interface NavItem {
   soon?: boolean;
 }
 
-const ASSISTANT: NavItem = { href: "/tro-ly", label: "Trợ lý AI", icon: Sparkles };
 const HOME: NavItem = { href: "/", label: "Trang chủ", icon: House };
 const OVERVIEW: NavItem = { href: "/tong-quan", label: "Tổng quan", icon: LayoutDashboard };
 const TRANSACTIONS: NavItem = { href: "/giao-dich", label: "Giao dịch", icon: ListOrdered };
@@ -31,15 +30,12 @@ const CASHFLOW: NavItem = { href: "/dong-tien", label: "Dòng tiền", icon: Cha
 const GOALS: NavItem = { href: "/quy-muc-tieu", label: "Quỹ mục tiêu", icon: Target };
 const SAVINGS: NavItem = { href: "/tiet-kiem", label: "Tiết kiệm", icon: PiggyBank };
 const REPORTS: NavItem = { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn };
-/** D27: trang Vay & nợ. */
-const LOANS: NavItem = { href: "/vay-no", label: "Vay & nợ", icon: HandCoins };
 
 /**
- * Điều hướng chính (D26: AI làm trung tâm): "Trợ lý AI" lên đầu, "Trang chủ" là trung tâm AI,
- * "Tổng quan" chi tiết cũ ở `/tong-quan`; các nhóm còn lại giữ nguyên thứ tự.
+ * Điều hướng chính (D26). Trợ lý không còn là một mục nav (UX #18): lối vào là nút "Hỏi Sổ Tiền"
+ * đầu sidebar, nút giữa thanh dưới và ô hỏi trang chủ; trang `/tro-ly` mở từ nút ⤢ trong panel.
  */
 export const PRIMARY_NAV: readonly NavItem[] = [
-  ASSISTANT,
   HOME,
   OVERVIEW,
   TRANSACTIONS,
@@ -47,13 +43,16 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   CASHFLOW,
   GOALS,
   SAVINGS,
-  LOANS,
   REPORTS,
 ];
 
 /** Nhóm quản lý dưới đường phân cách. */
 export const MANAGE_NAV: readonly NavItem[] = [
   { href: "/tai-khoan", label: "Tài khoản", icon: WalletCards },
+  // UX #29: Chi hộ và chia tiền trước đây chỉ vào được qua một giao dịch.
+  { href: "/nguoi", label: "Chi hộ", icon: HandCoins },
+  // D27 (spec 2026-12-15 §5): Vay & nợ ngay sau "Chi hộ".
+  { href: "/vay-no", label: "Vay & nợ", icon: Handshake },
   { href: "/cai-dat", label: "Cài đặt", icon: Settings },
 ];
 
@@ -64,12 +63,10 @@ export const MANAGE_NAV: readonly NavItem[] = [
 export const BOTTOM_NAV_START: readonly NavItem[] = [HOME, TRANSACTIONS];
 export const BOTTOM_NAV_END: readonly NavItem[] = [BUDGET];
 export const MORE_NAV: readonly NavItem[] = [
-  ASSISTANT,
   OVERVIEW,
   CASHFLOW,
   GOALS,
   SAVINGS,
-  LOANS,
   REPORTS,
   ...MANAGE_NAV,
 ];

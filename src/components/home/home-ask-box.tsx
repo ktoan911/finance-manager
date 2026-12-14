@@ -12,7 +12,7 @@ import { assistantContextFor } from "@/lib/ui/assistant-suggestions";
  * đơn. Không tự gọi AI: panel trợ lý xử lý (một khung chat duy nhất, giữ lịch sử phiên).
  */
 export function HomeAskBox() {
-  const { openAssistant, pickReceipt, shortcut } = useAssistant();
+  const { openAssistant, pickReceipt } = useAssistant();
   const money = useMoney();
   const id = useId();
   const [text, setText] = useState("");
@@ -30,9 +30,6 @@ export function HomeAskBox() {
       <h2 id={`${id}-h`} className="flex items-center gap-2 type-block font-[650] lg:type-block-lg">
         <Sparkles aria-hidden="true" className="size-5 text-primary" />
         Hỏi Sổ Tiền
-        <kbd className="ml-auto hidden rounded border border-border bg-card px-1.5 font-sans type-caption font-normal text-muted-foreground lg:inline">
-          {shortcut}
-        </kbd>
       </h2>
       <form
         className="flex items-center gap-1 rounded-xl border border-input bg-card p-1.5 pl-3 has-[input:focus]:outline-2 has-[input:focus]:outline-offset-2 has-[input:focus]:outline-ring"

@@ -16,7 +16,7 @@ import {
   Utensils,
   Wallet,
   Zap,
-  HandCoins,
+  Handshake,
   type LucideIcon,
 } from "lucide-react";
 import type { AccountType, RolloverPolicy, TransactionType } from "@/contracts";
@@ -28,8 +28,8 @@ export const ACCOUNT_TYPE_UI: Record<AccountType, { label: string; icon: LucideI
   bank: { label: "Ngân hàng", icon: Landmark },
   ewallet: { label: "Ví/PASMO", icon: Wallet },
   credit_card: { label: "Thẻ tín dụng", icon: CreditCard },
-  loan_receivable: { label: "Cho vay", icon: HandCoins },
-  loan_payable: { label: "Đang nợ", icon: HandCoins },
+  loan_receivable: { label: "Cho vay", icon: Handshake },
+  loan_payable: { label: "Đang nợ", icon: Handshake },
 };
 
 export const TRANSACTION_TYPE_UI: Record<TransactionType, { label: string; icon: LucideIcon }> = {

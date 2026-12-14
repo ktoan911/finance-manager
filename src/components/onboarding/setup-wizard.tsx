@@ -14,7 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CalendarDays, Plus, Tag, Wallet, X } from "lucide-react";
+import { Banknote, CalendarDays, ChevronDown, Plus, Tag, Wallet } from "lucide-react";
 import {
   ACCOUNT_TYPES,
   DEFAULT_CATEGORIES,
@@ -26,6 +26,13 @@ import {
   type OnboardingResult,
   type Result,
 } from "@/contracts";
+import type {
+  CardOverviewVM,
+  CardPaymentMonth,
+  CreateRecurringRuleInput,
+  RecurringRuleResult,
+  SetCardScheduleInput,
+} from "@/contracts/wave2";
 import {
   isLocalDate,
   calendarMonthContaining,
@@ -45,6 +52,7 @@ import {
   type FieldErrors,
 } from "@/hooks/use-action-form";
 import { fmtRange } from "@/lib/ui/format";
+import { suggestLimits } from "@/lib/onboarding/suggest-limits";
 import { ACCOUNT_TYPE_UI, CURRENCY_NAMES } from "@/lib/ui/labels";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +63,36 @@ interface AccountRow {
   date: string;
   balance: string;
   include: boolean;
+  /** UX #7: lịch thẻ (chỉ thẻ tín dụng); để trống = cài sau ở trang thẻ. */
+  closingDay: string;
+  paymentDay: string;
+  paymentMonth: CardPaymentMonth;
+  /** Khóa dòng tài khoản trả thẻ trong bản nháp. */
+  paymentAccountKey: string;
 }
+
+const newAccount = (
+  key: number,
+  type: UserAccountType,
+  name: string,
+  date: string,
+): AccountRow => ({
+  key,
+  type,
+  name,
+  date,
+  balance: "",
+  include: defaultIncludeInCashflow(type),
+  closingDay: "",
+  paymentDay: "",
+  paymentMonth: "next_month",
+  paymentAccountKey: "",
+});
+
+const dayValid = (v: string) => {
+  const n = Number(v);
+  return v.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= 31;
+};
 
 interface CategoryRow {
   key: number;
@@ -67,14 +104,21 @@ interface CategoryRow {
   policy: "carry" | "return_unassigned";
 }
 
-const STEPS = ["Kỳ lương", "Tài khoản", "Danh mục"] as const;
-const STEP_ICONS = [CalendarDays, Wallet, Tag];
+// UX #7: thêm bước Lương (lịch lương định kỳ + gợi ý hạn mức 50/30/20); lịch thẻ hỏi ngay ở
+// bước Tài khoản.
+const STEPS = ["Kỳ lương", "Tài khoản", "Lương", "Danh mục"] as const;
+const STEP_ICONS = [CalendarDays, Wallet, Banknote, Tag];
+const LAST = STEPS.length - 1;
 
 type WizardProps = {
   today: LocalDate;
   moneyEpoch: number;
+  /** Đơn vị hiện tại của sổ: đổi đơn vị khi hoàn tất làm moneyEpoch tăng 1 (D23). */
+  initialCurrency: Currency;
   alreadyCompleted: boolean;
   completeOnboarding: (input: CompleteOnboardingInput) => Promise<Result<OnboardingResult>>;
+  createRecurringRule: (input: CreateRecurringRuleInput) => Promise<Result<RecurringRuleResult>>;
+  setCardSchedule: (input: SetCardScheduleInput) => Promise<Result<CardOverviewVM>>;
 };
 
 /**
@@ -92,8 +136,12 @@ export function SetupWizard(props: WizardProps) {
 
 function SetupWizardSteps({
   today,
+  moneyEpoch,
+  initialCurrency,
   alreadyCompleted,
   completeOnboarding,
+  createRecurringRule,
+  setCardSchedule,
   onCurrencyChange,
 }: WizardProps & { onCurrencyChange: (c: Currency) => void }) {
   const money = useMoney();
@@ -107,8 +155,13 @@ function SetupWizardSteps({
   const [mode, setMode] = useState<BudgetMode>("pay_period");
   const nextKey = useRef(100);
   const [accounts, setAccounts] = useState<AccountRow[]>([
-    { key: 1, type: "bank", name: "Ngân hàng chính", date: today, balance: "", include: true },
+    newAccount(1, "bank", "Ngân hàng chính", today),
   ]);
+  const [salary, setSalary] = useState("");
+  const [salaryAccountKey, setSalaryAccountKey] = useState("1");
+  /** Người dùng đã tự sửa hạn mức → không ghi đè bằng gợi ý theo lương. */
+  const [limitsTouched, setLimitsTouched] = useState(false);
+  const [suggestedFor, setSuggestedFor] = useState<number | null>(null);
   const [categories, setCategories] = useState<CategoryRow[]>(() =>
     DEFAULT_CATEGORIES.map((c, i) => ({
       key: i,
@@ -131,6 +184,8 @@ function SetupWizardSteps({
       return !tpl || c.limit !== def;
     });
   const all = { ...form.fieldErrors, ...errors };
+  /** Tài khoản nhận lương / trả thẻ: mọi tài khoản trừ thẻ tín dụng. */
+  const payableAccounts = accounts.filter((a) => a.type !== "credit_card");
 
   useEffect(() => {
     if (step >= 0) headingRef.current?.focus();
@@ -149,6 +204,20 @@ function SetupWizardSteps({
     if (s === 0 && !previewRange) e.payDay = ["Chọn một ngày từ 1 đến 31."];
     if (s === 1) {
       accounts.forEach((a, i) => {
+        if (a.type === "credit_card" && (a.closingDay.trim() || a.paymentDay.trim())) {
+          if (!dayValid(a.closingDay)) e[`accounts.${i}.closingDay`] = ["Chọn ngày chốt 1–31."];
+          if (!dayValid(a.paymentDay)) e[`accounts.${i}.paymentDay`] = ["Chọn ngày trích 1–31."];
+          else if (
+            a.paymentMonth === "same_month" &&
+            dayValid(a.closingDay) &&
+            !(Number(a.closingDay) <= 27 && Number(a.paymentDay) > Number(a.closingDay))
+          )
+            e[`accounts.${i}.paymentDay`] = [
+              "Trích cùng tháng cần ngày chốt ≤ 27 và ngày trích sau ngày chốt.",
+            ];
+          if (!payableAccounts.some((p) => String(p.key) === a.paymentAccountKey))
+            e[`accounts.${i}.paymentAccountId`] = ["Chọn tài khoản trả thẻ."];
+        }
         if (!a.name.trim()) e[`accounts.${i}.name`] = ["Nhập tên tài khoản."];
         if (!isLocalDate(a.date))
           e[`accounts.${i}.openingDate`] = ["Nhập ngày hợp lệ, ví dụ 13/12/2026."];
@@ -161,7 +230,13 @@ function SetupWizardSteps({
         }
       });
     }
-    if (s === 2) {
+    if (s === 2 && salary.trim()) {
+      const m = money.error(salary);
+      if (m) e.salary = [m];
+      else if (!payableAccounts.some((p) => String(p.key) === salaryAccountKey))
+        e.salaryAccountId = ["Chọn tài khoản nhận lương."];
+    }
+    if (s === 3) {
       categories.forEach((c, i) => {
         if (!c.enabled) return;
         if (!c.name.trim()) e[`categories.${i}.name`] = ["Nhập tên danh mục."];
@@ -187,11 +262,31 @@ function SetupWizardSteps({
       return focusFirstInvalid(ref.current);
     }
     setStepError(null);
+    // UX #7: rời bước Lương → gợi ý hạn mức theo 50/30/20 (nếu chưa tự sửa).
+    const salaryValue = money.read(salary);
+    if (step === 2 && salaryValue && !limitsTouched) {
+      const suggested = suggestLimits(
+        categories
+          .filter((c) => c.kind === "expense")
+          .map((c) => ({
+            key: c.key,
+            spendingGroup: c.spendingGroup ?? "flexible",
+            weight: DEFAULT_CATEGORIES[c.key]?.defaultLimit ?? null,
+          })),
+        salaryValue,
+        // Bước làm tròn hạn mức như bộ tính tư vấn: ¥500 / 50.000 ₫.
+        money.currency === "VND" ? 50_000 : 500,
+      );
+      setCategories((rows) =>
+        rows.map((r) => (suggested.has(r.key) ? { ...r, limit: String(suggested.get(r.key)) } : r)),
+      );
+      setSuggestedFor(salaryValue);
+    }
     setStep((s) => s + 1);
   };
 
   const finish = async () => {
-    const v = validate(2);
+    const v = validate(LAST);
     setErrors(v);
     const chosen = categories.filter((c) => c.enabled);
     if (Object.keys(v).length || !chosen.some((c) => c.kind === "expense")) {
@@ -228,7 +323,12 @@ function SetupWizardSteps({
       }),
     );
     if (r?.ok) {
-      toast.success("Đã hoàn tất thiết lập.");
+      const warnings = await createSchedules(r.data);
+      if (warnings.length > 0) {
+        toast.warning(`Đã hoàn tất thiết lập. ${warnings.join(" ")}`);
+      } else {
+        toast.success("Đã hoàn tất thiết lập.");
+      }
       router.push("/");
       router.refresh();
     } else if (r && !r.ok) {
@@ -239,6 +339,62 @@ function SetupWizardSteps({
       );
     }
   };
+
+  /**
+   * UX #7: sau khi thiết lập xong, tạo lịch lương định kỳ và lịch các thẻ. Lỗi ở bước này không
+   * hủy thiết lập: báo lại để người dùng thêm sau ở Dòng tiền hoặc trang thẻ.
+   */
+  async function createSchedules(result: OnboardingResult): Promise<string[]> {
+    const warnings: string[] = [];
+    const idOf = (key: string) => {
+      const i = accounts.findIndex((a) => String(a.key) === key);
+      return i >= 0 ? result.accountIds[i] : undefined;
+    };
+    const salaryValue = money.read(salary);
+    const chosen = categories.filter((c) => c.enabled);
+    const incomeIndex = chosen.findIndex((c) => c.kind === "income");
+    const salaryAccountId = idOf(salaryAccountKey);
+    if (salaryValue && salaryAccountId) {
+      try {
+        const res = await createRecurringRule({
+          // Đổi đơn vị khi hoàn tất làm moneyEpoch tăng 1 (D23).
+          moneyEpoch: moneyEpoch + (money.currency !== initialCurrency ? 1 : 0),
+          idempotencyKey: crypto.randomUUID(),
+          kind: "salary",
+          name: "Lương",
+          amount: salaryValue,
+          accountId: salaryAccountId,
+          categoryId: incomeIndex >= 0 ? (result.categoryIds[incomeIndex] ?? null) : null,
+          frequency: { kind: "payday" },
+          startDate: today,
+        });
+        if (!res.ok) warnings.push(`Chưa tạo được lịch lương: ${res.error.message}`);
+      } catch {
+        warnings.push("Chưa tạo được lịch lương.");
+      }
+    }
+    for (const [i, a] of accounts.entries()) {
+      if (a.type !== "credit_card" || !dayValid(a.closingDay) || !dayValid(a.paymentDay)) continue;
+      const cardId = result.accountIds[i];
+      const payId = idOf(a.paymentAccountKey);
+      if (!cardId || !payId) continue;
+      try {
+        const res = await setCardSchedule({
+          cardAccountId: cardId,
+          closingDay: Number(a.closingDay),
+          paymentDay: Number(a.paymentDay),
+          paymentMonth: a.paymentMonth,
+          paymentAccountId: payId,
+          effectiveFrom: a.date as LocalDate,
+        });
+        if (!res.ok) warnings.push(`Chưa cài được lịch thẻ ${a.name}: ${res.error.message}`);
+      } catch {
+        warnings.push(`Chưa cài được lịch thẻ ${a.name}.`);
+      }
+    }
+    if (warnings.length > 0) warnings.push("Bạn có thể thêm lại ở Dòng tiền hoặc trang thẻ.");
+    return warnings;
+  }
 
   const setAccount = (key: number, patch: Partial<AccountRow>) =>
     setAccounts((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -271,14 +427,14 @@ function SetupWizardSteps({
           <div className="flex flex-col gap-2">
             <h1 className="type-page font-bold lg:type-page-lg">Chào mừng đến Sổ Tiền</h1>
             <p className="text-muted-foreground">
-              Đặt ngày lương, thêm tài khoản và chọn danh mục để bắt đầu.
+              Đặt ngày lương, thêm tài khoản và lương thực nhận, chọn danh mục để bắt đầu.
             </p>
           </div>
           <Button size="lg" onClick={() => setStep(0)} data-testid="start-setup">
             Bắt đầu thiết lập
           </Button>
         </div>
-        <ol className="grid gap-3 sm:grid-cols-3">
+        <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map((s, i) => {
             const Icon = STEP_ICONS[i]!;
             return (
@@ -310,7 +466,9 @@ function SetupWizardSteps({
       data-testid="setup-wizard"
     >
       <div className="flex flex-col gap-1">
-        <p className="text-sm font-medium text-muted-foreground">Bước {step + 1}/3</p>
+        <p className="text-sm font-medium text-muted-foreground">
+          Bước {step + 1}/{STEPS.length}
+        </p>
         <h1
           ref={headingRef}
           tabIndex={-1}
@@ -414,88 +572,187 @@ function SetupWizardSteps({
       {step === 1 ? (
         <div className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">
-            Thêm số dư đầu của từng tài khoản vào đúng ngày bạn ghi nhận số dư đó.
+            Nhập số dư hiện tại của từng tài khoản. Thẻ tín dụng: nhập dư nợ và lịch trả để Sổ Tiền
+            trừ đúng khoản phải trả.
           </p>
           {accounts.map((a, i) => {
             const card = a.type === "credit_card";
+            const err = (k: string) => firstError(all, `accounts.${i}.${k}`);
             return (
               <fieldset
                 key={a.key}
-                className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-[10rem_1fr_10rem_10rem_auto]"
+                className="flex flex-col gap-3 rounded-xl border border-border p-3"
+                data-testid="setup-account"
               >
-                <legend className="px-1 text-sm font-medium">Tài khoản {i + 1}</legend>
-                <Field label="Loại tài khoản">
-                  {(p) => (
-                    <NativeSelect
-                      {...p}
-                      value={a.type}
-                      onChange={(e) => {
-                        const t = e.target.value as UserAccountType;
-                        setAccount(a.key, { type: t, include: defaultIncludeInCashflow(t) });
-                      }}
-                    >
-                      {ACCOUNT_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {ACCOUNT_TYPE_UI[t].label}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  )}
-                </Field>
-                <Field label="Tên tài khoản" error={firstError(all, `accounts.${i}.name`)}>
-                  {(p) => (
-                    <Input
-                      {...p}
-                      value={a.name}
-                      maxLength={60}
-                      placeholder="Ví dụ: Ngân hàng chính"
-                      onChange={(e) => setAccount(a.key, { name: e.target.value })}
+                <legend className="sr-only">Tài khoản {i + 1}</legend>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium" aria-hidden="true">
+                    Tài khoản {i + 1}
+                  </span>
+                  {/* UX #17: nút xóa có chữ, nằm cùng hàng tiêu đề. */}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-negative"
+                    aria-label={`Xóa tài khoản ${i + 1}`}
+                    onClick={() => setAccounts((rows) => rows.filter((r) => r.key !== a.key))}
+                    disabled={accounts.length <= 1}
+                  >
+                    Xóa
+                  </Button>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-[10rem_1fr_11rem]">
+                  <Field label="Loại tài khoản">
+                    {(p) => (
+                      <NativeSelect
+                        {...p}
+                        value={a.type}
+                        onChange={(e) => {
+                          const t = e.target.value as UserAccountType;
+                          setAccount(a.key, { type: t, include: defaultIncludeInCashflow(t) });
+                        }}
+                      >
+                        {ACCOUNT_TYPES.map((t) => (
+                          <option key={t} value={t}>
+                            {ACCOUNT_TYPE_UI[t].label}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    )}
+                  </Field>
+                  <Field label="Tên tài khoản" error={err("name")}>
+                    {(p) => (
+                      <Input
+                        {...p}
+                        value={a.name}
+                        maxLength={60}
+                        placeholder="Ví dụ: Ngân hàng chính"
+                        onChange={(e) => setAccount(a.key, { name: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                  <Field
+                    label={money.label(card ? "Dư nợ đầu" : "Số dư đầu")}
+                    error={err("openingBalance")}
+                    className="col-span-2 sm:col-span-1"
+                  >
+                    {(p) => (
+                      <MoneyInput
+                        {...p}
+                        value={a.balance}
+                        placeholder="0"
+                        onValueChange={(v) => setAccount(a.key, { balance: v })}
+                      />
+                    )}
+                  </Field>
+                </div>
+                {card ? (
+                  <div
+                    className="grid grid-cols-2 gap-3 rounded-lg bg-muted/60 p-3 sm:grid-cols-4"
+                    data-testid="setup-card-schedule"
+                  >
+                    <p className="col-span-2 text-sm font-medium sm:col-span-4">
+                      Lịch thẻ{" "}
+                      <span className="font-normal text-muted-foreground">
+                        (để trống nếu chưa biết)
+                      </span>
+                    </p>
+                    <Field label="Ngày chốt" error={err("closingDay")}>
+                      {(p) => (
+                        <Input
+                          {...p}
+                          inputMode="numeric"
+                          className="num"
+                          placeholder="15"
+                          value={a.closingDay}
+                          onChange={(e) =>
+                            setAccount(a.key, {
+                              closingDay: e.target.value.replace(/\D/g, "").slice(0, 2),
+                            })
+                          }
+                        />
+                      )}
+                    </Field>
+                    <Field label="Ngày trích" error={err("paymentDay")}>
+                      {(p) => (
+                        <Input
+                          {...p}
+                          inputMode="numeric"
+                          className="num"
+                          placeholder="10"
+                          value={a.paymentDay}
+                          onChange={(e) =>
+                            setAccount(a.key, {
+                              paymentDay: e.target.value.replace(/\D/g, "").slice(0, 2),
+                            })
+                          }
+                        />
+                      )}
+                    </Field>
+                    <Field label="Trích vào">
+                      {(p) => (
+                        <NativeSelect
+                          {...p}
+                          value={a.paymentMonth}
+                          onChange={(e) =>
+                            setAccount(a.key, { paymentMonth: e.target.value as CardPaymentMonth })
+                          }
+                        >
+                          <option value="next_month">Tháng sau</option>
+                          <option value="same_month">Cùng tháng</option>
+                        </NativeSelect>
+                      )}
+                    </Field>
+                    <Field label="Trả từ tài khoản" error={err("paymentAccountId")}>
+                      {(p) => (
+                        <NativeSelect
+                          {...p}
+                          value={a.paymentAccountKey}
+                          onChange={(e) => setAccount(a.key, { paymentAccountKey: e.target.value })}
+                        >
+                          <option value="">Chọn tài khoản</option>
+                          {payableAccounts.map((pa) => (
+                            <option key={pa.key} value={String(pa.key)}>
+                              {pa.name || "Tài khoản chưa đặt tên"}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      )}
+                    </Field>
+                  </div>
+                ) : null}
+                {/* UX #17: ngày số dư (mặc định hôm nay) và tùy chọn dòng tiền gom vào "Tùy chọn". */}
+                <details className="group text-sm" open={Boolean(err("openingDate"))}>
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-medium text-muted-foreground [&::-webkit-details-marker]:hidden">
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="size-4 transition-transform group-open:rotate-180"
                     />
-                  )}
-                </Field>
-                <Field label="Ngày số dư" error={firstError(all, `accounts.${i}.openingDate`)}>
-                  {(p) => (
-                    <DateInput
-                      {...p}
-                      className="num"
-                      value={a.date}
-                      onValueChange={(v) => setAccount(a.key, { date: v })}
-                    />
-                  )}
-                </Field>
-                <Field
-                  label={money.label(card ? "Dư nợ đầu" : "Số dư đầu")}
-                  error={firstError(all, `accounts.${i}.openingBalance`)}
-                >
-                  {(p) => (
-                    <MoneyInput
-                      {...p}
-                      value={a.balance}
-                      placeholder={card ? "12000" : "5000"}
-                      onValueChange={(v) => setAccount(a.key, { balance: v })}
-                    />
-                  )}
-                </Field>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="self-end"
-                  aria-label={`Xóa tài khoản ${i + 1}`}
-                  onClick={() => setAccounts((rows) => rows.filter((r) => r.key !== a.key))}
-                  disabled={accounts.length <= 1}
-                >
-                  <X aria-hidden="true" />
-                </Button>
-                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:col-span-5">
-                  <input
-                    type="checkbox"
-                    checked={a.include}
-                    onChange={(e) => setAccount(a.key, { include: e.target.checked })}
-                    className="size-4 accent-[var(--primary)]"
-                  />
-                  Tính vào dòng tiền
-                </label>
+                    Tùy chọn
+                  </summary>
+                  <div className="grid gap-3 pt-2 sm:grid-cols-[11rem_1fr] sm:items-end">
+                    <Field label="Ngày số dư" error={err("openingDate")}>
+                      {(p) => (
+                        <DateInput
+                          {...p}
+                          className="num"
+                          value={a.date}
+                          onValueChange={(v) => setAccount(a.key, { date: v })}
+                        />
+                      )}
+                    </Field>
+                    <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={a.include}
+                        onChange={(e) => setAccount(a.key, { include: e.target.checked })}
+                        className="size-4 accent-[var(--primary)]"
+                      />
+                      Tính vào dòng tiền
+                    </label>
+                  </div>
+                </details>
               </fieldset>
             );
           })}
@@ -504,17 +761,7 @@ function SetupWizardSteps({
               type="button"
               variant="outline"
               onClick={() =>
-                setAccounts((rows) => [
-                  ...rows,
-                  {
-                    key: nextKey.current++,
-                    type: "cash",
-                    name: "",
-                    date: today,
-                    balance: "",
-                    include: true,
-                  },
-                ])
+                setAccounts((rows) => [...rows, newAccount(nextKey.current++, "cash", "", today)])
               }
               disabled={accounts.length >= 20}
             >
@@ -526,21 +773,77 @@ function SetupWizardSteps({
       ) : null}
 
       {step === 2 ? (
+        <div className="flex flex-col gap-4" data-testid="setup-salary">
+          <p className="text-sm text-muted-foreground">
+            Lương thực nhận (sau thuế và bảo hiểm) là cơ sở để Sổ Tiền và trợ lý chia thu nhập mỗi
+            kỳ. Sổ Tiền tạo lịch lương định kỳ vào ngày {pd || "nhận lương"} và gợi ý hạn mức theo
+            50/30/20. Bỏ trống nếu muốn nhập sau.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              label={money.label("Lương thực nhận mỗi kỳ")}
+              error={firstError(all, "salary")}
+              hint={!firstError(all, "salary") ? money.hint : undefined}
+            >
+              {(p) => (
+                <MoneyInput {...p} value={salary} placeholder="0" onValueChange={setSalary} />
+              )}
+            </Field>
+            <Field label="Tài khoản nhận lương" error={firstError(all, "salaryAccountId")}>
+              {(p) => (
+                <NativeSelect
+                  {...p}
+                  value={salaryAccountKey}
+                  onChange={(e) => setSalaryAccountKey(e.target.value)}
+                >
+                  <option value="">Chọn tài khoản</option>
+                  {payableAccounts.map((pa) => (
+                    <option key={pa.key} value={String(pa.key)}>
+                      {pa.name || "Tài khoản chưa đặt tên"}
+                    </option>
+                  ))}
+                </NativeSelect>
+              )}
+            </Field>
+          </div>
+        </div>
+      ) : null}
+
+      {step === 3 ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
-            Chọn danh mục và cách xử lý phần dư cuối kỳ. Bạn có thể sửa trong Cài đặt.
+            Bỏ chọn danh mục không dùng, sửa hạn mức mỗi kỳ nếu cần. Bạn có thể đổi sau trong Cài
+            đặt.
           </p>
+          {suggestedFor !== null && !limitsTouched ? (
+            <Notice tone="info" title="Hạn mức gợi ý theo lương">
+              <span className="num">
+                {formatMoney(suggestedFor, money.currency)}: 50 % cho cố định và thiết yếu, 30 % cho
+                linh hoạt, 20 % để dành.
+              </span>
+            </Notice>
+          ) : null}
           <h2 className="font-semibold">Danh mục mẫu</h2>
-          <ul className="flex flex-col gap-2">
+          {/* UX #17: mỗi danh mục một hàng (dùng · tên · hạn mức). */}
+          <div
+            aria-hidden="true"
+            className="grid grid-cols-[2.75rem_1fr_8.5rem] gap-2 px-1 type-caption font-semibold text-muted-foreground"
+          >
+            <span>Dùng</span>
+            <span>Tên</span>
+            <span className="text-right">Hạn mức mỗi kỳ</span>
+          </div>
+          <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
             {categories.map((c, i) => (
               <li
                 key={c.key}
                 className={cn(
-                  "grid items-end gap-3 rounded-xl border border-border p-3 sm:grid-cols-[auto_1fr_9rem_14rem]",
+                  "grid grid-cols-[2.75rem_1fr_8.5rem] items-start gap-2 px-1 py-2",
                   !c.enabled && "opacity-60",
                 )}
+                data-testid="setup-category"
               >
-                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+                <label className="flex min-h-11 cursor-pointer items-center justify-center">
                   <input
                     type="checkbox"
                     checked={c.enabled}
@@ -548,10 +851,12 @@ function SetupWizardSteps({
                     className="size-4 accent-[var(--primary)]"
                     aria-label={`Dùng danh mục ${c.name || i + 1}`}
                   />
-                  <span className="sm:sr-only">Dùng</span>
                 </label>
                 <Field
-                  label={c.kind === "income" ? "Tên danh mục (Thu)" : "Tên danh mục"}
+                  label={
+                    c.kind === "income" ? `Tên danh mục thu ${i + 1}` : `Tên danh mục ${i + 1}`
+                  }
+                  labelClassName="sr-only"
                   error={firstError(all, `categories.${i}.name`)}
                 >
                   {(p) => (
@@ -565,42 +870,27 @@ function SetupWizardSteps({
                   )}
                 </Field>
                 {c.kind === "expense" ? (
-                  <>
-                    <Field
-                      label="Hạn mức mặc định"
-                      error={firstError(all, `categories.${i}.defaultLimit`)}
-                    >
-                      {(p) => (
-                        <MoneyInput
-                          {...p}
-                          value={c.limit}
-                          disabled={!c.enabled}
-                          onValueChange={(v) => setCategory(c.key, { limit: v })}
-                        />
-                      )}
-                    </Field>
-                    <Field label="Cách xử lý phần dư">
-                      {(p) => (
-                        <NativeSelect
-                          {...p}
-                          value={c.policy}
-                          disabled={!c.enabled}
-                          onChange={(e) =>
-                            setCategory(c.key, { policy: e.target.value as CategoryRow["policy"] })
-                          }
-                        >
-                          <option value="carry">Giữ sang kỳ kế tiếp</option>
-                          <option value="return_unassigned">Trả về Chưa phân bổ</option>
-                          <option value="to_goal" disabled>
-                            Chuyển vào quỹ mục tiêu · Sắp có
-                          </option>
-                        </NativeSelect>
-                      )}
-                    </Field>
-                  </>
+                  <Field
+                    label={`Hạn mức ${c.name || `danh mục ${i + 1}`}`}
+                    labelClassName="sr-only"
+                    error={firstError(all, `categories.${i}.defaultLimit`)}
+                  >
+                    {(p) => (
+                      <MoneyInput
+                        {...p}
+                        value={c.limit}
+                        disabled={!c.enabled}
+                        placeholder="0"
+                        onValueChange={(v) => {
+                          setLimitsTouched(true);
+                          setCategory(c.key, { limit: v });
+                        }}
+                      />
+                    )}
+                  </Field>
                 ) : (
-                  <p className="text-sm text-muted-foreground sm:col-span-2">
-                    Danh mục thu không có hạn mức.
+                  <p className="flex min-h-11 items-center justify-end pr-2 text-sm text-muted-foreground">
+                    Thu
                   </p>
                 )}
               </li>
@@ -629,10 +919,35 @@ function SetupWizardSteps({
               Thêm danh mục
             </Button>
           </div>
-          <p className="type-caption font-medium text-muted-foreground">
-            Chuyển vào quỹ mục tiêu · Sắp có: khi Quỹ mục tiêu mở ở Đợt 2, bạn có thể chuyển phần dư
-            của danh mục vào quỹ.
-          </p>
+          {/* UX #17: cách xử lý phần dư ít người cần chỉnh ngay, để trong "Tùy chọn". */}
+          <details className="group rounded-xl border border-border px-3 text-sm">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-medium [&::-webkit-details-marker]:hidden">
+              <ChevronDown
+                aria-hidden="true"
+                className="size-4 transition-transform group-open:rotate-180"
+              />
+              Tùy chọn: cách xử lý phần dư cuối kỳ
+            </summary>
+            <ul className="flex flex-col gap-2 pb-3">
+              {categories
+                .filter((c) => c.kind === "expense" && c.enabled)
+                .map((c) => (
+                  <li key={c.key} className="grid grid-cols-[1fr_12rem] items-center gap-2">
+                    <span id={`policy-${c.key}`}>{c.name || "Danh mục mới"}</span>
+                    <NativeSelect
+                      aria-labelledby={`policy-${c.key}`}
+                      value={c.policy}
+                      onChange={(e) =>
+                        setCategory(c.key, { policy: e.target.value as CategoryRow["policy"] })
+                      }
+                    >
+                      <option value="carry">Giữ sang kỳ kế tiếp</option>
+                      <option value="return_unassigned">Trả về Chưa phân bổ</option>
+                    </NativeSelect>
+                  </li>
+                ))}
+            </ul>
+          </details>
         </div>
       ) : null}
 
@@ -649,7 +964,7 @@ function SetupWizardSteps({
         >
           Quay lại
         </Button>
-        {step < 2 ? (
+        {step < LAST ? (
           <Button type="button" onClick={next} data-testid="setup-next">
             Tiếp tục
           </Button>

@@ -19,7 +19,7 @@ import { allocateByWeights } from "../money";
 import type { CategoryBucket } from "./assess";
 import { ceilDiv, ceilToStep, roundingStepFor, roundLargestRemainder } from "./stats";
 
-export type AdvisorVariant = "balanced" | "aggressive" | "target";
+export type AdvisorVariant = "rule_50_30_20" | "balanced" | "aggressive" | "target";
 
 /** Tham số theo biến thể (D25, builder chọn). */
 export const VARIANT_RULES: Record<
@@ -35,6 +35,12 @@ export const VARIANT_RULES: Record<
     surplusTo: "leftover" | "savings";
   }
 > = {
+  rule_50_30_20: {
+    flexibleFloorPct: 0,
+    minSavingsPct: 20,
+    emergencyFillPeriods: 12,
+    surplusTo: "savings",
+  },
   balanced: {
     flexibleFloorPct: 80,
     minSavingsPct: 20,
@@ -85,6 +91,17 @@ export interface PlanCategoryInput {
   currentLimit: Yen | null;
   /** Khoản định kỳ đã biết trong kỳ đích cho danh mục này. */
   commitment: Yen;
+  /** D25b (#11): đã chi trong kỳ đích tới hôm nay (kỳ đang chạy). Đề xuất không thấp hơn. */
+  spentSoFar?: Yen;
+}
+
+/** D25b §3: khoản đặc biệt của kỳ (số tối đa người dùng nhập). */
+export interface PlanSpecialInput {
+  id: string;
+  name: string;
+  amount: Yen;
+  /** Danh mục gắn (có trong `categories`); null = danh mục "Khoản đặc biệt tháng này". */
+  categoryId: string | null;
 }
 
 export interface PlanGoalInput {
@@ -95,6 +112,11 @@ export interface PlanGoalInput {
   held: Yen;
   /** Số kỳ từ kỳ đích tới kỳ chứa hạn (gồm cả hai, ≥ 1); null khi không có hạn. */
   periodsLeft: number | null;
+  /**
+   * D25b: phần đã nạp ròng TRONG kỳ đích (gồm trong `held`). Số cần/kỳ tính theo số giữ đầu kỳ
+   * (`held − heldThisPeriod`) để áp dụng lại không làm đổi mục tiêu của chính kỳ đó.
+   */
+  heldThisPeriod?: Yen;
 }
 
 export interface PlanInput {
@@ -119,6 +141,13 @@ export interface PlanInput {
    */
   desiredSavings?: Yen;
   priorityGoalIds?: readonly string[];
+  /** D25b §3: khoản đặc biệt — lấy trước từ sở thích, rồi tiết kiệm; không bao giờ từ nhu cầu. */
+  specialItems?: readonly PlanSpecialInput[];
+  /**
+   * D25b: tiền thừa kỳ trước, cộng vào xô tiết kiệm, đứng ngoài tỷ lệ 20 % và ngoài
+   * `achievedSavings`/tổng thu nhập; không bao giờ thành hạn mức tiêu.
+   */
+  carryoverSavings?: Yen;
 }
 
 export interface PlanCategoryLine {
@@ -134,6 +163,22 @@ export interface PlanCategoryLine {
   cut: Yen;
   /** Vì sao hạn mức được giữ/giới hạn (giới hạn ổn định, dữ liệu ít…); null nếu không có. */
   reason: string | null;
+  /** Đã chi trong kỳ đích tới hôm nay (#11). */
+  spentSoFar: Yen;
+  /** Phần của khoản đặc biệt gắn danh mục này (đã gồm trong `proposed`). */
+  special: Yen;
+  /** Chênh với hạn mức hiện tại < 1 bước ⇒ giữ nguyên (#27). */
+  unchanged: boolean;
+}
+
+export interface PlanSpecialLine {
+  id: string;
+  itemId: string;
+  name: string;
+  amount: Yen;
+  categoryId: string | null;
+  fromWants: Yen;
+  fromSavings: Yen;
 }
 
 export interface PlanGoalLine {
@@ -188,6 +233,14 @@ export interface AllocationPlan {
   notes: string[];
   /** Thu nhập > 0 và có ít nhất một dòng hạn mức/nạp quỹ. */
   applicable: boolean;
+  /** Khoản đặc biệt (đã gồm trong hạn mức danh mục gắn, hoặc trong `uncategorizedSpecial`). */
+  specialItems: PlanSpecialLine[];
+  /** Σ khoản đặc biệt không gắn danh mục (hạn mức của danh mục "Khoản đặc biệt tháng này"). */
+  uncategorizedSpecial: Yen;
+  /** Tỷ lệ trên thu nhập (%, 1 chữ số); null khi thu nhập = 0. */
+  ratios: { needsPct: number; wantsPct: number; savingsPct: number; carryoverPct: number } | null;
+  /** Tiền thừa kỳ trước (đứng ngoài 20 %). */
+  carryoverSavings: Yen;
 }
 
 const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -211,10 +264,11 @@ function orderGoals(goals: readonly PlanGoalInput[], priority: readonly string[]
 function neededPerPeriod(g: PlanGoalInput, step: number): { remaining: Yen; needed: Yen } {
   if (g.targetAmount === null) return { remaining: yen(0), needed: yen(0) };
   const remaining = Math.max(0, g.targetAmount - g.held);
+  const atStart = Math.max(0, g.targetAmount - (g.held - Math.max(0, g.heldThisPeriod ?? 0)));
   const periods = g.periodsLeft ?? NO_DEADLINE_PERIODS;
-  const raw = ceilDiv(remaining, Math.max(1, periods));
-  // Làm tròn lên theo bước cho dễ nhớ, nhưng không vượt số còn thiếu.
-  return { remaining: yen(remaining), needed: yen(Math.min(remaining, ceilToStep(raw, step))) };
+  const raw = ceilDiv(atStart, Math.max(1, periods));
+  // Làm tròn lên theo bước cho dễ nhớ, nhưng không vượt số còn thiếu đầu kỳ.
+  return { remaining: yen(remaining), needed: yen(Math.min(atStart, ceilToStep(raw, step))) };
 }
 
 /**
@@ -262,6 +316,10 @@ function desiredSavingsFor(
   if (input.variant === "target") {
     return input.desiredSavings ?? goalNeeds;
   }
+  if (input.variant === "rule_50_30_20") {
+    // §2: xô 20 % (nạp quỹ + dự phòng + tự do + trả nợ) giữ trước, không phình theo quỹ.
+    return ceilToStep(Math.floor((Math.max(0, input.income) * 20) / 100), step);
+  }
   const rule = VARIANT_RULES[input.variant];
   const byRate = ceilToStep(
     Math.floor((Math.max(0, input.income) * rule.minSavingsPct) / 100),
@@ -287,6 +345,9 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
   const cats = [...input.categories].sort((a, b) => cmpStr(a.id, b.id));
   const rows = cats.map((c) => {
     const source = c.periods > 0 ? c.median : (c.currentLimit ?? 0);
+    const spent = Math.max(0, c.spentSoFar ?? 0);
+    /** #11: không đề xuất thấp hơn số đã chi trong kỳ đích (theo bước, để làm tròn không hạ dưới). */
+    const spentFloor = c.bucket === "fixed" ? spent : ceilToStep(spent, step);
     let baseline = Math.max(source, c.commitment);
     if (c.bucket === "fixed") baseline = ceilToStep(baseline, step);
     const pct =
@@ -311,7 +372,7 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
     if (cur !== null && c.bucket !== "flexible") {
       if (!trusted) {
         // Dữ liệu mỏng: giữ đúng hạn mức hiện tại (chỉ tăng khi khoản định kỳ đã biết lớn hơn).
-        const keep = Math.max(cur, c.commitment);
+        const keep = Math.max(cur, c.commitment, spentFloor);
         if (keep !== baseline) {
           reason = `Mới có ${input.fullPeriods} kỳ dữ liệu đầy đủ: giữ hạn mức hiện tại, chưa điều chỉnh nhóm ${c.bucket === "fixed" ? "cố định" : "thiết yếu"}.`;
           guard = "thin_data";
@@ -340,11 +401,21 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
         if (!userAsked) relaxedFloor = floor;
       }
     }
+    if (spentFloor > floor) {
+      if (spentFloor > baseline) {
+        baseline = spentFloor;
+        if (!locked || reason === null)
+          reason = `Kỳ này đã chi ${formatMoney(yen(spent), currency)}: không đề xuất thấp hơn số đã chi.`;
+      }
+      floor = Math.min(baseline, spentFloor);
+      relaxedFloor = Math.max(relaxedFloor, floor);
+    }
     // Điểm ưu tiên cắt: biến động + mức vượt trung vị của kỳ gần nhất.
     const over = c.median > 0 ? Math.max(0, Math.round(((c.last - c.median) * 100) / c.median)) : 0;
     const score = 100 + Math.min(200, c.volatilityPct ?? 0) + Math.min(200, over);
     return {
       c,
+      spent,
       baseline,
       floor,
       relaxedFloor,
@@ -385,15 +456,29 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
 
   const desired = desiredSavingsFor(input, goalNeeds, emergencyWanted, step);
 
-  // 3. Cắt nếu thiếu (chỉ khi có thu nhập).
+  // 2a. Khoản đặc biệt (§3): không cắt, không làm tròn; chiếm chỗ của sở thích trước.
+  const knownCats = new Set(rows.map((r) => r.c.id));
+  const specials = (input.specialItems ?? [])
+    .filter((x) => x.amount > 0)
+    .map((x) => ({
+      ...x,
+      categoryId: x.categoryId !== null && knownCats.has(x.categoryId) ? x.categoryId : null,
+      funded: x.amount as number,
+    }));
+  const specialTotal = specials.reduce((a, x) => a + x.amount, 0);
+
+  // 3. Cắt nếu thiếu (chỉ khi có thu nhập). 50/30/20 chỉ cắt sở thích, không bao giờ cắt nhu cầu.
+  const isRule = variant === "rule_50_30_20";
   const baselineTotal = rows.reduce((a, r) => a + r.baseline, 0);
   const floorTotal = rows.reduce((a, r) => a + r.floor, 0);
   const relaxedFloorTotal = rows.reduce((a, r) => a + r.relaxedFloor, 0);
-  const maxFeasibleSavings = Math.max(0, income - other - relaxedFloorTotal);
+  const maxFeasibleSavings = Math.max(0, income - other - relaxedFloorTotal - specialTotal);
   if (income > 0) {
-    let need = baselineTotal - Math.max(0, income - other - desired);
+    let need = baselineTotal + specialTotal - Math.max(0, income - other - desired);
     if (need > 0) {
-      for (const bucket of ["flexible", "essential"] as const) {
+      for (const bucket of isRule
+        ? (["flexible"] as const)
+        : (["flexible", "essential"] as const)) {
         if (need <= 0) break;
         const tier = rows
           .filter((r) => r.c.bucket === bucket)
@@ -422,14 +507,15 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
       }
     }
     // Tiết kiệm mạnh: luôn hạ danh mục linh hoạt về sàn, phần chênh dồn vào tiết kiệm.
-    if (rule.surplusTo === "savings") {
+    if (variant === "aggressive") {
       for (const r of rows) {
         if (r.c.bucket === "flexible") r.cut = Math.max(r.cut, r.baseline - r.floor);
       }
     }
     {
       // Vẫn thiếu: chỉ cắt dưới sàn khi thu nhập không đủ cả mức sàn (giữ tổng ≤ thu nhập).
-      const overSpend = baselineTotal - rows.reduce((a, r) => a + r.cut, 0) - (income - other);
+      const overSpend =
+        baselineTotal + specialTotal - rows.reduce((a, r) => a + r.cut, 0) - (income - other);
       if (overSpend > 0) {
         let rest = overSpend;
         for (const bucket of ["flexible", "essential", "fixed"] as const) {
@@ -442,6 +528,12 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
             });
           rest = waterFill(tier, rest);
           for (const t of tier) t.r.cut += t.cut;
+        }
+        // Cắt hết vẫn thiếu: giảm khoản đặc biệt từ cuối danh sách.
+        for (let k = specials.length - 1; k >= 0 && rest > 0; k--) {
+          const take = Math.min(specials[k]!.funded, rest);
+          specials[k]!.funded -= take;
+          rest -= take;
         }
         notes.push(
           `Thu nhập dự kiến ${money(income)} không đủ cho mức chi tối thiểu ${money(floorTotal + other)}: phải cắt dưới mức sàn.`,
@@ -464,9 +556,29 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
   flexIdx.forEach((x, k) => {
     proposed[x.i] = rounded[k]!;
   });
-  // 4a. Danh mục có chi thật trong lịch sử (trung vị > 0) không bị làm tròn về 0: tối thiểu một
+  const specialFunded = specials.reduce((a, x) => a + x.funded, 0);
+  let spare = income - other - proposed.reduce((a, b) => a + b, 0) - specialFunded;
+  // 4a. #27: chênh với hạn mức hiện tại nhỏ hơn một bước ⇒ giữ nguyên hạn mức hiện tại.
+  const unchanged = rows.map(() => false);
+  if (income > 0) {
+    rows.forEach((r, i) => {
+      const cur = r.c.currentLimit;
+      const p = proposed[i]!;
+      if (cur === null) return;
+      if (p === cur) {
+        unchanged[i] = true;
+        return;
+      }
+      if (Math.abs(p - cur) >= step) return;
+      if (cur < p && cur < r.floor) return;
+      if (cur > p && spare < cur - p) return;
+      spare -= cur - p;
+      proposed[i] = cur;
+      unchanged[i] = true;
+    });
+  }
+  // 4b. Danh mục có chi thật trong lịch sử (trung vị > 0) không bị làm tròn về 0: tối thiểu một
   // bước. Phần thêm lấy từ phần dư/tiết kiệm (bước 5); chỉ khi còn chỗ trong thu nhập.
-  let spare = income - other - proposed.reduce((a, b) => a + b, 0);
   for (const x of [...flexIdx].sort((a, b) => cmpStr(a.r.c.id, b.r.c.id))) {
     const c = x.r.c;
     if (proposed[x.i]! > 0 || c.periods === 0 || c.median <= 0) continue;
@@ -477,7 +589,7 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
   if (income <= 0) {
     for (let i = 0; i < rows.length; i++) proposed[i] = rows[i]!.baseline;
   }
-  const limitsTotal = proposed.reduce((a, b) => a + b, 0);
+  const limitsTotal = proposed.reduce((a, b) => a + b, 0) + specialFunded;
 
   // 5. Tiết kiệm đạt được và chia cho quỹ → dự phòng → tự do.
   const room = Math.max(0, income - other - limitsTotal);
@@ -510,8 +622,18 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
   const totalAllocated = limitsTotal + goalsTotal + savings + other;
   const leftover = income - totalAllocated;
 
+  const specialByCat = new Map<string, number>();
+  for (const x of specials) {
+    if (x.categoryId !== null)
+      specialByCat.set(x.categoryId, (specialByCat.get(x.categoryId) ?? 0) + x.funded);
+  }
+  const uncategorizedSpecial = specials
+    .filter((x) => x.categoryId === null)
+    .reduce((a, x) => a + x.funded, 0);
   const categories: PlanCategoryLine[] = rows.map((r, i) => {
-    const p = proposed[i]!;
+    const own = proposed[i]!;
+    const sp = specialByCat.get(r.c.id) ?? 0;
+    const p = own + sp;
     return {
       id: `cat:${r.c.id}`,
       categoryId: r.c.id,
@@ -523,11 +645,14 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
       proposed: yen(p),
       deltaVsCurrent: yen(p - (r.c.currentLimit ?? 0)),
       // Chỉ phần cắt có chủ đích (không tính chênh do làm tròn).
-      cut: yen(r.cut > 0 ? Math.max(0, r.baseline - p) : 0),
+      cut: yen(r.cut > 0 ? Math.max(0, r.baseline - own) : 0),
       reason:
         r.beyond > 0
           ? `Hạ quá giới hạn ổn định ${ESSENTIAL_MAX_DROP_PCT} %/kỳ vì số tiết kiệm bạn yêu cầu.`
           : r.reason,
+      spentSoFar: yen(r.spent),
+      special: yen(sp),
+      unchanged: unchanged[i]! && sp === 0,
     };
   });
   const bucketRank = { fixed: 0, essential: 1, flexible: 2 } as const;
@@ -585,8 +710,65 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
       );
   }
 
+  // Khoản đặc biệt: phần lấy từ sở thích (chỗ còn sau nhu cầu và tiết kiệm mong muốn) rồi tiết kiệm.
+  const needsTotal = categories
+    .filter((l) => l.bucket !== "flexible")
+    .reduce((a, l) => a + l.proposed - l.special, 0);
+  let wantsRoomForSpecial = Math.max(0, income - other - needsTotal - desired);
+  const specialLines: PlanSpecialLine[] = specials.map((x) => {
+    const fromWants = Math.min(x.funded, wantsRoomForSpecial);
+    wantsRoomForSpecial -= fromWants;
+    return {
+      id: `special:${x.id}`,
+      itemId: x.id,
+      name: x.name,
+      amount: yen(x.funded),
+      categoryId: x.categoryId,
+      fromWants: yen(fromWants),
+      fromSavings: yen(x.funded - fromWants),
+    };
+  });
+  const specialFromSavings = specialLines.reduce((a, x) => a + x.fromSavings, 0);
+  const carryover = Math.max(0, input.carryoverSavings ?? 0);
+  const wantsTotal =
+    categories.filter((l) => l.bucket === "flexible").reduce((a, l) => a + l.proposed, 0) +
+    categories.filter((l) => l.bucket !== "flexible").reduce((a, l) => a + l.special, 0) +
+    uncategorizedSpecial;
+  const ratios =
+    income > 0
+      ? {
+          needsPct: Math.round((needsTotal * 1000) / income) / 10,
+          wantsPct: Math.round((wantsTotal * 1000) / income) / 10,
+          savingsPct: Math.round((achieved * 1000) / income) / 10,
+          carryoverPct: Math.round((carryover * 1000) / income) / 10,
+        }
+      : null;
+  if (ratios && specialFromSavings > 0) {
+    notes.push(
+      `Khoản đặc biệt lấy ${money(specialFromSavings)} từ tiết kiệm (sở thích không đủ); tiết kiệm còn ${String(ratios.savingsPct).replace(".", ",")} % thu nhập.`,
+    );
+  }
+  if (ratios && specials.some((x) => x.funded < x.amount)) {
+    notes.push("Thu nhập không đủ cho toàn bộ khoản đặc biệt: đã giảm khoản cuối danh sách.");
+  }
+  if (ratios && isRule) {
+    const pct = (n: number) => `${String(n).replace(".", ",")} %`;
+    notes.unshift(
+      `Nhu cầu ${pct(ratios.needsPct)} · sở thích ${pct(ratios.wantsPct)} · tiết kiệm ${pct(ratios.savingsPct)} thu nhập.` +
+        (ratios.needsPct > 50 ? " Nhu cầu vượt 50 %: phần vượt lấy từ xô sở thích." : ""),
+    );
+  }
+  if (carryover > 0) {
+    notes.push(
+      `Tiền thừa kỳ trước ${money(carryover)} được cộng vào tiết kiệm (ngoài tỷ lệ trên thu nhập), không thành hạn mức tiêu.`,
+    );
+  }
+
   const sumBucket = (b: CategoryBucket) =>
-    yen(categories.filter((l) => l.bucket === b).reduce((a, l) => a + l.proposed, 0));
+    yen(
+      categories.filter((l) => l.bucket === b).reduce((a, l) => a + l.proposed, 0) +
+        (b === "flexible" ? uncategorizedSpecial : 0),
+    );
   return {
     variant,
     roundingStep: step,
@@ -618,6 +800,10 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
     ],
     notes,
     applicable: income > 0 && (categories.length > 0 || goalsTotal > 0),
+    specialItems: specialLines,
+    uncategorizedSpecial: yen(uncategorizedSpecial),
+    ratios,
+    carryoverSavings: yen(carryover),
   };
 }
 

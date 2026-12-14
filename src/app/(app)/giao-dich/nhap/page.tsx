@@ -5,7 +5,11 @@ import { TextLink } from "@/components/common/text-link";
 import { ImportWizard } from "@/components/import/import-wizard";
 import { PageHeader } from "@/components/shell/page-header";
 import type { PageSearchParams } from "@/lib/ui/page-context";
+import { suggestImportCategories } from "@/server/actions/assistant";
 import { abandonImport, commitImport, previewImport } from "@/server/actions/import";
+import { createCategoryRule } from "@/server/actions/rules";
+import { isAiEnabled } from "@/server/ai/provider";
+import { getServerEnv } from "@/server/env";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import { getFormOptions } from "@/server/queries/reference";
@@ -29,7 +33,14 @@ export default async function ImportPage({ searchParams }: { searchParams: PageS
         categories={options.categories}
         today={getToday()}
         initialAccountId={getParam(params, "account")}
-        actions={{ previewImport, commitImport, abandonImport }}
+        actions={{
+          previewImport,
+          commitImport,
+          abandonImport,
+          createRule: createCategoryRule,
+          // UX #13: chỉ khi trợ lý AI bật mới có nút gợi ý danh mục bằng AI.
+          ...(isAiEnabled(getServerEnv()) ? { suggestCategories: suggestImportCategories } : {}),
+        }}
       />
     </div>
   );

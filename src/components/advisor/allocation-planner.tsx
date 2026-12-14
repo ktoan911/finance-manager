@@ -18,11 +18,18 @@ import { MoneyInput } from "@/components/forms/money-input";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { useMoney, useMoneyEpoch } from "@/components/providers/currency-provider";
-import { BUCKET_COLORS, BUCKET_LABELS, bucketSegments, planChanges } from "@/lib/advisor/plan-ui";
+import {
+  BUCKET_COLORS,
+  BUCKET_LABELS,
+  bucketSegments,
+  planChanges,
+  savingsBreakdown,
+} from "@/lib/advisor/plan-ui";
 import { cn } from "@/lib/utils";
 import type { AdvisorActions } from "./types";
 
 const VARIANT_HINTS: Record<AdvisorVariant, string> = {
+  rule_50_30_20: "50 % nhu cầu · 30 % sở thích · 20 % tiết kiệm, giữ phần tiết kiệm trước.",
   balanced: "Giữ nhịp chi gần trung vị, cắt nhẹ phần linh hoạt.",
   aggressive: "Cắt mạnh phần linh hoạt, thiết yếu giữ ≥ 95 % trung vị.",
   target: "Nhập số muốn tiết kiệm mỗi kỳ hoặc chọn quỹ ưu tiên.",
@@ -322,6 +329,58 @@ function Delta({ value }: { value: number }) {
   );
 }
 
+/**
+ * UX #6: lý do (D25a) giống nhau ở ≥ 2 dòng cùng nhóm thì ghi một lần dưới tên nhóm thay vì lặp
+ * dưới từng danh mục.
+ */
+export function sharedReason(lines: readonly { reason?: string | null }[]): string | null {
+  const counts = new Map<string, number>();
+  for (const l of lines) if (l.reason) counts.set(l.reason, (counts.get(l.reason) ?? 0) + 1);
+  let best: string | null = null;
+  for (const [reason, n] of counts) if (n >= 2 && (!best || n > counts.get(best)!)) best = reason;
+  return best;
+}
+
+/**
+ * UX #12: một dòng tổng "Để dành kỳ tới" và các phần cộng lại, thay cho ba ô "Tiết kiệm được /
+ * Phần dư / Mục tiêu" cùng dòng "Tiết kiệm (để lại Chưa phân bổ)".
+ */
+function SavingsSummary({ plan }: { plan: AllocationPlanVM }) {
+  const money = useMoney();
+  const b = savingsBreakdown(plan);
+  const parts = [
+    b.goals > 0 ? `nạp quỹ ${money.format(b.goals)}` : null,
+    b.savings > 0 ? `tiết kiệm ${money.format(b.savings)}` : null,
+    b.unassigned > 0 ? `chưa giao ${money.format(b.unassigned)}` : null,
+  ].filter(Boolean);
+  return (
+    <div className="flex flex-col gap-1 rounded-lg bg-muted/60 p-3" data-testid="plan-saving-total">
+      <p className="num type-caption text-muted-foreground">
+        Thu nhập dự kiến {money.format(plan.income.amount)} · {plan.income.label}
+      </p>
+      <p className="num font-semibold">
+        Để dành kỳ tới <span className="text-lg text-positive">{money.format(b.total)}</span>
+      </p>
+      {parts.length > 1 ? (
+        <p className="num type-caption text-muted-foreground">= {parts.join(" + ")}</p>
+      ) : null}
+      {b.savings + b.unassigned > 0 ? (
+        <p className="type-caption text-pretty text-muted-foreground">
+          Tiết kiệm và phần chưa giao nằm lại trong Chưa phân bổ của kỳ, không ghi thành giao dịch
+          {plan.emergency.proposed > 0
+            ? `; trong đó ${money.format(plan.emergency.proposed)} cho quỹ dự phòng ${plan.emergency.months} tháng (còn thiếu ${money.format(plan.emergency.shortfall)})`
+            : ""}
+          .
+        </p>
+      ) : null}
+      <p className="type-caption text-pretty text-muted-foreground">
+        Ngân sách chưa tiêu đến cuối kỳ được tính là tiết kiệm của kỳ sau, không thành tiền tiêu
+        thêm.
+      </p>
+    </div>
+  );
+}
+
 export function PlanView({
   plan,
   hideDataNote = false,
@@ -332,31 +391,14 @@ export function PlanView({
 }) {
   const money = useMoney();
   const byBucket = (["fixed", "essential", "flexible"] as const)
-    .map((b) => ({ bucket: b, lines: plan.categories.filter((l) => l.bucket === b) }))
+    .map((b) => {
+      const lines = plan.categories.filter((l) => l.bucket === b);
+      return { bucket: b, lines, sharedReason: sharedReason(lines) };
+    })
     .filter((g) => g.lines.length > 0);
   return (
     <div className="flex flex-col gap-4" data-testid="plan-view">
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="flex flex-col gap-0.5">
-          <dt className="type-caption text-muted-foreground">Thu nhập dự kiến</dt>
-          <dd className="num font-semibold">{money.format(plan.income.amount)}</dd>
-          <dd className="type-caption text-muted-foreground">{plan.income.label}</dd>
-        </div>
-        <div className="flex flex-col gap-0.5">
-          <dt className="type-caption text-muted-foreground">Tiết kiệm được</dt>
-          <dd className="num font-semibold text-positive">{money.format(plan.achievedSavings)}</dd>
-          <dd className="type-caption text-muted-foreground">
-            Mục tiêu {money.format(plan.desiredSavings)}
-          </dd>
-        </div>
-        <div className="flex flex-col gap-0.5">
-          <dt className="type-caption text-muted-foreground">Phần dư</dt>
-          <dd className="num font-semibold">{money.format(plan.leftover)}</dd>
-          <dd className="type-caption text-muted-foreground">
-            Bước làm tròn {money.format(plan.roundingStep)}
-          </dd>
-        </div>
-      </dl>
+      <SavingsSummary plan={plan} />
 
       {plan.dataStatus === "insufficient_data" && !hideDataNote ? (
         <Notice tone="info" title="Chưa đủ dữ liệu">
@@ -433,6 +475,14 @@ export function PlanView({
                     style={{ background: BUCKET_COLORS[g.bucket] }}
                   />
                   {BUCKET_LABELS[g.bucket]}
+                  {g.sharedReason ? (
+                    <span
+                      className="mt-0.5 block font-normal text-pretty"
+                      data-testid="plan-line-reason"
+                    >
+                      {g.sharedReason}
+                    </span>
+                  ) : null}
                 </th>
               </tr>
               {g.lines.map((l) => (
@@ -444,7 +494,7 @@ export function PlanView({
                         Trung vị {money.format(l.baseline)}
                       </span>
                     ) : null}
-                    {l.reason ? (
+                    {l.reason && l.reason !== g.sharedReason ? (
                       <span
                         className="mt-0.5 block max-w-[32ch] type-caption font-normal text-pretty text-muted-foreground"
                         data-testid="plan-line-reason"
@@ -481,14 +531,6 @@ export function PlanView({
             <span className="num ml-auto font-semibold">{money.format(g.proposed)}</span>
           </li>
         ))}
-        <li className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2">
-          <span className="font-medium">Tiết kiệm (để lại Chưa phân bổ)</span>
-          <span className="type-caption text-muted-foreground">
-            Gồm dự phòng {money.format(plan.emergency.proposed)} · quỹ dự phòng{" "}
-            {plan.emergency.months} tháng còn thiếu {money.format(plan.emergency.shortfall)}
-          </span>
-          <span className="num ml-auto font-semibold">{money.format(plan.savings)}</span>
-        </li>
         {plan.otherCommitments > 0 ? (
           <li className="flex items-baseline gap-3 px-3 py-2">
             <span className="font-medium">Khoản định kỳ khác</span>

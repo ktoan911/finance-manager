@@ -19,7 +19,7 @@ import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
 import { pageHref, transactionsHref } from "@/lib/ui/drilldown";
-import { fmtDate, fmtDateFull, fmtRange, shortfallText } from "@/lib/ui/format";
+import { fmtDate, fmtDateFull, fmtRange, paydayShiftNote, shortfallText } from "@/lib/ui/format";
 import { getPageContext, resolvePageFilter, type PageSearchParams } from "@/lib/ui/page-context";
 import { sortByUrgency } from "@/lib/ui/budget-status";
 import { requireOwner } from "@/server/auth/require-owner";
@@ -107,7 +107,7 @@ export default async function OverviewDetailPage({
           primary
           testId="kpi-available"
           className="col-span-2 lg:col-span-6"
-          label="Còn tiêu được đến kỳ lương"
+          label="Tiền khả dụng đến kỳ lương"
           value={
             <span
               className={cn(
@@ -134,7 +134,8 @@ export default async function OverviewDetailPage({
           }
           caption={
             <span className="num">
-              Đến trước ngày lương {fmtDate(vm.nextPayday, today)} · còn {vm.daysUntilPayday} ngày
+              Đến trước ngày lương {fmtDate(vm.nextPayday, today)}
+              {paydayShiftNote(vm.paydayShiftedFrom, today)} · còn {vm.daysUntilPayday} ngày
               {viewingPast ? " · tính đến hôm nay" : ""}
             </span>
           }

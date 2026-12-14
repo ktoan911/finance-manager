@@ -48,6 +48,11 @@ export interface SettingsVM {
     reserveAmount: Yen;
     /** D7a: "Dự báo thêm sau ngày lương (ngày)", 0–366, mặc định 14. */
     forecastExtraDays: number;
+    /**
+     * #33/D28: lương rơi vào thứ Bảy/Chủ nhật/ngày lễ Nhật thì tiền về ngày làm việc trước (mặc định
+     * bật). Chỉ đổi ngày tiền về trong dự báo, "Còn tiêu được" và nhãn ngày lương; kỳ giữ nguyên.
+     */
+    paydayEarly: boolean;
     /** D18: đơn vị tiền của cả ứng dụng; mọi số hiển thị qua `formatMoney(amount, currency)`. */
     currency: Currency;
     onboardingCompleted: boolean;

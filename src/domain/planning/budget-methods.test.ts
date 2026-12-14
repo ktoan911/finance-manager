@@ -103,6 +103,15 @@ describe("zero-based", () => {
     expect(p.issues[0]!.message).toContain("¥35.000");
   });
 
+  it("formats the shortfall in the book currency (VND, #3)", () => {
+    const p = previewZeroBased(
+      { ...baseState({ income: { amount: yen(100000), source: "actual" } }), currency: "VND" },
+      {},
+    );
+    expect(p.issues[0]!.message).toContain("35.000\u00a0₫");
+    expect(p.issues[0]!.message).not.toContain("¥");
+  });
+
   it("flags missing income", () => {
     const p = previewZeroBased(baseState({ income: { amount: yen(0), source: "none" } }));
     expect(p.issues.map((i) => i.code)).toContain("missing_income");

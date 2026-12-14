@@ -1,4 +1,5 @@
 /** Dữ liệu trả về trong `Result<T>` của các action. */
+import type { AdvisorActionVM } from "../advisor";
 import type { LocalDate } from "@/domain/dates";
 import type { Currency, Yen } from "@/domain/money";
 import type { CurrencyChangeMode } from "../enums";
@@ -58,6 +59,11 @@ export interface CategoryResult {
 
 export interface TransactionResult {
   transaction: TransactionRowVM;
+  /**
+   * D25b §4: việc AI vừa tự làm sau khi ghi/sửa khoản chi (tự bù chi lố). Thiếu/rỗng = không có.
+   * UI hiện toast kèm nút Hoàn tác (`undoAdvisorAction`).
+   */
+  autoActions?: AdvisorActionVM[];
 }
 
 export interface DeleteTransactionResult {

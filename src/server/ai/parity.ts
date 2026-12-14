@@ -1,0 +1,152 @@
+import type { ProposalKind } from "@/contracts/assistant";
+import type { OpenFormName } from "./open-form";
+
+/**
+ * Nguyên tắc dự án (memory `ai-parity-goal`, UX #14): AI làm được mọi việc người dùng làm trong app.
+ * Mỗi server action ghi của người dùng (`src/server/actions/*.ts`, trừ `assistant.ts`) phải có một
+ * đường AI: đề xuất kèm Xác nhận (`propose`), công cụ đọc (`read`, cho action chỉ tính toán), thẻ
+ * "Mở form điền sẵn" (`form`), hoặc nằm trong danh sách loại trừ có lý do. Test
+ * `tests/ai/parity.test.ts` đọc mã nguồn các action và bắt buộc bảng này đầy đủ: thêm action mới
+ * mà quên đường AI thì test đỏ.
+ */
+export type ActionCoverage =
+  | { via: "propose"; kind: ProposalKind }
+  | { via: "read"; tool: string }
+  | { via: "form"; form: OpenFormName }
+  | { via: "excluded"; reason: string };
+
+const P = (kind: ProposalKind): ActionCoverage => ({ via: "propose", kind });
+const F = (form: OpenFormName): ActionCoverage => ({ via: "form", form });
+
+/** Khóa: `<tên file không đuôi>.<tên hàm>`. */
+export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
+  // Giao dịch
+  "transactions.createTransaction": P("createTransaction"),
+  "transactions.updateTransaction": P("updateTransaction"),
+  "transactions.createTransfer": P("createTransfer"),
+  "transactions.updateTransfer": P("updateTransfer"),
+  "transactions.deleteTransaction": P("deleteTransaction"),
+  // Danh mục
+  "categories.createCategory": P("createCategory"),
+  "categories.updateCategory": P("updateCategory"),
+  "categories.archiveCategory": P("archiveCategory"),
+  // Ngân sách
+  "budget.setupBudgetPeriod": F("budget"),
+  "budget.setBaseAllocations": P("setBaseAllocations"),
+  "budget.transferBudget": P("transferBudget"),
+  "budget.advanceBudget": P("advanceBudget"),
+  "budget.adjustBudget": P("adjustBudget"),
+  "budget.reverseMovement": P("reverseMovement"),
+  "budget.closePeriod": P("closePeriod"),
+  "budget.resolveReviewFlag": F("budget"),
+  "budget-methods.saveBudgetMethodConfig": F("budget_method"),
+  "budget-methods.previewBudgetTemplate": F("budget_method"),
+  "budget-methods.applyBudgetTemplate": F("budget_method"),
+  "kakeibo.saveReflection": F("kakeibo"),
+  // Tư vấn (D25)
+  "advisor.planAllocation": { via: "read", tool: "get_advice" },
+  "advisor.applyAllocationPlan": P("applyAllocationPlan"),
+  "advisor.regenerateMonthlyReview": F("review"),
+  "advisor.dismissMonthlyReview": F("review"),
+  // Vay & nợ (D27): tạm dẫn tới trang Vay & nợ; worker ai-lean thay bằng propose_* theo
+  // contract `src/contracts/loans.ts`.
+  "loans.createLoan": F("loans"),
+  "loans.recordLoanPayment": F("loans"),
+  "loans.settleLoan": F("loans"),
+  "loans.updateLoan": F("loans"),
+  "loans.archiveLoan": F("loans"),
+  "advisor.ensureMonthlyReview": {
+    via: "excluded",
+    reason: "Tự chạy khi mở app ở kỳ mới, không phải thao tác của người dùng",
+  },
+  // Quỹ mục tiêu
+  "goals.createGoal": P("createGoal"),
+  "goals.updateGoal": P("updateGoal"),
+  "goals.archiveGoal": P("archiveGoal"),
+  "goals.holdToGoal": P("holdToGoal"),
+  "goals.releaseFromGoal": P("releaseFromGoal"),
+  "goals.linkGoalSpending": F("goal"),
+  "goals.unlinkGoalSpending": F("goal"),
+  // Định kỳ
+  "recurring.createRecurringRule": P("createRecurringRule"),
+  "recurring.updateRecurringSeries": F("cashflow"),
+  "recurring.modifyOccurrence": P("modifyOccurrence"),
+  "recurring.skipOccurrence": P("skipOccurrence"),
+  "recurring.restoreOccurrence": F("cashflow"),
+  "recurring.pauseRecurringRule": P("pauseRecurringRule"),
+  "recurring.resumeRecurringRule": P("resumeRecurringRule"),
+  "recurring.endRecurringRule": P("endRecurringRule"),
+  // Kế hoạch dòng tiền
+  "planned.createPlannedItem": P("createPlannedItem"),
+  "planned.updatePlannedItem": P("updatePlannedItem"),
+  "planned.cancelPlannedItem": P("cancelPlannedItem"),
+  "planned.matchPlannedItem": P("matchPlannedItem"),
+  "planned.unmatchPlannedItem": F("cashflow"),
+  "simulation.simulatePurchase": F("simulate"),
+  "simulation.savePlannedPurchase": F("simulate"),
+  // Chia tiền
+  "sharing.createPerson": F("people"),
+  "sharing.archivePerson": F("people"),
+  "sharing.upsertCostShare": P("upsertCostShare"),
+  "sharing.deleteCostShare": F("people"),
+  "sharing.linkReimbursement": F("people"),
+  "sharing.unlinkReimbursement": F("people"),
+  "sharing.linkRefund": F("transactions"),
+  "sharing.unlinkRefund": F("transactions"),
+  // Tài khoản, thẻ, đối soát, nhập CSV
+  "accounts.createAccount": F("account"),
+  "accounts.updateAccount": F("account"),
+  "accounts.archiveAccount": F("account"),
+  "cards.setCardSchedule": F("card"),
+  "cards.overrideStatementDueDate": F("card"),
+  "cards.setManualPaymentAllocations": F("card"),
+  "cards.linkStatementPlannedItem": F("card"),
+  "reconciliation.saveReconciliation": F("reconcile"),
+  "import.previewImport": F("import"),
+  "import.commitImport": F("import"),
+  "import.saveImportProfile": F("import"),
+  "import.abandonImport": F("import"),
+  // Quy tắc và cảnh báo
+  "rules.createCategoryRule": F("rules"),
+  "rules.updateCategoryRule": F("rules"),
+  "rules.deleteCategoryRule": F("rules"),
+  "rules.reorderCategoryRules": F("rules"),
+  "rules.testCategoryRules": F("rules"),
+  "rules.createAlertThreshold": F("alerts"),
+  "rules.updateAlertThreshold": F("alerts"),
+  "rules.deleteAlertThreshold": F("alerts"),
+  "rules.dismissAlert": F("alerts"),
+  "rules.restoreAlert": F("alerts"),
+  // Tiết kiệm
+  "savings.calculateSavings": F("savings"),
+  "savings.solveSavings": F("savings_solve"),
+  "savings.upsertSavingsRateTable": F("rate_table"),
+  "savings.deleteSavingsRateTable": F("rate_table"),
+  "savings.saveSavingsScenario": F("scenario"),
+  "savings.deleteSavingsScenario": F("scenario"),
+  "savings.createSavingsReminder": F("reminder"),
+  "savings.deleteSavingsReminder": F("reminder"),
+  // Cài đặt
+  "settings.updateSettings": P("updateSettings"),
+  "settings.completeOnboarding": {
+    via: "excluded",
+    reason: "Chỉ chạy một lần ở bước thiết lập ban đầu, trước khi có trợ lý",
+  },
+  "settings.changeCurrency": {
+    via: "excluded",
+    reason: "Đổi đơn vị tiền cần xem trước và sao lưu; AI chỉ hướng dẫn, dẫn tới form",
+  },
+  // Không cho AI ghi (D8): chỉ hướng dẫn và dẫn link.
+  "backup.previewRestore": {
+    via: "excluded",
+    reason: "Khôi phục ghi đè toàn bộ dữ liệu; AI chỉ dẫn tới trang Sao lưu",
+  },
+  "backup.confirmRestore": {
+    via: "excluded",
+    reason: "Khôi phục ghi đè toàn bộ dữ liệu; AI chỉ dẫn tới trang Sao lưu",
+  },
+  "password.setOwnerPassword": {
+    via: "excluded",
+    reason: "Mật khẩu đăng nhập (D8): AI không bao giờ đặt hay đổi",
+  },
+};

@@ -58,6 +58,8 @@ import {
   type Executor,
 } from "@/server/repo";
 import { movementVM, type MovementLookup } from "@/server/repo/views";
+import { recordCloseCarryover } from "@/server/repo/advisor-auto";
+import { effectivePolicy, loadAdvisorSettings } from "@/server/repo/advisor-store";
 
 // ---------------------------------------------------------------------------
 // Hỗ trợ (không export: file "use server" chỉ export action)
@@ -130,10 +132,13 @@ async function movementVMOf(
 }
 
 async function warningsFor(
+  ex: Executor,
   ctx: budgetRepo.BudgetContext,
   w: Parameters<typeof budgetWarnings>[0],
 ): Promise<Warning[]> {
-  return budgetWarnings(w, (id) => categoryNameIn(ctx, id));
+  if (w.length === 0) return [];
+  const { currency } = (await settingsRepo.readSettings(ex)) ?? settingsRepo.DEFAULT_SETTINGS;
+  return budgetWarnings(w, (id) => categoryNameIn(ctx, id), currency);
 }
 
 function flaggedWarnings(ctx: budgetRepo.BudgetContext, periodIds: readonly string[]): Warning[] {
@@ -197,7 +202,7 @@ async function outcomeOf(
     movement: await movementVMOf(ex, res),
     effects: effectsOf(res, projected),
     warnings: [
-      ...(await warningsFor(res.context, res.warnings)),
+      ...(await warningsFor(ex, res.context, res.warnings)),
       ...flaggedWarnings(res.context, res.flaggedPeriodIds),
     ],
     replayed: res.replayed,
@@ -463,7 +468,12 @@ export async function closePeriod(input: ClosePeriodInput): Promise<Result<Close
     const today = getToday();
     const work = (tx: Executor) => async () => {
       const period = await storedPeriod(tx, d.periodStart);
-      const res = await budgetRepo.closePeriod(tx, period.id, today);
+      // D25b: tự động bật ⇒ `carry` (trừ danh mục người dùng giữ) chuyển vào tiết kiệm.
+      const advisorSettings = await loadAdvisorSettings(tx);
+      const res = await budgetRepo.closePeriod(tx, period.id, today, (c) =>
+        effectivePolicy(c, advisorSettings),
+      );
+      await recordCloseCarryover(tx, today, res.period.id, res.nextPeriod.id);
       const nextLabel = formatRangeVi({
         start: res.nextPeriod.start as LocalDate,
         endExclusive: res.nextPeriod.endExclusive as LocalDate,

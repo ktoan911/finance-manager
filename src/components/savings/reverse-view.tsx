@@ -51,7 +51,6 @@ export function ReverseView({
   const search = useSearchParams();
   const mode = search.get("che-do") === "thoi-gian" ? "months" : "monthly";
   const { draft, setDraft, replaceDraft, setResult, currency, money } = useSavings();
-  const formatYen = money;
   const [goalBasis, setGoalBasis] = useState<"full" | "remaining">("full");
   const [maxMonths, setMaxMonths] = useState("240");
   const [vm, setVm] = useState<SavingsSolveVM | null>(null);
@@ -108,7 +107,7 @@ export function ReverseView({
     e.preventDefault();
     const errs: DraftErrors = {};
     const t = parseMoneyInput(draft.target, currency);
-    if (!t.ok || t.value <= 0) errs.target = `Nhập mục tiêu lớn hơn ${formatYen(0)}.`;
+    if (!t.ok || t.value <= 0) errs.target = `Nhập mục tiêu lớn hơn ${money(0)}.`;
     const parsed = parseDraft(
       cleanForSolve(
         draft,
@@ -249,7 +248,7 @@ export function ReverseView({
                 {overview.goals.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.name}
-                    {g.targetAmount ? ` · ${formatYen(g.targetAmount)}` : ""}
+                    {g.targetAmount ? ` · ${money(g.targetAmount)}` : ""}
                   </option>
                 ))}
               </NativeSelect>
@@ -269,7 +268,7 @@ export function ReverseView({
                     applyGoal(goal.id, "full");
                   }}
                 />
-                Tính trên toàn mục tiêu (số đã dành {formatYen(goal.held)} làm tiền ban đầu)
+                Tính trên toàn mục tiêu (số đã dành {money(goal.held)} làm tiền ban đầu)
               </label>
               <label className="flex min-h-11 items-center gap-2">
                 <input
@@ -282,8 +281,7 @@ export function ReverseView({
                     applyGoal(goal.id, "remaining");
                   }}
                 />
-                Tính phần còn thiếu ({formatYen(goal.remainingToTarget)}, bắt đầu với {formatYen(0)}
-                )
+                Tính phần còn thiếu ({money(goal.remainingToTarget)}, bắt đầu với {money(0)})
               </label>
               {!goal.targetDate ? (
                 <p className="text-muted-foreground">

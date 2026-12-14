@@ -89,7 +89,7 @@ export const savingsProductInputSchema = z
     onMaturity: z.enum(MATURITY_VALUES).default("rollover_principal_and_interest"),
     ordinaryRatePpm: ratePpmSchema.nullable(),
     earlyWithdrawalRatePpm: ratePpmSchema.nullish(),
-    interestBaseUnit: int(1, 1_000_000, "Đơn vị gốc tính lãi từ ¥1").default(1),
+    interestBaseUnit: int(1, 1_000_000, "Đơn vị gốc tính lãi phải từ 1").default(1),
     termRates: z.array(termRateSchema).max(30).default([]),
   })
   .refine((p) => !p.interimPayoutMonths || p.compounding === "none", {
@@ -186,7 +186,7 @@ export const upsertRateTableInputSchema = z
     source: optionalTextSchema(200),
     ordinaryRatePpm: ratePpmSchema.nullable(),
     earlyWithdrawalRatePpm: ratePpmSchema.nullish(),
-    interestBaseUnit: int(1, 1_000_000, "Đơn vị gốc tính lãi từ ¥1").default(1),
+    interestBaseUnit: int(1, 1_000_000, "Đơn vị gốc tính lãi phải từ 1").default(1),
     rows: z.array(rateRowInputSchema).min(1, "Thêm ít nhất một kỳ hạn.").max(30),
   })
   .superRefine((t, ctx) => {

@@ -53,7 +53,7 @@ async function main() {
           `đã chi ${formatYen(l.spent).padStart(9)} · còn ${formatYen(l.remaining).padStart(9)} [${l.status}]`,
       );
     }
-    const line = advanceSummaryText(vm.advanceSummary);
+    const line = advanceSummaryText(vm.advanceSummary, "JPY"); // script nội bộ, log theo ¥
     console.log(
       line
         ? `${line}  (kỳ sau ${vm.advanceSummary ? formatRangeVi(vm.advanceSummary.nextPeriod) : ""})`

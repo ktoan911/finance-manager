@@ -6,12 +6,13 @@ import { useState } from "react";
 import { ArrowLeft, Plus } from "lucide-react";
 import type { CategoryRef } from "@/contracts";
 import type { GoalDetailVM, GoalLedgerKind, GoalsListVM, GoalSummaryVM } from "@/contracts/wave2";
-import type { LocalDate } from "@/domain/dates";
+import { tokyoDateOf, type LocalDate } from "@/domain/dates";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { LinkTabs, SectionHeader, StatusPill, linkClass } from "@/components/cashflow/w2-ui";
+import { JarTransferButton, type JarActions } from "@/components/jars/jar-transfer-dialog";
 import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 import {
@@ -146,12 +147,15 @@ export function GoalsListView({
   today,
   actions,
   hint,
+  jarActions,
 }: {
   vm: GoalsListVM;
   today: LocalDate;
   actions: Pick<GoalActions, "createGoal" | "updateGoal">;
   /** D26: thẻ gợi ý AI ngay dưới tiêu đề. */
   hint?: React.ReactNode;
+  /** D29: "Chuyển giữa các hũ". */
+  jarActions?: JarActions;
 }) {
   const money = useMoney();
   const [creating, setCreating] = useState(false);
@@ -160,10 +164,13 @@ export function GoalsListView({
       <PageHeader
         title="Quỹ mục tiêu"
         actions={
-          <Button type="button" onClick={() => setCreating(true)} data-testid="create-goal">
-            <Plus aria-hidden="true" />
-            Tạo quỹ
-          </Button>
+          <>
+            {jarActions ? <JarTransferButton actions={jarActions} today={today} /> : null}
+            <Button type="button" onClick={() => setCreating(true)} data-testid="create-goal">
+              <Plus aria-hidden="true" />
+              Tạo quỹ
+            </Button>
+          </>
         }
       />
       {hint}
@@ -211,6 +218,7 @@ export function GoalDetailView({
   periods,
   categories,
   actions,
+  jarActions,
 }: {
   list: GoalsListVM;
   detail: GoalDetailVM;
@@ -218,6 +226,8 @@ export function GoalDetailView({
   periods: PeriodOption[];
   categories: CategoryRef[];
   actions: GoalActions;
+  /** D29: "Chuyển sang hũ khác" (nguồn là quỹ này). */
+  jarActions?: JarActions;
 }) {
   const money = useMoney();
   const g = detail.goal;
@@ -269,6 +279,14 @@ export function GoalDetailView({
                 >
                   Rút quỹ
                 </Button>
+                {jarActions ? (
+                  <JarTransferButton
+                    actions={jarActions}
+                    today={today}
+                    initialFrom={`goal:${g.id}`}
+                    label="Chuyển sang hũ khác"
+                  />
+                ) : null}
                 <Button type="button" variant="outline" onClick={() => setPanel("edit")}>
                   Sửa
                 </Button>
@@ -405,11 +423,8 @@ export function GoalDetailView({
                 </thead>
                 <tbody>
                   {detail.history.map((e) => {
-                    const day = new Date(e.createdAt).toLocaleDateString("vi-VN", {
-                      timeZone: "Asia/Tokyo",
-                      day: "2-digit",
-                      month: "2-digit",
-                    });
+                    // UX #20 (D12): dd/MM theo ngày Tokyo, có năm khi khác năm hiện tại.
+                    const day = fmtDate(tokyoDateOf(e.createdAt), today);
                     return (
                       <tr key={e.id} className="border-t border-border">
                         <td className="num px-3 py-1">{day}</td>

@@ -47,6 +47,7 @@ import { toLedgerTransaction } from "./mappers";
 import { closedPeriodsContaining } from "./periods";
 import * as plannedRepo from "./planned";
 import { flagPeriods } from "./review-flags";
+import { loadMerchantHistory } from "./import-history";
 import { listRuleRows, rulesForAccount, suggestFromRules } from "./rules";
 import {
   buildPreviewVM,
@@ -357,6 +358,8 @@ export async function planPreview(
   const cats = new Map((await ex.select().from(s.categories)).map((c) => [c.id, c]));
   const ruleRows = rulesForAccount(await listRuleRows(ex), input.accountId);
   const activeCats = [...cats.values()].filter((c) => c.archivedAt === null);
+  // UX #13: sau quy tắc, gợi ý theo lịch sử cửa hàng (tất định, không gọi AI).
+  const history = await loadMerchantHistory(ex, new Set(activeCats.map((c) => c.id)));
 
   const accountsById = new Map((await ex.select().from(s.accounts)).map((a) => [a.id, a]));
   const suggest = (
@@ -374,7 +377,10 @@ export async function planPreview(
       (c) => compatible(row.direction, c),
       accountsById,
     );
-    return found ? { categoryId: found.categoryId, ruleId: found.rule.id } : null;
+    if (found) return { categoryId: found.categoryId, ruleId: found.rule.id };
+    const fromHistory = history.suggest(row.description, row.direction);
+    const cat = fromHistory ? cats.get(fromHistory) : undefined;
+    return cat && compatible(row.direction, cat) ? { categoryId: cat.id, ruleId: null } : null;
   };
 
   // Dòng đã có chuyển nội bộ cùng ngày/số tiền (ví dụ nhập từ sao kê của tài khoản đối ứng): nghi trùng.

@@ -161,6 +161,7 @@ Nếu Mua sắm A có base 10.000 và chi 5.000 thì khi chốt A: `remaining = 
 - **Tài khoản thanh khoản**: `include_in_cashflow = true` và chưa lưu trữ (mặc định: tiền mặt, ngân hàng, ví/PASMO; không gồm thẻ tín dụng).
 - **Số dư hiện tại** (`currentBalance`) = Σ số dư cuối ngày hôm nay của các tài khoản thanh khoản.
 - **Ngày lương kế** = `endExclusive` của kỳ ngân sách đã lưu chứa hôm nay (nếu chưa có thì của kỳ dự kiến theo lịch).
+  D28 (#33): bật "Lương trả sớm khi rơi vào cuối tuần/ngày lễ" (mặc định) ở chế độ kỳ lương thì đây là **ngày tiền về** = ngày làm việc ngân hàng Nhật liền trước mốc đó nếu mốc là ngày nghỉ; hôm nay đã tới ngày tiền về thì lấy ngày tiền về của mốc kỳ sau. Ranh giới kỳ không đổi.
 - **Số dư dự kiến theo ngày** và **Còn tiêu được** là hai chỉ số riêng (mục 6.3, 6.2).
 
 ### 6.2 Còn tiêu được đến kỳ lương
@@ -254,3 +255,41 @@ Mã nguồn: `src/domain/advisor/` (thuần), `src/server/repo/advisor.ts` (gom 
 10. `planHash` = sha256 của (kỳ đích, đơn vị, biến thể, thu nhập, hạn mức đề xuất từng danh mục, nạp từng quỹ).
 
 **Ví dụ** (fixture, hạn mức mặc định Tàu điện ¥8.000, Siêu thị ¥40.000, Tiện ích ¥12.000, thu nhập kế hoạch ¥280.000). Hôm nay 13/12 (mới 1 kỳ đầy đủ): Cân bằng giữ Tàu điện ¥8.000, Siêu thị ¥40.000, Tiện ích ¥12.000 (có `reason`), chỉ chỉnh linh hoạt (Ăn ngoài ¥31.500, Mua sắm ¥11.000). Hôm nay 26/12 (2 kỳ đầy đủ, kỳ đích 25/12–24/01): Tàu điện ¥7.000 và Siêu thị ¥34.000 (hạ tối đa 15 %, trung vị ¥2.417 / ¥33.460), Tiện ích ¥10.500, Tiền nhà ¥85.000, Ăn ngoài ¥33.500, Mua sắm ¥9.000; nạp "Quỹ du lịch" ¥17.000 (⌈200.000 ÷ 12⌉ → bước ¥500), tiết kiệm tự do ¥39.000 (tổng 20 % = ¥56.000), phần dư ¥45.000. Tiết kiệm mạnh hạ Ăn ngoài về sàn 60 % = ¥20.500 (cắt ¥13.250), Mua sắm ¥5.500 (cắt ¥3.550), tổng tiết kiệm ¥117.500 ≥ mục tiêu 30 % (¥84.000).
+
+### 9.4 D25b: 50/30/20 (phương án mặc định `rule_50_30_20`)
+
+- Cơ sở = thu nhập kỳ đích (9.1). **Tiết kiệm mong muốn** = ⌈20 % thu nhập⌉ theo bước (không phình theo quỹ); quỹ, dự phòng, tiết kiệm tự do được chia trong phần này như 9.3 bước 8.
+- **Nhu cầu** = cố định + thiết yếu theo 9.3 bước 1–2a (trung vị, giới hạn D25a, số đã chi). Không bao giờ bị cắt (trừ khi thu nhập không đủ cả nhu cầu: cắt dưới sàn như 9.3 bước 6, có ghi chú).
+- **Sở thích** = linh hoạt + khoản đặc biệt. Thiếu thì chỉ cắt linh hoạt (sàn 0, sau đó tối thiểu một bước nếu có chi thật). Nhu cầu > 50 % ⇒ phần vượt lấy từ sở thích (nhu cầu + sở thích ≤ 80 %), ghi chú "Nhu cầu vượt 50 %…". Nhu cầu + sở thích < 80 % ⇒ phần dư vào tiết kiệm (không có "phần dư" riêng).
+- `ratios` = nhu cầu / sở thích / tiết kiệm đạt được trên thu nhập (%, 1 chữ số), `carryoverPct` = tiền thừa kỳ trước / thu nhập.
+
+### 9.5 D25b: kỳ đang chạy và thay đổi vụn
+
+- **Số đã chi** (#11): sàn của mỗi danh mục ≥ ⌈đã chi trong kỳ đích tới hôm nay⌉ theo bước (cố định: đúng số đã chi); dòng có `reason` "Kỳ này đã chi …".
+- **Kỳ đích mặc định**: kỳ chứa hôm nay, trừ khi đã qua quá nửa (ngày đã qua tính cả hôm nay × 2 > số ngày kỳ) ⇒ kỳ kế. Áp dụng cho `planAllocation` không chỉ định kỳ và cho đánh giá tháng.
+- **Giữ nguyên** (#27): sau làm tròn, dòng nào chênh với hạn mức hiện tại < 1 bước ⇒ dùng đúng hạn mức hiện tại (`unchanged = true`), nếu còn chỗ trong thu nhập và không thấp hơn sàn. Áp dụng trước bước "tối thiểu một bước".
+
+### 9.6 D25b: khoản đặc biệt (kế hoạch tháng)
+
+- Mỗi khoản là một hạn mức cố định bằng số tối đa người dùng nhập, không cắt, không làm tròn. Gắn danh mục ⇒ cộng vào hạn mức danh mục đó (`special`); không gắn ⇒ hạn mức của danh mục "Khoản đặc biệt tháng này".
+- Nguồn: `fromWants` = min(khoản, max(0, thu nhập − nhu cầu − tiết kiệm mong muốn) còn lại theo thứ tự khoản); `fromSavings` = phần còn lại (ghi chú cảnh báo kèm % tiết kiệm còn lại). Thu nhập không đủ cả nhu cầu + khoản ⇒ giảm khoản từ cuối danh sách.
+- Tổng: Σ hạn mức (gồm khoản gắn danh mục) + khoản không danh mục + Σ nạp quỹ + tiết kiệm + khoản cam kết khác = `totalAllocated` ≤ thu nhập.
+
+### 9.7 D25b: áp dụng, nạp khi có tiền, tự bù
+
+- **Chưa phân bổ hiện có** của kỳ đích = `remaining` của dòng Chưa phân bổ (`computeBudgetPeriod`), kẹp ≥ 0; kỳ chưa tạo = 0.
+- **Áp dụng** (`previewApply` = lúc ghi): với mỗi quỹ, `đã nạp` = Σ goal_hold − goal_release ròng trong kỳ đích của movement khóa `advisor:…` (sau đảo). Mục tiêu < đã nạp ⇒ nhả phần chênh trước (tiền về Chưa phân bổ). Rồi theo thứ tự quỹ của phương án: nạp ngay = min(mục tiêu − đã nạp, Chưa phân bổ còn lại); phần thiếu = chờ "nạp khi có tiền". Quỹ không còn trong phương án ⇒ mục tiêu 0.
+- **Nạp khi có tiền**: mỗi lần chạy tự động, với mỗi (kỳ hiện tại, quỹ) còn chờ: nạp min(chờ, Chưa phân bổ còn lại).
+- **Tự bù** (`decideRebalance`): với danh mục của khoản chi vừa ghi/sửa đang vượt `over = −còn lại`:
+  - không bù nếu `over < max(1 bước, ⌈5 % hạn mức điều chỉnh⌉)`, hoặc còn ≤ 2 ngày tới hết kỳ (tính cả hôm nay) và `over < 10 %` hạn mức;
+  - "còn dư" của danh mục nguồn = còn lại − ⌈hạn mức × ngày còn lại ÷ số ngày kỳ⌉ (≥ 0);
+  - lấy lần lượt: cùng nhóm (dư nhiều nhất trước) → linh hoạt → (chỉ khi danh mục vượt thuộc nhu cầu) nhu cầu khác; mỗi nguồn một movement `transfer` lý do "AI tự bù"; không đủ ⇒ bù phần có thể, ghi phần còn vượt. Không bao giờ dùng Chưa phân bổ hay quỹ.
+- Ví dụ (test): Mua sắm vượt ¥5.000 khi Phí giao dịch có hạn mức ¥40.000 gần như chưa dùng, còn 12/30 ngày ⇒ chuyển ¥5.000 từ Phí giao dịch; vượt ¥100 ⇒ chỉ báo, không chuyển.
+
+### 9.8 D25b: tiền thừa kỳ trước
+
+- Chính sách hiệu lực khi chốt kỳ (tự động bật): `carry` ⇒ `return_unassigned`, trừ danh mục trong `keepCarryCategoryIds`.
+- Khi chốt kỳ P: `fromLimits` = Σ max(0, còn lại) của danh mục có chính sách hiệu lực `return_unassigned` + max(0, Chưa phân bổ còn lại) — đi theo chuyển dư D6; `fromIncome` = max(0, thu nhập thực nhận của P − Σ hạn mức cơ bản của P − Σ chi vượt của P) — ghi một movement `adjustment` vào Chưa phân bổ kỳ kế (khóa `advisor:carryover:<P>`).
+- `carryoverSavings` của phương án kỳ đích: kỳ trước đã chốt ⇒ Σ chuyển dư từ kỳ trước vào Chưa phân bổ kỳ đích + movement `advisor:carryover`; đã hết nhưng chưa chốt ⇒ `fromLimits + fromIncome` dự kiến (`carryoverProjected`); kỳ trước còn đang chạy ⇒ 0.
+- Ví dụ (test): fixture, chốt kỳ 25/10–24/11 ⇒ Chưa phân bổ kỳ 25/11–24/12 tăng đúng Σ phần dư + (¥280.000 − Σ hạn mức cơ bản − Σ chi vượt); hạn mức điều chỉnh của mọi danh mục kỳ 25/11 không đổi.
+

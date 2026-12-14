@@ -1,5 +1,4 @@
 import "server-only";
-import type { z } from "zod";
 import {
   archiveCategoryInputSchema,
   createCategoryInputSchema,
@@ -11,8 +10,6 @@ import {
   transferBudgetInputSchema,
   updateCategoryInputSchema,
   updateTransactionInputSchema,
-  type AccountRef,
-  type CategoryRef,
 } from "@/contracts";
 import {
   createGoalInputSchema,
@@ -25,23 +22,48 @@ import {
   endRecurringRuleInputSchema,
   pauseRecurringRuleInputSchema,
 } from "@/contracts/wave2/recurring";
-import { formatMoney } from "@/domain/money";
 import { applyAllocationPlanInputSchema } from "@/contracts/advisor";
+import type { ProposalEditOptions } from "@/contracts/assistant";
 import { getLatestMonthlyReview } from "@/server/queries/advisor";
-import { getBudgetPeriod } from "@/server/queries/budget";
-import { getRecurringList } from "@/server/queries/recurring";
 import { getTransaction } from "@/server/queries/transactions";
 import { planRequestFrom, runPlan } from "./advice";
-import { findAccount, findCategory, findGoal } from "./refs";
+import { findCategory } from "./refs";
+import {
+  adjustBudget,
+  advanceBudget,
+  archiveGoal,
+  cancelPlannedItem,
+  closePeriod,
+  createPlannedItem,
+  matchPlannedItem,
+  modifyOccurrence,
+  proposeSettings,
+  proposeShare,
+  releaseFromGoal,
+  resumeRecurring,
+  reverseMovement,
+  skipOccurrence,
+  updatePlannedItem,
+  updateTransfer,
+} from "./write-tools-ext";
+import {
+  account,
+  category,
+  check,
+  currentPeriodStart,
+  goal,
+  money,
+  optCategory,
+  optStr,
+  recurringRule,
+  str,
+} from "./write-helpers";
 import {
   ToolArgumentError,
   type AssistantContext,
   type ProposeFn,
   type WriteTool,
 } from "./tool-types";
-
-/** Chỉ để kiểm schema lúc đề xuất; khóa thật được tạo khi người dùng bấm xác nhận. */
-const VALIDATION_KEY = "00000000-0000-4000-8000-000000000000";
 
 const TYPE_LABEL = { income: "thu", expense: "chi", refund: "hoàn tiền" } as const;
 const SPENDING_GROUP_LABEL: Record<(typeof SPENDING_GROUPS)[number], string> = {
@@ -50,67 +72,6 @@ const SPENDING_GROUP_LABEL: Record<(typeof SPENDING_GROUPS)[number], string> = {
   flexible: "Linh hoạt",
   one_off: "Một lần",
 };
-
-function issuesText(error: z.ZodError): string {
-  return error.issues
-    .slice(0, 6)
-    .map((i) => `${i.path.join(".") || "(input)"}: ${i.message}`)
-    .join("; ");
-}
-
-/** Kiểm bằng đúng schema của action (kèm khóa giả nếu schema cần), trả input KHÔNG có khóa. */
-function check(
-  schema: z.ZodType,
-  input: Record<string, unknown>,
-  withKey: boolean,
-): Record<string, unknown> {
-  const parsed = schema.safeParse(withKey ? { ...input, idempotencyKey: VALIDATION_KEY } : input);
-  if (!parsed.success)
-    throw new ToolArgumentError(`Dữ liệu chưa hợp lệ: ${issuesText(parsed.error)}`);
-  return input;
-}
-
-function str(value: unknown, field: string): string {
-  if (typeof value !== "string" || value.trim() === "") {
-    throw new ToolArgumentError(`Thiếu ${field}`);
-  }
-  return value.trim();
-}
-
-function optStr(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
-}
-
-function money(ctx: AssistantContext, amount: unknown): string {
-  return typeof amount === "number" ? formatMoney(amount, ctx.currency) : String(amount);
-}
-
-function account(ctx: AssistantContext, id: unknown, field = "accountId"): AccountRef {
-  const found = findAccount(ctx, id);
-  if (!found)
-    throw new ToolArgumentError(`${field} không có trong danh sách tài khoản (dùng mã a…)`);
-  if (found.archived) throw new ToolArgumentError(`Tài khoản "${found.name}" đã lưu trữ`);
-  return found;
-}
-
-function category(ctx: AssistantContext, id: unknown, field = "categoryId"): CategoryRef {
-  const found = findCategory(ctx, id);
-  if (!found)
-    throw new ToolArgumentError(`${field} không có trong danh sách danh mục (dùng mã c…)`);
-  if (found.archived) throw new ToolArgumentError(`Danh mục "${found.name}" đã lưu trữ`);
-  return found;
-}
-
-/** Danh mục tùy chọn: bỏ trống/null = "Chưa phân bổ". */
-function optCategory(ctx: AssistantContext, id: unknown, field: string): CategoryRef | null {
-  return id === null || id === undefined || id === "" ? null : category(ctx, id, field);
-}
-
-function goal(ctx: AssistantContext, id: unknown): { id: string; name: string } {
-  const found = findGoal(ctx, id);
-  if (!found) throw new ToolArgumentError("id quỹ không có trong danh sách quỹ (dùng mã g…)");
-  return found;
-}
 
 interface SplitArg {
   categoryId: string;
@@ -148,21 +109,19 @@ function splitLines(ctx: AssistantContext, splits: SplitArg[]): string[] {
   });
 }
 
-async function currentPeriodStart(anchor: unknown): Promise<string> {
-  const vm = await getBudgetPeriod({ anchor: optStr(anchor) });
-  if (vm.period.status === "not_created") {
-    throw new ToolArgumentError(
-      `Kỳ ${vm.period.label} chưa thiết lập ngân sách. Hãy bảo người dùng mở trang Ngân sách và bấm ` +
-        `"Thiết lập ngân sách" trước.`,
-    );
-  }
-  return vm.period.start;
-}
-
-async function recurringRule(id: unknown) {
-  const rule = (await getRecurringList()).rules.find((r) => r.id === id);
-  if (!rule) throw new ToolArgumentError("Không tìm thấy lịch định kỳ này (lấy id bằng lookup)");
-  return rule;
+/** UX #15: lựa chọn để sửa thẻ giao dịch (tài khoản đang dùng, danh mục cùng loại). */
+function transactionEditOptions(
+  ctx: AssistantContext,
+  type: "expense" | "income" | "refund",
+): ProposalEditOptions {
+  const kind = type === "income" ? "income" : "expense";
+  return {
+    kind: "transaction",
+    accounts: ctx.accounts.filter((a) => !a.archived).map((a) => ({ id: a.id, name: a.name })),
+    categories: ctx.categories
+      .filter((c) => !c.archived && c.kind === kind)
+      .map((c) => ({ id: c.id, name: c.name })),
+  };
 }
 
 /* ------------------------------------------------------------- giao dịch */
@@ -190,6 +149,7 @@ export const proposeCreateTransaction: ProposeFn = async (args, ctx) => {
   const merchant = optStr(args.merchant);
   return {
     kind: "createTransaction",
+    edit: transactionEditOptions(ctx, type),
     title: `Thêm ${TYPE_LABEL[type]} ${money(ctx, args.amount)}${merchant ? ` · ${merchant}` : ""}`,
     details: [`Ngày ${String(input.date)} · ${acc.name}`, ...lines],
     input,
@@ -244,6 +204,7 @@ const updateTransaction: ProposeFn = async (args, ctx) => {
   );
   return {
     kind: "updateTransaction",
+    edit: transactionEditOptions(ctx, current.type === "income" ? "income" : "expense"),
     title: `Sửa giao dịch ${current.date} · ${money(ctx, current.amount)}${current.merchant ? ` · ${current.merchant}` : ""}`,
     details: [
       `Thành: ngày ${String(input.date)} · ${acc.name} · ${money(ctx, amount)}`,
@@ -668,13 +629,24 @@ export const WRITE_TOOLS: WriteTool[] = [
   {
     kind: "write",
     name: "propose_transfer",
-    description: "Chuyển tiền giữa hai tài khoản (rút tiền mặt, nạp ví, trả thẻ…).",
+    description: "Chuyển tiền giữa hai tài khoản (rút tiền mặt, nạp ví, trả thẻ…). update: cần id.",
     parameters: {
       type: "object",
-      properties: { fromAccountId: S, toAccountId: S, amount: I, date: S, note: S },
-      required: ["fromAccountId", "toAccountId", "amount"],
+      properties: {
+        action: action(["create", "update"]),
+        id: S,
+        fromAccountId: S,
+        toAccountId: S,
+        amount: I,
+        date: S,
+        note: S,
+      },
     },
-    actions: { create: { proposalKind: "createTransfer", propose: createTransfer } },
+    defaultAction: "create",
+    actions: {
+      create: { proposalKind: "createTransfer", propose: createTransfer },
+      update: { proposalKind: "updateTransfer", propose: updateTransfer },
+    },
   },
   {
     kind: "write",
@@ -702,14 +674,24 @@ export const WRITE_TOOLS: WriteTool[] = [
     kind: "write",
     name: "propose_budget",
     description:
-      "Ngân sách kỳ chứa anchor (mặc định hôm nay). set_limits: đặt hạn mức theo items; " +
-      "transfer: chuyển hạn mức giữa hai danh mục (null = Chưa phân bổ); apply_plan: áp dụng " +
-      "phương án get_advice (cùng variant, savings, goalIds).",
+      "Ngân sách kỳ chứa anchor. set_limits: items; transfer: from→to (null = Chưa phân bổ); " +
+      "apply_plan: như get_advice; adjust: amount ± kèm reason; advance: ứng từ kỳ sau; close: " +
+      "chốt kỳ; reverse: đảo khoản id.",
     parameters: {
       type: "object",
       properties: {
-        action: action(["set_limits", "transfer", "apply_plan"]),
+        action: action([
+          "set_limits",
+          "transfer",
+          "apply_plan",
+          "adjust",
+          "advance",
+          "close",
+          "reverse",
+        ]),
         anchor: S,
+        id: S,
+        categoryId: NULLABLE_S,
         items: {
           type: "array",
           items: {
@@ -732,6 +714,10 @@ export const WRITE_TOOLS: WriteTool[] = [
       set_limits: { proposalKind: "setBaseAllocations", propose: setBudgetLimits },
       transfer: { proposalKind: "transferBudget", propose: transferBudget },
       apply_plan: { proposalKind: "applyAllocationPlan", propose: applyPlan },
+      adjust: { proposalKind: "adjustBudget", propose: adjustBudget },
+      advance: { proposalKind: "advanceBudget", propose: advanceBudget },
+      close: { proposalKind: "closePeriod", propose: closePeriod },
+      reverse: { proposalKind: "reverseMovement", propose: reverseMovement },
     },
   },
   {
@@ -739,11 +725,12 @@ export const WRITE_TOOLS: WriteTool[] = [
     name: "propose_goal",
     description:
       "Quỹ mục tiêu. create/update: name, targetAmount, targetDate (null = bỏ hạn); hold: nạp " +
-      "amount vào quỹ id từ ngân sách kỳ (fromCategoryId null = Chưa phân bổ).",
+      "amount vào quỹ id (fromCategoryId null = Chưa phân bổ); release: rút amount về Chưa phân " +
+      "bổ; archive.",
     parameters: {
       type: "object",
       properties: {
-        action: action(["create", "update", "hold"]),
+        action: action(["create", "update", "hold", "release", "archive"]),
         id: S,
         name: S,
         targetAmount: I,
@@ -760,19 +747,21 @@ export const WRITE_TOOLS: WriteTool[] = [
       create: { proposalKind: "createGoal", propose: createGoal },
       update: { proposalKind: "updateGoal", propose: updateGoal },
       hold: { proposalKind: "holdToGoal", propose: holdToGoal },
+      release: { proposalKind: "releaseFromGoal", propose: releaseFromGoal },
+      archive: { proposalKind: "archiveGoal", propose: archiveGoal },
     },
   },
   {
     kind: "write",
     name: "propose_recurring",
     description:
-      'Lịch định kỳ. create: frequency {"kind":"monthly","dayOfMonth":25} | {"kind":"weekly",' +
-      '"weekday":1-7} | {"kind":"yearly","month":m,"dayOfMonth":d} | {"kind":"payday"}. ' +
-      "pause: dừng từ date; end: endDate là ngày cuối. id lấy từ lookup recurring.",
+      "Lịch định kỳ (id từ lookup). create: frequency kind monthly(dayOfMonth)|weekly(weekday " +
+      "1-7)|yearly(month,dayOfMonth)|payday. pause/resume từ date; end: endDate; skip/modify_once: " +
+      "date = ngày gốc, modify_once đổi newDate/amount/accountId/note.",
     parameters: {
       type: "object",
       properties: {
-        action: action(["create", "pause", "end"]),
+        action: action(["create", "pause", "resume", "end", "skip", "modify_once"]),
         id: S,
         kind: { type: "string", enum: [...RECURRING_KINDS] },
         name: S,
@@ -783,6 +772,7 @@ export const WRITE_TOOLS: WriteTool[] = [
         startDate: S,
         endDate: S,
         date: S,
+        newDate: S,
         note: S,
       },
       required: ["action"],
@@ -790,8 +780,80 @@ export const WRITE_TOOLS: WriteTool[] = [
     actions: {
       create: { proposalKind: "createRecurringRule", propose: createRecurring },
       pause: { proposalKind: "pauseRecurringRule", propose: pauseRecurring },
+      resume: { proposalKind: "resumeRecurringRule", propose: resumeRecurring },
       end: { proposalKind: "endRecurringRule", propose: endRecurring },
+      skip: { proposalKind: "skipOccurrence", propose: skipOccurrence },
+      modify_once: { proposalKind: "modifyOccurrence", propose: modifyOccurrence },
     },
+  },
+  {
+    kind: "write",
+    name: "propose_plan_item",
+    description:
+      "Khoản kế hoạch dòng tiền. update/cancel: id từ get_cashflow; match: khớp id với " +
+      "transactionId (remainder khi thực tế ít hơn).",
+    parameters: {
+      type: "object",
+      properties: {
+        action: action(["create", "update", "cancel", "match"]),
+        id: S,
+        date: S,
+        direction: { type: "string", enum: ["in", "out"] },
+        amount: I,
+        accountId: S,
+        categoryId: S,
+        label: S,
+        note: S,
+        confirmed: { type: "boolean" },
+        transactionId: S,
+        remainder: { type: "string", enum: ["keep", "close"] },
+      },
+      required: ["action"],
+    },
+    actions: {
+      create: { proposalKind: "createPlannedItem", propose: createPlannedItem },
+      update: { proposalKind: "updatePlannedItem", propose: updatePlannedItem },
+      cancel: { proposalKind: "cancelPlannedItem", propose: cancelPlannedItem },
+      match: { proposalKind: "matchPlannedItem", propose: matchPlannedItem },
+    },
+  },
+  {
+    kind: "write",
+    name: "propose_share",
+    description:
+      "Chia tiền hoặc chi hộ một giao dịch chi; people bỏ amount thì chia đều; nhiều dòng thì " +
+      "nêu categoryId.",
+    parameters: {
+      type: "object",
+      properties: {
+        transactionId: S,
+        categoryId: S,
+        kind: { type: "string", enum: ["split", "paid_for_others"] },
+        myShare: I,
+        people: {
+          type: "array",
+          items: { type: "object", properties: { name: S, amount: I }, required: ["name"] },
+        },
+        note: S,
+      },
+      required: ["transactionId", "people"],
+    },
+    actions: { create: { proposalKind: "upsertCostShare", propose: proposeShare } },
+  },
+  {
+    kind: "write",
+    name: "propose_settings",
+    description: "Đổi cài đặt: ngày lương, kiểu kỳ, dự phòng cần giữ, số ngày dự báo thêm.",
+    parameters: {
+      type: "object",
+      properties: {
+        payDay: I,
+        budgetMode: { type: "string", enum: ["pay_period", "calendar_month"] },
+        reserveAmount: I,
+        forecastExtraDays: I,
+      },
+    },
+    actions: { update: { proposalKind: "updateSettings", propose: proposeSettings } },
   },
 ];
 
@@ -799,7 +861,11 @@ export const WRITE_TOOLS: WriteTool[] = [
 export function resolveWriteAction(tool: WriteTool, args: Record<string, unknown>) {
   const names = Object.keys(tool.actions);
   const name =
-    typeof args.action === "string" ? args.action : names.length === 1 ? names[0] : undefined;
+    typeof args.action === "string"
+      ? args.action
+      : names.length === 1
+        ? names[0]
+        : tool.defaultAction;
   const found = name ? tool.actions[name] : undefined;
   if (!found) throw new ToolArgumentError(`action phải là: ${names.join(", ")}`);
   return found;

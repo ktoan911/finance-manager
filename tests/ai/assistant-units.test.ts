@@ -15,7 +15,7 @@ import {
   toolDefinitions,
 } from "@/server/ai/assistant";
 import { APP_GUIDE_MARKDOWN } from "@/server/ai/app-guide";
-import type { ChatMessage } from "@/server/ai/groq";
+import type { ChatMessage } from "@/server/ai/chat";
 import { GUIDE_MAX_CHARS, GUIDE_TOPIC_NAMES, readGuide } from "@/server/ai/guide";
 import { parsePeriod, summarizeTransactions } from "@/server/ai/read-tools";
 import {
@@ -93,7 +93,7 @@ describe("D24a: bộ công cụ gọn", () => {
   it("tên duy nhất, hợp lệ với API, ≤ 18 công cụ; ghi có tiền tố propose_", () => {
     const names = ALL_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names.length).toBeLessThanOrEqual(18);
+    expect(names.length).toBeLessThanOrEqual(20);
     for (const n of names) expect(n).toMatch(/^[a-z_]{3,64}$/);
     for (const t of ALL_TOOLS) {
       expect(t.parameters).toMatchObject({ type: "object" });
@@ -130,7 +130,9 @@ describe("D24a: bộ công cụ gọn", () => {
     const system = buildSystemPrompt(ctx);
     // Đo bằng tokenizer Qwen (đợt 3, thêm get_advice + apply_plan): tools 7.396 ký tự ≈ 1.816
     // token; system (fixture) ≈ 534 token; tổng ≈ 2.350 (mục tiêu 2.100–2.400).
-    expect(tools.length).toBeLessThanOrEqual(7_600);
+    // Parity UX #14 (16 loại đề xuất mới, propose_plan_item/share/settings, open_form):
+    // tools 9.801 ký tự ≈ 2.379 token; system ≈ 523 token; tổng ≈ 2.902.
+    expect(tools.length).toBeLessThanOrEqual(10_200);
     // Thêm dòng "nêu nguồn tiết kiệm theo savingsSources": system (fixture) ≈ 576 token, tổng ≈ 2.392.
     expect(system.length).toBeLessThanOrEqual(2_100);
     // Không còn UUID trong lời dặn: dùng mã ngắn.
@@ -141,7 +143,7 @@ describe("D24a: bộ công cụ gọn", () => {
       [{ role: "system", content: system }],
       toolDefinitions(ALL_TOOLS),
     );
-    expect(fixed).toBeLessThanOrEqual(3_500);
+    expect(fixed).toBeLessThanOrEqual(4_300);
   });
 
   it("mã ngắn a1/c1/g1 ↔ id thật; nhận cả id và tên", () => {
@@ -514,9 +516,10 @@ describe("D24a đợt 2: hóa đơn một lượt gọi (phần tất định)",
     });
     expect(plan.message).toContain("tổng đã trả ¥5.117 (thuế ¥379)");
     expect(plan.message).toContain(
-      "Đề xuất ghi chi từ Tiền mặt (đã chia thuế/giảm giá/phí theo tỷ lệ):",
+      "Ghi chi từ Tiền mặt, chia 2 dòng danh mục (đã chia thuế/giảm giá/phí theo tỷ lệ).",
     );
-    expect(plan.message).toContain("• Mua sắm: ¥354 (Nước rửa chén)");
+    // UX #32: các dòng danh mục chỉ ở trên thẻ, lời trợ lý không lặp lại.
+    expect(plan.message).not.toContain("• Mua sắm");
     expect(plan.message).not.toContain("Giả định");
   });
 
@@ -620,18 +623,8 @@ describe("D24a đợt 2: chuẩn hóa tiền trong câu trả lời", () => {
     expect(normalizeMoneyText("¥36.000 giữ nguyên")).toBe("¥36.000 giữ nguyên");
   });
   it("câu trả lời mẫu khi chỉ tạo đề xuất", () => {
-    const p = (title: string) => ({
-      id: title,
-      kind: "createTransaction" as const,
-      title,
-      details: [],
-      input: {},
-    });
-    expect(proposalsSummary(null, [p("Thêm chi ¥980")])).toBe(
-      "Mình đã chuẩn bị đề xuất:\n• Thêm chi ¥980\nChưa ghi gì: bấm Xác nhận trên thẻ đề xuất để ghi.",
-    );
-    expect(proposalsSummary("Ok.", [p("A"), p("B")])).toContain(
-      "Ok.\nMình đã chuẩn bị 2 đề xuất:\n• A\n• B",
-    );
+    // UX #32: một câu ngắn, không nhắc lại tiêu đề thẻ.
+    expect(proposalsSummary(1)).toContain("đề xuất bên dưới");
+    expect(proposalsSummary(2)).toContain("2 đề xuất bên dưới");
   });
 });

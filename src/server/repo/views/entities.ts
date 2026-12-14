@@ -14,6 +14,7 @@ import type {
 } from "@/contracts";
 import { isLoanAccountType } from "@/contracts/enums";
 import { effectiveFromForChange, findPeriodContaining, scheduleFor } from "@/domain/budget";
+import { negativeBalanceWarnings } from "@/domain/cashflow";
 import { addDays, type LocalDate } from "@/domain/dates";
 import { sumYen, yen } from "@/domain/money";
 import { balanceEffects } from "@/domain/transactions";
@@ -150,6 +151,7 @@ export async function buildTransactionListVM(
     categoryId: query.categoryId,
     type: query.type,
     q: query.q,
+    asOf: today,
   };
   // Tổng số trang cần trước khi biết trang hợp lệ: đếm một lần, rồi lấy đúng trang.
   let page = Math.max(1, query.page);
@@ -184,6 +186,7 @@ export async function buildTransactionListVM(
     totals: {
       income: yen(res.income),
       spending: yen(res.spending),
+      spendingAfterToday: yen(res.spendingAfterToday),
       transferCount: res.transferCount,
     },
     options: formOptions(core),
@@ -227,14 +230,14 @@ export async function accountVMs(
 }
 
 export async function buildAccountsVM(ex: Executor, today: LocalDate): Promise<AccountsVM> {
+  const core = await loadCore(ex, today);
   // D27: tài khoản vay/nợ có trang riêng (Vay & nợ), không nằm trong danh sách/tổng tài khoản.
-  const accounts = (await accountVMs(ex, await loadCore(ex, today), today)).filter(
-    (a) => !isLoanAccountType(a.type),
-  );
+  const accounts = (await accountVMs(ex, core, today)).filter((a) => !isLoanAccountType(a.type));
   const active = accounts.filter((a) => !a.archived);
   return {
     asOf: today,
     accounts,
+    warnings: negativeBalanceWarnings(accounts, core.settings.currency),
     totals: {
       liquid: sumYen(active.filter((a) => a.includeInCashflow).map((a) => a.balance)),
       creditCardDebt: sumYen(
@@ -299,6 +302,7 @@ export function settingsBlock(ds: Pick<CoreData, "settings">): SettingsVM["setti
     budgetMode: ds.settings.budgetMode,
     reserveAmount: yen(ds.settings.reserveAmount),
     forecastExtraDays: ds.settings.forecastExtraDays,
+    paydayEarly: ds.settings.paydayEarly,
     currency: ds.settings.currency,
     onboardingCompleted: ds.settings.onboardingCompleted,
   };

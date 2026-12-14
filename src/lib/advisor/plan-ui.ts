@@ -67,7 +67,7 @@ export function bucketSegments(plan: AllocationPlanVM): BucketSegment[] {
       amount: b.amount,
     })),
     { key: "other" as const, label: "Định kỳ khác", amount: plan.otherCommitments },
-    { key: "leftover" as const, label: "Phần dư", amount: plan.leftover },
+    { key: "leftover" as const, label: "Chưa giao", amount: plan.leftover },
   ].filter((s) => s.amount > 0);
   const total = raw.reduce((s, x) => s + x.amount, 0);
   if (total <= 0) return [];
@@ -83,6 +83,26 @@ export function bucketSegments(plan: AllocationPlanVM): BucketSegment[] {
     rest -= 1;
   }
   return raw.map((s, i) => ({ ...s, pct: floors[i]! }));
+}
+
+export interface SavingsBreakdown {
+  /** Tổng để dành kỳ tới = nạp quỹ + tiết kiệm + chưa giao. */
+  total: number;
+  goals: number;
+  savings: number;
+  /** Phần dư chưa gán hạn mức hay quỹ (`leftover`), cũng nằm lại trong Chưa phân bổ. */
+  unassigned: number;
+}
+
+/**
+ * UX #12: một con số "để dành kỳ tới" thay cho "Tiết kiệm được", "Phần dư", xô tiết kiệm và dòng
+ * "Tiết kiệm (để lại Chưa phân bổ)" hiện cùng lúc. Chỉ cộng số của phương án, không tính số mới.
+ */
+export function savingsBreakdown(plan: AllocationPlanVM): SavingsBreakdown {
+  const goals = plan.goals.reduce((s, g) => s + g.proposed, 0);
+  const savings = Math.max(0, plan.savings);
+  const unassigned = Math.max(0, plan.leftover);
+  return { total: goals + savings + unassigned, goals, savings, unassigned };
 }
 
 /** "Thử lại sau 5 phút" / "Thử lại sau chưa đầy 1 phút". */

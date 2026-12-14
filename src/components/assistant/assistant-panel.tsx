@@ -13,7 +13,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Camera, Maximize2, Sparkles, X } from "lucide-react";
+import { Maximize2, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useMoney } from "@/components/providers/currency-provider";
@@ -159,7 +159,6 @@ export function AssistantProvider({
           inbox={inbox}
           actions={actions}
           pathname={pathname}
-          onReceipt={pickReceipt}
         />
       )}
     </AssistantContext.Provider>
@@ -188,14 +187,12 @@ function AssistantPanel({
   inbox,
   actions,
   pathname,
-  onReceipt,
 }: {
   open: boolean;
   onClose: () => void;
   inbox: AssistantInbox | null;
   actions: AssistantActions;
   pathname: string;
-  onReceipt: () => void;
 }) {
   const money = useMoney();
   const titleId = useId();
@@ -287,15 +284,6 @@ function AssistantPanel({
               Đang xem: {context.page}. Thay đổi chỉ được ghi khi bạn xác nhận.
             </p>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Chụp hoặc tải ảnh hóa đơn"
-            onClick={onReceipt}
-          >
-            <Camera aria-hidden="true" />
-          </Button>
           <Button asChild variant="ghost" size="icon">
             <Link href={ASSISTANT_PAGE} aria-label="Mở trợ lý toàn trang">
               <Maximize2 aria-hidden="true" />

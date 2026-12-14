@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { HandCoins, Plus } from "lucide-react";
+import { Handshake, Plus } from "lucide-react";
 import {
   LOAN_DIRECTION_LABELS,
   type LoanCounterpartyGroupVM,
@@ -128,7 +128,7 @@ export function LoansView({
 
       {vm.loans.length === 0 ? (
         <EmptyState
-          icon={<HandCoins aria-hidden="true" />}
+          icon={<Handshake aria-hidden="true" />}
           title="Chưa có khoản vay hay nợ nào"
           description={
             noAccounts
