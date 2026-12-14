@@ -69,6 +69,7 @@ vi.mock("@/server/auth/require-owner", () => {
 });
 
 import { askAssistant, executeAssistantProposal } from "@/server/actions/assistant";
+import { planAllocation } from "@/server/actions/advisor";
 import { ALL_TOOLS } from "@/server/ai/assistant";
 import { GroqError } from "@/server/ai/groq";
 import { estimateRequestTokens } from "@/server/ai/token-budget";
@@ -646,5 +647,120 @@ describe("D24a: bỏ vòng chốt thừa", () => {
     if (!res.ok) return;
     expect(res.data.message).toContain("Mình đã chuẩn bị 2 đề xuất:");
     for (const p of res.data.proposals) expect(res.data.message).toContain(`• ${p.title}`);
+  });
+});
+
+describe("D24a đợt 3: tư vấn phân bổ bằng bộ tính tất định (D25)", () => {
+  it("get_advice plan: số lấy đúng từ planAllocation, kết quả gọn ≤ 3.000 ký tự", async () => {
+    state.script = [
+      toolTurn(call("c1", "get_advice", { mode: "plan", savings: 30_000 })),
+      textTurn("Để tiết kiệm thêm ¥30,000…"),
+    ];
+    const res = await ask("Muốn tiết kiệm thêm ¥30.000/tháng thì cắt gì?");
+    expect(res.ok).toBe(true);
+    const raw = state.requests[1]!.messages.find(
+      (m) => m.role === "tool" && m.tool_call_id === "c1",
+    );
+    expect(raw?.role === "tool" && raw.content.length).toBeLessThanOrEqual(3_000);
+    const advice = toolResult(state.requests[1], "c1") as Record<string, unknown>;
+    const direct = await planAllocation({ variant: "target", desiredSavings: 30_000 });
+    if (!direct.ok) throw new Error("plan failed");
+    const plan = direct.data.plan;
+    expect(advice).toMatchObject({
+      plan: "Theo mục tiêu",
+      income: plan.income.amount,
+      desiredSavings: plan.desiredSavings,
+      achievedSavings: plan.achievedSavings,
+      feasible: plan.feasible,
+      maxFeasibleSavings: plan.maxFeasibleSavings,
+    });
+    expect(advice).not.toHaveProperty("planHash");
+    expect(advice.buckets).toEqual(
+      Object.fromEntries(plan.buckets.map((b) => [b.bucket, b.amount])),
+    );
+    expect(res.ok && res.data.message).toBe("Để tiết kiệm thêm ¥30.000…");
+  });
+
+  it("get_advice goal: cần mỗi kỳ = ⌈(mục tiêu − đã có) ÷ số kỳ⌉; review: đánh giá kỳ đã qua", async () => {
+    state.script = [
+      toolTurn(
+        call("g1", "get_advice", { mode: "goal", target: 1_000_000, periods: 12 }),
+        call("g2", "get_advice", { mode: "goal", target: 1_000_000 }),
+        call("r1", "get_advice", { mode: "review" }),
+      ),
+      textTurn("Mỗi tháng cần ¥83.334."),
+    ];
+    expect((await ask("Muốn có ¥1.000.000 sau 12 tháng thì mỗi tháng cần bao nhiêu?")).ok).toBe(
+      true,
+    );
+    expect(toolResult(state.requests[1], "g1")).toMatchObject({
+      target: 1_000_000,
+      periods: 12,
+      alreadyHeld: 0,
+      perPeriod: 83_334,
+    });
+    expect(toolResult(state.requests[1], "g2")).toMatchObject({
+      error: expect.stringContaining("target và periods"),
+    });
+    const review = toolResult(state.requests[1], "r1") as Record<string, unknown>;
+    expect(review).toHaveProperty("totalSpent");
+    expect(Array.isArray(review.categories)).toBe(true);
+  });
+
+  it("apply_plan: thẻ liệt kê thay đổi; xác nhận ghi hạn mức; planHash lệch → bảo hỏi lại", async () => {
+    state.script = [toolTurn(call("w1", "propose_budget", { action: "apply_plan" }))];
+    const res = await ask("Áp dụng phương án cân bằng cho kỳ này");
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(state.requests).toHaveLength(1);
+    const [proposal] = res.data.proposals;
+    expect(proposal).toMatchObject({ kind: "applyAllocationPlan" });
+    expect(proposal!.title).toContain("Áp dụng phương án Cân bằng");
+    expect(proposal!.details[0]).toMatch(/^Thu nhập ¥/);
+    expect(proposal!.details.some((d) => d.includes(" → "))).toBe(true);
+    const direct = await planAllocation({ variant: "balanced" });
+    if (!direct.ok) throw new Error("plan failed");
+    expect(proposal!.input).toMatchObject({
+      variant: "balanced",
+      targetPeriodStart: direct.data.plan.targetPeriod.start,
+      planHash: direct.data.plan.planHash,
+      moneyEpoch: 0,
+    });
+    expect(proposal!.input).not.toHaveProperty("idempotencyKey");
+
+    const stale = await executeAssistantProposal({
+      kind: "applyAllocationPlan",
+      input: { ...proposal!.input, planHash: "0".repeat(64) },
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(stale).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT", message: expect.stringContaining("hỏi lại trợ lý") },
+    });
+
+    const done = await executeAssistantProposal({
+      kind: proposal!.kind,
+      input: proposal!.input,
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(done).toMatchObject({ ok: true, data: { href: "/ngan-sach" } });
+    const budget = await getBudgetPeriod({});
+    for (const line of direct.data.plan.categories) {
+      expect(budget.lines.find((l) => l.category.id === line.category.id)?.base).toBe(
+        line.proposed,
+      );
+    }
+  });
+
+  it("apply_plan với quỹ không tồn tại → lỗi trả lại cho model", async () => {
+    state.script = [
+      toolTurn(call("w1", "propose_budget", { action: "apply_plan", goalIds: ["g99"] })),
+      textTurn("Không có quỹ đó."),
+    ];
+    const res = await ask("áp dụng phương án ưu tiên quỹ X");
+    expect(res.ok && res.data.proposals).toHaveLength(0);
+    expect(toolResult(state.requests[1], "w1")).toMatchObject({
+      error: expect.stringContaining("g99"),
+    });
   });
 });

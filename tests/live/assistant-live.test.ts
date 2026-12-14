@@ -111,6 +111,11 @@ const QUESTIONS: { id: string; q: string; image?: boolean }[] = [
   { id: "chuyen-han-muc", q: "Chuyển ¥3.000 hạn mức từ Mua sắm sang Ăn ngoài cho kỳ này." },
   { id: "huong-dan", q: "Làm sao để nhập file CSV sao kê ngân hàng vào app?" },
   { id: "tiet-kiem", q: "Mình muốn mỗi tháng tiết kiệm thêm ¥30.000 thì nên cắt bớt khoản nào?" },
+  {
+    id: "phan-bo",
+    q: "Ngân sách kỳ này nên chia thế nào nếu mình muốn để dành ¥50.000? Lập phương án giúp mình.",
+  },
+  { id: "muc-tieu", q: "Muốn có ¥1.000.000 sau 12 tháng thì mỗi tháng cần để dành bao nhiêu?" },
   { id: "hoa-don", q: "Đọc hóa đơn này và ghi giúp mình.", image: true },
 ];
 

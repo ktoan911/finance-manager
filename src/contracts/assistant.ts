@@ -58,6 +58,8 @@ export const PROPOSAL_KINDS = [
   "createRecurringRule",
   "pauseRecurringRule",
   "endRecurringRule",
+  /** D24a đợt 3: áp dụng cả phương án phân bổ của bộ tính tư vấn (D25). */
+  "applyAllocationPlan",
 ] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 

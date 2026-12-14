@@ -26,9 +26,12 @@ import {
   pauseRecurringRuleInputSchema,
 } from "@/contracts/wave2/recurring";
 import { formatMoney } from "@/domain/money";
+import { applyAllocationPlanInputSchema } from "@/contracts/advisor";
+import { getLatestMonthlyReview } from "@/server/queries/advisor";
 import { getBudgetPeriod } from "@/server/queries/budget";
 import { getRecurringList } from "@/server/queries/recurring";
 import { getTransaction } from "@/server/queries/transactions";
+import { planRequestFrom, runPlan } from "./advice";
 import { findAccount, findCategory, findGoal } from "./refs";
 import {
   ToolArgumentError,
@@ -417,6 +420,67 @@ const transferBudget: ProposeFn = async (args, ctx) => {
   };
 };
 
+/**
+ * D24a (đợt 3): áp dụng cả phương án phân bổ của bộ tính D25. Lập lại đúng phương án (cùng tham số)
+ * để lấy `planHash`; khi xác nhận, `applyAllocationPlan` tính lại và so hash (lệch → CONFLICT).
+ */
+const applyPlan: ProposeFn = async (args, ctx) => {
+  const request = await planRequestFrom(args, ctx);
+  const { plan } = await runPlan(request);
+  if (!plan.canApply) {
+    const why = plan.targetPeriod.closed
+      ? "kỳ đích đã chốt"
+      : plan.income.amount <= 0
+        ? "kỳ đích chưa có thu nhập"
+        : (plan.notes[0] ?? "phương án không có dòng nào");
+    throw new ToolArgumentError(`Không áp dụng được phương án: ${why}`);
+  }
+  const review = await getLatestMonthlyReview();
+  const reviewPeriodStart =
+    review?.status === "pending" &&
+    review.plans.some(
+      (p) => p.variant === plan.variant && p.targetPeriod.start === plan.targetPeriod.start,
+    )
+      ? review.period.start
+      : undefined;
+  const input = check(
+    applyAllocationPlanInputSchema,
+    {
+      moneyEpoch: ctx.moneyEpoch,
+      targetPeriodStart: plan.targetPeriod.start,
+      variant: plan.variant,
+      ...(request.desiredSavings !== undefined ? { desiredSavings: request.desiredSavings } : {}),
+      priorityGoalIds: request.priorityGoalIds,
+      planHash: plan.planHash,
+      ...(reviewPeriodStart ? { reviewPeriodStart } : {}),
+    },
+    true,
+  );
+  const changed = plan.categories
+    .filter((c) => c.deltaVsCurrent !== 0)
+    .sort((a, b) => Math.abs(b.deltaVsCurrent) - Math.abs(a.deltaVsCurrent));
+  const shown = changed.slice(0, 6);
+  return {
+    kind: "applyAllocationPlan",
+    title: `Áp dụng phương án ${plan.label} · kỳ ${plan.targetPeriod.label}`,
+    details: [
+      `Thu nhập ${money(ctx, plan.income.amount)} · tiết kiệm ${money(ctx, plan.achievedSavings)}`,
+      ...shown.map(
+        (c) =>
+          `• ${c.category.name}: ${c.currentLimit === null ? "chưa đặt" : money(ctx, c.currentLimit)} → ${money(ctx, c.proposed)}`,
+      ),
+      ...(changed.length > shown.length
+        ? [`… và ${changed.length - shown.length} danh mục khác`]
+        : []),
+      ...plan.goals
+        .filter((g) => g.proposed > 0)
+        .map((g) => `• Nạp quỹ ${g.goal.name}: ${money(ctx, g.proposed)}`),
+      ...(plan.feasible ? [] : plan.notes.slice(0, 1)),
+    ],
+    input,
+  };
+};
+
 /* ------------------------------------------------------------- quỹ mục tiêu */
 
 const createGoal: ProposeFn = async (args, ctx) => {
@@ -639,11 +703,12 @@ export const WRITE_TOOLS: WriteTool[] = [
     name: "propose_budget",
     description:
       "Ngân sách kỳ chứa anchor (mặc định hôm nay). set_limits: đặt hạn mức theo items; " +
-      "transfer: chuyển hạn mức giữa hai danh mục (null = Chưa phân bổ).",
+      "transfer: chuyển hạn mức giữa hai danh mục (null = Chưa phân bổ); apply_plan: áp dụng " +
+      "phương án get_advice (cùng variant, savings, goalIds).",
     parameters: {
       type: "object",
       properties: {
-        action: action(["set_limits", "transfer"]),
+        action: action(["set_limits", "transfer", "apply_plan"]),
         anchor: S,
         items: {
           type: "array",
@@ -657,12 +722,16 @@ export const WRITE_TOOLS: WriteTool[] = [
         toCategoryId: NULLABLE_S,
         amount: I,
         reason: S,
+        variant: { type: "string", enum: ["balanced", "aggressive", "target"] },
+        savings: I,
+        goalIds: { type: "array", items: S },
       },
       required: ["action"],
     },
     actions: {
       set_limits: { proposalKind: "setBaseAllocations", propose: setBudgetLimits },
       transfer: { proposalKind: "transferBudget", propose: transferBudget },
+      apply_plan: { proposalKind: "applyAllocationPlan", propose: applyPlan },
     },
   },
   {
