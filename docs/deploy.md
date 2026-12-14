@@ -57,6 +57,8 @@ turso db tokens create so-tien-prod --read-only --expiration 30d
 | `OWNER_EMAIL`                               | email Google của chủ sở hữu                        | cùng email                     | cùng email                                 |
 | `AUTH_DEV_LOGIN`                            | **không đặt** (hoặc `0`)                           | không đặt                      | `1` nếu cần                                |
 | `APP_FIXED_NOW`                             | **không đặt** (bị cấm ở production)                | không đặt                      | tuỳ ý                                      |
+| `GROQ_API_KEY`                              | key Groq (Secret) để bật trợ lý AI (D24)           | tuỳ chọn                       | tuỳ chọn                                   |
+| `GROQ_MODEL`                                | bỏ trống = `qwen/qwen3.8-27b`                      | bỏ trống                       | bỏ trống                                   |
 
 Lưu ý:
 

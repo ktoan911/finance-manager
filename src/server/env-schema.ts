@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 export const DEFAULT_LOCAL_DATABASE_URL = "file:./.data/dev.db";
+export const DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b";
 
 const emptyToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 const optionalString = z.preprocess(emptyToUndefined, z.string().optional());
@@ -57,6 +58,10 @@ export const serverEnvSchema = databaseEnvSchema
      * Bị cấm ở production.
      */
     APP_FIXED_NOW: z.preprocess(emptyToUndefined, z.iso.datetime({ offset: true }).optional()),
+    /** Trợ lý AI (Groq). Để trống = tắt trợ lý; không bao giờ gửi xuống trình duyệt. */
+    GROQ_API_KEY: optionalString,
+    /** Model Groq cho trợ lý (cần hỗ trợ gọi công cụ và đọc ảnh). */
+    GROQ_MODEL: z.preprocess(emptyToUndefined, z.string().default(DEFAULT_GROQ_MODEL)),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return;

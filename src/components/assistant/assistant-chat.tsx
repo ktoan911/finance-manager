@@ -1,0 +1,346 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { ImagePlus, SendHorizontal, Trash2, X } from "lucide-react";
+import type { Result } from "@/contracts";
+import {
+  ASSISTANT_MAX_HISTORY,
+  ASSISTANT_MAX_MESSAGE_CHARS,
+  type AskAssistantInput,
+  type AssistantMessage,
+  type AssistantProposal,
+  type AssistantReply,
+} from "@/contracts/assistant";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { resizeImageToDataUrl } from "@/lib/image-resize";
+import { ProposalCard, type ExecuteProposalAction, type ProposalStatus } from "./proposal-card";
+
+export type AskAssistantAction = (input: AskAssistantInput) => Promise<Result<AssistantReply>>;
+
+interface Turn {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  /** Ảnh hóa đơn đã gửi (chỉ giữ trong phiên, không lưu). */
+  image?: string;
+  proposals?: { proposal: AssistantProposal; status: ProposalStatus; note?: string }[];
+  toolsUsed?: string[];
+  error?: boolean;
+}
+
+const STORAGE_KEY = "so-tien:assistant:v1";
+const SUGGESTIONS = [
+  "Tháng này mình đã chi bao nhiêu, nhiều nhất vào đâu?",
+  "Ngân sách kỳ này còn bao nhiêu?",
+  "Ghi giúp: hôm nay ăn trưa 1.200 bằng tiền mặt",
+  "Cách ghi giao dịch thẻ tín dụng thế nào?",
+];
+
+function loadTurns(): Turn[] {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Turn[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveTurns(turns: Turn[]) {
+  try {
+    // Không lưu ảnh để khỏi vượt dung lượng sessionStorage.
+    const slim = turns.map((t) => {
+      const copy = { ...t };
+      delete copy.image;
+      return copy;
+    });
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(slim.slice(-60)));
+  } catch {
+    // sessionStorage có thể bị chặn; bỏ qua.
+  }
+}
+
+const STATUS_NOTE: Record<ProposalStatus, string> = {
+  pending: "chưa xác nhận",
+  done: "người dùng đã xác nhận, đã thực hiện",
+  dismissed: "người dùng đã bỏ qua",
+};
+
+/** Lịch sử gửi lên server: chỉ chữ; kèm trạng thái các đề xuất để AI biết việc nào đã làm. */
+export function toHistory(turns: Turn[]): AssistantMessage[] {
+  return turns
+    .filter((t) => !t.error)
+    .map((t) => {
+      const notes = (t.proposals ?? []).map(
+        (p) => `[Đề xuất "${p.proposal.title}": ${STATUS_NOTE[p.status]}]`,
+      );
+      const content = [t.content, ...notes].filter(Boolean).join("\n");
+      return {
+        role: t.role,
+        content: content.slice(0, ASSISTANT_MAX_MESSAGE_CHARS) || (t.image ? "(ảnh hóa đơn)" : "…"),
+      };
+    })
+    .slice(-ASSISTANT_MAX_HISTORY);
+}
+
+/** Bỏ dấu ** của markdown cho dễ đọc ở dạng chữ thường. */
+function plain(text: string): string {
+  return text.replace(/\*\*(.+?)\*\*/g, "$1");
+}
+
+export function AssistantChat({
+  ask,
+  execute,
+  enabled,
+}: {
+  ask: AskAssistantAction;
+  execute: ExecuteProposalAction;
+  enabled: boolean;
+}) {
+  const router = useRouter();
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [text, setText] = useState("");
+  const [image, setImage] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const loaded = useRef(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- khôi phục phiên một lần sau hydrate
+    setTurns(loadTurns());
+    loaded.current = true;
+  }, []);
+  useEffect(() => {
+    if (loaded.current) saveTurns(turns);
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [turns, pending]);
+
+  async function pickImage(file: File | undefined) {
+    setImageError(null);
+    if (!file) return;
+    try {
+      setImage(await resizeImageToDataUrl(file));
+    } catch {
+      setImageError("Không đọc được ảnh này. Thử ảnh JPEG hoặc PNG khác.");
+    }
+  }
+
+  async function send(message: string) {
+    const content = message.trim();
+    if (pending || (!content && !image)) return;
+    const userTurn: Turn = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: content || "Đọc hóa đơn này và ghi giúp mình.",
+      ...(image ? { image } : {}),
+    };
+    const next = [...turns, userTurn];
+    setTurns(next);
+    setText("");
+    const sentImage = image;
+    setImage(null);
+    setPending(true);
+    try {
+      const result = await ask({
+        messages: toHistory(next),
+        ...(sentImage ? { image: sentImage } : {}),
+      });
+      const reply: Turn = result.ok
+        ? {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content: result.data.message,
+            proposals: result.data.proposals.map((proposal) => ({ proposal, status: "pending" })),
+            toolsUsed: result.data.toolsUsed,
+          }
+        : {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content: result.error.message,
+            error: true,
+          };
+      setTurns((current) => [...current, reply]);
+    } catch {
+      setTurns((current) => [
+        ...current,
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: "Mất kết nối tới server. Thử lại nhé.",
+          error: true,
+        },
+      ]);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function setProposalStatus(turnId: string, proposalId: string, status: ProposalStatus) {
+    setTurns((current) =>
+      current.map((t) =>
+        t.id !== turnId
+          ? t
+          : {
+              ...t,
+              proposals: t.proposals?.map((p) =>
+                p.proposal.id === proposalId ? { ...p, status } : p,
+              ),
+            },
+      ),
+    );
+    if (status === "done") router.refresh();
+  }
+
+  if (!enabled) {
+    return (
+      <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
+        Trợ lý AI chưa được bật. Thêm biến môi trường <code>GROQ_API_KEY</code> trên server rồi
+        deploy lại.
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex min-h-[60svh] flex-col gap-4">
+      <div className="flex flex-1 flex-col gap-3" aria-live="polite">
+        {turns.length === 0 ? (
+          <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+            <p className="text-sm text-muted-foreground">
+              Hỏi về thu chi, ngân sách, quỹ; gửi ảnh hóa đơn để ghi giao dịch; hoặc nhờ làm hộ. Mọi
+              thay đổi dữ liệu đều chờ bạn bấm Xác nhận.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {SUGGESTIONS.map((s) => (
+                <Button key={s} size="sm" variant="outline" onClick={() => send(s)}>
+                  {s}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {turns.map((t) => (
+          <div
+            key={t.id}
+            className={
+              t.role === "user"
+                ? "ml-auto flex max-w-[85%] flex-col gap-2 rounded-xl bg-primary px-3 py-2 text-primary-foreground"
+                : "mr-auto flex w-full max-w-[95%] flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2"
+            }
+          >
+            {t.image ? (
+              // eslint-disable-next-line @next/next/no-img-element -- ảnh data URL tạm thời
+              <img src={t.image} alt="Ảnh hóa đơn đã gửi" className="max-h-48 w-auto rounded-md" />
+            ) : null}
+            <p className={`whitespace-pre-wrap text-sm ${t.error ? "text-destructive" : ""}`}>
+              {plain(t.content)}
+            </p>
+            {t.proposals?.map((p) => (
+              <ProposalCard
+                key={p.proposal.id}
+                proposal={p.proposal}
+                status={p.status}
+                execute={execute}
+                onStatus={(status) => setProposalStatus(t.id, p.proposal.id, status)}
+              />
+            ))}
+          </div>
+        ))}
+        {pending ? (
+          <p className="mr-auto rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
+            Đang suy nghĩ…
+          </p>
+        ) : null}
+        <div ref={endRef} />
+      </div>
+
+      <form
+        className="sticky bottom-20 flex flex-col gap-2 rounded-xl border border-border bg-background p-2 lg:bottom-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send(text);
+        }}
+      >
+        {image ? (
+          <div className="flex items-center gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element -- ảnh xem trước tạm thời */}
+            <img src={image} alt="Ảnh hóa đơn sẽ gửi" className="h-16 w-auto rounded-md" />
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Bỏ ảnh"
+              onClick={() => setImage(null)}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </div>
+        ) : null}
+        {imageError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {imageError}
+          </p>
+        ) : null}
+        <label htmlFor="assistant-input" className="sr-only">
+          Tin nhắn cho trợ lý
+        </label>
+        <Textarea
+          id="assistant-input"
+          value={text}
+          maxLength={ASSISTANT_MAX_MESSAGE_CHARS}
+          placeholder="Hỏi hoặc nhờ trợ lý… (Enter để gửi, Shift+Enter xuống dòng)"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void send(text);
+            }
+          }}
+          disabled={pending}
+        />
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex gap-1">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                void pickImage(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => fileRef.current?.click()}
+              disabled={pending}
+            >
+              <ImagePlus aria-hidden="true" />
+              Ảnh hóa đơn
+            </Button>
+            {turns.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setTurns([])}
+                disabled={pending}
+              >
+                <Trash2 aria-hidden="true" />
+                Cuộc mới
+              </Button>
+            ) : null}
+          </div>
+          <Button type="submit" size="sm" disabled={pending || (!text.trim() && !image)}>
+            <SendHorizontal aria-hidden="true" />
+            Gửi
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}
