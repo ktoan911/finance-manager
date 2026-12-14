@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { samplePlan } from "../../../tests/fixtures/advisor-sample";
-import { bucketSegments, planChanges, retryAfterText } from "./plan-ui";
+import { bucketSegments, planChanges, retryAfterText, savingsBreakdown } from "./plan-ui";
 
 describe("planChanges", () => {
   it("chỉ liệt kê hạn mức đổi và quỹ được nạp", () => {
@@ -20,6 +20,17 @@ describe("bucketSegments", () => {
       expect(segs.reduce((s, x) => s + x.pct, 0)).toBe(100);
       expect(segs.every((s) => s.amount > 0)).toBe(true);
     }
+  });
+});
+
+describe("savingsBreakdown", () => {
+  it("một tổng = nạp quỹ + tiết kiệm + chưa giao", () => {
+    const p = samplePlan("balanced");
+    const b = savingsBreakdown(p);
+    expect(b.goals).toBe(17_000);
+    expect(b.savings).toBe(p.savings);
+    expect(b.unassigned).toBe(p.leftover);
+    expect(b.total).toBe(p.achievedSavings + p.leftover);
   });
 });
 

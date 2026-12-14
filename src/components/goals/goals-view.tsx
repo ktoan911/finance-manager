@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ArrowLeft, Plus } from "lucide-react";
 import type { CategoryRef } from "@/contracts";
 import type { GoalDetailVM, GoalLedgerKind, GoalsListVM, GoalSummaryVM } from "@/contracts/wave2";
-import type { LocalDate } from "@/domain/dates";
+import { tokyoDateOf, type LocalDate } from "@/domain/dates";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/states/empty-state";
@@ -405,11 +405,8 @@ export function GoalDetailView({
                 </thead>
                 <tbody>
                   {detail.history.map((e) => {
-                    const day = new Date(e.createdAt).toLocaleDateString("vi-VN", {
-                      timeZone: "Asia/Tokyo",
-                      day: "2-digit",
-                      month: "2-digit",
-                    });
+                    // UX #20 (D12): dd/MM theo ngày Tokyo, có năm khi khác năm hiện tại.
+                    const day = fmtDate(tokyoDateOf(e.createdAt), today);
                     return (
                       <tr key={e.id} className="border-t border-border">
                         <td className="num px-3 py-1">{day}</td>
