@@ -148,6 +148,11 @@ const QUESTIONS: { id: string; q: string; image?: boolean }[] = [
   },
   { id: "muc-tieu", q: "Muốn có ¥1.000.000 sau 12 tháng thì mỗi tháng cần để dành bao nhiêu?" },
   { id: "hoa-don", q: "Đọc hóa đơn này và ghi giúp mình.", image: true },
+  // D25b, D29, D27: kế hoạch tháng, chuyển hũ, vay nợ.
+  { id: "ke-hoach-thang", q: "Tháng này mình đi đám cưới bạn, tối đa ¥30.000. Lên kế hoạch giúp mình." },
+  { id: "chuyen-hu", q: "Chuyển ¥5.000 từ Mua sắm sang Ăn ngoài giúp mình." },
+  { id: "cho-vay", q: "Hôm nay mình cho An mượn ¥20.000 tiền mặt, hẹn cuối tháng trả." },
+  { id: "ai-da-lam", q: "Gần đây AI đã tự làm gì với ngân sách của mình?" },
 ];
 
 describe.skipIf(!LIVE)("Trợ lý AI với Workers AI thật", () => {
