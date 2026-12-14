@@ -26,6 +26,9 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "transactions.createTransfer": P("createTransfer"),
   "transactions.updateTransfer": P("updateTransfer"),
   "transactions.deleteTransaction": P("deleteTransaction"),
+  // D30 · UX #28: nút Hoàn tác 8 giây sau khi xóa. Với trợ lý, hoàn tác một lần xóa = ghi lại
+  // giao dịch cùng dữ liệu (thẻ thêm giao dịch, người dùng xác nhận).
+  "transaction-undo.restoreDeletedTransaction": P("createTransaction"),
   // Danh mục
   "categories.createCategory": P("createCategory"),
   "categories.updateCategory": P("updateCategory"),
