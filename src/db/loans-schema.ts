@@ -47,6 +47,11 @@ export const loans = sqliteTable(
     /** D5: UUID do client tạo khi tạo khoản; gửi lại trả bản gốc. */
     idempotencyKey: text("idempotency_key").unique(),
     archivedAt: integer("archived_at"),
+    /**
+     * D27 (0019): xóa khoản nhập nhầm = xóa mềm. Giao dịch đưa/nhận tiền vay bị xóa mềm cùng mốc
+     * `deleted_at` này, nên "Hoàn tác" khôi phục đúng các giao dịch đó.
+     */
+    deletedAt: integer("deleted_at"),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
   },

@@ -24,6 +24,9 @@
  *   - `settleLoan(SettleLoanInput)` → `Result<LoanResult>` (trả hết số còn lại)
  *   - `updateLoan(UpdateLoanInput)` → `Result<LoanResult>`
  *   - `archiveLoan(ArchiveLoanInput)` → `Result<LoanResult>`
+ *   - `writeOffLoan(WriteOffLoanInput)` → `Result<LoanResult>` (xóa nợ khó đòi / được miễn nợ)
+ *   - `deleteLoan(DeleteLoanInput)` → `Result<LoanResult>` (xóa khoản nhập nhầm, chưa có lần trả)
+ *   - `restoreLoan(RestoreLoanInput)` → `Result<LoanResult>` (Hoàn tác xóa)
  * Input là Zod phẳng, mô tả rõ từng trường để công cụ AI (D24, nguyên tắc parity) gọi lại được.
  */
 import { z } from "zod";
@@ -249,6 +252,37 @@ export const archiveLoanInputSchema = z.object({
 });
 export type ArchiveLoanInput = z.input<typeof archiveLoanInputSchema>;
 
+/**
+ * Xóa nợ phần còn lại (người dùng đã xác nhận). Server tính số = số còn lại. Ghi đúng bản chất:
+ * - cho vay không đòi được = **khoản lỗ**: khoản chi trên chính tài khoản cho vay, danh mục
+ *   "Nợ khó đòi" (nhóm phát sinh), nên số dư cho vay về 0 và báo cáo chi tiêu thấy khoản lỗ;
+ * - đang nợ được bên kia miễn = **khoản thu** trên tài khoản nợ, danh mục "Được miễn nợ".
+ * Không có dòng tiền thật. Bỏ trống `categoryId` = danh mục mặc định (tạo nếu chưa có).
+ * Đã hết nợ → CONFLICT `details.reason = "settled"`.
+ */
+export const writeOffLoanInputSchema = z.object({
+  ...moneyWriteBase.shape,
+  idempotencyKey: idempotencyKeySchema,
+  loanId: idSchema,
+  date: localDateSchema,
+  categoryId: idSchema.nullish(),
+  note: noteSchema,
+});
+export type WriteOffLoanInput = z.input<typeof writeOffLoanInputSchema>;
+export type WriteOffLoanData = z.output<typeof writeOffLoanInputSchema>;
+
+/**
+ * Xóa khoản nhập nhầm: chỉ khi chưa có lần trả hay xóa nợ nào (CONFLICT `details.reason =
+ * "has_payments"`). Xóa mềm khoản và các giao dịch đưa/nhận tiền vay trong một transaction; số dư
+ * tài khoản thật trở lại như trước. Gửi lại khi đã xóa → `replayed`.
+ */
+export const deleteLoanInputSchema = z.object({ id: idSchema });
+export type DeleteLoanInput = z.input<typeof deleteLoanInputSchema>;
+
+/** Hoàn tác `deleteLoan`: khôi phục khoản và đúng các giao dịch đã xóa cùng lúc. */
+export const restoreLoanInputSchema = z.object({ id: idSchema });
+export type RestoreLoanInput = z.input<typeof restoreLoanInputSchema>;
+
 export const loanRangeQuerySchema = z
   .object({ start: localDateSchema, endExclusive: localDateSchema })
   .refine((r) => r.start < r.endExclusive, { message: "Khoảng ngày rỗng" });
@@ -293,6 +327,8 @@ export interface LoanVM {
   principal: Yen;
   /** Σ đã trả (gốc). */
   repaid: Yen;
+  /** Σ đã xóa nợ (cho vay không đòi được) hoặc được miễn (đang nợ). */
+  writtenOff: Yen;
   /** Còn phải thu (lent) / còn phải trả (borrowed), ≥ 0. */
   outstanding: Yen;
   status: LoanStatus;
@@ -303,6 +339,8 @@ export interface LoanVM {
   /** Σ phần quá hạn. */
   overdueAmount: Yen;
   archived: boolean;
+  /** Đã xóa (nhập nhầm); chỉ thấy trong kết quả `deleteLoan`, query danh sách bỏ khoản này. */
+  deleted: boolean;
   updatedAt: number;
 }
 
@@ -311,7 +349,7 @@ export interface LoanEntryVM {
   /** null với số dư đầu (khoản có từ trước). */
   transactionId: string | null;
   date: LocalDate;
-  kind: "opening" | "disbursement" | "repayment";
+  kind: "opening" | "disbursement" | "repayment" | "write_off";
   amount: Yen;
   /** Tài khoản thật bên kia của chuyển nội bộ (null với số dư đầu). */
   account: AccountRef | null;

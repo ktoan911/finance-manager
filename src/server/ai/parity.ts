@@ -55,6 +55,9 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "loans.settleLoan": F("loans"),
   "loans.updateLoan": F("loans"),
   "loans.archiveLoan": F("loans"),
+  "loans.writeOffLoan": F("loans"),
+  "loans.deleteLoan": F("loans"),
+  "loans.restoreLoan": F("loans"),
   "advisor.ensureMonthlyReview": {
     via: "excluded",
     reason: "Tự chạy khi mở app ở kỳ mới, không phải thao tác của người dùng",

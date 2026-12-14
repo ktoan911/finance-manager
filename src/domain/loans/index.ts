@@ -2,7 +2,8 @@
  * Cho vay / đang nợ (D27) — hàm thuần, tiền số nguyên (D3), không IO.
  *
  * - Số còn lại suy từ sổ cái của tài khoản vay: `principal` = số dư đầu + Σ lần đưa/nhận tiền vay,
- *   `repaid` = Σ lần trả, `outstanding = max(0, principal − repaid)`.
+ *   `repaid` = Σ lần trả (chuyển nội bộ), `writtenOff` = Σ xóa nợ/được miễn (chi/thu ghi thẳng trên
+ *   tài khoản vay), `outstanding = max(0, principal − repaid − writtenOff)`.
  * - Lần đến hạn tính khi đọc (D19): hạn một lần = cả số còn lại vào `dueDate`; trả góp = lần k đến
  *   hạn ngày `addMonths(firstDueDate, k × intervalMonths)`, số lũy kế phải trả tới lần k là
  *   `min((k+1) × amount, principal)`. Phần đã trả lấp các lần sớm nhất trước (trả trước hạn làm
@@ -103,9 +104,10 @@ export interface LoanLedgerTx {
 export interface LoanLedgerEntry {
   transactionId: string | null;
   date: LocalDate;
-  kind: "opening" | "disbursement" | "repayment";
+  /** `write_off`: chi/thu ghi thẳng trên tài khoản vay (xóa nợ khó đòi / được miễn nợ). */
+  kind: "opening" | "disbursement" | "repayment" | "write_off";
   amount: Yen;
-  /** Tài khoản bên kia (null với số dư đầu / điều chỉnh). */
+  /** Tài khoản bên kia (null với số dư đầu / xóa nợ). */
   counterAccountId: string | null;
   note: string | null;
 }
@@ -113,6 +115,8 @@ export interface LoanLedgerEntry {
 export interface LoanLedger {
   principal: Yen;
   repaid: Yen;
+  /** Σ đã xóa nợ (cho vay không đòi được) hoặc được miễn (đang nợ). */
+  writtenOff: Yen;
   outstanding: Yen;
   /** Ngày giao dịch cuối khi số còn lại = 0 (null nếu còn mở). */
   settledOn: LocalDate | null;
@@ -135,6 +139,7 @@ export function summarizeLoanLedger(input: {
   const entries: LoanLedgerEntry[] = [];
   let principal = 0;
   let repaid = 0;
+  let writtenOff = 0;
   const opening = sign * input.openingBalance;
   if (opening !== 0) {
     if (opening > 0) principal += opening;
@@ -167,22 +172,26 @@ export function summarizeLoanLedger(input: {
     }
     if (effect === 0) continue;
     const signed = sign * effect;
+    // Chi/thu ghi thẳng trên tài khoản vay làm giảm số còn lại = xóa nợ / được miễn nợ (D27).
+    const writeOff = tx.type !== "transfer" && signed < 0;
     if (signed > 0) principal += signed;
+    else if (writeOff) writtenOff += -signed;
     else repaid += -signed;
     entries.push({
       transactionId: tx.id,
       date: tx.date,
-      kind: signed > 0 ? "disbursement" : "repayment",
+      kind: signed > 0 ? "disbursement" : writeOff ? "write_off" : "repayment",
       amount: yen(Math.abs(signed)),
       counterAccountId: counter,
       note: tx.note,
     });
   }
-  const outstanding = loanOutstanding({ principal, repaid });
+  const outstanding = loanOutstanding({ principal, repaid: repaid + writtenOff });
   const last = entries[entries.length - 1];
   return {
     principal: yen(principal),
     repaid: yen(repaid),
+    writtenOff: yen(writtenOff),
     outstanding,
     settledOn: outstanding === 0 && last ? last.date : null,
     entries,

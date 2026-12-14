@@ -22,12 +22,20 @@ import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
-import { LoanFormPanel, LoanPaymentPanel, type LoanActions } from "./loan-forms";
+import {
+  LoanDeleteDialog,
+  LoanFormPanel,
+  LoanPaymentPanel,
+  LoanWriteOffDialog,
+  type LoanActions,
+} from "./loan-forms";
 
 type Panel =
   | { kind: "create"; direction: "lent" | "borrowed" }
   | { kind: "edit"; loan: LoanVM }
   | { kind: "pay"; loan: LoanVM; mode: "partial" | "settle" }
+  | { kind: "writeoff"; loan: LoanVM }
+  | { kind: "delete"; loan: LoanVM }
   | null;
 
 const detailHref = (id: string) => `/vay-no?khoan=${encodeURIComponent(id)}`;
@@ -180,6 +188,8 @@ export function LoansView({
                     onPay={(mode) => setPanel({ kind: "pay", loan, mode })}
                     onEdit={() => setPanel({ kind: "edit", loan })}
                     onArchive={(a) => archive(loan, a)}
+                    onWriteOff={() => setPanel({ kind: "writeoff", loan })}
+                    onDelete={() => setPanel({ kind: "delete", loan })}
                   />
                 ))}
               </ul>
@@ -262,6 +272,25 @@ export function LoansView({
           actions={actions}
         />
       ) : null}
+      {panel?.kind === "writeoff" ? (
+        <LoanWriteOffDialog
+          key={`wo-${panel.loan.id}`}
+          open
+          onOpenChange={(o) => (o ? null : setPanel(null))}
+          loan={panel.loan}
+          today={today}
+          actions={actions}
+        />
+      ) : null}
+      {panel?.kind === "delete" ? (
+        <LoanDeleteDialog
+          key={`del-${panel.loan.id}`}
+          open
+          onOpenChange={(o) => (o ? null : setPanel(null))}
+          loan={panel.loan}
+          actions={actions}
+        />
+      ) : null}
       {detail && !panel ? (
         <LoanDetailPanel
           detail={detail}
@@ -280,12 +309,16 @@ function LoanCard({
   onPay,
   onEdit,
   onArchive,
+  onWriteOff,
+  onDelete,
 }: {
   loan: LoanVM;
   today: LocalDate;
   onPay: (mode: "partial" | "settle") => void;
   onEdit: () => void;
   onArchive: (archived: boolean) => void;
+  onWriteOff: () => void;
+  onDelete: () => void;
 }) {
   const money = useMoney();
   const pct =
@@ -332,6 +365,9 @@ function LoanCard({
         </div>
         <p className="num text-sm text-muted-foreground">
           Đã trả {money.format(loan.repaid)} / {money.format(loan.principal)}
+          {loan.writtenOff > 0
+            ? ` · ${lent ? "xóa nợ" : "được miễn"} ${money.format(loan.writtenOff)}`
+            : ""}
         </p>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
@@ -373,6 +409,22 @@ function LoanCard({
         {!loan.archived ? (
           <Button type="button" size="sm" variant="ghost" className="min-h-11" onClick={onEdit}>
             Sửa
+          </Button>
+        ) : null}
+        {loan.status === "open" && !loan.archived ? (
+          <Button type="button" size="sm" variant="ghost" className="min-h-11" onClick={onWriteOff}>
+            {lent ? "Xóa nợ khó đòi" : "Được miễn nợ"}
+          </Button>
+        ) : null}
+        {!loan.archived && loan.repaid === 0 && loan.writtenOff === 0 ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="min-h-11 text-negative"
+            onClick={onDelete}
+          >
+            Xóa khoản
           </Button>
         ) : null}
         {loan.status === "settled" ? (
@@ -454,6 +506,7 @@ function LoanDetailPanel({
     opening: "Số dư đầu (có từ trước)",
     disbursement: lent ? "Đưa tiền vay" : "Nhận tiền vay",
     repayment: lent ? "Được trả" : "Đã trả",
+    write_off: lent ? "Xóa nợ khó đòi" : "Được miễn nợ",
   } as const;
   return (
     <SidePanel
@@ -550,7 +603,7 @@ function LoanDetailPanel({
                   e.kind === "repayment" && "text-positive",
                 )}
               >
-                {e.kind === "repayment" ? "−" : "+"}
+                {e.kind === "repayment" || e.kind === "write_off" ? "−" : "+"}
                 {money.format(e.amount)}
               </span>
             </li>

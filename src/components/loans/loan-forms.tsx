@@ -7,6 +7,9 @@ import type { AccountRef, Result } from "@/contracts";
 import type {
   ArchiveLoanInput,
   CreateLoanInput,
+  DeleteLoanInput,
+  RestoreLoanInput,
+  WriteOffLoanInput,
   LoanCounterpartyKind,
   LoanDirection,
   LoanResult,
@@ -18,6 +21,7 @@ import type {
 import type { PersonRef } from "@/contracts/wave3";
 import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { ChipGroup, SidePanel } from "@/components/cashflow/w2-ui";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput } from "@/components/forms/money-input";
@@ -40,6 +44,9 @@ export interface LoanActions {
   recordLoanPayment: (i: RecordLoanPaymentInput) => Promise<Result<LoanResult>>;
   settleLoan: (i: SettleLoanInput) => Promise<Result<LoanResult>>;
   archiveLoan: (i: ArchiveLoanInput) => Promise<Result<LoanResult>>;
+  writeOffLoan: (i: WriteOffLoanInput) => Promise<Result<LoanResult>>;
+  deleteLoan: (i: DeleteLoanInput) => Promise<Result<LoanResult>>;
+  restoreLoan: (i: RestoreLoanInput) => Promise<Result<LoanResult>>;
 }
 
 type Schedule = "none" | "single" | "installment";
@@ -528,5 +535,117 @@ export function LoanPaymentPanel({
         />
       </form>
     </SidePanel>
+  );
+}
+
+/**
+ * Xác nhận xóa nợ phần còn lại (D27). Cho vay: ghi khoản lỗ "Nợ khó đòi"; đang nợ: ghi khoản thu
+ * "Được miễn nợ". Không có tiền thật ra vào tài khoản.
+ */
+export function LoanWriteOffDialog({
+  open,
+  onOpenChange,
+  loan,
+  today,
+  actions,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  loan: LoanVM;
+  today: LocalDate;
+  actions: Pick<LoanActions, "writeOffLoan">;
+}) {
+  const money = useMoney();
+  const router = useRouter();
+  const form = useActionForm();
+  const lent = loan.direction === "lent";
+  const confirm = async () => {
+    const r = await form.run((key, submitMoney) =>
+      submitMoney(actions.writeOffLoan, { idempotencyKey: key, loanId: loan.id, date: today }),
+    );
+    if (r?.ok) {
+      toast.success(lent ? "Đã xóa nợ khó đòi." : "Đã ghi được miễn nợ.");
+      onOpenChange(false);
+      router.refresh();
+    }
+  };
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={lent ? "Xóa nợ khó đòi?" : "Ghi được miễn nợ?"}
+      confirmLabel={lent ? "Xóa nợ" : "Ghi được miễn"}
+      pendingLabel="Đang ghi…"
+      pending={form.pending}
+      destructive={lent}
+      onConfirm={confirm}
+      error={form.formError}
+    >
+      <p>
+        {loan.label}: còn{" "}
+        <span className="num font-semibold">{money.format(loan.outstanding)}</span>.
+      </p>
+      <p>
+        {lent
+          ? 'Số này được ghi thành khoản chi "Nợ khó đòi" (khoản lỗ) và khoản cho vay về 0. Tiền trong tài khoản của bạn không đổi.'
+          : 'Số này được ghi thành khoản thu "Được miễn nợ" và khoản nợ về 0. Tiền trong tài khoản của bạn không đổi.'}
+      </p>
+    </ConfirmDialog>
+  );
+}
+
+/** Xác nhận xóa khoản nhập nhầm; xong có toast "Hoàn tác". */
+export function LoanDeleteDialog({
+  open,
+  onOpenChange,
+  loan,
+  actions,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  loan: LoanVM;
+  actions: Pick<LoanActions, "deleteLoan" | "restoreLoan">;
+}) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const confirm = async () => {
+    setPending(true);
+    setError(null);
+    const r = await actions.deleteLoan({ id: loan.id });
+    setPending(false);
+    if (!r.ok) return setError(r.error.message);
+    onOpenChange(false);
+    router.refresh();
+    toast.success(`Đã xóa khoản "${loan.label}".`, {
+      action: {
+        label: "Hoàn tác",
+        onClick: async () => {
+          const back = await actions.restoreLoan({ id: loan.id });
+          if (back.ok) {
+            toast.success("Đã khôi phục khoản.");
+            router.refresh();
+          } else toast.error(back.error.message);
+        },
+      },
+    });
+  };
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Xóa khoản nhập nhầm?"
+      confirmLabel="Xóa khoản"
+      pendingLabel="Đang xóa…"
+      pending={pending}
+      destructive
+      onConfirm={confirm}
+      error={error}
+    >
+      <p>
+        {loan.label} và giao dịch {loan.direction === "lent" ? "đưa tiền vay" : "nhận tiền vay"} sẽ
+        bị xóa; số dư tài khoản trở lại như trước. Có thể hoàn tác ngay sau khi xóa.
+      </p>
+    </ConfirmDialog>
   );
 }

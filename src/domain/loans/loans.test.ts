@@ -139,4 +139,55 @@ describe("summarizeLoanLedger", () => {
     });
     expect(ledger.entries[0]).toMatchObject({ kind: "opening", transactionId: null });
   });
+
+  it("xóa nợ: chi trên tài khoản cho vay / thu trên tài khoản nợ là write_off, không phải trả", () => {
+    const lent = summarizeLoanLedger({
+      direction: "lent",
+      accountId: "loan",
+      openingBalance: 0,
+      openingDate: d("2026-12-01"),
+      transactions: [
+        tx({ id: "t1", date: d("2026-12-01"), amount: 50_000 }),
+        tx({
+          id: "t2",
+          date: d("2026-12-05"),
+          amount: 10_000,
+          accountId: "loan",
+          toAccountId: "bank",
+        }),
+        tx({
+          id: "t3",
+          date: d("2026-12-20"),
+          amount: 40_000,
+          type: "expense",
+          accountId: "loan",
+          toAccountId: null,
+        }),
+      ],
+    });
+    expect(lent).toMatchObject({
+      repaid: 10_000,
+      writtenOff: 40_000,
+      outstanding: 0,
+      settledOn: "2026-12-20",
+    });
+    expect(lent.entries.at(-1)?.kind).toBe("write_off");
+    const borrowed = summarizeLoanLedger({
+      direction: "borrowed",
+      accountId: "loan",
+      openingBalance: -30_000,
+      openingDate: d("2026-12-01"),
+      transactions: [
+        tx({
+          id: "t1",
+          date: d("2026-12-09"),
+          amount: 30_000,
+          type: "income",
+          accountId: "loan",
+          toAccountId: null,
+        }),
+      ],
+    });
+    expect(borrowed).toMatchObject({ repaid: 0, writtenOff: 30_000, outstanding: 0 });
+  });
 });

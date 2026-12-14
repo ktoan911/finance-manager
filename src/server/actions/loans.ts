@@ -8,6 +8,12 @@ import { ok, type Result, type Warning } from "@/contracts";
 import {
   archiveLoanInputSchema,
   createLoanInputSchema,
+  deleteLoanInputSchema,
+  restoreLoanInputSchema,
+  writeOffLoanInputSchema,
+  type DeleteLoanInput,
+  type RestoreLoanInput,
+  type WriteOffLoanInput,
   recordLoanPaymentInputSchema,
   settleLoanInputSchema,
   updateLoanInputSchema,
@@ -178,6 +184,65 @@ export async function archiveLoan(input: ArchiveLoanInput): Promise<Result<LoanR
     });
     revalidateFinancialPages();
     return ok(out.result);
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Xóa nợ phần còn lại: cho vay không đòi được (khoản chi lỗ) / đang nợ được miễn (khoản thu). */
+export async function writeOffLoan(input: WriteOffLoanInput): Promise<Result<LoanResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(writeOffLoanInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) =>
+      finish(tx, await loansRepo.writeOffLoan(tx, parsed.data, today), today),
+    );
+    if (!out.replayed) revalidateFinancialPages();
+    return ok(out.result, {
+      replayed: out.replayed,
+      warnings: out.replayed
+        ? []
+        : [...futureDateWarnings(parsed.data.date, today), ...out.warnings],
+    });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Xóa khoản nhập nhầm (chưa có lần trả): xóa mềm khoản + giao dịch đưa/nhận tiền vay. */
+export async function deleteLoan(input: DeleteLoanInput): Promise<Result<LoanResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(deleteLoanInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const out = await withWriteTransaction(await getDb(), async (tx) =>
+      finish(tx, await loansRepo.deleteLoan(tx, parsed.data.id, today), today),
+    );
+    if (!out.replayed) revalidateFinancialPages();
+    return ok(out.result, { replayed: out.replayed, warnings: out.warnings });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Hoàn tác xóa khoản: khôi phục khoản và đúng các giao dịch đã xóa cùng lúc. */
+export async function restoreLoan(input: RestoreLoanInput): Promise<Result<LoanResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(restoreLoanInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const out = await withWriteTransaction(await getDb(), async (tx) =>
+      finish(tx, await loansRepo.restoreLoan(tx, parsed.data.id, today), today),
+    );
+    if (!out.replayed) revalidateFinancialPages();
+    return ok(out.result, { replayed: out.replayed, warnings: out.warnings });
   } catch (error) {
     return toErr(error);
   }
