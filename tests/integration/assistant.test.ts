@@ -862,3 +862,160 @@ describe("D24b: nhà cung cấp AI", () => {
     expect(!res.ok && res.error.message).not.toMatch(/groq/i);
   });
 });
+
+describe("UX #14: parity, các thao tác ghi mới đi qua đề xuất kèm Xác nhận", () => {
+  async function proposeOne(toolName: string, args: Record<string, unknown>) {
+    state.requests = [];
+    state.script = [toolTurn(call("w1", toolName, args)), textTurn("Lỗi rồi.")];
+    const res = await ask("làm giúp");
+    if (!res.ok) throw new Error(res.error.message);
+    return { res: res.data, toolResult: toolResult(state.requests[1], "w1") };
+  }
+  async function confirm(proposal: { kind: string; input: Record<string, unknown> }) {
+    return executeAssistantProposal({
+      kind: proposal.kind as never,
+      input: proposal.input,
+      idempotencyKey: crypto.randomUUID(),
+    });
+  }
+
+  it("ngân sách: điều chỉnh hạn mức và đảo khoản phân bổ", async () => {
+    const { res } = await proposeOne("propose_budget", {
+      action: "adjust",
+      categoryId: FX.categories.dining,
+      amount: 2_000,
+      reason: "Tiệc sinh nhật",
+    });
+    const [adjust] = res.proposals;
+    expect(adjust).toMatchObject({ kind: "adjustBudget" });
+    expect(adjust!.title).toContain("+¥2.000");
+    const before = (await getBudgetPeriod({})).lines.find(
+      (l) => l.category.id === FX.categories.dining,
+    )!;
+    expect((await confirm(adjust!)).ok).toBe(true);
+    const after = (await getBudgetPeriod({})).lines.find(
+      (l) => l.category.id === FX.categories.dining,
+    )!;
+    expect(after.adjustedLimit).toBe(before.adjustedLimit + 2_000);
+
+    // get_budget trả id khoản còn đảo được; đảo khoản chuyển hạn mức có sẵn trong fixture.
+    state.script = [toolTurn(call("r1", "get_budget", {})), textTurn("…")];
+    await ask("xem ngân sách");
+    const budget = toolResult(state.requests.at(-1), "r1") as { movements: { id: string }[] };
+    expect(budget.movements.map((m) => m.id)).toContain(FX.movements.transferA);
+    const { res: rev } = await proposeOne("propose_budget", {
+      action: "reverse",
+      id: FX.movements.transferA,
+      reason: "Ghi nhầm",
+    });
+    expect(rev.proposals[0]).toMatchObject({ kind: "reverseMovement" });
+    expect((await confirm(rev.proposals[0]!)).ok).toBe(true);
+  });
+
+  it("chốt kỳ chưa được (kỳ chưa kết thúc) → lỗi trả lại cho model, không có thẻ", async () => {
+    const { res, toolResult: r } = await proposeOne("propose_budget", { action: "close" });
+    expect(res.proposals).toHaveLength(0);
+    expect(r).toMatchObject({ error: expect.stringContaining("Chưa chốt được kỳ") });
+  });
+
+  it("kế hoạch dòng tiền: thêm khoản dự kiến chi", async () => {
+    const { res } = await proposeOne("propose_plan_item", {
+      action: "create",
+      date: "2026-12-20",
+      direction: "out",
+      amount: 15_000,
+      accountId: FX.accounts.bank,
+      label: "Quà Giáng sinh",
+    });
+    expect(res.proposals[0]).toMatchObject({ kind: "createPlannedItem" });
+    expect((await confirm(res.proposals[0]!)).ok).toBe(true);
+    state.script = [toolTurn(call("r1", "get_cashflow", {})), textTurn("…")];
+    await ask("dòng tiền");
+    const cash = toolResult(state.requests.at(-1), "r1") as {
+      upcoming: { id: string; label: string }[];
+    };
+    const item = cash.upcoming.find((u) => u.label === "Quà Giáng sinh");
+    expect(item?.id).toBeTruthy();
+    const { res: cancel } = await proposeOne("propose_plan_item", {
+      action: "cancel",
+      id: item!.id,
+    });
+    expect(cancel.proposals[0]!.title).toContain("Quà Giáng sinh");
+    expect((await confirm(cancel.proposals[0]!)).ok).toBe(true);
+  });
+
+  it("chia tiền: chia đều bữa ăn với một người mới, phần lẻ vào phần của bạn", async () => {
+    const list = await listTransactions({ type: "expense", pageSize: 200 });
+    const meal =
+      list.items.find((t) => t.splits.length === 1 && t.amount % 2 === 1) ??
+      list.items.find((t) => t.splits.length === 1)!;
+    const { res } = await proposeOne("propose_share", {
+      transactionId: meal.id,
+      people: [{ name: "An" }],
+    });
+    const [share] = res.proposals;
+    expect(share).toMatchObject({ kind: "upsertCostShare" });
+    const input = share!.input as { myShare: number; participants: { amount: number }[] };
+    expect(input.myShare + input.participants[0]!.amount).toBe(meal.amount);
+    expect(input.myShare - input.participants[0]!.amount).toBeLessThanOrEqual(1);
+    expect(share!.details.join("\n")).toContain("An (người mới)");
+    expect((await confirm(share!)).ok).toBe(true);
+  });
+
+  it("cài đặt và quỹ: đổi dự phòng, lưu trữ quỹ", async () => {
+    const { res } = await proposeOne("propose_settings", { reserveAmount: 50_000 });
+    expect(res.proposals[0]).toMatchObject({
+      kind: "updateSettings",
+      input: { reserveAmount: 50_000 },
+    });
+    expect((await confirm(res.proposals[0]!)).ok).toBe(true);
+    const { res: archive } = await proposeOne("propose_goal", {
+      action: "archive",
+      id: FX.goals.travel,
+    });
+    expect(archive.proposals[0]).toMatchObject({ kind: "archiveGoal" });
+    expect((await confirm(archive.proposals[0]!)).ok).toBe(true);
+  });
+
+  it("sửa giao dịch chuyển giữ nguyên phí và kiểm phiên bản", async () => {
+    const list = await listTransactions({ type: "transfer", pageSize: 200 });
+    const transfer = list.items.find((t) => t.toAccount && !t.inClosedPeriod)!;
+    const { res } = await proposeOne("propose_transfer", {
+      action: "update",
+      id: transfer.id,
+      amount: transfer.amount + 1_000,
+    });
+    expect(res.proposals[0]).toMatchObject({
+      kind: "updateTransfer",
+      input: { id: transfer.id, expectedUpdatedAt: transfer.updatedAt },
+    });
+    expect((await confirm(res.proposals[0]!)).ok).toBe(true);
+    expect((await getTransaction(transfer.id))?.amount).toBe(transfer.amount + 1_000);
+  });
+
+  it("thao tác chưa có công cụ → thẻ Mở form điền sẵn, không gọi model thêm", async () => {
+    state.requests = [];
+    state.script = [
+      toolTurn(
+        call("f1", "open_form", {
+          form: "reconcile",
+          prefill: { accountId: FX.accounts.bank, statementBalance: 651_590 },
+        }),
+      ),
+    ];
+    const res = await ask("số dư ngân hàng hôm nay ¥651.590, đối soát giúp");
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(state.requests).toHaveLength(1);
+    expect(res.data.proposals).toHaveLength(0);
+    expect(res.data.forms).toEqual([
+      expect.objectContaining({
+        title: "Mở Đối soát số dư",
+        href: `/tai-khoan/${FX.accounts.bank}/doi-soat?ai=1&statementBalance=651590`,
+      }),
+    ]);
+    // Form không cần tài khoản thì không đòi accountId; form lạ → lỗi trả lại cho model.
+    const { toolResult: bad } = await proposeOne("open_form", { form: "khong_co" });
+    expect(bad).toMatchObject({ error: expect.stringContaining("form phải là") });
+  });
+});

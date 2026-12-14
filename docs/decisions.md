@@ -161,6 +161,17 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
 - Điều phối đã kiểm bằng request thật (2026-12-14): endpoint /v1 theo đúng khuôn OpenAI; `chat_template_kwargs.enable_thinking=false` có tác dụng; `tool_calls` chuẩn, có thể kèm câu dẫn trong `content`; ảnh data URL chạy được (hóa đơn 960×1280 ≈ 1.239 prompt tokens); `response_format: json_object` được chấp nhận; lỗi theo khuôn Cloudflare `{ errors: [{ message, code }], success: false }`, hết lượt ngày là HTTP 429 mã 3036; `usage.neurons` (số thực) và header `cf-ai-neurons` cho số neurons thật, app ghi log mỗi request và test sống in ra; `cached_tokens` có trường nhưng các lần thử đều 0. Độ trễ 9–15 giây mỗi request nên timeout mỗi request 60 giây, `maxDuration` giữ 120.
 - Còn chưa rõ: header giới hạn/`retry-after` khi 429 mã 3040; prefix cache có thật sự trúng khi phần đầu prompt đủ dài không (cần theo dõi `cached_tokens`); giá neurons của token đã cache.
 
+## D24c. Trợ lý: hiển thị, sửa thẻ, parity với người dùng (UX audit 2026-12-14)
+
+- Câu trả lời hiển thị một tập Markdown an toàn (`src/components/assistant/markdown.tsx`): đoạn, tiêu đề (dòng đậm), danh sách, bảng đơn giản, đậm, nghiêng, mã, liên kết chỉ khi trỏ vào trang trong app. Chỉ dựng phần tử React, không HTML thô, hợp CSP nonce (UX #9).
+- Câu hỏi phân bổ/tiết kiệm (`get_advice` mode plan) luôn kèm thẻ áp dụng: model không tự gọi `apply_plan` thì server dựng thẻ từ đúng tham số đó (UX #10). Trạng thái chờ không còn nói "giới hạn gói miễn phí"; sau 20 giây có nút Hủy.
+- Thẻ giao dịch (thêm/sửa, gồm thẻ hóa đơn) có nút Sửa: ngày, tài khoản, cửa hàng, danh mục và số tiền từng dòng. Server gửi kèm lựa chọn hợp lệ (`AssistantProposal.edit`); sửa xong tạo khóa idempotency mới; action đích vẫn kiểm bằng Zod (UX #15).
+- Ô nhập "Hỏi Sổ Tiền…", gợi ý phím chỉ trên desktop (UX #19). Đã có thẻ thì lời trợ lý chỉ một câu, không nhắc lại thẻ; tên món hóa đơn không phải tiếng Việt kèm tên Việt ngắn (UX #32). Panel chỉ còn một nút ảnh.
+- Parity (UX #14, nguyên tắc "AI làm được mọi việc người dùng làm"): thêm 16 loại đề xuất, gộp vào công cụ có sẵn hoặc công cụ mới: `propose_transfer` update; `propose_budget` adjust, advance, close, reverse; `propose_goal` release, archive; `propose_recurring` resume, skip, modify_once; `propose_plan_item` (create, update, cancel, match); `propose_share` (chia tiền/chi hộ, chia đều, người mới theo tên); `propose_settings` (ngày lương, kiểu kỳ, dự phòng, số ngày dự báo). Các thao tác còn lại đi qua thẻ "Mở form điền sẵn" (`open_form`: form + prefill → đường dẫn trong app `?ai=1&…`; không ghi gì).
+- `src/server/ai/parity.ts` khai báo đường AI cho từng server action của người dùng (propose / read / form / excluded có lý do); test `tests/ai/parity.test.ts` đọc mã nguồn `src/server/actions/*.ts` nên thêm action mới mà quên đường AI thì test đỏ. Chỉ loại trừ: sao lưu, khôi phục, mật khẩu, đổi đơn vị tiền, thiết lập ban đầu, tạo đánh giá tháng tự động.
+- Token (tokenizer Qwen): công cụ 1.816 → 2.379, lời dặn 523, tổng ≈ 2.902 (19 công cụ). Gặp 413 thì thử lại với 80 % ngân sách (phần cố định ước tính ≈ 4.100).
+- Form chưa đọc `?ai=1&…` để điền sẵn: thẻ vẫn dẫn đúng trang; trang nào cần điền sẵn thì đọc query này (việc của trang).
+
 ## D9. Môi trường
 
 - `src/server/env.ts` dùng `import 'server-only'` + Zod. Các biến `TURSO_DATABASE_URL` (local mặc định `file:./.data/dev.db`), `TURSO_AUTH_TOKEN` (để trống khi local), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL`, `AUTH_DEV_LOGIN`.

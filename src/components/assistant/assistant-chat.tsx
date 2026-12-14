@@ -9,6 +9,7 @@ import {
   ASSISTANT_MAX_MESSAGE_CHARS,
   ASSISTANT_RECEIPT_LABEL,
   type AskAssistantInput,
+  type AssistantFormLink,
   type AssistantMessage,
   type AssistantProposal,
   type AssistantReply,
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { resizeImageToDataUrl } from "@/lib/image-resize";
 import { AssistantMarkdown } from "./markdown";
+import { FormLinkCard } from "./form-link-card";
 import { ProposalCard, type ExecuteProposalAction, type ProposalStatus } from "./proposal-card";
 
 export type AskAssistantAction = (input: AskAssistantInput) => Promise<Result<AssistantReply>>;
@@ -30,6 +32,8 @@ interface Turn {
   /** D24a: nội dung hóa đơn server đọc từ ảnh; gửi lại dạng chữ ở các lượt sau thay cho ảnh. */
   receipt?: string;
   proposals?: { proposal: AssistantProposal; status: ProposalStatus; note?: string }[];
+  /** UX #14: thẻ "Mở form điền sẵn". */
+  forms?: AssistantFormLink[];
   toolsUsed?: string[];
   error?: boolean;
 }
@@ -244,6 +248,7 @@ export function AssistantChat({
             role: "assistant",
             content: result.data.message,
             proposals: result.data.proposals.map((proposal) => ({ proposal, status: "pending" })),
+            ...(result.data.forms?.length ? { forms: result.data.forms } : {}),
             toolsUsed: result.data.toolsUsed,
           }
         : {
@@ -383,6 +388,9 @@ export function AssistantChat({
                 onStatus={(status) => setProposalStatus(t.id, p.proposal.id, status)}
                 onChange={(next) => replaceProposal(t.id, next)}
               />
+            ))}
+            {t.forms?.map((f) => (
+              <FormLinkCard key={f.id} form={f} />
             ))}
           </div>
         ))}

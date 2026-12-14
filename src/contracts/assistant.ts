@@ -60,6 +60,23 @@ export const PROPOSAL_KINDS = [
   "endRecurringRule",
   /** D24a đợt 3: áp dụng cả phương án phân bổ của bộ tính tư vấn (D25). */
   "applyAllocationPlan",
+  // UX #14 parity (báo cáo UX mục 5).
+  "updateTransfer",
+  "adjustBudget",
+  "advanceBudget",
+  "closePeriod",
+  "reverseMovement",
+  "releaseFromGoal",
+  "archiveGoal",
+  "resumeRecurringRule",
+  "skipOccurrence",
+  "modifyOccurrence",
+  "createPlannedItem",
+  "updatePlannedItem",
+  "cancelPlannedItem",
+  "matchPlannedItem",
+  "upsertCostShare",
+  "updateSettings",
 ] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 
@@ -88,9 +105,23 @@ export interface ProposalEditOptions {
   categories: { id: string; name: string }[];
 }
 
+/**
+ * UX #14: thẻ dự phòng "Mở form điền sẵn" cho thao tác chưa có công cụ ghi riêng. Không ghi gì:
+ * chỉ dẫn tới đúng trang, kèm dữ liệu điền sẵn trong query (`?ai=1&…`) cho form đọc nếu hỗ trợ.
+ */
+export interface AssistantFormLink {
+  id: string;
+  title: string;
+  details: string[];
+  /** Đường dẫn trong app (bắt đầu bằng "/"). */
+  href: string;
+}
+
 export interface AssistantReply {
   message: string;
   proposals: AssistantProposal[];
+  /** UX #14: thẻ "Mở form điền sẵn". */
+  forms?: AssistantFormLink[];
   /** Tên công cụ đọc dữ liệu đã dùng (hiện nhỏ dưới câu trả lời). */
   toolsUsed: string[];
   /**

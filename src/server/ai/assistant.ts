@@ -2,6 +2,7 @@ import "server-only";
 import { AppError } from "@/contracts";
 import {
   ASSISTANT_RECEIPT_LABEL,
+  type AssistantFormLink,
   type AssistantMessage,
   type AssistantProposal,
   type AssistantReply,
@@ -12,6 +13,7 @@ import {
   type ChatMessage,
   type ChatToolDefinition,
 } from "./chat";
+import { OPEN_FORM_TOOL } from "./open-form";
 import { READ_TOOLS } from "./read-tools";
 import { normalizeMoneyText } from "./money-text";
 import { planReceipt, readReceipt } from "./receipt";
@@ -20,15 +22,15 @@ import { DEFAULT_INPUT_TOKEN_BUDGET, fitToBudget } from "./token-budget";
 import { ToolArgumentError, type AssistantContext, type AssistantTool } from "./tool-types";
 import { resolveWriteAction, WRITE_TOOLS } from "./write-tools";
 
-export const ALL_TOOLS: AssistantTool[] = [...READ_TOOLS, ...WRITE_TOOLS];
+export const ALL_TOOLS: AssistantTool[] = [...READ_TOOLS, ...WRITE_TOOLS, OPEN_FORM_TOOL];
 
 /** Số vòng gọi công cụ tối đa mỗi lượt hỏi. */
 export const MAX_TOOL_ROUNDS = 6;
 /** Kết quả công cụ dài quá thì cắt (D24a: giữ mỗi request dưới ngân sách token). */
 export const MAX_TOOL_RESULT_CHARS = 3_000;
 export const MAX_PROPOSALS = 10;
-/** Gặp 413 thì thử lại một lần với ngân sách nhỏ hơn theo tỷ lệ này. */
-const RETRY_413_BUDGET_RATIO = 0.65;
+/** Gặp 413 thì thử lại một lần với ngân sách nhỏ hơn theo tỷ lệ này (phần cố định ≈ 4.100 token ước tính, nên không hạ dưới 80 %). */
+const RETRY_413_BUDGET_RATIO = 0.8;
 
 export function toolDefinitions(tools: AssistantTool[]): ChatToolDefinition[] {
   return tools.map((t) => ({
@@ -60,10 +62,10 @@ function parseArgs(raw: string): Record<string, unknown> | null {
  * Câu trả lời theo mẫu khi vòng cuối chỉ tạo đề xuất. UX #32: thẻ đã hiện đủ nội dung nên lời trợ
  * lý chỉ một câu ngắn, không nhắc lại tiêu đề thẻ (câu dẫn của model như "Tôi sẽ tra cứu…" bỏ đi).
  */
-export function proposalsSummary(created: AssistantProposal[]): string {
-  return created.length === 1
+export function proposalsSummary(count: number): string {
+  return count === 1
     ? "Mình đã chuẩn bị đề xuất bên dưới. Kiểm tra (bấm Sửa nếu cần) rồi bấm Xác nhận để ghi."
-    : `Mình đã chuẩn bị ${created.length} đề xuất bên dưới. Kiểm tra rồi bấm Xác nhận từng thẻ để ghi.`;
+    : `Mình đã chuẩn bị ${count} đề xuất bên dưới. Kiểm tra rồi bấm Xác nhận từng thẻ để ghi.`;
 }
 
 export interface RunAssistantOptions {
@@ -108,6 +110,7 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
   const toolsUsed = new Set<string>();
 
   const proposals: AssistantProposal[] = [];
+  const forms: AssistantFormLink[] = [];
   let receipt: string | undefined;
   /** Chỗ chưa chắc khi hóa đơn phải quay về vòng trợ lý thường; nói ở đầu câu trả lời. */
   let uncertain: string | undefined;
@@ -118,6 +121,7 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
     return {
       message: uncertain ? `${uncertain}\n${body}` : body,
       proposals,
+      ...(forms.length > 0 ? { forms } : {}),
       toolsUsed: [...toolsUsed],
       ...(receipt !== undefined ? { receipt } : {}),
     };
@@ -188,7 +192,7 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
     );
     if (res.toolCalls.length === 0 || lastRound) return finish(res.content);
     messages.push({ role: "assistant", content: res.content, tool_calls: res.toolCalls });
-    const roundProposals: AssistantProposal[] = [];
+    let roundCards = 0;
     let roundNeedsModel = false;
     for (const call of res.toolCalls) {
       const tool = byName.get(call.function.name);
@@ -205,13 +209,18 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
             result = await tool.run(args, options.ctx);
             toolsUsed.add(tool.name);
             if (tool.name === "get_advice" && (args.mode ?? "plan") === "plan") planArgs = args;
+          } else if (tool.kind === "form") {
+            const link = { id: newId(), ...(await tool.build(args, options.ctx)) };
+            forms.push(link);
+            roundCards += 1;
+            result = { status: "form_link", href: link.href, note: "Người dùng bấm để mở form." };
           } else if (proposals.length >= MAX_PROPOSALS) {
             result = { error: `Tối đa ${MAX_PROPOSALS} đề xuất mỗi lượt` };
           } else {
             const action = resolveWriteAction(tool, args);
             const proposal = { id: newId(), ...(await action.propose(args, options.ctx)) };
             proposals.push(proposal);
-            roundProposals.push(proposal);
+            roundCards += 1;
             result = {
               status: "proposed",
               title: proposal.title,
@@ -232,8 +241,8 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
     }
     // D24a (đợt 2): vòng chỉ gồm propose_* thành công → trả lời theo mẫu, không gọi model thêm
     // một vòng chỉ để nói "đã tạo thẻ đề xuất" (tiết kiệm token đầu vào/ra và thời gian chờ).
-    if (!roundNeedsModel && roundProposals.length > 0) {
-      return finish(proposalsSummary(proposals));
+    if (!roundNeedsModel && roundCards > 0) {
+      return finish(proposalsSummary(proposals.length + forms.length));
     }
   }
   /* c8 ignore next */

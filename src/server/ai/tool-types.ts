@@ -1,5 +1,5 @@
 import "server-only";
-import type { AssistantProposal, ProposalKind } from "@/contracts/assistant";
+import type { AssistantFormLink, AssistantProposal, ProposalKind } from "@/contracts/assistant";
 import type { AccountRef, CategoryRef, GoalRef, LocalDate } from "@/contracts";
 import type { Currency } from "@/domain/money";
 
@@ -45,6 +45,17 @@ export type ProposeFn = (
 export interface WriteTool extends ToolBase {
   kind: "write";
   actions: Record<string, { proposalKind: ProposalKind; propose: ProposeFn }>;
+  /** Action dùng khi model bỏ trống `action` (công cụ nhiều action, giữ tương thích). */
+  defaultAction?: string;
 }
 
-export type AssistantTool = ReadTool | WriteTool;
+/** UX #14: công cụ dựng thẻ "Mở form điền sẵn" (không ghi gì). */
+export interface FormTool extends ToolBase {
+  kind: "form";
+  build(
+    args: Record<string, unknown>,
+    ctx: AssistantContext,
+  ): Promise<Omit<AssistantFormLink, "id">>;
+}
+
+export type AssistantTool = ReadTool | WriteTool | FormTool;
