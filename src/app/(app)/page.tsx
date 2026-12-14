@@ -4,9 +4,11 @@ import { ArrowRight } from "lucide-react";
 import { formatMoney } from "@/domain/money";
 import { AlertsBanner } from "@/components/alerts/alerts-banner";
 import { MonthlyReviewCard } from "@/components/advisor/monthly-review-card";
+import { ApproxVnd } from "@/components/common/approx-vnd";
 import { KpiCard } from "@/components/common/kpi-card";
 import { TextLink } from "@/components/common/text-link";
 import { HomeAskBox } from "@/components/home/home-ask-box";
+import { HomeReminders } from "@/components/home/home-reminders";
 import { UpcomingList } from "@/components/overview/upcoming-list";
 import { PageHeader } from "@/components/shell/page-header";
 import { hasTimeFilterParams, pageHref } from "@/lib/ui/drilldown";
@@ -114,6 +116,7 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
                 )}
               >
                 {fmtMoney(available)}
+                <ApproxVnd value={available} className="block" testId="approx-vnd-available" />
               </span>
             }
             status={
@@ -145,6 +148,11 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
                   )}
                 >
                   {fmtMoney(budget.totals.remaining)}
+                  <ApproxVnd
+                    value={budget.totals.remaining}
+                    className="block"
+                    testId="approx-vnd-budget-left"
+                  />
                 </span>
               )
             }
@@ -186,6 +194,8 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
           </section>
 
           <AlertsBanner context="overview" />
+
+          <HomeReminders currency={currency} />
 
           <TextLink href="/tong-quan" className="self-start" data-testid="home-overview-link">
             Xem Tổng quan chi tiết
