@@ -38,6 +38,7 @@ import {
 } from "@/server/actions/advisor";
 import { adjustBudget, closePeriod, setBaseAllocations } from "@/server/actions/budget";
 import { createTransaction } from "@/server/actions/transactions";
+import { createLoan } from "@/server/actions/loans";
 import {
   getAdvisorHint,
   getAdvisorSettings,
@@ -185,6 +186,7 @@ describe("D25b P0: áp dụng phương án", () => {
   });
 
   it("#4: thẻ gợi ý đọc số hiện tại và trạng thái đã áp dụng", async () => {
+    setToday("2026-11-30"); // kỳ hiện tại chưa qua nửa ⇒ kỳ đích mặc định = kỳ hiện tại
     await addUnassigned(50_000);
     const before = await getAdvisorHint();
     expect(before.applied).toBeNull();
@@ -256,6 +258,7 @@ describe("D25b §3 kế hoạch tháng + §4 tự phân bổ, hoàn tác", () =>
   });
 
   it("trả lời khoản đặc biệt ⇒ tự áp dụng lại: danh mục 'Khoản đặc biệt tháng này', không lấy từ nhu cầu", async () => {
+    setToday("2026-11-30"); // kế hoạch tháng của kỳ hiện tại (chưa qua nửa)
     const before = await budget();
     const saved = await savePeriodPlan({
       moneyEpoch: 0,
@@ -299,6 +302,40 @@ describe("D25b §3 kế hoạch tháng + §4 tự phân bổ, hoàn tác", () =>
       ok: false,
       error: { code: "CONFLICT" },
     });
+  });
+
+  it("kỳ hiện tại đã qua quá nửa ⇒ kế hoạch tháng gắn kỳ kế; khoản đặc biệt hiện trong phương án mặc định", async () => {
+    const NEXT = "2026-12-25";
+    const asked = await getPeriodPlan();
+    expect(asked).toMatchObject({ isNextPeriod: true, shouldAsk: true });
+    expect(asked.period.start).toBe(NEXT);
+    expect(asked.question).toContain("Kỳ tới");
+    const saved = await savePeriodPlan({
+      moneyEpoch: 0,
+      items: [{ name: "Đám cưới bạn", maxAmount: 30_000 }],
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(saved.data.plan.period.start).toBe(NEXT);
+    expect(saved.data.allocation.targetPeriod.start).toBe(NEXT);
+    // Bảng phân bổ mặc định (planAllocation không chỉ định kỳ) và thẻ gợi ý có khoản đặc biệt.
+    const def = await planAllocation({});
+    expect(def.ok && def.data.plan.targetPeriod.start).toBe(NEXT);
+    expect(def.ok && def.data.plan.specialItems?.map((x) => x.name)).toEqual(["Đám cưới bạn"]);
+    const hint = await getAdvisorHint();
+    expect(hint.plan?.specialItems?.map((x) => x.amount)).toEqual([30_000]);
+    // Tự động bật ⇒ áp dụng cho kỳ kế; kỳ hiện tại không đổi.
+    expect(saved.data.autoActions.map((a) => a.kind)).toEqual(["auto_allocate"]);
+    const next = await budget(NEXT);
+    expect(next.lines.find((l) => l.category.name === "Khoản đặc biệt tháng này")?.base).toBe(
+      30_000,
+    );
+    const cur = await budget();
+    expect(cur.lines.find((l) => l.category.name === "Khoản đặc biệt tháng này")?.base ?? 0).toBe(
+      0,
+    );
+    const ensure = await ensureMonthlyReview();
+    expect(ensure.ok && ensure.data.periodPlan?.period.start).toBe(NEXT);
   });
 
   it("tắt tự động ⇒ lưu kế hoạch không tự áp dụng", async () => {
@@ -428,5 +465,39 @@ describe("D25b tiền thừa kỳ này là tiết kiệm kỳ sau", () => {
     const plan = await planCurrent();
     expect(plan.carryoverProjected).toBe(true);
     expect(plan.carryoverSavings ?? 0).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("D25b trả nợ trong xô 20 %", () => {
+  it("khoản trả nợ đến hạn trong kỳ đích hiện trong phương án và tính trước vào 20 %", async () => {
+    const NEXT = "2026-12-25";
+    const res = await createLoan({
+      moneyEpoch: 0,
+      idempotencyKey: crypto.randomUUID(),
+      direction: "borrowed",
+      counterpartyName: "Bạn A",
+      amount: 300_000,
+      startDate: "2026-12-01",
+      accountId: FX.accounts.bank,
+      installment: { amount: 25_000, firstDueDate: "2027-01-10", intervalMonths: 1 },
+    });
+    expect(res.ok).toBe(true);
+    const plan = await planAllocation({ targetPeriodStart: NEXT });
+    if (!plan.ok) throw new Error(JSON.stringify(plan.error));
+    const p = plan.data.plan;
+    expect(p.debtTotal).toBe(25_000);
+    expect(p.debtRepayments).toEqual([
+      expect.objectContaining({ amount: 25_000, date: "2027-01-10", overdue: false }),
+    ]);
+    const bucket20 = Math.ceil((p.income.amount * 0.2) / 500) * 500;
+    expect(p.desiredSavings).toBe(Math.max(0, bucket20 - 25_000));
+    const limits = p.categories.reduce((a, l) => a + l.proposed, 0);
+    const goals = p.goals.reduce((a, g) => a + g.proposed, 0);
+    expect(limits + goals + p.savings + p.otherCommitments + 25_000).toBe(p.totalAllocated);
+    expect(p.totalAllocated).toBeLessThanOrEqual(p.income.amount);
+    expect(p.ratios?.debtPct).toBeGreaterThan(0);
+    // Kỳ không có lần trả nào ⇒ không có dòng trả nợ.
+    const cur = await planAllocation({ targetPeriodStart: CURRENT });
+    expect(cur.ok && cur.data.plan.debtTotal).toBe(0);
   });
 });

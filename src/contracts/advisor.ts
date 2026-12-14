@@ -617,6 +617,9 @@ export type PeriodPlanStatus = (typeof PERIOD_PLAN_STATUSES)[number];
 export const PERIOD_PLAN_AUTO_DAYS = 3;
 export const PERIOD_PLAN_MAX_ITEMS = 20;
 export const PERIOD_PLAN_QUESTION = "Tháng này có khoản nào cần dùng tiền không? Tối đa bao nhiêu?";
+/** Câu hỏi khi kế hoạch là cho kỳ kế (kỳ hiện tại đã qua quá nửa). */
+export const PERIOD_PLAN_QUESTION_NEXT =
+  "Kỳ tới có khoản nào cần dùng tiền không? Tối đa bao nhiêu?";
 /** Tên danh mục tạo cho khoản đặc biệt không chọn danh mục. */
 export const SPECIAL_CATEGORY_NAME = "Khoản đặc biệt tháng này";
 

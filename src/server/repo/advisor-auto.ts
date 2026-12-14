@@ -62,12 +62,16 @@ import { loadCore, resolvePeriod } from "./views";
 export async function runAutoAllocate(
   ex: Executor,
   today: LocalDate,
-  opts: { force?: boolean } = {},
+  /** `targetStart`: kỳ của kế hoạch tháng vừa trả lời (kỳ hiện tại hoặc kỳ kế, chỉ khi `force`). */
+  opts: { force?: boolean; targetStart?: LocalDate } = {},
 ): Promise<string | null> {
   const settings = await loadAdvisorSettings(ex);
   if (!settings.autoEnabled) return null;
   const core = await loadCore(ex, today);
-  const current = resolvePeriod(core, today);
+  const current =
+    opts.force && opts.targetStart
+      ? resolvePeriod(core, opts.targetStart)
+      : resolvePeriod(core, today);
   const data = await loadAdvisorData(ex, today, { targetStart: current.shape.start });
   const planRow = data.periodPlan.row;
   const status = planRow?.status ?? "unanswered";
@@ -78,7 +82,7 @@ export async function runAutoAllocate(
     // hết; kỳ kế tự phân bổ ở đầu kỳ. Người dùng trả lời câu hỏi (`force`) thì vẫn áp dụng.
     if (pastHalf(current, today)) return null;
   }
-  if (status === "unanswered") {
+  if (status === "unanswered" && !opts.force) {
     // Quá 3 ngày chưa trả lời: coi như không có khoản đặc biệt.
     await writePeriodPlan(ex, current.shape.start, "auto_skipped", []);
   }

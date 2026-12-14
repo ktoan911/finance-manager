@@ -6,6 +6,7 @@ import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
   PERIOD_PLAN_AUTO_DAYS,
   PERIOD_PLAN_QUESTION,
+  PERIOD_PLAN_QUESTION_NEXT,
   type AdvisorActionKind,
   type AdvisorActionVM,
   type AdvisorSettingsVM,
@@ -133,10 +134,12 @@ export function periodPlanVM(
       category: cat ? categoryRef(cat) : null,
     };
   });
+  const isNextPeriod = range.start > today;
   return {
     period: rangeVM(core, range, today),
+    isNextPeriod,
     status,
-    question: PERIOD_PLAN_QUESTION,
+    question: isNextPeriod ? PERIOD_PLAN_QUESTION_NEXT : PERIOD_PLAN_QUESTION,
     items,
     total: yen(items.reduce((acc, x) => acc + x.maxAmount, 0)),
     answeredAt: state.row?.answeredAt ?? null,
