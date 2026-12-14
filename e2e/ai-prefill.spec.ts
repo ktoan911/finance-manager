@@ -48,3 +48,25 @@ test("Dòng tiền: khoản kế hoạch mới mở sẵn tên và ngày", async
   await expect(page.getByLabel("Tên khoản")).toHaveValue("Quà Giáng sinh");
   await noAiParams(page);
 });
+
+test("Vay & nợ: form tạo khoản mở sẵn người mới, số tiền; ghi trả mở đúng khoản theo tên", async ({
+  page,
+}) => {
+  await page.goto(
+    "/vay-no?ai=1&form=loan&direction=lent&person=Chi%20AI&amount=20000&dueDate=2026-12-31",
+  );
+  const form = page.getByTestId("loan-form");
+  await expect(form.getByRole("heading", { name: "Thêm khoản cho vay" })).toBeVisible();
+  await expect(form.getByLabel("Tên người mới")).toHaveValue("Chi AI");
+  await expect(form.getByLabel("Số tiền (JPY)")).toHaveValue(/20[.,]?000/);
+  await expect(form.getByLabel("Hạn trả", { exact: true })).toBeVisible();
+  await noAiParams(page);
+  await form.getByRole("button", { name: "Lưu khoản" }).click();
+  await expect(page.getByText("Đã ghi khoản cho vay.")).toBeVisible();
+
+  await page.goto("/vay-no?ai=1&form=loan_pay&person=chi%20ai&amount=5000");
+  const pay = page.getByTestId("loan-payment-form");
+  await expect(pay).toBeVisible();
+  await expect(pay.getByLabel("Số tiền gốc (JPY)")).toHaveValue(/5[.,]?000/);
+  await noAiParams(page);
+});
