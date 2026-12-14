@@ -8,6 +8,7 @@ import { TextLink } from "@/components/common/text-link";
 import { HomeAskBox } from "@/components/home/home-ask-box";
 import { HomeNumbers } from "@/components/home/home-numbers";
 import { StartChecklist } from "@/components/home/start-checklist";
+import { JarTransferButton } from "@/components/jars/jar-transfer-dialog";
 import { UpcomingList } from "@/components/overview/upcoming-list";
 import { PageHeader } from "@/components/shell/page-header";
 import { hasTimeFilterParams, pageHref } from "@/lib/ui/drilldown";
@@ -20,6 +21,7 @@ import {
   planAllocation,
   regenerateMonthlyReview,
 } from "@/server/actions/advisor";
+import { listJars, transferBetweenJars, undoJarTransfer } from "@/server/actions/jars";
 import { getLatestMonthlyReview } from "@/server/queries/advisor";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getOverview } from "@/server/queries/overview";
@@ -120,6 +122,12 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
             <BalanceWarnings warnings={vm.accountWarnings} />
             <AlertsBanner context="overview" />
           </div>
+          {/* D29: chuyển giữa hạn mức danh mục, tiết kiệm và quỹ mục tiêu ngay từ trang chủ. */}
+          <JarTransferButton
+            actions={{ listJars, transferBetweenJars, undoJarTransfer }}
+            today={today}
+            className="order-2 w-full lg:order-none"
+          />
           <TextLink
             href="/tong-quan"
             className="order-6 self-start lg:order-none"
