@@ -6,6 +6,7 @@ import { MonthlyReviewCard } from "@/components/advisor/monthly-review-card";
 import { TextLink } from "@/components/common/text-link";
 import { HomeAskBox } from "@/components/home/home-ask-box";
 import { HomeNumbers } from "@/components/home/home-numbers";
+import { StartChecklist } from "@/components/home/start-checklist";
 import { UpcomingList } from "@/components/overview/upcoming-list";
 import { PageHeader } from "@/components/shell/page-header";
 import { hasTimeFilterParams, pageHref } from "@/lib/ui/drilldown";
@@ -76,6 +77,7 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
 
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
         <div className="contents lg:col-span-8 lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
+          {vm.isEmpty ? <StartChecklist className="order-first lg:order-none" /> : null}
           <div className="order-3 lg:order-none">
             <HomeAskBox />
           </div>
