@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import type { AdvisorActions } from "./types";
 
 const VARIANT_HINTS: Record<AdvisorVariant, string> = {
+  rule_50_30_20: "50 % nhu cầu · 30 % sở thích · 20 % tiết kiệm, giữ phần tiết kiệm trước.",
   balanced: "Giữ nhịp chi gần trung vị, cắt nhẹ phần linh hoạt.",
   aggressive: "Cắt mạnh phần linh hoạt, thiết yếu giữ ≥ 95 % trung vị.",
   target: "Nhập số muốn tiết kiệm mỗi kỳ hoặc chọn quỹ ưu tiên.",

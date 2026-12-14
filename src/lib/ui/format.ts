@@ -12,6 +12,16 @@ export function fmtDate(date: LocalDate, today: LocalDate): string {
   return formatDateVi(date, { referenceYear: Number(today.slice(0, 4)) });
 }
 
+/**
+ * #33: " (lương về sớm vì 25/10 là ngày nghỉ)" khi ngày tiền về bị dời sớm; "" nếu không dời.
+ */
+export function paydayShiftNote(
+  shiftedFrom: LocalDate | null | undefined,
+  today: LocalDate,
+): string {
+  return shiftedFrom ? ` (lương về sớm vì ${fmtDate(shiftedFrom, today)} là ngày nghỉ)` : "";
+}
+
 export function fmtDateFull(date: LocalDate): string {
   return formatDateFullVi(date);
 }

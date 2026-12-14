@@ -16,6 +16,7 @@ Ngày 2026-12-15 · Yêu cầu trực tiếp của chủ dự án (sau UX audit)
 - **Nhu cầu (50%)** = nhóm cố định + thiết yếu. **Sở thích (30%)** = nhóm linh hoạt. **Tiết kiệm/trả nợ (20%)** = tiết kiệm tự do + nạp quỹ mục tiêu + khoản trả nợ đến hạn trong kỳ (từ module nợ).
 - Tuân thủ: xô 20% luôn được giữ trước. Nếu nhu cầu thực tế (không cắt được, ví dụ tiền nhà) vượt 50% thì phần vượt lấy từ xô sở thích, tức nhu cầu + sở thích ≤ 80%. Nói rõ trong phương án là nhu cầu đang chiếm bao nhiêu %. Nếu nhu cầu + sở thích < 80% thì phần dư vào tiết kiệm.
 - Trong mỗi xô, chia cho danh mục theo trung vị lịch sử và các giới hạn ổn định D25a (dữ liệu mỏng không hạ thiết yếu, hạ tối đa 15%/kỳ, tối thiểu một bước làm tròn).
+- **Tiền thừa kỳ này là tiết kiệm của kỳ sau** (chủ dự án bổ sung 2026-12-15): cuối kỳ, phần hạn mức chưa tiêu và phần thu nhập chưa phân bổ không cộng vào tiền tiêu kỳ sau. Phần này được cộng vào xô tiết kiệm của kỳ sau (`carryoverSavings`), ngoài 20% tính trên thu nhập. Khi chế độ tự động bật, chính sách chuyển dư mặc định khi chốt kỳ là chuyển vào tiết kiệm. Tự bù không bao giờ lấy từ phần này.
 - 50/30/20 là **phương án mặc định**. Các biến thể cũ (Cân bằng / Tiết kiệm mạnh / Theo mục tiêu) vẫn giữ làm lựa chọn phụ hoặc gộp lại, tùy builder, nhưng mặc định và chế độ tự động luôn dùng 50/30/20.
 
 ## 3. Hỏi đầu kỳ ("Kế hoạch tháng này")
@@ -59,6 +60,7 @@ Chỉ Cloudflare Workers AI (`@cf/qwen/qwen3.8-27b`). Bỏ lớp Groq, các bi�
 | `be-fix` | UX #3 (formatYen theo đơn vị sổ), #30 #31 #33 | 0018 (nếu cần) |
 | `ai-lean` | §6 bỏ Groq; UX #9 #10 #15 #19 #32; parity #14 (mở rộng `propose_*`, thẻ "Mở form điền sẵn", test parity); sau đó công cụ cho §3 và §5 | — |
 | `ui-ai` | UX #5 #6 #7 #8 #12 #17 #18 #20 #21 #29, "≈ ¥X/ngày"; sau đó UI hỏi đầu kỳ, nhật ký AI, toast hoàn tác | — |
+| `jars` | Chuyển giữa các "hũ" (chủ dự án bổ sung 2026-12-15): hạn mức danh mục ↔ Chưa phân bổ/Tiết kiệm ↔ quỹ mục tiêu, nguyên tử, không cho hũ nguồn âm, hoàn tác được (brief `docs/agents/briefs/jars.md`, D29) | 0019 (nếu cần) |
 | `ui-pages` | UX #16 #22 #23 #24 #25 #26 #28 và dọn chữ thừa ở mục 4 của báo cáo | — |
 
 Báo cáo gốc: `docs/reviews/ux-audit-2026-12-14.md`.

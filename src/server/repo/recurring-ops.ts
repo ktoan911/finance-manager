@@ -340,7 +340,7 @@ async function planSplit(
     throw new DomainError("VALIDATION", "Dữ liệu chưa hợp lệ", {
       autoConfirm: ["Chỉ khoản thu mới tự xác nhận"],
     });
-  const { payDay } = await loadPayDaySettings(ex);
+  const { payDay, paydayEarly } = await loadPayDaySettings(ex);
   const patch: Partial<OccurrencePayload> = {};
   if (c.amount !== undefined) patch.amount = c.amount;
   if (c.accountId !== undefined) patch.accountId = c.accountId;
@@ -355,6 +355,7 @@ async function planSplit(
           frequency: toDomainFrequency(
             { ...loaded.row, ...frequencyColumns(c.frequency) } as LoadedRule["row"],
             payDay,
+            paydayEarly,
           ),
         }
       : {}),

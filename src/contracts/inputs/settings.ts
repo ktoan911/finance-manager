@@ -99,10 +99,17 @@ export const updateSettingsInputSchema = z
     budgetMode: budgetModeSchema.optional(),
     reserveAmount: nonNegativeYenSchema.optional(),
     forecastExtraDays: z.coerce.number().int().min(0).max(366).optional(),
+    /**
+     * #33/D28: "Lương trả sớm khi rơi vào cuối tuần/ngày lễ". Chỉ đổi ngày tiền về trong dự báo,
+     * không đổi ranh giới kỳ; áp dụng ngay.
+     */
+    paydayEarly: z.boolean().optional(),
   })
   .refine(
     (v) =>
-      [v.payDay, v.budgetMode, v.reserveAmount, v.forecastExtraDays].some((x) => x !== undefined),
+      [v.payDay, v.budgetMode, v.reserveAmount, v.forecastExtraDays, v.paydayEarly].some(
+        (x) => x !== undefined,
+      ),
     {
       message: "Không có thay đổi nào",
       path: ["_form"],

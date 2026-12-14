@@ -506,7 +506,7 @@ describe("validateRows", () => {
         column: 2,
         field: "amount",
         code: "amount_invalid",
-        message: "Dòng 2: nhập số nguyên yên.",
+        message: "Dòng 2: nhập số nguyên.",
       }),
     ]);
     expect(issues(1).map((i) => i.code)).toEqual(["date_missing", "amount_missing"]);

@@ -186,14 +186,23 @@ describe("D14.1: goal flows appear in transferIn/Out with goal labels", () => {
 
 describe("assertWithinHeld", () => {
   it("throws VALIDATION with the maximum on the amount field", () => {
-    expect(() => assertWithinHeld(yen(3_000), 3_000)).not.toThrow();
+    expect(() => assertWithinHeld(yen(3_000), 3_000, "JPY")).not.toThrow();
     try {
-      assertWithinHeld(yen(3_000), 3_001);
+      assertWithinHeld(yen(3_000), 3_001, "JPY");
       expect.unreachable();
     } catch (e) {
       expect(e).toBeInstanceOf(DomainError);
       expect((e as DomainError).code).toBe("VALIDATION");
       expect((e as DomainError).fieldErrors).toEqual({ amount: ["Tối đa ¥3.000"] });
+    }
+  });
+
+  it("formats the maximum in the book currency (VND, #3)", () => {
+    try {
+      assertWithinHeld(yen(300_000), 300_001, "VND");
+      expect.unreachable();
+    } catch (e) {
+      expect((e as DomainError).fieldErrors).toEqual({ amount: ["Tối đa 300.000\u00a0₫"] });
     }
   });
 });

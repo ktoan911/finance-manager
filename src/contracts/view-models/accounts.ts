@@ -23,9 +23,25 @@ export interface AccountVM {
   lastActivityDate: LocalDate | null;
 }
 
+/**
+ * #30 (D28): tiền mặt/ví điện tử đang âm (ngoài đời không thể âm). UI hiện cảnh báo kèm liên kết
+ * "Điều chỉnh số dư" (`/tai-khoan/{accountId}/doi-soat`).
+ */
+export interface AccountBalanceWarningVM {
+  code: "NEGATIVE_BALANCE";
+  accountId: string;
+  accountName: string;
+  accountType: AccountType;
+  balance: Yen;
+  /** Câu hiển thị theo đơn vị sổ, ví dụ "Tiền mặt đang âm −¥6.440. Có thể thiếu giao dịch…". */
+  message: string;
+}
+
 export interface AccountsVM {
   asOf: LocalDate;
   accounts: AccountVM[];
+  /** Cảnh báo số dư âm vô lý (#30), theo thứ tự tài khoản. */
+  warnings: AccountBalanceWarningVM[];
   totals: {
     /** Σ số dư tài khoản tính vào dòng tiền, chưa lưu trữ. */
     liquid: Yen;

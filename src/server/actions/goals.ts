@@ -24,7 +24,7 @@ import * as s from "@/db/schema";
 import { lineFor } from "@/domain/budget";
 import type { LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
-import { formatYen, yen } from "@/domain/money";
+import { formatMoney, yen } from "@/domain/money";
 import { computeUnassigned } from "@/domain/planning";
 import { eq } from "drizzle-orm";
 import {
@@ -36,7 +36,13 @@ import {
 import { parseInput, toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
-import { budgetRepo, periodsRepo, withWriteTransaction, type Executor } from "@/server/repo";
+import {
+  budgetRepo,
+  periodsRepo,
+  settingsRepo,
+  withWriteTransaction,
+  type Executor,
+} from "@/server/repo";
 import { loadTemplateContext } from "@/server/repo/budget-methods";
 import * as goalsRepo from "@/server/repo/goals";
 import { availableNow, goalSummaryVM, type GoalViewInput } from "@/server/repo/goals-views";
@@ -60,9 +66,10 @@ async function summary(ex: Executor, goalId: string, today: LocalDate): Promise<
   return goalSummaryVM(input, goal);
 }
 
-function tooMuch(max: number, message: string): never {
+async function tooMuch(ex: Executor, max: number, message: string): Promise<never> {
+  const currency = await settingsRepo.readCurrency(ex);
   throw new DomainError("VALIDATION", message, {
-    amount: [`Tối đa ${formatYen(Math.max(0, max))}`],
+    amount: [`Tối đa ${formatMoney(Math.max(0, max), currency)}`],
   });
 }
 
@@ -119,11 +126,11 @@ async function goalMovement(
           await budgetRepo.computePeriodBudget(tx, period),
           d.fromCategoryId,
         ).remaining;
-        if (d.amount > remaining) tooMuch(remaining, "Danh mục nguồn không đủ tiền");
+        if (d.amount > remaining) await tooMuch(tx, remaining, "Danh mục nguồn không đủ tiền");
       } else {
         const ctx = await loadTemplateContext(tx, period.start as LocalDate);
         const unassigned = computeUnassigned(ctx.state).amount;
-        if (d.amount > unassigned) tooMuch(unassigned, "Chưa phân bổ không đủ tiền");
+        if (d.amount > unassigned) await tooMuch(tx, unassigned, "Chưa phân bổ không đủ tiền");
       }
     } else {
       await goalsRepo.assertCanRelease(tx, d.goalId, d.amount);

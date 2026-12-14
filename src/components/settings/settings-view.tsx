@@ -77,6 +77,7 @@ function ScheduleForm({ vm, actions }: { vm: SettingsVM; actions: SettingsAction
   const [mode, setMode] = useState(s.budgetMode);
   const [reserve, setReserve] = useState(String(s.reserveAmount));
   const [extra, setExtra] = useState(String(s.forecastExtraDays));
+  const [paydayEarly, setPaydayEarly] = useState(s.paydayEarly);
   const [errors, setErrors] = useState<FieldErrors>({});
   const all = { ...form.fieldErrors, ...errors };
   const scheduleChanged = Number(payDay) !== s.payDay || mode !== s.budgetMode;
@@ -99,6 +100,7 @@ function ScheduleForm({ vm, actions }: { vm: SettingsVM; actions: SettingsAction
         budgetMode: mode,
         reserveAmount: money.read(reserve) ?? 0,
         forecastExtraDays: ex,
+        paydayEarly,
       }),
     );
     if (r?.ok) {
@@ -173,6 +175,24 @@ function ScheduleForm({ vm, actions }: { vm: SettingsVM; actions: SettingsAction
           )}
         </Field>
       </div>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-input bg-card p-3">
+        <input
+          type="checkbox"
+          name="paydayEarly"
+          checked={paydayEarly}
+          onChange={(e) => setPaydayEarly(e.target.checked)}
+          className="mt-1 size-4 accent-[var(--primary)]"
+        />
+        <span className="text-sm">
+          <span className="block font-medium">
+            Lương trả sớm khi rơi vào cuối tuần hoặc ngày lễ
+          </span>
+          <span className="text-muted-foreground">
+            Theo thông lệ ở Nhật, tiền lương về ngày làm việc liền trước. Chỉ đổi ngày tiền về trong
+            dự báo và &ldquo;còn tiêu được&rdquo;; kỳ ngân sách giữ nguyên.
+          </span>
+        </span>
+      </label>
       <Notice
         tone={scheduleChanged ? "warning" : "info"}
         role={scheduleChanged ? "status" : undefined}

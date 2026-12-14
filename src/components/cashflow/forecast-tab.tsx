@@ -14,7 +14,7 @@ import { ChartFrame } from "@/components/charts/chart-frame";
 import { KpiCard } from "@/components/common/kpi-card";
 import { Notice } from "@/components/states/notice";
 import { buildBalanceRows } from "@/lib/ui/balance-series";
-import { fmtDate, fmtRange, shortfallText } from "@/lib/ui/format";
+import { fmtDate, fmtRange, paydayShiftNote, shortfallText } from "@/lib/ui/format";
 import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { cn } from "@/lib/utils";
 import {
@@ -213,7 +213,8 @@ export function ForecastTab({
           }
           caption={
             <span className="num">
-              Tất cả tài khoản thanh khoản · đến trước ngày lương {fmtDate(vm.nextPayday, today)}.
+              Tất cả tài khoản thanh khoản · đến trước ngày lương {fmtDate(vm.nextPayday, today)}
+              {paydayShiftNote(vm.paydayShiftedFrom, today)}.
             </span>
           }
           action={

@@ -66,7 +66,7 @@ export function StrategyChart({
   strategies: SavingsStrategyVM[];
   currency: Currency;
 }) {
-  const formatYen = (v: number) => formatMoney(v, currency);
+  const fmtMoney = (v: number) => formatMoney(v, currency);
   const [mode, setMode] = useState<Mode>("total");
   const [filter, setFilter] = useState<string>("all");
   const [page, setPage] = useState(0);
@@ -106,17 +106,17 @@ export function StrategyChart({
             <dl key={s.key} className="mt-1 grid grid-cols-[1fr_auto] gap-x-4">
               <dt className="col-span-2 font-semibold">{s.label}</dt>
               <dt className="text-muted-foreground">Gốc</dt>
-              <dd className="num text-right">{formatYen(m.cumulativePrincipal)}</dd>
+              <dd className="num text-right">{fmtMoney(m.cumulativePrincipal)}</dd>
               <dt className="text-muted-foreground">Lãi trước thuế · Thuế</dt>
               <dd className="num text-right">
-                {formatYen(m.grossInterest)} · {formatYen(m.tax)}
+                {fmtMoney(m.grossInterest)} · {fmtMoney(m.tax)}
               </dd>
               <dt className="text-muted-foreground">Lãi ròng trong tháng</dt>
-              <dd className="num text-right">{formatYen(m.netInterest)}</dd>
+              <dd className="num text-right">{fmtMoney(m.netInterest)}</dd>
               <dt className="text-muted-foreground">Tổng</dt>
-              <dd className="num text-right">{formatYen(m.balance)}</dd>
+              <dd className="num text-right">{fmtMoney(m.balance)}</dd>
               <dt className="text-muted-foreground">Rút được</dt>
-              <dd className="num text-right">{formatYen(m.withdrawable)}</dd>
+              <dd className="num text-right">{fmtMoney(m.withdrawable)}</dd>
             </dl>
           );
         })}
@@ -211,13 +211,13 @@ export function StrategyChart({
                     </th>
                     <td className="py-1.5 pr-3 whitespace-nowrap">{s.label}</td>
                     <td className="num py-1.5 pr-3 text-right">
-                      {formatYen(sm.cumulativePrincipal)}
+                      {fmtMoney(sm.cumulativePrincipal)}
                     </td>
-                    <td className="num py-1.5 pr-3 text-right">{formatYen(sm.grossInterest)}</td>
-                    <td className="num py-1.5 pr-3 text-right">{formatYen(sm.tax)}</td>
-                    <td className="num py-1.5 pr-3 text-right">{formatYen(sm.netInterest)}</td>
-                    <td className="num py-1.5 pr-3 text-right">{formatYen(sm.balance)}</td>
-                    <td className="num py-1.5 text-right">{formatYen(sm.withdrawable)}</td>
+                    <td className="num py-1.5 pr-3 text-right">{fmtMoney(sm.grossInterest)}</td>
+                    <td className="num py-1.5 pr-3 text-right">{fmtMoney(sm.tax)}</td>
+                    <td className="num py-1.5 pr-3 text-right">{fmtMoney(sm.netInterest)}</td>
+                    <td className="num py-1.5 pr-3 text-right">{fmtMoney(sm.balance)}</td>
+                    <td className="num py-1.5 text-right">{fmtMoney(sm.withdrawable)}</td>
                   </tr>
                 );
               }),

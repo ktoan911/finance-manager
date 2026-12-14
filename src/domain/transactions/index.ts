@@ -139,7 +139,7 @@ export function assertValidTransactionDraft(draft: TransactionDraft, ctx: DraftC
   const allow = ctx.allowArchivedIds ?? new Set<string>();
 
   if (!isYen(draft.amount))
-    errors.add("amount", "Số tiền phải là số nguyên yên trong phạm vi cho phép");
+    errors.add("amount", "Số tiền phải là số nguyên trong phạm vi cho phép");
   else if (draft.type === "adjustment" ? draft.amount === 0 : draft.amount <= 0)
     errors.add(
       "amount",
