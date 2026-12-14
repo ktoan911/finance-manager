@@ -7,6 +7,8 @@
  *   trả một phần), ghi đè số tiền của kế hoạch trả thẻ đang `planned`; kỳ còn nợ mà chưa có kế
  *   hoạch → khoản ảo. Lần quẹt thẻ không bao giờ vào dòng tiền (thẻ không thuộc thanh khoản), nên
  *   không tính trùng.
+ * - Trả nợ (D27): lần đến hạn của khoản đang nợ, số đã trừ mọi lần đã trả (kể cả ghi trước cho ngày
+ *   tương lai, vốn đã vào dự báo dưới dạng giao dịch) → không tính trùng.
  */
 import * as p from "@/db/planning-schema";
 import { computeGoalReserve, type GoalReserve, type PlannedFlow } from "@/domain/cashflow";
@@ -15,6 +17,7 @@ import { yen, type Yen } from "@/domain/money";
 import { expandRecurrence, openingDebtStatement, OPENING_KEY } from "@/domain/planning";
 import { computeCard, loadCardContext, paymentPlanLabel } from "../cards";
 import type { Executor } from "../executor";
+import { loadLoanFlows } from "../loans";
 import { loadRules } from "../recurring";
 import type { CoreData } from "./dataset";
 
@@ -230,6 +233,21 @@ export async function loadCashflowPlanning(
       confirmed: false,
       status: "planned",
       origin: "card",
+    });
+  }
+  // D27: lần trả nợ đến hạn (khoản đang nợ) → khoản chi ảo trên tài khoản trả mặc định.
+  for (const due of await loadLoanFlows(ex, today, horizonEndExclusive)) {
+    plannedFlows.push({
+      id: `loan:${due.loanId}:${due.installmentNo ?? 0}`,
+      date: due.date,
+      direction: "out",
+      amount: due.amount,
+      accountId: due.accountId,
+      categoryId: null,
+      label: `Trả nợ ${due.counterpartyName}${due.installmentNo ? ` · kỳ ${due.installmentNo}` : ""}`,
+      confirmed: false,
+      status: "planned",
+      origin: "loan",
     });
   }
   return {

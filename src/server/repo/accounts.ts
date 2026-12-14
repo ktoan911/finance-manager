@@ -1,7 +1,7 @@
 /** Tài khoản (D5): tạo/sửa, lưu trữ thay vì xóa khi đã có lịch sử. */
 import { and, asc, count, eq, isNull, lt, or } from "drizzle-orm";
 import * as s from "@/db/schema";
-import type { AccountType } from "@/contracts/enums";
+import { isLoanAccountType, type AccountType } from "@/contracts/enums";
 import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { DomainError, FieldErrorCollector } from "@/domain/errors";
 import { isYen } from "@/domain/money";
@@ -93,12 +93,21 @@ export async function createAccount(
 
 export type AccountPatch = Partial<Omit<AccountInput, "type">>;
 
+/** D27: tài khoản vay/nợ chỉ sửa/lưu trữ qua trang Vay & nợ (giữ khớp với dòng `loans`). */
+function assertNotLoanAccount(row: s.AccountRow) {
+  if (isLoanAccountType(row.type))
+    throw new DomainError("VALIDATION", "Khoản vay/nợ được quản lý ở trang Vay & nợ", {
+      id: ["Khoản vay/nợ được quản lý ở trang Vay & nợ"],
+    });
+}
+
 export async function updateAccount(
   ex: Executor,
   id: string,
   patch: AccountPatch,
 ): Promise<s.AccountRow> {
   const current = await getAccount(ex, id);
+  assertNotLoanAccount(current);
   const errors = validate(patch);
   if (patch.openingDate !== undefined && patch.openingDate > current.openingDate) {
     const [early] = await ex
@@ -131,7 +140,7 @@ export async function setAccountArchived(
   id: string,
   archived: boolean,
 ): Promise<s.AccountRow> {
-  await getAccount(ex, id);
+  assertNotLoanAccount(await getAccount(ex, id));
   const [row] = await ex
     .update(s.accounts)
     .set({ archivedAt: archived ? Date.now() : null })
@@ -155,7 +164,7 @@ export async function accountHistoryCount(ex: Executor, id: string): Promise<num
 
 /** Xóa cứng chỉ khi chưa có lịch sử; có lịch sử → CONFLICT, hãy lưu trữ. */
 export async function deleteAccount(ex: Executor, id: string): Promise<void> {
-  await getAccount(ex, id);
+  assertNotLoanAccount(await getAccount(ex, id));
   if ((await accountHistoryCount(ex, id)) > 0)
     throw new DomainError(
       "CONFLICT",

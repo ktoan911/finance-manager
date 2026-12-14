@@ -1,0 +1,184 @@
+"use server";
+/**
+ * Vay & nợ (D27). Mỗi action: `requireOwnerForAction` trước tiên, Zod, một transaction ghi có
+ * `moneyEpoch` (D23), idempotent theo `idempotencyKey`. Input phẳng, công cụ AI gọi lại được.
+ */
+import { inArray } from "drizzle-orm";
+import { ok, type Result, type Warning } from "@/contracts";
+import {
+  archiveLoanInputSchema,
+  createLoanInputSchema,
+  recordLoanPaymentInputSchema,
+  settleLoanInputSchema,
+  updateLoanInputSchema,
+  type ArchiveLoanInput,
+  type CreateLoanInput,
+  type LoanResult,
+  type RecordLoanPaymentInput,
+  type SettleLoanInput,
+  type UpdateLoanInput,
+} from "@/contracts/loans";
+import { getDb } from "@/db/client";
+import * as s from "@/db/schema";
+import type { LocalDate } from "@/domain/dates";
+import {
+  closedPeriodWarnings,
+  futureDateWarnings,
+  revalidateFinancialPages,
+  withMoneyWriteTransaction,
+} from "@/server/action-support";
+import { parseInput, toErr } from "@/server/action-utils";
+import { requireOwnerForAction } from "@/server/auth/require-owner";
+import { getToday } from "@/server/clock";
+import { withWriteTransaction, type Executor } from "@/server/repo/executor";
+import * as loansRepo from "@/server/repo/loans";
+import { readSettings } from "@/server/repo/settings";
+
+async function finish(
+  ex: Executor,
+  out: loansRepo.LoanWriteOutcome,
+  today: LocalDate,
+): Promise<{ result: LoanResult; warnings: Warning[]; replayed: boolean }> {
+  const loan = await loansRepo.loanVM(ex, out.loanId, today);
+  const flagged =
+    out.flaggedPeriodIds.length > 0
+      ? await ex
+          .select({
+            id: s.budgetPeriods.id,
+            start: s.budgetPeriods.start,
+            endExclusive: s.budgetPeriods.endExclusive,
+          })
+          .from(s.budgetPeriods)
+          .where(inArray(s.budgetPeriods.id, out.flaggedPeriodIds))
+      : [];
+  return {
+    result: { loan, transactionIds: out.transactionIds },
+    warnings: out.replayed ? [] : closedPeriodWarnings(flagged),
+    replayed: out.replayed,
+  };
+}
+
+/** Tạo khoản cho vay / đang nợ, kèm chuyển nội bộ giải ngân (trừ khoản có từ trước). */
+export async function createLoan(input: CreateLoanInput): Promise<Result<LoanResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(createLoanInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) =>
+      finish(tx, await loansRepo.createLoan(tx, parsed.data), today),
+    );
+    if (!out.replayed) revalidateFinancialPages();
+    return ok(out.result, {
+      replayed: out.replayed,
+      warnings: out.replayed
+        ? []
+        : [
+            ...(parsed.data.recordDisbursement
+              ? futureDateWarnings(parsed.data.startDate, today)
+              : []),
+            ...out.warnings,
+          ],
+    });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Ghi nhận trả một phần (kèm lãi tùy chọn). */
+export async function recordLoanPayment(
+  input: RecordLoanPaymentInput,
+): Promise<Result<LoanResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(recordLoanPaymentInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx, currency) =>
+      finish(
+        tx,
+        await loansRepo.recordLoanPayment(tx, { ...parsed.data, settle: false }, today, currency),
+        today,
+      ),
+    );
+    if (!out.replayed) revalidateFinancialPages();
+    return ok(out.result, {
+      replayed: out.replayed,
+      warnings: out.replayed
+        ? []
+        : [...futureDateWarnings(parsed.data.date, today), ...out.warnings],
+    });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Tất toán: trả đúng số còn lại (server tính). */
+export async function settleLoan(input: SettleLoanInput): Promise<Result<LoanResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(settleLoanInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx, currency) =>
+      finish(
+        tx,
+        await loansRepo.recordLoanPayment(tx, { ...parsed.data, settle: true }, today, currency),
+        today,
+      ),
+    );
+    if (!out.replayed) revalidateFinancialPages();
+    return ok(out.result, {
+      replayed: out.replayed,
+      warnings: out.replayed
+        ? []
+        : [...futureDateWarnings(parsed.data.date, today), ...out.warnings],
+    });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Sửa tên, bên kia, tài khoản mặc định, hạn trả/lịch trả góp, ghi chú. */
+export async function updateLoan(input: UpdateLoanInput): Promise<Result<LoanResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(updateLoanInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) =>
+      finish(tx, await loansRepo.updateLoan(tx, parsed.data, today), today),
+    );
+    revalidateFinancialPages();
+    return ok(out.result);
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Lưu trữ (chỉ khi đã hết nợ) hoặc bỏ lưu trữ. */
+export async function archiveLoan(input: ArchiveLoanInput): Promise<Result<LoanResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(archiveLoanInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const out = await withWriteTransaction(await getDb(), async (tx) => {
+      const currency = (await readSettings(tx))?.currency ?? "JPY";
+      return finish(
+        tx,
+        await loansRepo.archiveLoan(tx, parsed.data.id, parsed.data.archived, today, currency),
+        today,
+      );
+    });
+    revalidateFinancialPages();
+    return ok(out.result);
+  } catch (error) {
+    return toErr(error);
+  }
+}

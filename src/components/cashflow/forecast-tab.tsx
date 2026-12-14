@@ -116,6 +116,7 @@ export function ForecastTab({
       );
       if (card) return { href: cardHref(card.card.id, card.statementKey) };
     }
+    if (c.source === "loan") return { href: "/vay-no" };
     if (c.plannedItemId) {
       const p = vm.plannedItems.find((x) => x.id === c.plannedItemId);
       if (p) return { onClick: () => onOpenPlanned(p) };

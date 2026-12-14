@@ -117,6 +117,7 @@ const SIMPLE: readonly { table: string; cols: readonly string[]; positive?: read
     { table: "alert_events", cols: ["spent_at_trigger", "limit_at_trigger"] },
     { table: "reimbursement_links", cols: ["amount"], positive: ["amount"] },
     { table: "refund_links", cols: ["amount"], positive: ["amount"] },
+    { table: "loans", cols: ["installment_amount"], positive: ["installment_amount"] },
   ];
 
 const SNAPSHOT_PARTS = [

@@ -21,8 +21,11 @@ export interface AvailableComponentVM {
   occurrenceKey?: string | null;
 }
 
-/** Nguồn của một dòng dòng tiền: kế hoạch đã lưu, giao dịch ghi trước, lần định kỳ ảo, trả thẻ ảo. */
-export type CashflowSourceVM = "planned" | "transaction" | "recurring" | "card";
+/**
+ * Nguồn của một dòng dòng tiền: kế hoạch đã lưu, giao dịch ghi trước, lần định kỳ ảo, trả thẻ ảo,
+ * lần trả nợ đến hạn (D27, khoản ảo tính từ trang Vay & nợ).
+ */
+export type CashflowSourceVM = "planned" | "transaction" | "recurring" | "card" | "loan";
 
 /** Thiếu hụt: số dương = số tiền thiếu, kèm ngày và các khoản gây ra (D7). */
 export interface ShortfallVM {

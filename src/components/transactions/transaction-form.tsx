@@ -130,6 +130,10 @@ export function TransactionForm({
   const activeAccounts = accounts.filter(
     (a) => !a.archived || a.id === initial?.account.id || a.id === initial?.toAccount?.id,
   );
+  // D27: tài khoản vay/nợ không có trong ô chọn chung; sửa giao dịch đang trỏ tới thì vẫn giữ.
+  for (const ref of [initial?.account, initial?.toAccount]) {
+    if (ref && !activeAccounts.some((a) => a.id === ref.id)) activeAccounts.push(ref);
+  }
   const expenseCategories = categories.filter(
     (c) =>
       c.kind === "expense" && (!c.archived || initial?.splits.some((s) => s.category.id === c.id)),
