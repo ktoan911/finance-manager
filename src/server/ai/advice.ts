@@ -84,8 +84,50 @@ export async function runPlan(
 
 const TOP_LINES = 8;
 
-/** Phương án rút gọn: tổng xô, dòng đổi nhiều nhất, quỹ, khả thi, danh sách cắt. */
-export function compactPlan(plan: AllocationPlanVM) {
+/**
+ * D24b (sau kiểm thật): nguồn của số tiết kiệm đạt được, tính thuần từ số của bộ tính, để model
+ * nói rõ tiền tiết kiệm đến từ đâu thay vì "cân đối tổng ngân sách". Đẳng thức (luôn đúng):
+ *   achieved = unallocatedIncome + Σcuts − raisedLimits − leftover − otherCommitments
+ * trong đó unallocatedIncome = thu nhập dự kiến − tổng hạn mức hiện tại (tiền đã nằm ngoài ngân
+ * sách, tức tiết kiệm của hiện trạng nếu chi đúng hạn mức); cuts/raisedLimits so với hạn mức hiện tại.
+ * `incomeVsLastPeriod` = thu nhập dự kiến − thu nhập kỳ đã qua (phần "thu nhập cao hơn", đã nằm
+ * trong unallocatedIncome).
+ */
+export function savingsSources(plan: AllocationPlanVM, lastPeriodIncome: number | null) {
+  if (plan.income.amount <= 0) return undefined;
+  const currentTotal = plan.categories.reduce((n, c) => n + (c.currentLimit ?? 0), 0);
+  const proposedTotal = plan.categories.reduce((n, c) => n + c.proposed, 0);
+  const unallocatedIncome = plan.income.amount - currentTotal;
+  const cutLines = plan.categories
+    .filter((c) => c.deltaVsCurrent < 0)
+    .sort((a, b) => a.deltaVsCurrent - b.deltaVsCurrent);
+  const fromCuts = cutLines.reduce((n, c) => n - c.deltaVsCurrent, 0);
+  const raisedLimits = plan.categories
+    .filter((c) => c.deltaVsCurrent > 0)
+    .reduce((n, c) => n + c.deltaVsCurrent, 0);
+  // Phần còn lại (do làm tròn/hạn mức chưa đặt) để đẳng thức khớp đúng achieved.
+  const other = plan.income.amount - proposedTotal - plan.leftover - plan.achievedSavings;
+  return clean({
+    achieved: plan.achievedSavings,
+    unallocatedIncome,
+    fromCuts,
+    cutsByCategory: cutLines.slice(0, 6).map((c) => ({
+      category: c.category.name,
+      amount: -c.deltaVsCurrent,
+    })),
+    raisedLimits: raisedLimits || undefined,
+    keptAsLeftover: plan.leftover || undefined,
+    otherCommitments: other || undefined,
+    extraVsCurrentBudget: plan.achievedSavings - unallocatedIncome,
+    incomeVsLastPeriod:
+      lastPeriodIncome !== null && lastPeriodIncome > 0
+        ? plan.income.amount - lastPeriodIncome
+        : undefined,
+  });
+}
+
+/** Phương án rút gọn: tổng xô, dòng đổi nhiều nhất, quỹ, khả thi, nguồn tiết kiệm, danh sách cắt. */
+export function compactPlan(plan: AllocationPlanVM, lastPeriodIncome: number | null = null) {
   const changes = plan.categories
     .filter((c) => c.deltaVsCurrent !== 0)
     .sort((a, b) => Math.abs(b.deltaVsCurrent) - Math.abs(a.deltaVsCurrent))
@@ -124,6 +166,7 @@ export function compactPlan(plan: AllocationPlanVM) {
     maxFeasibleSavings: plan.maxFeasibleSavings,
     freeSavings: plan.savings,
     leftover: plan.leftover,
+    savingsSources: savingsSources(plan, lastPeriodIncome),
     cuts: plan.cuts.slice(0, 6).map((c) => ({
       category: c.categoryName,
       cut: c.amount,
@@ -199,5 +242,7 @@ export async function runAdvice(args: Record<string, unknown>, ctx: AssistantCon
     return res.goalWhatIf ? compactWhatIf(res.goalWhatIf) : { error: "Không tính được" };
   }
   const res = await runPlan(await planRequestFrom(args, ctx));
-  return compactPlan(res.plan);
+  const review = await getLatestMonthlyReview();
+  const assessment = review?.assessment ?? (await getSpendingAssessment());
+  return compactPlan(res.plan, assessment?.income.amount ?? null);
 }

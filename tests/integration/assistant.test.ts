@@ -99,6 +99,7 @@ vi.mock("@/server/auth/require-owner", () => {
 
 import { askAssistant, executeAssistantProposal } from "@/server/actions/assistant";
 import { planAllocation } from "@/server/actions/advisor";
+import { getSpendingAssessment } from "@/server/queries/advisor";
 import { ALL_TOOLS } from "@/server/ai/assistant";
 import { AiProviderError, GroqError } from "@/server/ai/groq";
 import { estimateRequestTokens } from "@/server/ai/token-budget";
@@ -706,6 +707,40 @@ describe("D24a đợt 3: tư vấn phân bổ bằng bộ tính tất định (D
       maxFeasibleSavings: plan.maxFeasibleSavings,
     });
     expect(advice).not.toHaveProperty("planHash");
+    // Nguồn tiết kiệm tính từ số của bộ tính; đẳng thức luôn khớp đúng số đạt được.
+    const src = advice.savingsSources as {
+      achieved: number;
+      unallocatedIncome: number;
+      fromCuts?: number;
+      raisedLimits?: number;
+      keptAsLeftover?: number;
+      otherCommitments?: number;
+      extraVsCurrentBudget: number;
+      incomeVsLastPeriod?: number;
+      cutsByCategory?: { category: string; amount: number }[];
+    };
+    const currentTotal = plan.categories.reduce((n, c) => n + (c.currentLimit ?? 0), 0);
+    expect(src.achieved).toBe(plan.achievedSavings);
+    expect(src.unallocatedIncome).toBe(plan.income.amount - currentTotal);
+    const cuts = plan.categories.filter((c) => c.deltaVsCurrent < 0);
+    expect(src.fromCuts ?? 0).toBe(cuts.reduce((n, c) => n - c.deltaVsCurrent, 0));
+    expect(
+      src.unallocatedIncome +
+        (src.fromCuts ?? 0) -
+        (src.raisedLimits ?? 0) -
+        (src.keptAsLeftover ?? 0) -
+        (src.otherCommitments ?? 0),
+    ).toBe(plan.achievedSavings);
+    expect(src.extraVsCurrentBudget).toBe(plan.achievedSavings - src.unallocatedIncome);
+    for (const line of src.cutsByCategory ?? []) {
+      const c = plan.categories.find((x) => x.category.name === line.category)!;
+      expect(line.amount).toBe(-c.deltaVsCurrent);
+    }
+    // Thu nhập so với kỳ đã qua (đánh giá tươi khi chưa có đánh giá lưu).
+    const assessment = await getSpendingAssessment();
+    expect(src.incomeVsLastPeriod).toBe(plan.income.amount - assessment!.income.amount);
+    const system = String(state.requests[0]!.messages[0]!.content);
+    expect(system).toContain("savingsSources");
     expect(advice.buckets).toEqual(
       Object.fromEntries(plan.buckets.map((b) => [b.bucket, b.amount])),
     );
