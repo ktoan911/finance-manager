@@ -11,6 +11,18 @@ export async function expectNoSeriousA11yViolations(page: Page, include?: string
     "wcag22aa",
   ]);
   if (include) builder = builder.include(include);
+  // Đợi các hiệu ứng CSS/Web Animations đang chạy (mờ dần, trượt vào) kết thúc: axe đo màu
+  // lúc phần tử còn trong suốt một phần sẽ báo sai tương phản (lỗi chập chờn trên máy chậm).
+  await page
+    .waitForFunction(
+      () =>
+        document
+          .getAnimations()
+          .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+      undefined,
+      { timeout: 3_000 },
+    )
+    .catch(() => undefined);
   const results = await builder.analyze();
   const serious = results.violations.filter(
     (v) => v.impact === "serious" || v.impact === "critical",

@@ -125,6 +125,40 @@ Sáu màn, backend và migration `0012_savings.sql` đã tích hợp ở `08534b
 - D18 dùng một đơn vị cho toàn bộ sổ và giữ múi giờ Tokyo. Đa tiền tệ theo từng tài khoản và tỷ giá tự động nằm ngoài phạm vi.
 - Cần hoàn tất `CUR-1–6` và định dạng tiền trên các màn Đợt 2, sau đó kiểm luồng VND → JPY, tỷ giá sai, làm tròn về 0, tải sao lưu lỗi và trạng thái sau xác nhận theo báo cáo. [Rà ảnh JPY/VND](design/review-currency-screenshots.md) · [Nhật ký điều phối](agents/COORDINATOR-STATE.md)
 
+## Giai đoạn "AI làm trung tâm" (v1.1.0, 2026-12-15)
+
+Thiết kế: `docs/superpowers/specs/2026-12-14-ai-center-design.md` và `2026-12-15-month-plan-loans-design.md`. Đối chiếu từng yêu cầu của chủ dự án với việc đã làm: `docs/agents/BACKLOG-2026-12-15.md`. Báo cáo UX: `docs/reviews/ux-audit-2026-12-14.md`.
+
+### Đã chạy được
+- **Trợ lý AI chỉ dùng Cloudflare Workers AI** (`@cf/qwen/qwen3.8-27b`, D24a/D24b). Đã bỏ Groq. Mỗi lượt gửi khoảng 3.300 token cố định. Hóa đơn chỉ cần một lượt gọi, phần chia thuế do code tự tính. Câu trả lời hiển thị Markdown an toàn. Thẻ đề xuất sửa được trước khi Xác nhận. Có nhập bằng giọng nói và AI gán danh mục khi nhập CSV.
+- **AI làm được mọi việc người dùng làm** (parity, `tests/ai/parity.test.ts`). Có 21 công cụ, thẻ "Mở form điền sẵn" (`?ai=1&form=…`), và loại trừ có lý do cho sao lưu, khôi phục, mật khẩu, đổi đơn vị.
+- **Tư vấn tất định (D25/D25a/D25b)**:
+  - Đánh giá tháng, phân bổ mặc định 50/30/20 (nhu cầu ≤ 50%, xô 20% gồm trả nợ được giữ trước).
+  - Hỏi đầu kỳ "tháng này cần dùng gì, tối đa bao nhiêu". Khoản đặc biệt lấy từ sở thích, rồi mới tới tiết kiệm.
+  - Tự phân bổ và tự bù khi chi lố, kèm nhật ký "AI đã làm" và Hoàn tác. Tiền thừa kỳ này thành tiết kiệm kỳ sau.
+  - Không bao giờ làm Chưa phân bổ âm. Áp dụng lại chỉ ghi phần chênh.
+- **Giao diện AI làm trung tâm (D26/D30/D31)**:
+  - Trang chủ có ô hỏi, số chính kèm "≈ ¥X/ngày", thẻ kế hoạch tháng và dải nhắc hạn.
+  - Panel trợ lý mở ở mọi trang (Ctrl/⌘K). Trên mobile, nút AI nằm giữa thanh dưới.
+  - Thêm chi nhanh. Thiết lập lần đầu hỏi lương và lịch thẻ.
+  - Có quy đổi phụ ≈ ₫ và lối tắt PWA.
+  - Đã gộp Tổng quan (chuyển hướng 307). Mẫu ngân sách thành liên kết phụ.
+- **Cho vay và đang nợ (D27)**: tài khoản vay gắn người. Đưa và nhận tiền là chuyển nội bộ. Có hạn trả và nhắc hạn. Khoản trả đến hạn đưa vào dự báo dòng tiền và xô 20%. Xóa được nợ khó đòi và khoản nhập nhầm (có Hoàn tác).
+- **Chuyển giữa các hũ (D29)**: hạn mức danh mục ↔ Chưa phân bổ/Tiết kiệm ↔ quỹ mục tiêu. Thao tác nguyên tử, không để hũ âm, có Hoàn tác.
+- **Sửa theo UX audit**: 4 lỗi P0 đều đã sửa (áp dụng phương án, nạp quỹ hai lần, ¥ trong sổ VND, thẻ gợi ý cũ), cùng các mục P1/P2 theo bảng đối chiếu. Thêm tùy chọn lương về sớm khi trùng cuối tuần hoặc ngày lễ Nhật (D28), mặc định bật.
+
+### Đã kiểm thử
+- Kiểm thử sống trên Cloudflare (`LIVE_AI=1 pnpm vitest run tests/live`): 13 câu mẫu, sau các bản sửa đều đạt. Câu kế hoạch tháng ban đầu chọn nhầm công cụ kế hoạch dòng tiền và chọn sai kỳ; đã sửa, kiểm thật lại thì đúng. Gồm hỏi số liệu, ghi giao dịch, chuyển hạn mức, hướng dẫn, tiết kiệm (nêu nguồn và có thẻ áp dụng), phân bổ, mục tiêu, hóa đơn, kế hoạch tháng (đúng kỳ), chuyển hũ, cho vay, nhật ký AI. Mỗi câu mất 4–22 giây, khoảng 250–500 neurons. Gói Free có 10.000 neurons/ngày, khoảng 30 câu.
+- Cổng cuối: xem bảng "Cổng kiểm tra cuối v1.1.0" bên dưới.
+
+### Còn lại / giới hạn
+- Gói Cloudflare Free khoảng 30 câu/ngày, reset 9:00 sáng giờ Tokyo. Hết lượt thì các số theo luật vẫn chạy.
+- Lịch trả góp và đổi bên kia của khoản vay chỉ sửa được qua form. AI dẫn tới form điền sẵn.
+- Khoảng trống sở thích cho khoản đặc biệt được tính trên hạn mức cả kỳ, không trừ phần đã tiêu trong kỳ.
+
+### Cổng kiểm tra cuối v1.1.0
+(điền khi chạy xong)
+
 ## Vai trò thực tế
 
 | Vai trò | Người thực hiện |
@@ -194,6 +228,12 @@ Lượt kiểm định nhẹ cuối (`reviews/final-light.md`) tìm ra **6 lỗi
 Khi chạy e2e cuối còn phát hiện thêm một hồi quy: layout dựng lại toàn bộ app khi phiên bản tiền đổi, làm mất kết quả khôi phục. Đã sửa ở `a870b6f`.
 
 ## Triển khai do chủ dự án thực hiện
+
+**Cập nhật v1.1.0 (bắt buộc trước khi promote):**
+1. Sao lưu Turso, rồi chạy `pnpm db:migrate` lên Turso dev, sau đó production: migration mới **0015_advisor → 0019_loans_deleted** (đánh giá tháng, tự động, lương về sớm, vay nợ).
+2. Vercel env (Production + Preview): đặt `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_API_TOKEN` (Secret); **xóa** `GROQ_API_KEY`, `GROQ_MODEL` và các biến `GROQ_*`. Tùy chọn `AI_INPUT_TOKEN_BUDGET`, `AI_MAX_COMPLETION_TOKENS`, `AI_MAX_WAIT_SECONDS`, `AI_REASONING_EFFORT` (mặc định đã hợp gói Free). `maxDuration` trang trợ lý 120 giây cần Vercel Fluid Compute (mặc định bật).
+3. **Đổi key Groq và token Cloudflare** đã từng dán vào chat. Tạo token Workers AI mới theo `docs/deploy.md`.
+
 
 **Blocker triển khai thật.** Nhóm bàn giao chưa có tài khoản hoặc secret của chủ dự án cho Turso, Vercel và Google Cloud. Vì vậy chưa chạy migration và smoke trên Turso thật, deploy Vercel hay kiểm Google OAuth với tài khoản thật trên các domain triển khai.
 

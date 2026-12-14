@@ -96,6 +96,8 @@ test("cho vay, ghi trả, khoản nợ trả góp, nhắc trang chủ, tất to�
   await expect(page.getByText("Đã ghi khoản nợ.")).toBeVisible();
   await expect(page.getByTestId("loans-i-owe")).toContainText("¥60.000");
   await expect(page.getByText(/Phải trả · Đến hạn 18\/12 · kỳ 1 · ¥20\.000/)).toBeVisible();
+  // Chờ ngăn form đóng hẳn: axe đo nút "Lưu khoản" lúc đang mờ dần sẽ báo sai tương phản.
+  await expect(page.getByRole("dialog")).toBeHidden();
   await expectNoSeriousA11yViolations(page, "main"); // bỏ toast đang chuyển động
   await shot(page, info, "list");
 
