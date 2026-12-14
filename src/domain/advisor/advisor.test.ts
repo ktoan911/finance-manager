@@ -453,6 +453,91 @@ describe("buildAllocationPlan: giới hạn ổn định (D25a)", () => {
   });
 });
 
+describe("buildAllocationPlan: danh mục có chi thật không về 0", () => {
+  const cat = (
+    id: string,
+    bucket: PlanCategoryInput["bucket"],
+    median: number,
+    currentLimit: number | null,
+  ): PlanCategoryInput => ({
+    id,
+    name: id,
+    bucket,
+    median: Y(median),
+    periods: 3,
+    volatilityPct: 0,
+    last: Y(median),
+    currentLimit: currentLimit === null ? null : Y(currentLimit),
+    commitment: Y(0),
+  });
+  const input = (over: Partial<PlanInput> = {}): PlanInput => ({
+    variant: "balanced",
+    currency: "JPY",
+    income: Y(300_000),
+    fullPeriods: 3,
+    otherCommitments: Y(0),
+    categories: [
+      cat("rent", "fixed", 85_000, 85_000),
+      cat("fees", "flexible", 110, 1_000),
+      cat("eat", "flexible", 33_000, 30_000),
+      cat("unused", "flexible", 0, 300),
+    ],
+    goals: [],
+    liquidUnreserved: Y(1_000_000),
+    ...over,
+  });
+  const line = (p: ReturnType<typeof buildAllocationPlan>, id: string) =>
+    p.categories.find((c) => c.categoryId === id)!;
+  const sumOk = (p: ReturnType<typeof buildAllocationPlan>) => {
+    const limits = p.categories.reduce((a, c) => a + c.proposed, 0);
+    const goals = p.goals.reduce((a, g) => a + g.proposed, 0);
+    expect(limits + goals + p.savings + p.otherCommitments).toBe(p.totalAllocated);
+    expect(p.totalAllocated + p.leftover).toBe(p.income);
+    expect(p.leftover).toBeGreaterThanOrEqual(0);
+    expect(p.totalAllocated).toBeLessThanOrEqual(p.income);
+  };
+
+  it("trung vị > 0 ⇒ tối thiểu một bước (JPY ¥500, VND 50.000 ₫); không có chi ⇒ được ¥0", () => {
+    for (const variant of ["balanced", "aggressive", "target"] as const) {
+      const p = buildAllocationPlan(input({ variant, desiredSavings: Y(50_000) }));
+      expect(line(p, "fees").proposed).toBe(500);
+      expect(line(p, "fees").cut).toBe(0);
+      expect(line(p, "unused").proposed).toBe(0);
+      sumOk(p);
+    }
+    const vnd = buildAllocationPlan(
+      input({
+        currency: "VND",
+        income: Y(30_000_000),
+        categories: [
+          cat("fees", "flexible", 11_000, 100_000),
+          cat("eat", "flexible", 3_300_000, null),
+        ],
+      }),
+    );
+    expect(line(vnd, "fees").proposed).toBe(50_000);
+    sumOk(vnd);
+  });
+
+  it("phần thêm lấy từ phần dư/tiết kiệm, tổng vẫn khớp", () => {
+    const withFee = buildAllocationPlan(input({ variant: "aggressive" }));
+    const noFee = buildAllocationPlan(
+      input({
+        variant: "aggressive",
+        categories: input().categories.filter((c) => c.id !== "fees"),
+      }),
+    );
+    expect(withFee.achievedSavings).toBe(noFee.achievedSavings - 500);
+    sumOk(withFee);
+  });
+
+  it("thu nhập không còn chỗ cho thêm một bước ⇒ giữ 0, không vượt thu nhập", () => {
+    const p = buildAllocationPlan(input({ income: Y(85_000) }));
+    expect(p.totalAllocated).toBeLessThanOrEqual(85_000);
+    sumOk(p);
+  });
+});
+
 describe("narrative", () => {
   it("rules narrative only uses numbers from the computation", () => {
     const a = assess();
