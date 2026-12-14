@@ -36,6 +36,9 @@ vi.mock("@/server/auth/require-owner", () => {
 import {
   archiveLoan,
   createLoan,
+  deleteLoan,
+  restoreLoan,
+  writeOffLoan,
   recordLoanPayment,
   settleLoan,
   updateLoan,
@@ -374,6 +377,116 @@ describe("đang nợ", () => {
       note: "x",
     });
     expect(!stale.ok && stale.error.code).toBe("CONFLICT");
+  });
+});
+
+describe("xóa nợ và xóa khoản nhập nhầm", () => {
+  it("cho vay không đòi được = khoản chi Nợ khó đòi trên tài khoản cho vay, tiền thật không đổi", async () => {
+    const created = await lendToAn();
+    if (!created.ok) throw new Error(created.error.message);
+    const loanId = created.data.loan.id;
+    await recordLoanPayment({
+      moneyEpoch: 0,
+      idempotencyKey: key(40),
+      loanId,
+      amount: 10_000,
+      date: "2026-12-11",
+    });
+    const before = await bankBalance();
+    const input = { moneyEpoch: 0, idempotencyKey: key(41), loanId, date: "2026-12-15" };
+    const res = await writeOffLoan(input);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.loan).toMatchObject({
+      repaid: 10_000,
+      writtenOff: 40_000,
+      outstanding: 0,
+      status: "settled",
+      nextDue: null,
+    });
+    const tx = await t.db
+      .select()
+      .from(s.transactions)
+      .where(eq(s.transactions.id, res.data.transactionIds[0]!))
+      .get();
+    expect(tx).toMatchObject({
+      type: "expense",
+      amount: 40_000,
+      accountId: created.data.loan.accountId,
+    });
+    const cat = await t.db.select().from(s.categories).where(eq(s.categories.name, "Nợ khó đòi"));
+    expect(cat[0]).toMatchObject({ kind: "expense", spendingGroup: "one_off" });
+    expect(await bankBalance()).toBe(before);
+    expect((await getLoans()).totals.owedToMe).toBe(0);
+    const replay = await writeOffLoan(input);
+    expect(replay.ok && replay.replayed).toBe(true);
+    const again = await writeOffLoan({ ...input, idempotencyKey: key(42) });
+    expect(!again.ok && again.error.details?.reason).toBe("settled");
+    expect((await getLoan({ id: loanId }))?.entries[0]?.kind).toBe("write_off");
+    // Không xóa được khoản đã có lần trả.
+    const del = await deleteLoan({ id: loanId });
+    expect(!del.ok && del.error.details?.reason).toBe("has_payments");
+  });
+
+  it("đang nợ được miễn = khoản thu Được miễn nợ; moneyEpoch lệch thì không ghi", async () => {
+    const res = await createLoan({
+      moneyEpoch: 0,
+      idempotencyKey: key(43),
+      direction: "borrowed",
+      counterpartyKind: "person",
+      counterpartyName: "Chi",
+      amount: 8_000,
+      startDate: "2026-12-01",
+      accountId: FX.accounts.bank,
+      recordDisbursement: false,
+    });
+    if (!res.ok) throw new Error(res.error.message);
+    const stale = await writeOffLoan({
+      moneyEpoch: 9,
+      idempotencyKey: key(44),
+      loanId: res.data.loan.id,
+      date: "2026-12-15",
+    });
+    expect(!stale.ok && stale.error.details?.reason).toBe("currency_changed");
+    const ok = await writeOffLoan({
+      moneyEpoch: 0,
+      idempotencyKey: key(45),
+      loanId: res.data.loan.id,
+      date: "2026-12-15",
+    });
+    expect(ok.ok && ok.data.loan).toMatchObject({ outstanding: 0, writtenOff: 8_000 });
+    const cat = await t.db.select().from(s.categories).where(eq(s.categories.name, "Được miễn nợ"));
+    expect(cat[0]?.kind).toBe("income");
+  });
+
+  it("xóa khoản chưa có lần trả: giao dịch giải ngân bị xóa mềm, Hoàn tác khôi phục đúng", async () => {
+    const before = await bankBalance();
+    const created = await lendToAn();
+    if (!created.ok) throw new Error(created.error.message);
+    const loanId = created.data.loan.id;
+    expect(await bankBalance()).toBe(before - 50_000);
+
+    const del = await deleteLoan({ id: loanId });
+    expect(del.ok && del.data.loan.deleted).toBe(true);
+    expect(await bankBalance()).toBe(before);
+    expect((await getLoans()).loans).toHaveLength(0);
+    expect(await getLoan({ id: loanId })).toBeNull();
+    const pay = await recordLoanPayment({
+      moneyEpoch: 0,
+      idempotencyKey: key(46),
+      loanId,
+      amount: 1,
+      date: "2026-12-12",
+    });
+    expect(!pay.ok && pay.error.code).toBe("NOT_FOUND");
+    const delAgain = await deleteLoan({ id: loanId });
+    expect(delAgain.ok && delAgain.replayed).toBe(true);
+
+    const back = await restoreLoan({ id: loanId });
+    expect(back.ok && back.data.loan).toMatchObject({ deleted: false, outstanding: 50_000 });
+    expect(back.ok && back.data.transactionIds).toEqual(created.data.transactionIds);
+    expect(await bankBalance()).toBe(before - 50_000);
+    expect((await getLoans()).totals.owedToMe).toBe(50_000);
   });
 });
 

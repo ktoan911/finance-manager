@@ -134,6 +134,13 @@
       "when": 1797263151163,
       "tag": "0018_loans",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797263961951,
+      "tag": "0019_loans_deleted",
+      "breakpoints": true
     }
   ]
 }

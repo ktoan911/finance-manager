@@ -64,7 +64,11 @@ export interface TransactionInput {
   idempotencyKey?: string | null;
 }
 
-async function draftContext(ex: Executor, allowArchivedIds: ReadonlySet<string> = new Set()) {
+async function draftContext(
+  ex: Executor,
+  allowArchivedIds: ReadonlySet<string> = new Set(),
+  allowLoanAccountIds?: ReadonlySet<string>,
+) {
   const [accs, cats] = await Promise.all([
     ex.select().from(s.accounts),
     ex.select().from(s.categories),
@@ -83,7 +87,13 @@ async function draftContext(ex: Executor, allowArchivedIds: ReadonlySet<string> 
   const categories = new Map<string, CategoryInfo>(
     cats.map((c) => [c.id, { id: c.id, kind: c.kind, archived: c.archivedAt !== null }]),
   );
-  return { accounts, categories, allowArchivedIds, rows: { accounts: accs, categories: cats } };
+  return {
+    accounts,
+    categories,
+    allowArchivedIds,
+    allowLoanAccountIds,
+    rows: { accounts: accs, categories: cats },
+  };
 }
 
 function toDraft(input: TransactionInput): TransactionDraft {
@@ -190,6 +200,8 @@ async function insertFee(
 export async function createTransaction(
   ex: Executor,
   input: TransactionInput,
+  /** D27: chỉ `writeOffLoan` dùng để ghi chi/thu xóa nợ lên tài khoản vay. */
+  opts: { allowLoanAccountIds?: ReadonlySet<string> } = {},
 ): Promise<WriteOutcome<TransactionWithSplits>> {
   const replay = async (
     originalId: string,
@@ -218,7 +230,7 @@ export async function createTransaction(
       return replay(original.id);
     }
   }
-  const ctx = await draftContext(ex);
+  const ctx = await draftContext(ex, new Set(), opts.allowLoanAccountIds);
   assertValidTransactionDraft(toDraft(input), ctx);
 
   const inserted = await ex

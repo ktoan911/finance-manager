@@ -5,9 +5,12 @@ import type { PageSearchParams } from "@/lib/ui/page-context";
 import {
   archiveLoan,
   createLoan,
+  deleteLoan,
+  restoreLoan,
   recordLoanPayment,
   settleLoan,
   updateLoan,
+  writeOffLoan,
 } from "@/server/actions/loans";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getLoan, getLoans } from "@/server/queries/loans";
@@ -25,7 +28,16 @@ export default async function LoansPage({ searchParams }: { searchParams: PageSe
     <LoansView
       vm={vm}
       detail={detail}
-      actions={{ createLoan, updateLoan, recordLoanPayment, settleLoan, archiveLoan }}
+      actions={{
+        createLoan,
+        updateLoan,
+        recordLoanPayment,
+        settleLoan,
+        archiveLoan,
+        writeOffLoan,
+        deleteLoan,
+        restoreLoan,
+      }}
     />
   );
 }

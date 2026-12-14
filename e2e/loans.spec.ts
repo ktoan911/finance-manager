@@ -138,3 +138,36 @@ test("cho vay, ghi trả, khoản nợ trả góp, nhắc trang chủ, tất to�
   await expect(people).toContainText("Nợ tôi ¥20.000 · Tôi nợ ¥5.000");
   await expect(people).toContainText("+¥15.000");
 });
+
+test("xóa nợ khó đòi, xóa khoản nhập nhầm rồi hoàn tác", async ({ page }) => {
+  await page.goto("/vay-no");
+  const form = page.getByTestId("loan-form");
+  const addLent = async (name: string, amount: string) => {
+    await page.getByRole("button", { name: "Cho vay" }).first().click();
+    await form.getByLabel("Người", { exact: true }).selectOption({ label: "+ Người mới…" });
+    await form.getByLabel("Tên người mới").fill(name);
+    await form.getByLabel("Số tiền (JPY)").fill(amount);
+    await form.getByRole("button", { name: "Lưu khoản" }).click();
+    await expect(page.getByText("Đã ghi khoản cho vay.").first()).toBeVisible();
+  };
+
+  await addLent("Dũng", "12000");
+  const card = page.getByTestId("loan-card").filter({ hasText: "Cho vay · Dũng" });
+  await card.getByRole("button", { name: "Xóa nợ khó đòi" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("¥12.000");
+  await expectNoSeriousA11yViolations(page, "[role=alertdialog]");
+  await dialog.getByRole("button", { name: "Xóa nợ" }).click();
+  await expect(page.getByText("Đã xóa nợ khó đòi.")).toBeVisible();
+  await expect(page.getByTestId("loans-owed-to-me")).toContainText("¥0");
+
+  await addLent("Em", "7000");
+  const wrong = page.getByTestId("loan-card").filter({ hasText: "Cho vay · Em" });
+  await wrong.getByRole("button", { name: "Xóa khoản" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xóa khoản" }).click();
+  await expect(page.getByText('Đã xóa khoản "Cho vay · Em".')).toBeVisible();
+  await expect(wrong).toHaveCount(0);
+  await page.getByRole("button", { name: "Hoàn tác" }).click();
+  await expect(page.getByText("Đã khôi phục khoản.")).toBeVisible();
+  await expect(page.getByTestId("loans-owed-to-me")).toContainText("¥7.000");
+});

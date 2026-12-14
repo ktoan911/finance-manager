@@ -124,6 +124,11 @@ export interface DraftContext {
   categories: ReadonlyMap<string, CategoryInfo>;
   /** Id tài khoản/danh mục đã lưu trữ nhưng vẫn được phép vì bản ghi cũ đang dùng (khi sửa). */
   allowArchivedIds?: ReadonlySet<string>;
+  /**
+   * D27: tài khoản vay/nợ được nhận một khoản chi/thu (xóa nợ khó đòi / được miễn nợ). Chỉ action
+   * `writeOffLoan` truyền tập này; mọi đường ghi khác vẫn bị chặn.
+   */
+  allowLoanAccountIds?: ReadonlySet<string>;
 }
 
 const SPLIT_TYPES = new Set<TransactionType>(["income", "expense", "refund"]);
@@ -171,7 +176,12 @@ export function assertValidTransactionDraft(draft: TransactionDraft, ctx: DraftC
 
   const splits = draft.splits ?? [];
   // D27: tài khoản vay/nợ chỉ nhận chuyển nội bộ với một tài khoản thật (không chi/thu/điều chỉnh).
-  if (source && isLoanAccountType(source.type) && draft.type !== "transfer")
+  if (
+    source &&
+    isLoanAccountType(source.type) &&
+    draft.type !== "transfer" &&
+    !ctx.allowLoanAccountIds?.has(source.id)
+  )
     errors.add("accountId", "Tài khoản vay/nợ chỉ nhận chuyển nội bộ (ghi ở trang Vay & nợ)");
   if (draft.type === "transfer" && source && draft.toAccountId) {
     const target = ctx.accounts.get(draft.toAccountId);

@@ -23,6 +23,7 @@ import type {
   RecordLoanPaymentData,
   SettleLoanData,
   UpdateLoanData,
+  WriteOffLoanData,
 } from "@/contracts/loans";
 import { LOAN_LABEL_MAX, LOAN_REMINDER_DAYS, LOAN_UPCOMING_DAYS } from "@/contracts/loans";
 import type { AccountRef } from "@/contracts";
@@ -36,7 +37,8 @@ import { loanDues, summarizeLoanLedger, type LoanLedger, type LoanTerms } from "
 import { formatMoney, sumYen, yen, type Currency, type Yen } from "@/domain/money";
 import type { Executor } from "./executor";
 import { createPerson } from "./sharing";
-import { createTransaction } from "./transactions";
+import { flagClosedPeriodsForDates } from "./review-flags";
+import { createTransaction, deleteTransaction } from "./transactions";
 
 // ---------------------------------------------------------------------------
 // Nạp trạng thái
@@ -83,7 +85,7 @@ async function loadState(ex: Executor, today: LocalDate, onlyLoanId?: string): P
   const [loans, accounts, people] = await Promise.all([
     onlyLoanId
       ? ex.select().from(l.loans).where(eq(l.loans.id, onlyLoanId))
-      : ex.select().from(l.loans),
+      : ex.select().from(l.loans).where(isNull(l.loans.deletedAt)),
     ex.select().from(s.accounts),
     ex.select().from(w3.people),
   ]);
@@ -135,7 +137,8 @@ function counterpartyVM(state: LoanState, row: l.LoanRow): LoanCounterpartyVM {
 function termsOf(row: l.LoanRow, ledger: LoanLedger): LoanTerms {
   return {
     principal: ledger.principal,
-    repaid: ledger.repaid,
+    // Phần đã xóa nợ/được miễn cũng không còn đến hạn.
+    repaid: ledger.repaid + ledger.writtenOff,
     dueDate: (row.dueDate as LocalDate | null) ?? null,
     installment:
       row.installmentAmount !== null && row.installmentFirstDate && row.installmentIntervalMonths
@@ -195,7 +198,7 @@ function computeLoan(state: LoanState, row: l.LoanRow): ComputedLoan {
     })),
   });
   const terms = termsOf(row, ledger);
-  const archived = row.archivedAt !== null;
+  const archived = row.archivedAt !== null || row.deletedAt !== null;
   const vm: LoanVM = {
     id: row.id,
     accountId: account.id,
@@ -215,12 +218,14 @@ function computeLoan(state: LoanState, row: l.LoanRow): ComputedLoan {
     note: row.note,
     principal: ledger.principal,
     repaid: ledger.repaid,
+    writtenOff: ledger.writtenOff,
     outstanding: ledger.outstanding,
     status: ledger.outstanding > 0 ? "open" : "settled",
     settledOn: ledger.settledOn,
     nextDue: null,
     overdueAmount: yen(0),
     archived,
+    deleted: row.deletedAt !== null,
     updatedAt: row.updatedAt,
   };
   const c: ComputedLoan = { row, account, ledger, terms, vm };
@@ -331,7 +336,7 @@ export async function buildLoanDetailVM(
 ): Promise<LoanDetailVM | null> {
   const state = await loadState(ex, today, id);
   const row = state.loans[0];
-  if (!row) return null;
+  if (!row || row.deletedAt !== null) return null;
   const c = computeLoan(state, row);
   const entries: LoanEntryVM[] = c.ledger.entries
     .map((e) => {
@@ -580,17 +585,20 @@ export async function createLoan(ex: Executor, d: CreateLoanData): Promise<LoanW
 async function loadLoanForWrite(ex: Executor, loanId: string, today: LocalDate) {
   const state = await loadState(ex, today, loanId);
   const row = state.loans[0];
-  if (!row)
+  if (!row || row.deletedAt !== null)
     throw new DomainError("NOT_FOUND", "Không tìm thấy khoản vay/nợ", {
       loanId: ["Không tìm thấy khoản vay/nợ"],
     });
   return { state, row, computed: computeLoan(state, row) };
 }
 
-/** Danh mục lãi mặc định: "Lãi vay" (chi, cố định) hoặc "Lãi cho vay" (thu); tạo nếu chưa có. */
-export async function interestCategoryId(ex: Executor, direction: LoanDirection): Promise<string> {
-  const kind = direction === "borrowed" ? "expense" : "income";
-  const name = direction === "borrowed" ? "Lãi vay" : "Lãi cho vay";
+/** Danh mục theo tên (chưa lưu trữ, không phân biệt hoa thường); tạo nếu chưa có. */
+async function namedCategoryId(
+  ex: Executor,
+  kind: "expense" | "income",
+  name: string,
+  group: "fixed" | "one_off",
+): Promise<string> {
   const cats = await ex.select().from(s.categories).where(eq(s.categories.kind, kind));
   const found = cats.find(
     (c) =>
@@ -603,11 +611,25 @@ export async function interestCategoryId(ex: Executor, direction: LoanDirection)
     .values({
       name,
       kind,
-      spendingGroup: kind === "expense" ? "fixed" : null,
+      spendingGroup: kind === "expense" ? group : null,
       sortOrder: cats.reduce((m, c) => Math.max(m, c.sortOrder + 1), 0),
     })
     .returning();
   return row!.id;
+}
+
+/** Danh mục lãi mặc định: "Lãi vay" (chi, cố định) hoặc "Lãi cho vay" (thu); tạo nếu chưa có. */
+export function interestCategoryId(ex: Executor, direction: LoanDirection): Promise<string> {
+  return direction === "borrowed"
+    ? namedCategoryId(ex, "expense", "Lãi vay", "fixed")
+    : namedCategoryId(ex, "income", "Lãi cho vay", "fixed");
+}
+
+/** Danh mục xóa nợ mặc định: "Nợ khó đòi" (chi, phát sinh) hoặc "Được miễn nợ" (thu). */
+export function writeOffCategoryId(ex: Executor, direction: LoanDirection): Promise<string> {
+  return direction === "lent"
+    ? namedCategoryId(ex, "expense", "Nợ khó đòi", "one_off")
+    : namedCategoryId(ex, "income", "Được miễn nợ", "one_off");
 }
 
 async function paymentReplay(
@@ -760,4 +782,145 @@ export async function archiveLoan(
     .where(eq(l.loans.id, row.id));
   await ex.update(s.accounts).set({ archivedAt: at }).where(eq(s.accounts.id, row.accountId));
   return { loanId: row.id, transactionIds: [], replayed: false, flaggedPeriodIds: [] };
+}
+
+/**
+ * Xóa nợ phần còn lại (D27): cho vay không đòi được = khoản chi "Nợ khó đòi" trên chính tài khoản
+ * cho vay (khoản lỗ, số dư về 0); đang nợ được miễn = khoản thu "Được miễn nợ" trên tài khoản nợ.
+ * Không có dòng tiền thật. Idempotent theo khóa như ghi trả.
+ */
+export async function writeOffLoan(
+  ex: Executor,
+  d: WriteOffLoanData,
+  today: LocalDate,
+): Promise<LoanWriteOutcome> {
+  const { row, computed } = await loadLoanForWrite(ex, d.loanId, today);
+  const replay = await paymentReplay(ex, d.idempotencyKey, row.accountId);
+  if (replay) return { ...replay, loanId: row.id };
+  if (row.archivedAt !== null)
+    throw new DomainError("ARCHIVED", "Khoản vay/nợ đã lưu trữ", { loanId: ["Khoản đã lưu trữ"] });
+  const outstanding = computed.vm.outstanding;
+  if (outstanding <= 0)
+    throw new DomainError("CONFLICT", "Khoản này đã tất toán", undefined, { reason: "settled" });
+  const lent = computed.vm.direction === "lent";
+  const categoryId = d.categoryId ?? (await writeOffCategoryId(ex, computed.vm.direction));
+  const out = await withFieldMap({ "splits.0.categoryId": "categoryId", accountId: "loanId" }, () =>
+    createTransaction(
+      ex,
+      {
+        type: lent ? "expense" : "income",
+        date: d.date,
+        amount: outstanding,
+        accountId: row.accountId,
+        merchant: computed.vm.counterparty.name,
+        note:
+          d.note ??
+          (lent
+            ? `Nợ khó đòi · ${computed.vm.label}`
+            : `Được miễn nợ · ${computed.vm.label}`
+          ).slice(0, 500),
+        splits: [{ categoryId, amount: outstanding }],
+        idempotencyKey: txKey(d.idempotencyKey),
+      },
+      { allowLoanAccountIds: new Set([row.accountId]) },
+    ),
+  );
+  return {
+    loanId: row.id,
+    transactionIds: [out.data.transaction.id],
+    replayed: out.replayed,
+    flaggedPeriodIds: out.flaggedPeriodIds,
+  };
+}
+
+/**
+ * Xóa khoản nhập nhầm (D27): chỉ khi chưa có lần trả/xóa nợ. Xóa mềm các giao dịch đưa/nhận tiền
+ * vay (qua `deleteTransaction`: gỡ khớp kế hoạch, cờ kỳ đã chốt) rồi đóng dấu cùng mốc
+ * `deleted_at` lên khoản và các giao dịch đó, lưu trữ tài khoản vay. Đã xóa → `replayed`.
+ */
+export async function deleteLoan(
+  ex: Executor,
+  id: string,
+  today: LocalDate,
+): Promise<LoanWriteOutcome> {
+  const state = await loadState(ex, today, id);
+  const row = state.loans[0];
+  if (!row) throw new DomainError("NOT_FOUND", "Không tìm thấy khoản vay/nợ");
+  if (row.deletedAt !== null)
+    return { loanId: row.id, transactionIds: [], replayed: true, flaggedPeriodIds: [] };
+  const computed = computeLoan(state, row);
+  if (computed.ledger.entries.some((e) => e.kind === "repayment" || e.kind === "write_off"))
+    throw new DomainError(
+      "CONFLICT",
+      "Khoản đã có lần trả hoặc xóa nợ nên không xóa được. Hãy xóa các lần trả ở trang Giao dịch trước, hoặc tất toán rồi lưu trữ.",
+      undefined,
+      { reason: "has_payments" },
+    );
+  const now = Date.now();
+  const txIds = computed.ledger.entries
+    .map((e) => e.transactionId)
+    .filter((x): x is string => x !== null);
+  const flagged = new Set<string>();
+  for (const txId of txIds) {
+    const out = await deleteTransaction(ex, txId);
+    for (const p of out.flaggedPeriodIds) flagged.add(p);
+  }
+  if (txIds.length > 0)
+    await ex
+      .update(s.transactions)
+      .set({ deletedAt: now })
+      .where(inArray(s.transactions.id, txIds));
+  await ex.update(l.loans).set({ deletedAt: now, updatedAt: now }).where(eq(l.loans.id, row.id));
+  await ex
+    .update(s.accounts)
+    .set({ archivedAt: now })
+    .where(and(eq(s.accounts.id, row.accountId), isNull(s.accounts.archivedAt)));
+  return { loanId: row.id, transactionIds: txIds, replayed: false, flaggedPeriodIds: [...flagged] };
+}
+
+/** Hoàn tác `deleteLoan`: khôi phục khoản và đúng các giao dịch bị xóa cùng mốc. */
+export async function restoreLoan(
+  ex: Executor,
+  id: string,
+  today: LocalDate,
+): Promise<LoanWriteOutcome> {
+  const row = await ex.select().from(l.loans).where(eq(l.loans.id, id)).get();
+  if (!row) throw new DomainError("NOT_FOUND", "Không tìm thấy khoản vay/nợ");
+  if (row.deletedAt === null)
+    return { loanId: row.id, transactionIds: [], replayed: true, flaggedPeriodIds: [] };
+  const restored = await ex
+    .update(s.transactions)
+    .set({ deletedAt: null })
+    .where(
+      and(
+        eq(s.transactions.deletedAt, row.deletedAt),
+        or(
+          eq(s.transactions.accountId, row.accountId),
+          eq(s.transactions.toAccountId, row.accountId),
+        ),
+      ),
+    )
+    .returning({ id: s.transactions.id, date: s.transactions.date });
+  const flags =
+    restored.length > 0
+      ? await flagClosedPeriodsForDates(
+          ex,
+          restored.map((r) => r.date as LocalDate),
+          "transaction_created",
+          restored[0]!.id,
+        )
+      : [];
+  const now = Date.now();
+  await ex.update(l.loans).set({ deletedAt: null, updatedAt: now }).where(eq(l.loans.id, row.id));
+  await ex
+    .update(s.accounts)
+    .set({ archivedAt: row.archivedAt })
+    .where(eq(s.accounts.id, row.accountId));
+  void today;
+  return {
+    loanId: row.id,
+    transactionIds: restored.map((r) => r.id),
+    replayed: false,
+    flaggedPeriodIds: flags.map((f) => f.periodId),
+  };
 }

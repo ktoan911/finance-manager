@@ -147,6 +147,8 @@ Với khoản bạn đang nợ, bấm **Ghi trả nợ**. Nếu có tiền lãi,
 
 - Khoản trả nợ đến hạn hiện trong **Dòng tiền** như một khoản kế hoạch và đã được trừ trong **Còn tiêu được đến kỳ lương**. Trả trước hạn thì lần đến hạn tự giảm, không bị tính hai lần. Tiền người khác sẽ trả bạn không được cộng trước, vì chưa chắc chắn.
 - **Trang chủ** nhắc các khoản quá hạn hoặc đến hạn trong 7 ngày tới. **Sắp đến hạn** ở trang Vay & nợ liệt kê 31 ngày tới.
+- Không đòi được tiền cho vay: bấm **Xóa nợ khó đòi** và xác nhận. Phần còn lại được ghi thành khoản chi **Nợ khó đòi** (một khoản lỗ), khoản cho vay về 0, tiền trong tài khoản không đổi. Nếu bên cho vay tha nợ cho bạn, bấm **Được miễn nợ**: phần còn lại được ghi thành khoản thu **Được miễn nợ**.
+- Ghi nhầm một khoản: bấm **Xóa khoản** (chỉ hiện khi chưa có lần trả nào). Giao dịch đưa hoặc nhận tiền vay bị xóa theo, số dư tài khoản trở lại như cũ. Bấm **Hoàn tác** ngay trên thông báo nếu xóa nhầm.
 - Bấm tên khoản để xem lịch còn lại và lịch sử. Muốn sửa hoặc xóa một lần trả, mở giao dịch đó trong **Giao dịch**; số còn lại tự tính lại. Khoản đã tất toán có thể **Lưu trữ**.
 - Trang **Chi hộ** hiện cả số chờ nhận từ chia tiền lẫn số vay/nợ theo từng người.
 
