@@ -7,6 +7,13 @@ import { z } from "zod";
 
 export const DEFAULT_LOCAL_DATABASE_URL = "file:./.data/dev.db";
 export const DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b";
+/**
+ * D24a: mặc định cho gói Groq miễn phí (đo thật: 7.000 token đầu vào/phút, 1.000 token đầu ra/phút).
+ * Gói trả phí thì nâng lên qua env.
+ */
+export const DEFAULT_GROQ_INPUT_TOKEN_BUDGET = 6_000;
+export const DEFAULT_GROQ_MAX_COMPLETION_TOKENS = 900;
+export const DEFAULT_GROQ_MAX_WAIT_SECONDS = 60;
 
 const emptyToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 const optionalString = z.preprocess(emptyToUndefined, z.string().optional());
@@ -38,6 +45,9 @@ export function parseDatabaseEnv(source: Record<string, string | undefined>): Da
   };
 }
 
+const intWithDefault = (min: number, max: number, fallback: number) =>
+  z.preprocess(emptyToUndefined, z.coerce.number().int().min(min).max(max).default(fallback));
+
 const flag = z.preprocess(emptyToUndefined, z.enum(["0", "1"]).default("0"));
 
 export const serverEnvSchema = databaseEnvSchema
@@ -62,6 +72,12 @@ export const serverEnvSchema = databaseEnvSchema
     GROQ_API_KEY: optionalString,
     /** Model Groq cho trợ lý (cần hỗ trợ gọi công cụ và đọc ảnh). */
     GROQ_MODEL: z.preprocess(emptyToUndefined, z.string().default(DEFAULT_GROQ_MODEL)),
+    /** D24a: trần token đầu vào ước tính của MỘT request Groq; vượt thì cắt lịch sử/kết quả cũ. */
+    GROQ_INPUT_TOKEN_BUDGET: intWithDefault(2_000, 1_000_000, DEFAULT_GROQ_INPUT_TOKEN_BUDGET),
+    /** D24a: `max_completion_tokens` mỗi request (gói miễn phí giới hạn 1.000 token đầu ra/phút). */
+    GROQ_MAX_COMPLETION_TOKENS: intWithDefault(128, 32_768, DEFAULT_GROQ_MAX_COMPLETION_TOKENS),
+    /** D24a: tổng thời gian (giây) được chờ giới hạn theo phút của Groq trong một lượt hỏi. */
+    GROQ_MAX_WAIT_SECONDS: intWithDefault(0, 90, DEFAULT_GROQ_MAX_WAIT_SECONDS),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return;

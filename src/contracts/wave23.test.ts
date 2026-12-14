@@ -4,6 +4,7 @@ import * as authSchema from "@/db/auth-schema";
 import * as importSchema from "@/db/import-schema";
 import * as planningSchema from "@/db/planning-schema";
 import * as savingsSchema from "@/db/savings-schema";
+import * as advisorSchema from "@/db/advisor-schema";
 import * as schema from "@/db/schema";
 import {
   createRecurringRuleInputSchema,
@@ -275,6 +276,7 @@ describe("backup (D13.6)", () => {
       ...tableNames(planningSchema),
       ...tableNames(importSchema),
       ...tableNames(savingsSchema),
+      ...tableNames(advisorSchema),
     ];
     const excluded = [
       "import_rows",

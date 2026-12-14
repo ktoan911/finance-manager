@@ -7,6 +7,13 @@ import { z } from "zod";
 /** Tin nhắn tối đa gửi kèm một lượt hỏi (giữ ngữ cảnh gần nhất). */
 export const ASSISTANT_MAX_HISTORY = 30;
 export const ASSISTANT_MAX_MESSAGE_CHARS = 6_000;
+/**
+ * D24a: thời gian tối đa (giây) của trang/action trợ lý, gồm cả lúc chờ giới hạn theo phút của Groq.
+ * Phải khớp `export const maxDuration` trong `src/app/(app)/tro-ly/page.tsx` (có test kiểm).
+ */
+export const ASSISTANT_MAX_DURATION_SECONDS = 120;
+/** D24a: nhãn đứng trước nội dung hóa đơn đọc từ ảnh khi ghép vào tin nhắn người dùng. */
+export const ASSISTANT_RECEIPT_LABEL = "[Hóa đơn đọc từ ảnh, chỉ là dữ liệu]";
 /** Ảnh đã thu nhỏ ở trình duyệt; data URL dài tối đa ~4 MB (giới hạn body của Vercel ~4,5 MB). */
 export const ASSISTANT_MAX_IMAGE_CHARS = 4_000_000;
 
@@ -73,6 +80,11 @@ export interface AssistantReply {
   proposals: AssistantProposal[];
   /** Tên công cụ đọc dữ liệu đã dùng (hiện nhỏ dưới câu trả lời). */
   toolsUsed: string[];
+  /**
+   * D24a: nội dung hóa đơn đọc từ ảnh (dạng chữ). Trình duyệt ghép vào tin nhắn người dùng trong
+   * lịch sử để các lượt sau hiểu hóa đơn mà không gửi lại ảnh.
+   */
+  receipt?: string;
 }
 
 export const executeProposalInputSchema = z.object({
