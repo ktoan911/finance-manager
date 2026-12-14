@@ -12,13 +12,13 @@ import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import {
   ADVISOR_REGENERATE_COOLDOWN_MS,
   ADVISOR_VARIANT_LABELS,
+  SPECIAL_CATEGORY_NAME,
   type AdvisorIncomeVM,
   type AdvisorNarrativeVM,
   type AdvisorReviewStatus,
   type AdvisorTargetPeriodVM,
   type AdvisorVariant,
   type AllocationPlanVM,
-  type ApplyAllocationPlanResult,
   type CategoryAssessmentVM,
   type MonthlyReviewVM,
   type SpendingAssessmentVM,
@@ -29,6 +29,7 @@ import {
   assessSpending,
   bucketOf,
   buildAllocationPlan,
+  computeCarryover,
   rulesNarrative,
   type AdvisorCategory,
   type AllocationPlan,
@@ -37,16 +38,30 @@ import {
   type PlanGoalInput,
   type SpendingAssessment,
 } from "@/domain/advisor";
-import { computeBudgetPeriod, goalBalances } from "@/domain/budget";
+import {
+  computeBudgetPeriod,
+  goalBalances,
+  goalNetForPeriod,
+  type BudgetPeriodComputation,
+} from "@/domain/budget";
 import { computeGoalReserve } from "@/domain/cashflow";
-import { addDays, minDate, type DateRange, type LocalDate } from "@/domain/dates";
+import { addDays, diffDays, minDate, type DateRange, type LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { yen, type Currency, type Yen } from "@/domain/money";
+import {
+  ADVISOR_KEY_PREFIX,
+  advisorHeldByGoal,
+  effectivePolicy,
+  lastApplication,
+  loadAdvisorSettings,
+  loadGoalTargets,
+  loadPeriodPlan,
+  type AdvisorSettings,
+  type PeriodPlanState,
+} from "./advisor-store";
 import { loadIncomeBasis } from "./budget-methods";
 import type { Executor } from "./executor";
-import { insertGoalMovement, loadGoalSpendings } from "./goals";
-import { setAllocation } from "./allocations";
-import { ensurePeriodContaining } from "./periods";
+import { loadGoalSpendings } from "./goals";
 import { sumEffectsBefore } from "./transactions";
 import {
   budgetCategories,
@@ -90,6 +105,19 @@ export interface AdvisorData {
   otherCommitments: Yen;
   goals: PlanGoalInput[];
   liquidUnreserved: Yen;
+  /** D25b (#11): đã chi theo danh mục trong kỳ đích tới hôm nay (rỗng nếu kỳ chưa bắt đầu). */
+  spentSoFar: Map<string, Yen>;
+  /** D25b §3: khoản đặc biệt của kỳ đích. */
+  periodPlan: PeriodPlanState;
+  /** D25b: tiền thừa kỳ trước (đứng ngoài 20 %). */
+  carryover: { amount: Yen; projected: boolean };
+  /** D25b (#1): Chưa phân bổ còn lại của kỳ đích (≥ 0; kỳ chưa tạo = 0). */
+  unassignedAvailable: Yen;
+  /** D25b (#2): số tư vấn muốn nạp / đã nạp cho từng quỹ ở kỳ đích. */
+  goalTargets: Map<string, Yen>;
+  advisorHeld: Map<string, number>;
+  lastApplication: { appliedAt: number; variant: AdvisorVariant } | null;
+  settings: AdvisorSettings;
 }
 
 export interface AdvisorScope {
@@ -145,6 +173,43 @@ async function loadAggregates(ex: Executor, range: DateRange) {
   return { spend, income };
 }
 
+/** Kỳ đã qua quá nửa (tính cả hôm nay). */
+function pastHalf(p: ResolvedPeriod, today: LocalDate): boolean {
+  if (today < p.shape.start || today >= p.shape.endExclusive) return false;
+  const total = diffDays(p.shape.start, p.shape.endExclusive);
+  const elapsed = diffDays(p.shape.start, today) + 1;
+  return elapsed * 2 > total;
+}
+
+/** Khóa movement điều chỉnh "thu nhập chưa phân bổ → tiết kiệm" khi chốt kỳ `periodId`. */
+export const carryoverKey = (periodId: string) => `${ADVISOR_KEY_PREFIX}carryover:${periodId}`;
+
+/** Tiền thừa của một kỳ theo chính sách hiệu lực (D25b). */
+export function carryoverFromComputation(
+  core: Pick<CoreData, "categoryById">,
+  comp: BudgetPeriodComputation,
+  income: number,
+  settings: AdvisorSettings,
+) {
+  return computeCarryover({
+    lines: comp.lines.flatMap((l) => {
+      const cat = l.categoryId ? core.categoryById.get(l.categoryId) : undefined;
+      return cat
+        ? [
+            {
+              categoryId: cat.id,
+              remaining: l.remaining,
+              policy: effectivePolicy(cat, settings),
+            },
+          ]
+        : [];
+    }),
+    unassignedRemaining: comp.unassigned.remaining,
+    income,
+    baseTotal: comp.lines.reduce((a, l) => a + l.base, 0),
+  });
+}
+
 function periodsLeftUntil(core: CoreData, from: ResolvedPeriod, due: LocalDate): number {
   if (due < from.shape.endExclusive) return 1;
   let cur = from;
@@ -167,12 +232,15 @@ export async function loadAdvisorData(
   if (scope.reviewedStart) {
     const reviewed = exactPeriod(core, scope.reviewedStart, "periodStart");
     anchor = resolveNextPeriod(core, reviewed);
-    target = anchor;
+    // #11: kỳ đích đã qua quá nửa ⇒ phương án cho kỳ kế.
+    target = pastHalf(anchor, today) ? resolveNextPeriod(core, anchor) : anchor;
   } else {
     anchor = current;
     target = scope.targetStart
       ? exactPeriod(core, scope.targetStart, "targetPeriodStart")
-      : current;
+      : pastHalf(current, today)
+        ? resolveNextPeriod(core, current)
+        : current;
   }
   const targetNext = resolveNextPeriod(core, target);
 
@@ -196,20 +264,50 @@ export async function loadAdvisorData(
   const targetRange = { start: target.shape.start, endExclusive: target.shape.endExclusive };
   const liquidAsOf = minDate(today, addDays(target.shape.start, -1));
 
-  const [aggregates, targetIncomeBasis, reviewedIncomeBasis, spendings, effects, planning] =
-    await Promise.all([
-      histRange ? loadAggregates(ex, histRange) : Promise.resolve({ spend: [], income: [] }),
-      loadIncomeBasis(ex, targetRange),
-      reviewed
-        ? loadIncomeBasis(ex, {
-            start: reviewed.shape.start,
-            endExclusive: reviewed.shape.endExclusive,
-          })
-        : Promise.resolve(null),
-      loadGoalSpendings(ex),
-      sumEffectsBefore(ex, addDays(liquidAsOf, 1)),
-      loadCashflowPlanning(ex, core, today, target.shape.endExclusive),
-    ]);
+  const prev = resolvePreviousPeriod(core, target);
+  const prevRange = { start: prev.shape.start, endExclusive: prev.shape.endExclusive };
+  const prevEnded = prev.shape.endExclusive <= today;
+  const spentEnd = minDate(addDays(today, 1), target.shape.endExclusive);
+  const [
+    aggregates,
+    targetIncomeBasis,
+    reviewedIncomeBasis,
+    spendings,
+    effects,
+    planning,
+    spentAgg,
+    prevAgg,
+    prevIncome,
+    periodPlan,
+    settings,
+    goalTargets,
+    lastApp,
+  ] = await Promise.all([
+    histRange ? loadAggregates(ex, histRange) : Promise.resolve({ spend: [], income: [] }),
+    loadIncomeBasis(ex, targetRange),
+    reviewed
+      ? loadIncomeBasis(ex, {
+          start: reviewed.shape.start,
+          endExclusive: reviewed.shape.endExclusive,
+        })
+      : Promise.resolve(null),
+    loadGoalSpendings(ex),
+    sumEffectsBefore(ex, addDays(liquidAsOf, 1)),
+    loadCashflowPlanning(ex, core, today, target.shape.endExclusive),
+    target.shape.start < spentEnd
+      ? loadAggregates(ex, { start: target.shape.start, endExclusive: spentEnd })
+      : Promise.resolve({ spend: [], income: [] }),
+    prev.row && prevEnded && prev.row.status !== "closed"
+      ? loadAggregates(ex, prevRange)
+      : Promise.resolve({ spend: [], income: [] }),
+    prev.row && prevEnded && prev.row.status !== "closed"
+      ? loadIncomeBasis(ex, prevRange)
+      : Promise.resolve(null),
+    loadPeriodPlan(ex, target.shape.start),
+    loadAdvisorSettings(ex),
+    target.row ? loadGoalTargets(ex, target.row.id) : Promise.resolve(new Map<string, Yen>()),
+    target.row ? lastApplication(ex, target.row.id) : Promise.resolve(null),
+  ]);
 
   // Chi/thu theo kỳ lịch sử.
   const history: HistoryPeriod[] = resolvedHistory.map((p) => {
@@ -320,6 +418,9 @@ export async function loadAdvisorData(
 
   // Quỹ mục tiêu đang dùng.
   const balances = goalBalances(core.movements, spendings);
+  const netThisPeriod = target.row
+    ? goalNetForPeriod(target.row.id, core.movements)
+    : new Map<string, Yen>();
   const goals: PlanGoalInput[] = core.goals
     .filter((g) => g.archivedAt === null)
     .map((g) => ({
@@ -329,6 +430,7 @@ export async function loadAdvisorData(
       targetDate: (g.targetDate as LocalDate | null) ?? null,
       held: balances.get(g.id)?.held ?? yen(0),
       periodsLeft: g.targetDate ? periodsLeftUntil(core, target, g.targetDate as LocalDate) : null,
+      heldThisPeriod: yen(Math.max(0, netThisPeriod.get(g.id) ?? 0)),
     }));
 
   // Tiền thanh khoản chưa giữ cho quỹ, tính tới hết ngày trước kỳ đích (ổn định trong kỳ).
@@ -339,12 +441,78 @@ export async function loadAdvisorData(
   }
   const reserve = computeGoalReserve(core.movements, spendings).total;
 
+  // #11: đã chi trong kỳ đích tới hôm nay.
+  const spentSoFar = new Map<string, Yen>();
+  for (const r of spentAgg.spend) {
+    spentSoFar.set(r.categoryId, yen((spentSoFar.get(r.categoryId) ?? 0) + Number(r.total)));
+  }
+
+  // Tiền thừa kỳ trước: đã chốt ⇒ đọc sổ cái; đã hết nhưng chưa chốt ⇒ dự kiến.
+  let carryover = { amount: yen(0), projected: true };
+  if (prev.row && prev.row.status === "closed" && target.row) {
+    const prevId = prev.row.id;
+    const targetId = target.row.id;
+    let sum = 0;
+    for (const m of core.movementRows) {
+      const intoSavings =
+        m.toPeriodId === targetId && m.toCategoryId === null && m.toGoalId === null;
+      if (!intoSavings) continue;
+      if (m.kind === "rollover" && m.fromPeriodId === prevId) sum += m.amount;
+      if (m.kind === "adjustment" && m.idempotencyKey === carryoverKey(prevId)) sum += m.amount;
+    }
+    carryover = { amount: yen(sum), projected: false };
+  } else if (prev.row && prevEnded && prevIncome) {
+    const spending = new Map<string, Yen>();
+    for (const r of prevAgg.spend)
+      spending.set(r.categoryId, yen((spending.get(r.categoryId) ?? 0) + Number(r.total)));
+    const id = prev.row.id;
+    const comp = computeBudgetPeriod(
+      { id, ...prevRange },
+      {
+        categories: budgetCategories(core),
+        allocations: core.allocations
+          .filter((x) => x.periodId === id)
+          .map((x) => ({ categoryId: x.categoryId, amount: yen(x.amount) })),
+        movements: core.movements.filter((m) => m.fromPeriodId === id || m.toPeriodId === id),
+        spending,
+      },
+    );
+    const co = carryoverFromComputation(core, comp, prevIncome.amount, settings);
+    carryover = { amount: co.total, projected: true };
+  }
+
+  // #1: Chưa phân bổ còn lại của kỳ đích (nguồn duy nhất để nạp quỹ).
+  let unassignedAvailable = yen(0);
+  if (target.row) {
+    const id = target.row.id;
+    const comp = computeBudgetPeriod(
+      { id, ...targetRange },
+      {
+        categories: budgetCategories(core),
+        allocations: core.allocations
+          .filter((x) => x.periodId === id)
+          .map((x) => ({ categoryId: x.categoryId, amount: yen(x.amount) })),
+        movements: core.movements.filter((m) => m.fromPeriodId === id || m.toPeriodId === id),
+        spending: new Map(),
+      },
+    );
+    unassignedAvailable = yen(Math.max(0, comp.unassigned.remaining));
+  }
+
   return {
     core,
     today,
     currency: core.settings.currency,
     target,
     targetNext,
+    spentSoFar,
+    periodPlan,
+    carryover,
+    unassignedAvailable,
+    goalTargets,
+    advisorHeld: target.row ? advisorHeldByGoal(core, target.row.id) : new Map(),
+    lastApplication: lastApp ? { appliedAt: lastApp.appliedAt, variant: lastApp.variant } : null,
+    settings,
     history,
     reviewed,
     categories,
@@ -393,6 +561,9 @@ export function planOf(
         priorityGoalIds: ["Quỹ không tồn tại hoặc đã lưu trữ"],
       });
   }
+  const specialCats = new Set(
+    data.periodPlan.items.flatMap((x) => (x.categoryId ? [x.categoryId] : [])),
+  );
   const categories: PlanCategoryInput[] = data.core.categories
     .filter((c) => c.kind === "expense" && c.archivedAt === null)
     .map((c) => {
@@ -407,10 +578,18 @@ export function planOf(
         last: st?.last ?? yen(0),
         currentLimit: data.targetLimits.get(c.id) ?? null,
         commitment: data.commitments.get(c.id) ?? yen(0),
+        spentSoFar: yen(Math.max(0, data.spentSoFar.get(c.id) ?? 0)),
       };
     })
-    // Bỏ danh mục không có lịch sử, hạn mức hay khoản định kỳ: không có gì để đề xuất.
-    .filter((c) => (c.periods > 0 && c.median > 0) || c.currentLimit !== null || c.commitment > 0);
+    // Bỏ danh mục không có lịch sử, hạn mức, khoản định kỳ, chi kỳ này hay khoản đặc biệt.
+    .filter(
+      (c) =>
+        (c.periods > 0 && c.median > 0) ||
+        c.currentLimit !== null ||
+        c.commitment > 0 ||
+        (c.spentSoFar ?? 0) > 0 ||
+        specialCats.has(c.id),
+    );
   return buildAllocationPlan({
     variant: req.variant,
     currency: data.currency,
@@ -422,6 +601,13 @@ export function planOf(
     liquidUnreserved: data.liquidUnreserved,
     desiredSavings: req.desiredSavings,
     priorityGoalIds: req.priorityGoalIds,
+    specialItems: data.periodPlan.items.map((x) => ({
+      id: x.id,
+      name: x.name,
+      amount: yen(x.maxAmount),
+      categoryId: x.categoryId,
+    })),
+    carryoverSavings: data.carryover.amount,
   });
 }
 
@@ -482,6 +668,7 @@ export function planHashOf(target: LocalDate, currency: Currency, plan: Allocati
         income: plan.income,
         categories: plan.categories.map((c) => [c.categoryId, c.proposed]),
         goals: plan.goals.map((g) => [g.goalId, g.proposed]),
+        special: plan.uncategorizedSpecial,
       }),
     )
     .digest("hex");
@@ -497,13 +684,88 @@ export function targetPeriodVM(data: AdvisorData): AdvisorTargetPeriodVM {
   };
 }
 
+// ---------------------------------------------------------------------------
+// D25b (#1 #2): xem trước áp dụng — dùng chung cho VM và lúc ghi thật
+// ---------------------------------------------------------------------------
+
+export interface GoalApplyStep {
+  goalId: string;
+  target: number;
+  alreadyHeld: number;
+  /** > 0 nạp ngay, < 0 nhả về Chưa phân bổ. */
+  holdNow: number;
+  pendingAfter: number;
+}
+
+/** Danh mục "Khoản đặc biệt tháng này" đang dùng (nếu có). */
+export function specialCategoryOf(core: CoreData) {
+  return core.categories.find(
+    (c) => c.kind === "expense" && c.archivedAt === null && c.name === SPECIAL_CATEGORY_NAME,
+  );
+}
+
+/**
+ * Nạp quỹ chỉ trong phạm vi Chưa phân bổ hiện có của kỳ đích (không bao giờ làm âm); áp dụng lại
+ * chỉ ghi phần chênh so với số tư vấn đã nạp cho (kỳ, quỹ): nhả trước (thêm tiền vào Chưa phân
+ * bổ), rồi nạp theo thứ tự quỹ của phương án; phần thiếu là "nạp khi có tiền".
+ */
+export function previewApply(data: AdvisorData, plan: AllocationPlan) {
+  let available = data.unassignedAvailable as number;
+  const targets = new Map<string, number>();
+  // Quỹ từng có số muốn nạp nhưng không còn trong phương án ⇒ mục tiêu mới = 0 (nhả phần đã nạp).
+  for (const goalId of data.goalTargets.keys()) targets.set(goalId, 0);
+  for (const g of plan.goals) targets.set(g.goalId, g.proposed);
+  const order = [
+    ...plan.goals.map((g) => g.goalId),
+    ...[...targets.keys()].filter((id) => !plan.goals.some((g) => g.goalId === id)).sort(),
+  ];
+  const steps = new Map<string, GoalApplyStep>();
+  for (const goalId of order) {
+    const target = targets.get(goalId) ?? 0;
+    const held = data.advisorHeld.get(goalId) ?? 0;
+    steps.set(goalId, { goalId, target, alreadyHeld: held, holdNow: 0, pendingAfter: 0 });
+    if (held > target) {
+      steps.get(goalId)!.holdNow = -(held - target);
+      available += held - target;
+    }
+  }
+  for (const goalId of order) {
+    const st = steps.get(goalId)!;
+    const diff = st.target - st.alreadyHeld;
+    if (diff <= 0) continue;
+    const now = Math.min(diff, available);
+    available -= now;
+    st.holdNow = now;
+    st.pendingAfter = diff - now;
+  }
+  const special = specialCategoryOf(data.core);
+  let allocationsToChange = plan.categories.filter(
+    (l) => data.targetLimits.get(l.categoryId) !== l.proposed,
+  ).length;
+  if (plan.uncategorizedSpecial > 0 || special) {
+    const cur = special ? data.targetLimits.get(special.id) : undefined;
+    if ((cur ?? 0) !== plan.uncategorizedSpecial && (special || plan.uncategorizedSpecial > 0))
+      allocationsToChange += 1;
+  }
+  const goals = [...steps.values()].filter((g) => g.target > 0 || g.alreadyHeld > 0);
+  return {
+    unassignedAvailable: data.unassignedAvailable,
+    goals,
+    holdNowTotal: goals.reduce((acc, g) => acc + Math.max(0, g.holdNow), 0),
+    pendingTotal: goals.reduce((acc, g) => acc + g.pendingAfter, 0),
+    allocationsToChange,
+  };
+}
+
 export function planVM(
   data: AdvisorData,
   plan: AllocationPlan,
   dataStatus: "ok" | "insufficient_data",
+  opts: { withPreview?: boolean } = {},
 ): AllocationPlanVM {
   const { core } = data;
   const targetPeriod = targetPeriodVM(data);
+  const preview = opts.withPreview ? previewApply(data, plan) : null;
   return {
     id: `plan:${plan.variant}`,
     variant: plan.variant,
@@ -525,6 +787,9 @@ export function planVM(
       cut: c.cut,
       floor: c.floor,
       reason: c.reason,
+      spentSoFar: c.spentSoFar,
+      special: c.special,
+      unchanged: c.unchanged,
     })),
     goals: plan.goals.map((g) => ({
       id: g.id,
@@ -552,6 +817,39 @@ export function planVM(
     notes: plan.notes,
     canApply: plan.applicable && !targetPeriod.closed,
     planHash: planHashOf(data.target.shape.start, data.currency, plan),
+    ratios: plan.ratios,
+    specialItems: plan.specialItems.map((x) => {
+      const cat = x.categoryId ? core.categoryById.get(x.categoryId) : undefined;
+      return {
+        id: x.id,
+        itemId: x.itemId,
+        name: x.name,
+        amount: x.amount,
+        category: cat ? categoryRef(cat) : null,
+        fromWants: x.fromWants,
+        fromSavings: x.fromSavings,
+      };
+    }),
+    carryoverSavings: plan.carryoverSavings,
+    carryoverProjected: data.carryover.projected,
+    ...(preview
+      ? {
+          applyPreview: {
+            unassignedAvailable: yen(preview.unassignedAvailable),
+            goals: preview.goals.map((g) => ({
+              goalId: g.goalId,
+              target: yen(g.target),
+              alreadyHeld: yen(g.alreadyHeld),
+              holdNow: yen(g.holdNow),
+              pendingAfter: yen(g.pendingAfter),
+            })),
+            holdNowTotal: yen(preview.holdNowTotal),
+            pendingTotal: yen(preview.pendingTotal),
+            previouslyApplied: data.lastApplication,
+            allocationsToChange: preview.allocationsToChange,
+          },
+        }
+      : {}),
   };
 }
 
@@ -575,7 +873,11 @@ export interface ReviewComputation {
   rulesNarrative: AdvisorNarrativeVM;
 }
 
-export const REVIEW_VARIANTS: readonly AdvisorVariant[] = ["balanced", "aggressive"];
+export const REVIEW_VARIANTS: readonly AdvisorVariant[] = [
+  "rule_50_30_20",
+  "balanced",
+  "aggressive",
+];
 
 /** Tính đánh giá cho kỳ `reviewedStart` (mặc định: kỳ vừa đóng). null khi kỳ đó chưa có dữ liệu. */
 export async function computeReview(
@@ -771,162 +1073,4 @@ export function reviewVM(row: a.AdvisorReviewRow, now: number): MonthlyReviewVM 
 /** Đánh giá đã lưu theo đơn vị/phiên bản tiền cũ (đổi đơn vị, khôi phục) ⇒ cần tính lại. */
 export function isStale(row: a.AdvisorReviewRow, core: Pick<CoreData, "settings">): boolean {
   return row.moneyEpoch !== core.settings.moneyEpoch || row.currency !== core.settings.currency;
-}
-
-// ---------------------------------------------------------------------------
-// Áp dụng phương án
-// ---------------------------------------------------------------------------
-
-export interface ApplyRequest extends PlanRequest {
-  idempotencyKey: string;
-  planHash: string;
-  targetPeriodStart?: LocalDate;
-  reviewPeriodStart?: LocalDate;
-}
-
-/** Ném khi tiến trình khác vừa chèn cùng khóa: rollback rồi đọc lại bản gốc. */
-export class AdvisorApplyReplay extends Error {
-  constructor() {
-    super("advisor apply replay");
-    this.name = "AdvisorApplyReplay";
-  }
-}
-
-export async function applicationByKey(
-  ex: Executor,
-  idempotencyKey: string,
-): Promise<Omit<ApplyAllocationPlanResult, "href"> | null> {
-  const row = await ex
-    .select()
-    .from(a.advisorApplications)
-    .where(eq(a.advisorApplications.idempotencyKey, idempotencyKey))
-    .get();
-  return row ? (JSON.parse(row.result) as Omit<ApplyAllocationPlanResult, "href">) : null;
-}
-
-/**
- * Áp dụng trong transaction ghi đang mở: tính lại phương án, so `planHash`, tạo kỳ đích nếu
- * chưa có (D6a), ghi hạn mức cơ bản + nạp quỹ, lưu lịch sử, đánh dấu đánh giá `applied`.
- */
-export async function applyPlan(
-  ex: Executor,
-  today: LocalDate,
-  req: ApplyRequest,
-): Promise<{ result: Omit<ApplyAllocationPlanResult, "href">; replayed: boolean }> {
-  const existing = await applicationByKey(ex, req.idempotencyKey);
-  if (existing) return { result: existing, replayed: true };
-
-  const data = await loadAdvisorData(
-    ex,
-    today,
-    req.targetPeriodStart ? { targetStart: req.targetPeriodStart } : {},
-  );
-  const plan = planOf(data, assessmentOf(data), req);
-  if (data.target.row?.status === "closed")
-    throw new DomainError(
-      "PERIOD_CLOSED",
-      "Kỳ này đã chốt. Mở Ngân sách để tạo điều chỉnh có lý do.",
-    );
-  if (planHashOf(data.target.shape.start, data.currency, plan) !== req.planHash)
-    throw new DomainError(
-      "CONFLICT",
-      "Dữ liệu vừa thay đổi nên phương án đã khác. Xem lại phương án mới trước khi áp dụng.",
-      undefined,
-      { reason: "plan_changed" },
-    );
-  if (!plan.applicable)
-    throw new DomainError(
-      "VALIDATION",
-      "Chưa có thu nhập dự kiến cho kỳ này nên chưa áp dụng được.",
-    );
-
-  let reviewId: string | null = null;
-  if (req.reviewPeriodStart) {
-    const review = await findReview(ex, req.reviewPeriodStart);
-    if (!review)
-      throw new DomainError("NOT_FOUND", "Không tìm thấy đánh giá", {
-        reviewPeriodStart: ["Không tìm thấy đánh giá của kỳ này"],
-      });
-    reviewId = review.id;
-  }
-
-  let periodCreated = false;
-  let period = data.target.row;
-  if (!period) {
-    const ensured = await ensurePeriodContaining(ex, data.target.shape.start);
-    period = ensured.period;
-    periodCreated = ensured.created.some((p) => p.id === ensured.period.id);
-    if (period.start !== data.target.shape.start)
-      throw new DomainError("CONFLICT", "Lịch kỳ vừa thay đổi, vui lòng thử lại");
-  }
-
-  const appliedAt = Date.now();
-  // Giành khóa idempotency trước khi ghi (chèn tạm kết quả, cập nhật ở cuối).
-  const claimed = await ex
-    .insert(a.advisorApplications)
-    .values({
-      idempotencyKey: req.idempotencyKey,
-      periodId: period.id,
-      reviewId,
-      variant: req.variant,
-      planHash: req.planHash,
-      result: "{}",
-      appliedAt,
-    })
-    .onConflictDoNothing({ target: a.advisorApplications.idempotencyKey })
-    .returning({ id: a.advisorApplications.id });
-  const applicationId = claimed[0]?.id;
-  if (!applicationId) throw new AdvisorApplyReplay();
-
-  const current = new Map(
-    (
-      await ex.select().from(s.budgetAllocations).where(eq(s.budgetAllocations.periodId, period.id))
-    ).map((r) => [r.categoryId, r.amount]),
-  );
-  let allocationsChanged = 0;
-  for (const [i, line] of plan.categories.entries()) {
-    if (current.get(line.categoryId) === line.proposed) continue;
-    await setAllocation(
-      ex,
-      { periodId: period.id, categoryId: line.categoryId, amount: line.proposed },
-      `categories.${i}.categoryId`,
-    );
-    allocationsChanged += 1;
-  }
-  const goalHolds: ApplyAllocationPlanResult["goalHolds"] = [];
-  for (const g of plan.goals) {
-    if (g.proposed <= 0) continue;
-    const res = await insertGoalMovement(ex, {
-      kind: "goal_hold",
-      goalId: g.goalId,
-      periodId: period.id,
-      fromCategoryId: null,
-      amount: g.proposed,
-      reason: `Áp dụng phương án tư vấn: ${ADVISOR_VARIANT_LABELS[req.variant]}`,
-      idempotencyKey: `advisor:${req.idempotencyKey}:${g.goalId}`,
-    });
-    goalHolds.push({ goalId: g.goalId, amount: g.proposed, movementId: res.movementId });
-  }
-
-  const result: Omit<ApplyAllocationPlanResult, "href"> = {
-    applicationId,
-    periodStart: period.start as LocalDate,
-    periodId: period.id,
-    periodCreated,
-    variant: req.variant,
-    allocationsChanged,
-    goalHolds,
-    appliedAt,
-  };
-  await ex
-    .update(a.advisorApplications)
-    .set({ result: JSON.stringify(result) })
-    .where(eq(a.advisorApplications.id, applicationId));
-  if (req.reviewPeriodStart) {
-    await setReviewStatus(ex, req.reviewPeriodStart, "applied", {
-      variant: req.variant,
-      at: appliedAt,
-    });
-  }
-  return { result, replayed: false };
 }

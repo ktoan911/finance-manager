@@ -810,7 +810,8 @@ describe("D24a đợt 3: tư vấn phân bổ bằng bộ tính tất định (D
       idempotencyKey: crypto.randomUUID(),
     });
     expect(done).toMatchObject({ ok: true, data: { href: "/ngan-sach" } });
-    const budget = await getBudgetPeriod({});
+    // D25b #11: kỳ đang chạy đã qua quá nửa ⇒ phương án nhắm kỳ kế.
+    const budget = await getBudgetPeriod({ anchor: direct.data.plan.targetPeriod.start });
     for (const line of direct.data.plan.categories) {
       expect(budget.lines.find((l) => l.category.id === line.category.id)?.base).toBe(
         line.proposed,

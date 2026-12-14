@@ -3,7 +3,7 @@ import { GoalsAdviceHint } from "@/components/advisor/page-hints";
 import { GoalsListView } from "@/components/goals/goals-view";
 import { getPageContext, type PageSearchParams } from "@/lib/ui/page-context";
 import { createGoal, updateGoal } from "@/server/actions/goals";
-import { getLatestMonthlyReview } from "@/server/queries/advisor";
+import { getAdvisorHint } from "@/server/queries/advisor";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getGoalsList } from "@/server/queries/goals";
 
@@ -14,18 +14,18 @@ export default async function GoalsPage({ searchParams }: { searchParams: PageSe
   await requireOwner();
   const [sp, ctx] = await Promise.all([searchParams, getPageContext()]);
   const archived = sp.loc === "da-luu-tru";
-  const [vm, review] = await Promise.all([
+  const [vm, hint] = await Promise.all([
     getGoalsList({ filter: archived ? "archived" : "active" }),
-    getLatestMonthlyReview(),
+    getAdvisorHint(),
   ]);
-  // D26: cần nạp mỗi kỳ để kịp hạn, theo phương án Cân bằng (chỉ ở danh sách quỹ đang dùng).
-  const advice = archived ? null : (review?.plans.find((p) => p.variant === "balanced") ?? null);
+  // D25b #4: cần nạp mỗi kỳ để kịp hạn, tính từ số quỹ đang giữ hiện tại (chỉ quỹ đang dùng).
+  const advice = archived ? null : hint.plan;
   return (
     <GoalsListView
       vm={vm}
       today={ctx.today}
       actions={{ createGoal, updateGoal }}
-      hint={advice ? <GoalsAdviceHint plan={advice} /> : null}
+      hint={advice ? <GoalsAdviceHint plan={advice} applied={hint.applied} /> : null}
     />
   );
 }

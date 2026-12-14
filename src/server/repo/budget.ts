@@ -28,6 +28,7 @@ import {
   transitionProration,
 } from "@/domain/budget";
 import type { LocalDate } from "@/domain/dates";
+import type { RolloverPolicy } from "@/contracts/enums";
 import { DomainError } from "@/domain/errors";
 import { yen, type Yen } from "@/domain/money";
 import { spendingByCategory } from "@/domain/spending";
@@ -640,9 +641,16 @@ export async function closePeriod(
   ex: Executor,
   periodId: string,
   today: LocalDate,
+  /**
+   * D25b: chính sách chuyển dư hiệu lực (tự động bật ⇒ `carry` thành "chuyển vào tiết kiệm").
+   * Bỏ trống = chính sách lưu ở danh mục.
+   */
+  policyOf?: (c: { id: string; rolloverPolicy: RolloverPolicy }) => RolloverPolicy,
 ): Promise<CloseOutcome> {
   const period = await getPeriod(ex, periodId);
-  const categories = (await loadExpenseCategories(ex)).map(toBudgetCategory);
+  const categories = (await loadExpenseCategories(ex))
+    .map(toBudgetCategory)
+    .map((c) => (policyOf ? { ...c, rolloverPolicy: policyOf(c) } : c));
   if (period.status === "closed") {
     const next = (await findNextPeriod(ex, period)) ?? (await ensureNextPeriod(ex, period));
     const snapshot = await getSnapshot(ex, period.id);
