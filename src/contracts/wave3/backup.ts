@@ -63,6 +63,9 @@ export const BACKUP_TABLES = [
   "savings_rate_rows",
   "savings_scenarios",
   "savings_reminders",
+  // Tư vấn (D25). Tùy chọn khi khôi phục: tệp cũ thiếu nhóm này coi như rỗng.
+  "advisor_reviews",
+  "advisor_applications",
 ] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 
@@ -72,6 +75,8 @@ export const OPTIONAL_BACKUP_TABLES: readonly BackupTable[] = [
   "savings_rate_rows",
   "savings_scenarios",
   "savings_reminders",
+  "advisor_reviews",
+  "advisor_applications",
 ];
 
 /** Một hàng: object phẳng, khóa là tên cột snake_case như trong DB, giá trị JSON nguyên thủy. */

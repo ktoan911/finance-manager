@@ -1,0 +1,365 @@
+import { describe, expect, it } from "vitest";
+import type { LocalDate } from "../dates";
+import { yen, type Yen } from "../money";
+import {
+  assessSpending,
+  buildAllocationPlan,
+  goalWhatIf,
+  medianYen,
+  numberTokens,
+  roundLargestRemainder,
+  rulesNarrative,
+  trendOf,
+  usesOnlyKnownNumbers,
+  type AdvisorCategory,
+  type HistoryPeriod,
+  type PlanCategoryInput,
+  type PlanInput,
+} from ".";
+
+const d = (s: string) => s as LocalDate;
+const Y = (n: number) => yen(n);
+
+const CATS: AdvisorCategory[] = [
+  { id: "rent", name: "Tiền nhà", group: "fixed", archived: false },
+  { id: "food", name: "Siêu thị", group: "essential", archived: false },
+  { id: "eat", name: "Ăn ngoài", group: "flexible", archived: false },
+  { id: "shop", name: "Mua sắm", group: null, archived: false },
+];
+
+function period(
+  start: string,
+  end: string,
+  spend: Record<string, number>,
+  limits: Record<string, number> | null = null,
+  coverage: "full" | "partial" = "full",
+): HistoryPeriod {
+  return {
+    start: d(start),
+    endExclusive: d(end),
+    coverage,
+    spending: new Map(Object.entries(spend).map(([k, v]) => [k, Y(v)])),
+    limits: limits ? new Map(Object.entries(limits).map(([k, v]) => [k, Y(v)])) : null,
+    income: Y(300_000),
+  };
+}
+
+const HISTORY: HistoryPeriod[] = [
+  period("2026-06-25", "2026-07-25", { rent: 85_000, food: 40_000, eat: 20_000, shop: 10_000 }),
+  period("2026-07-25", "2026-08-25", { rent: 85_000, food: 42_000, eat: 25_000, shop: 12_000 }),
+  period("2026-08-25", "2026-09-25", { rent: 85_000, food: 41_000, eat: 30_000, shop: 9_000 }),
+  period("2026-09-25", "2026-10-25", { rent: 85_000, food: 39_000, eat: 35_000, shop: 11_000 }),
+  period("2026-10-25", "2026-11-25", { rent: 85_000, food: 43_000, eat: 40_000, shop: 10_000 }),
+  period(
+    "2026-11-25",
+    "2026-12-25",
+    { rent: 85_000, food: 40_000, eat: 60_000, shop: 30_000 },
+    { rent: 85_000, food: 45_000, eat: 30_000, shop: 15_000 },
+  ),
+];
+
+const assess = (history = HISTORY) =>
+  assessSpending({
+    currency: "JPY",
+    categories: CATS,
+    history,
+    income: { amount: Y(300_000), source: "actual" },
+  });
+
+function planInput(over: Partial<PlanInput> = {}): PlanInput {
+  const a = assess();
+  const categories: PlanCategoryInput[] = a.categories.map((c) => ({
+    id: c.categoryId,
+    name: c.name,
+    bucket: c.bucket,
+    median: c.median,
+    periods: c.periods,
+    volatilityPct: c.volatilityPct,
+    last: c.last,
+    currentLimit: c.lastLimit,
+    commitment: Y(0),
+  }));
+  return {
+    variant: "balanced",
+    currency: "JPY",
+    income: Y(300_000),
+    otherCommitments: Y(0),
+    categories,
+    goals: [
+      {
+        id: "g-trip",
+        name: "Du lịch",
+        targetAmount: Y(120_000),
+        targetDate: d("2027-06-30"),
+        held: Y(20_000),
+        periodsLeft: 7,
+      },
+      {
+        id: "g-pc",
+        name: "Máy tính",
+        targetAmount: Y(200_000),
+        targetDate: null,
+        held: Y(0),
+        periodsLeft: null,
+      },
+    ],
+    liquidUnreserved: Y(500_000),
+    ...over,
+  };
+}
+
+describe("stats", () => {
+  it("median floors between the two middles", () => {
+    expect(medianYen([Y(1), Y(4)])).toBe(2);
+    expect(medianYen([Y(5), Y(1), Y(3)])).toBe(3);
+    expect(medianYen([])).toBe(0);
+  });
+  it("trend needs ≥3 points and classifies slope", () => {
+    expect(trendOf([1, 2])).toBe("unknown");
+    expect(trendOf([100, 120, 140])).toBe("up");
+    expect(trendOf([140, 120, 100])).toBe("down");
+    expect(trendOf([100, 101, 100])).toBe("stable");
+  });
+  it("largest remainder keeps multiples of step and total within one step", () => {
+    const values = [12_345, 6_789, 1_111, 999];
+    const { rounded, residual } = roundLargestRemainder(values, ["a", "b", "c", "d"], 500);
+    for (const r of rounded) expect(r % 500).toBe(0);
+    const sum = rounded.reduce((a, b) => a + b, 0);
+    expect(sum + residual).toBe(values.reduce((a, b) => a + b, 0));
+    expect(residual).toBeGreaterThanOrEqual(0);
+    expect(residual).toBeLessThan(500);
+  });
+});
+
+describe("assessSpending", () => {
+  it("computes median, delta, trend, flags for the reviewed period", () => {
+    const a = assess();
+    expect(a.dataStatus).toBe("ok");
+    expect(a.usedPeriods).toHaveLength(6);
+    const eat = a.categories.find((c) => c.categoryId === "eat")!;
+    expect(eat.median).toBe(32_500);
+    expect(eat.last).toBe(60_000);
+    expect(eat.deltaVsMedian).toBe(27_500);
+    expect(eat.trend).toBe("up");
+    expect(eat.flags).toEqual(["over_limit_strong", "unusual_large", "rising"]);
+    const rent = a.categories.find((c) => c.categoryId === "rent")!;
+    expect(rent.flags).toEqual([]);
+    expect(rent.volatilityPct).toBe(0);
+    expect(a.totalSpent).toBe(215_000);
+    expect(a.saved).toBe(85_000);
+    expect(a.savingsRatePct).toBe(28.3);
+    expect(a.flags[0]!.code).toBe("over_limit_strong");
+  });
+
+  it("reports insufficient data with fewer than 2 full periods (partial ones only as fallback)", () => {
+    const few = [
+      period("2026-10-25", "2026-11-25", { eat: 10_000 }, null, "partial"),
+      period("2026-11-25", "2026-12-25", { eat: 20_000 }),
+    ];
+    const a = assess(few);
+    expect(a.dataStatus).toBe("insufficient_data");
+    expect(a.dataNote).toContain("Chưa đủ dữ liệu");
+    expect(a.usedPeriods).toHaveLength(1);
+    const onlyPartial = assess([
+      period("2026-11-25", "2026-12-25", { eat: 5_000 }, null, "partial"),
+    ]);
+    expect(onlyPartial.dataStatus).toBe("insufficient_data");
+    expect(onlyPartial.categories[0]!.median).toBe(5_000);
+  });
+});
+
+describe("buildAllocationPlan", () => {
+  const variants = ["balanced", "aggressive", "target"] as const;
+
+  it("is deterministic and independent of input order", () => {
+    const input = planInput();
+    const p1 = buildAllocationPlan(input);
+    const p2 = buildAllocationPlan({
+      ...input,
+      categories: [...input.categories].reverse(),
+      goals: [...input.goals].reverse(),
+    });
+    expect(p2).toEqual(p1);
+    expect(buildAllocationPlan(structuredClone(input))).toEqual(p1);
+  });
+
+  it("never allocates more than income and limits are multiples of the step", () => {
+    for (const variant of variants) {
+      for (const income of [50_000, 150_000, 200_000, 300_000, 1_000_000]) {
+        const p = buildAllocationPlan(
+          planInput({
+            variant,
+            income: Y(income),
+            desiredSavings: Y(80_000),
+            otherCommitments: Y(3_000),
+          }),
+        );
+        const limits = p.categories.reduce((a, c) => a + c.proposed, 0);
+        const goals = p.goals.reduce((a, g) => a + g.proposed, 0);
+        expect(limits + goals + p.savings + p.otherCommitments).toBe(p.totalAllocated);
+        expect(p.totalAllocated).toBeLessThanOrEqual(income);
+        expect(p.leftover).toBeGreaterThanOrEqual(0);
+        expect(p.totalAllocated + p.leftover).toBe(income);
+        for (const c of p.categories) {
+          if (c.bucket !== "fixed") expect(c.proposed % p.roundingStep).toBe(0);
+          expect(c.proposed).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
+  });
+
+  it("balanced keeps fixed at baseline, essential ≥95% and cuts flexible first", () => {
+    const p = buildAllocationPlan(planInput({ income: Y(200_000) }));
+    const rent = p.categories.find((c) => c.categoryId === "rent")!;
+    const food = p.categories.find((c) => c.categoryId === "food")!;
+    expect(rent.proposed).toBe(85_000);
+    expect(food.proposed * 100).toBeGreaterThanOrEqual(food.baseline * 95 - 500 * 100);
+    expect(p.cuts.length).toBeGreaterThan(0);
+    expect(p.cuts.every((c) => c.refId !== "cat:rent")).toBe(true);
+    // Danh sách cắt xếp theo tác động.
+    for (let i = 1; i < p.cuts.length; i++)
+      expect(p.cuts[i - 1]!.amount).toBeGreaterThanOrEqual(p.cuts[i]!.amount);
+  });
+
+  it("aggressive always brings flexible categories to their floor; cuts exclude rounding noise", () => {
+    const b = buildAllocationPlan(planInput({ income: Y(1_000_000) }));
+    expect(b.cuts).toEqual([]);
+    const g = buildAllocationPlan(planInput({ variant: "aggressive", income: Y(1_000_000) }));
+    for (const c of g.categories.filter((x) => x.bucket === "flexible")) {
+      expect(c.proposed).toBeLessThanOrEqual(c.floor + 500);
+      expect(c.cut).toBeGreaterThan(0);
+    }
+    expect(g.leftover).toBeLessThan(500);
+  });
+
+  it("aggressive saves at least as much as balanced", () => {
+    const b = buildAllocationPlan(planInput({ variant: "balanced" }));
+    const g = buildAllocationPlan(planInput({ variant: "aggressive" }));
+    expect(g.achievedSavings).toBeGreaterThanOrEqual(b.achievedSavings);
+    expect(b.feasible).toBe(true);
+  });
+
+  it("target variant: infeasible → max feasible savings + ranked cuts", () => {
+    const p = buildAllocationPlan(
+      planInput({ variant: "target", income: Y(200_000), desiredSavings: Y(150_000) }),
+    );
+    expect(p.feasible).toBe(false);
+    expect(p.maxFeasibleSavings).toBeLessThan(150_000);
+    expect(p.achievedSavings).toBeLessThanOrEqual(p.maxFeasibleSavings);
+    expect(p.notes.join(" ")).toContain("tối đa khả thi");
+    for (const c of p.categories) expect(c.proposed).toBeGreaterThanOrEqual(c.floor - 500);
+  });
+
+  it("target variant with priority goals funds only those, in order", () => {
+    const p = buildAllocationPlan(planInput({ variant: "target", priorityGoalIds: ["g-pc"] }));
+    const pc = p.goals.find((g) => g.goalId === "g-pc")!;
+    const trip = p.goals.find((g) => g.goalId === "g-trip")!;
+    expect(pc.prioritized).toBe(true);
+    expect(pc.neededPerPeriod).toBe(17_000); // ⌈200.000 / 12⌉ = 16.667 → bước 500
+    expect(pc.proposed).toBe(17_000);
+    expect(trip.proposed).toBe(0);
+    expect(p.desiredSavings).toBe(17_000);
+  });
+
+  it("goal with deadline: needed = ⌈remaining / periods left⌉ (rounded up to step, capped)", () => {
+    const p = buildAllocationPlan(planInput());
+    const trip = p.goals.find((g) => g.goalId === "g-trip")!;
+    expect(trip.remaining).toBe(100_000);
+    expect(trip.neededPerPeriod).toBe(14_500); // 14.286 → 14.500
+    expect(trip.onTrack).toBe(true);
+    const capped = buildAllocationPlan(
+      planInput({
+        goals: [
+          {
+            id: "g",
+            name: "Gần xong",
+            targetAmount: Y(10_100),
+            targetDate: d("2027-01-10"),
+            held: Y(10_000),
+            periodsLeft: 1,
+          },
+        ],
+      }),
+    );
+    expect(capped.goals[0]!.neededPerPeriod).toBe(100);
+  });
+
+  it("income below fixed costs still keeps the total within income", () => {
+    const p = buildAllocationPlan(planInput({ income: Y(60_000) }));
+    expect(p.totalAllocated).toBeLessThanOrEqual(60_000);
+    expect(p.feasible).toBe(false);
+    expect(p.notes[0]).toContain("không đủ");
+  });
+
+  it("no income → not applicable, limits from history", () => {
+    const p = buildAllocationPlan(planInput({ income: Y(0) }));
+    expect(p.applicable).toBe(false);
+    expect(p.categories.find((c) => c.categoryId === "rent")!.proposed).toBe(85_000);
+  });
+
+  it("no history → baseline from current limits", () => {
+    const p = buildAllocationPlan(
+      planInput({
+        categories: [
+          {
+            id: "eat",
+            name: "Ăn ngoài",
+            bucket: "flexible",
+            median: Y(0),
+            periods: 0,
+            volatilityPct: null,
+            last: Y(0),
+            currentLimit: Y(30_000),
+            commitment: Y(0),
+          },
+        ],
+      }),
+    );
+    expect(p.categories[0]!.baseline).toBe(30_000);
+    expect(p.categories[0]!.proposed).toBe(30_000);
+  });
+
+  it("emergency fund target = 3 months of fixed + essential", () => {
+    const p = buildAllocationPlan(planInput({ liquidUnreserved: Y(100_000) }));
+    const essential = p.categories
+      .filter((c) => c.bucket !== "flexible")
+      .reduce((a, c) => a + c.baseline, 0);
+    expect(p.emergency.targetAmount).toBe(essential * 3);
+    expect(p.emergency.shortfall).toBe(essential * 3 - 100_000);
+    expect(p.emergency.proposed).toBeGreaterThan(0);
+    expect(p.savings).toBeGreaterThanOrEqual(p.emergency.proposed);
+  });
+
+  it("goal what-if", () => {
+    expect(
+      goalWhatIf({
+        targetAmount: Y(1_000_000),
+        periods: 12,
+        alreadyHeld: Y(100_000),
+        maxFeasibleSavings: Y(80_000),
+      }),
+    ).toEqual({ perPeriod: 75_000, feasible: true });
+  });
+});
+
+describe("narrative", () => {
+  it("rules narrative only uses numbers from the computation", () => {
+    const a = assess();
+    const plans = [buildAllocationPlan(planInput())];
+    const n = rulesNarrative(a, plans, "JPY");
+    expect(n.highlights).toHaveLength(3);
+    expect(n.recommendations.length).toBeGreaterThan(0);
+    expect(n.recommendations.every((r) => r.refId !== null)).toBe(true);
+    expect(n.title).toContain("25/11–24/12");
+  });
+  it("number guard", () => {
+    expect(numberTokens("Chi ¥36.000, tăng 18,5 % trong 3 kỳ.")).toEqual(["36000", "185", "3"]);
+    const allowed = new Set(["36000"]);
+    expect(usesOnlyKnownNumbers("Ăn ngoài ¥36.000 trong 6 kỳ", allowed)).toBe(true);
+    expect(usesOnlyKnownNumbers("Nên tiết kiệm ¥50.000", allowed)).toBe(false);
+  });
+  it("Yen brand is just a number", () => {
+    const v: Yen = Y(1);
+    expect(v).toBe(1);
+  });
+});
