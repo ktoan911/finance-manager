@@ -130,10 +130,13 @@ async function movementVMOf(
 }
 
 async function warningsFor(
+  ex: Executor,
   ctx: budgetRepo.BudgetContext,
   w: Parameters<typeof budgetWarnings>[0],
 ): Promise<Warning[]> {
-  return budgetWarnings(w, (id) => categoryNameIn(ctx, id));
+  if (w.length === 0) return [];
+  const { currency } = (await settingsRepo.readSettings(ex)) ?? settingsRepo.DEFAULT_SETTINGS;
+  return budgetWarnings(w, (id) => categoryNameIn(ctx, id), currency);
 }
 
 function flaggedWarnings(ctx: budgetRepo.BudgetContext, periodIds: readonly string[]): Warning[] {
@@ -197,7 +200,7 @@ async function outcomeOf(
     movement: await movementVMOf(ex, res),
     effects: effectsOf(res, projected),
     warnings: [
-      ...(await warningsFor(res.context, res.warnings)),
+      ...(await warningsFor(ex, res.context, res.warnings)),
       ...flaggedWarnings(res.context, res.flaggedPeriodIds),
     ],
     replayed: res.replayed,

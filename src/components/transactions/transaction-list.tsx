@@ -224,6 +224,14 @@ export function TransactionList({
         <span className="num font-medium text-foreground">{money.format(vm.totals.income)}</span> ·
         Chi{" "}
         <span className="num font-medium text-foreground">{money.format(vm.totals.spending)}</span>
+        {vm.totals.spendingAfterToday ? (
+          // #31: Tổng quan chỉ tính chi đến hết hôm nay; nói rõ phần ghi trước cho ngày sau.
+          <>
+            {" "}
+            (gồm <span className="num">{money.format(vm.totals.spendingAfterToday)}</span> ghi cho
+            ngày sau hôm nay)
+          </>
+        ) : null}
       </p>
 
       {vm.items.length === 0 ? (

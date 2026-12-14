@@ -20,7 +20,7 @@ import {
   type BudgetMovement,
   type BudgetPeriodComputation,
 } from "@/domain/budget";
-import { formatYen, sumYen, yen } from "@/domain/money";
+import { formatMoney, sumYen, yen, type Currency } from "@/domain/money";
 import type { DateRange, LocalDate } from "@/domain/dates";
 import type * as s from "@/db/schema";
 import type { Executor } from "../executor";
@@ -201,9 +201,13 @@ export function advanceSummary(
 }
 
 /** Câu hiển thị "Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000". */
-export function advanceSummaryText(summary: AdvanceSummaryVM | null): string | null {
+export function advanceSummaryText(
+  summary: AdvanceSummaryVM | null,
+  currency: Currency,
+): string | null {
   if (!summary) return null;
-  return `Bù kỳ sau ${formatYen(summary.owedToNextPeriod)} · Kỳ sau còn ${formatYen(summary.nextPeriodRemaining)}`;
+  const m = (v: number) => formatMoney(v, currency);
+  return `Bù kỳ sau ${m(summary.owedToNextPeriod)} · Kỳ sau còn ${m(summary.nextPeriodRemaining)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -274,12 +278,14 @@ export async function buildBudgetPeriodVM(
           .map(categoryRef),
       };
 
+  // #3 (D28): câu cảnh báo theo đơn vị sổ, không viết cứng ¥.
+  const money = (v: number) => formatMoney(v, ds.settings.currency);
   const warnings: BudgetWarningVM[] = [];
   for (const l of lines) {
     if (l.remaining >= 0) continue;
     warnings.push({
       code: "CATEGORY_OVERSPENT",
-      message: `${l.category.name} vượt ${formatYen(-l.remaining)}`,
+      message: `${l.category.name} vượt ${money(-l.remaining)}`,
       categoryId: l.category.id,
       amount: yen(-l.remaining),
     });
@@ -287,7 +293,7 @@ export async function buildBudgetPeriodVM(
     if (l.advanceOut > 0 && l.remaining + l.advanceOut >= 0) {
       warnings.push({
         code: "PERIOD_NEGATIVE_FROM_ADVANCE",
-        message: `${l.category.name} âm vì đã bị kỳ trước ứng ${formatYen(l.advanceOut)}`,
+        message: `${l.category.name} âm vì đã bị kỳ trước ứng ${money(l.advanceOut)}`,
         categoryId: l.category.id,
         amount: yen(-l.remaining),
       });
@@ -296,7 +302,7 @@ export async function buildBudgetPeriodVM(
   if (comp.unassigned.remaining < 0) {
     warnings.push({
       code: "UNASSIGNED_NEGATIVE",
-      message: `Quỹ ${UNASSIGNED_LABEL} đang âm ${formatYen(-comp.unassigned.remaining)}`,
+      message: `Quỹ ${UNASSIGNED_LABEL} đang âm ${money(-comp.unassigned.remaining)}`,
       categoryId: null,
       amount: yen(-comp.unassigned.remaining),
     });

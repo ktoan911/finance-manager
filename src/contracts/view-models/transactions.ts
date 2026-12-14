@@ -65,6 +65,11 @@ export interface TransactionListVM {
     income: Yen;
     /** Σ expense − Σ refund (D5). */
     spending: Yen;
+    /**
+     * #31: phần của `spending` có ngày sau hôm nay (giao dịch ghi trước). "Đã chi" ở Tổng quan chỉ tính
+     * đến hết hôm nay nên khác đúng phần này. Vắng = 0.
+     */
+    spendingAfterToday?: Yen;
     transferCount: number;
   };
   /** Lựa chọn cho bộ lọc / form thêm nhanh. */

@@ -77,6 +77,8 @@ export interface CashflowVM {
   /** Điều hướng + độ phủ dữ liệu của bộ lọc lịch sử (D4c, FE-4/FE-6). */
   historyNav?: TimeFilterNavVM;
   nextPayday: LocalDate;
+  /** #33/D28: ngày lương danh nghĩa khi `nextPayday` (ngày tiền về) bị dời sớm; `null`/vắng nếu không. */
+  paydayShiftedFrom?: LocalDate | null;
   daysUntilPayday: number;
   /** Mốc cuối (nửa mở) của đường dự báo = ngày lương kế + tầm nhìn cấu hình. */
   horizonEndExclusive: LocalDate;

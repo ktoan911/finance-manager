@@ -134,7 +134,7 @@ describe("computeSharedExpense", () => {
     const mismatch = computeSharedExpense({ ...base, myShare: 2000 });
     expect(!mismatch.ok && mismatch.issues[0]).toMatchObject({
       amount: 1000,
-      message: "Tổng các phần phải bằng ¥6000. Đang lệch 1000.",
+      message: "Tổng các phần phải bằng ¥6.000. Đang lệch ¥1.000.",
     });
     expect(issues({ ...base, refunds: [{ id: "r", amount: 6001 }] })).toEqual([
       "refund_exceeds_refundable",
@@ -262,6 +262,24 @@ describe("planSplit", () => {
       ok: false,
       issues: [{ code: "share_sum_mismatch", amount: 1000 }],
     });
+    // #3: thông điệp theo đơn vị sổ, có dấu nhóm nghìn.
+    expect(!bad.ok && bad.issues[0]!.message).toBe(
+      "Tổng các phần phải bằng ¥6.000. Đang lệch ¥1.000.",
+    );
+    const badVnd = planSplit(
+      6000,
+      [
+        { id: "me", amount: 3000 },
+        { id: "a", amount: 2000 },
+      ],
+      "amount",
+      "VND",
+    );
+    expect(!badVnd.ok && badVnd.issues[0]!.message).toBe(
+      "Tổng các phần phải bằng 6.000\u00a0₫. Đang lệch 1.000\u00a0₫.",
+    );
+    const mismatchVnd = computeSharedExpense({ ...base, myShare: 2000, currency: "VND" });
+    expect(!mismatchVnd.ok && mismatchVnd.issues[0]!.message).not.toContain("¥");
     expect(
       planSplit(
         6000,

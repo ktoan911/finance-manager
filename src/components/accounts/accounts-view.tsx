@@ -1,6 +1,7 @@
 "use client";
 
 import { useMoney } from "@/components/providers/currency-provider";
+import { BalanceWarnings } from "@/components/accounts/balance-warnings";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -315,6 +316,7 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
           </Button>
         }
       />
+      <BalanceWarnings warnings={vm.warnings} />
       <dl className="grid grid-cols-3 gap-3 rounded-xl border border-border bg-card p-4 text-sm">
         <div>
           <dt className="text-muted-foreground">Số dư tính vào dòng tiền</dt>

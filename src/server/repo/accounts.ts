@@ -44,7 +44,7 @@ function validate(input: Partial<AccountInput>, errors = new FieldErrorCollector
   if (input.name !== undefined && input.name.trim().length === 0)
     errors.add("name", "Không được để trống");
   if (input.openingBalance !== undefined && !isYen(input.openingBalance))
-    errors.add("openingBalance", "Số dư đầu phải là số nguyên yên trong phạm vi cho phép");
+    errors.add("openingBalance", "Số dư đầu phải là số nguyên trong phạm vi cho phép");
   if (input.openingDate !== undefined && !isLocalDate(input.openingDate))
     errors.add("openingDate", "Ngày không hợp lệ");
   return errors;

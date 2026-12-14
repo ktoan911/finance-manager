@@ -144,6 +144,7 @@ export async function updateSettings(
       await settingsRepo.updateSettings(tx, {
         reserveAmount: d.reserveAmount,
         forecastExtraDays: d.forecastExtraDays,
+        paydayEarly: d.paydayEarly,
       });
       if (d.payDay === undefined && d.budgetMode === undefined)
         return { effectiveFrom: null, settings: await currentSettings(tx) };

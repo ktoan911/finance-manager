@@ -60,11 +60,22 @@ export function generationHorizon(
 
 export async function loadPayDaySettings(ex: Executor) {
   const row = await ex.select().from(s.settings).get();
-  return { payDay: row?.payDay ?? 25, forecastExtraDays: row?.forecastExtraDays ?? 14 };
+  return {
+    payDay: row?.payDay ?? 25,
+    forecastExtraDays: row?.forecastExtraDays ?? 14,
+    paydayEarly: row?.paydayEarly ?? true,
+  };
 }
 
-/** Tần suất lưu DB → domain. `payday` = hằng tháng vào ngày lương hiện hành. */
-export function toDomainFrequency(row: p.RecurringRuleRow, payDay: number): RecurrenceFrequency {
+/**
+ * Tần suất lưu DB → domain. `payday` = hằng tháng vào ngày lương hiện hành; `paydayEarly` (#33)
+ * thì ngày tiền về lùi về ngày làm việc trước khi ngày lương là ngày nghỉ ngân hàng Nhật.
+ */
+export function toDomainFrequency(
+  row: p.RecurringRuleRow,
+  payDay: number,
+  paydayEarly = false,
+): RecurrenceFrequency {
   switch (row.frequency) {
     case "monthly":
       return { kind: "monthly", dayOfMonth: row.dayOfMonth!, intervalMonths: row.interval };
@@ -73,7 +84,12 @@ export function toDomainFrequency(row: p.RecurringRuleRow, payDay: number): Recu
     case "yearly":
       return { kind: "yearly", month: row.monthOfYear!, dayOfMonth: row.dayOfMonth! };
     case "payday":
-      return { kind: "monthly", dayOfMonth: payDay, intervalMonths: 1 };
+      return {
+        kind: "monthly",
+        dayOfMonth: payDay,
+        intervalMonths: 1,
+        ...(paydayEarly ? { businessDayShift: "previous_jp" as const } : {}),
+      };
   }
 }
 
@@ -134,6 +150,7 @@ export function toDomainRule(
   pauses: readonly p.RecurringRulePauseRow[],
   exceptions: readonly p.RecurrenceExceptionRow[],
   payDay: number,
+  paydayEarly = false,
 ): RecurrenceRule<OccurrencePayload> {
   const domainExceptions: RecurrenceException<OccurrencePayload>[] = exceptions.map((e) => {
     if (e.action === "skip") return { originalDate: e.occurrenceDate, kind: "skip" };
@@ -151,7 +168,7 @@ export function toDomainRule(
   });
   return {
     id: row.id,
-    frequency: toDomainFrequency(row, payDay),
+    frequency: toDomainFrequency(row, payDay, paydayEarly),
     startDate: row.startDate,
     endDate: row.endDate,
     payload: {
@@ -180,7 +197,7 @@ export async function loadRules(
   ex: Executor,
   opts: { ids?: readonly string[]; includeArchived?: boolean } = {},
 ): Promise<LoadedRule[]> {
-  const { payDay } = await loadPayDaySettings(ex);
+  const { payDay, paydayEarly } = await loadPayDaySettings(ex);
   const rows = (
     opts.ids
       ? opts.ids.length
@@ -204,7 +221,7 @@ export async function loadRules(
       row,
       pauses: rp,
       exceptions: re,
-      rule: domainGuard(() => toDomainRule(row, rp, re, payDay)),
+      rule: domainGuard(() => toDomainRule(row, rp, re, payDay, paydayEarly)),
     };
   });
 }

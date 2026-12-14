@@ -17,6 +17,8 @@
  */
 import {
   addDays,
+  MAX_PAYDAY_SHIFT_DAYS,
+  previousJpBusinessDay,
   daysInMonth,
   diffDays,
   isLocalDate,
@@ -33,8 +35,17 @@ import { ensure, isIntIn, PlanningInputError } from "./issues";
 // ---------------------------------------------------------------------------
 
 export type RecurrenceFrequency =
-  /** Hằng tháng vào ngày `dayOfMonth` (1–31), mỗi `intervalMonths` tháng (mặc định 1). */
-  | { kind: "monthly"; dayOfMonth: number; intervalMonths?: number }
+  /**
+   * Hằng tháng vào ngày `dayOfMonth` (1–31), mỗi `intervalMonths` tháng (mặc định 1).
+   * `businessDayShift: "previous_jp"` (#33, D28): ngày hiệu lực lùi về ngày làm việc trước nếu ngày
+   * gốc là ngày nghỉ ngân hàng Nhật (khóa lần vẫn theo ngày gốc). Dùng cho lương "theo ngày lương".
+   */
+  | {
+      kind: "monthly";
+      dayOfMonth: number;
+      intervalMonths?: number;
+      businessDayShift?: "previous_jp";
+    }
   /** Hằng tuần vào thứ `weekday` (ISO: 1 = thứ Hai … 7 = Chủ nhật), mỗi `intervalWeeks` tuần. */
   | { kind: "weekly"; weekday: number; intervalWeeks?: number }
   /** Hằng năm vào ngày `dayOfMonth` tháng `month` (29/02 → 28/02 năm thường). */
@@ -253,7 +264,8 @@ function buildOccurrence<P>(
   exception: RecurrenceException<P> | undefined,
 ): Occurrence<P> {
   let status: OccurrenceStatus = "scheduled";
-  let date = nominal.date;
+  const scheduled = shiftedDate(rule.frequency, nominal.date);
+  let date = scheduled;
   let payload: P = clonePayload(rule.payload);
   if (exception?.kind === "skip") {
     status = "skipped";
@@ -261,7 +273,7 @@ function buildOccurrence<P>(
     status = "paused";
   } else if (exception?.kind === "modify") {
     status = "modified";
-    date = exception.date ?? nominal.date;
+    date = exception.date ?? scheduled;
     if (exception.patch) payload = { ...payload, ...exception.patch };
   }
   return {
@@ -274,6 +286,13 @@ function buildOccurrence<P>(
     clamped: nominal.clamped,
     active: status === "scheduled" || status === "modified",
   };
+}
+
+/** Ngày hiệu lực theo lịch của ngày gốc (đã dời ngày làm việc nếu luật yêu cầu). */
+function shiftedDate(f: RecurrenceFrequency, nominal: LocalDate): LocalDate {
+  return f.kind === "monthly" && f.businessDayShift === "previous_jp"
+    ? previousJpBusinessDay(nominal)
+    : nominal;
 }
 
 function clonePayload<P>(payload: P): P {
@@ -320,7 +339,10 @@ export function expandRecurrence<P>(rule: RecurrenceRule<P>, range: DateRange): 
   const result: Occurrence<P>[] = [];
   const seen = new Set<LocalDate>();
 
-  for (const nominal of nominalDates(rule, range.start, range.endExclusive)) {
+  // Lần có ngày gốc ngay sau khoảng có thể bị dời sớm vào trong khoảng (#33).
+  const f = rule.frequency;
+  const lookahead = f.kind === "monthly" && f.businessDayShift ? MAX_PAYDAY_SHIFT_DAYS : 0;
+  for (const nominal of nominalDates(rule, range.start, addDays(range.endExclusive, lookahead))) {
     const occ = buildOccurrence(rule, nominal, exByDate.get(nominal.date));
     seen.add(nominal.date);
     if (inRange(occ.active ? occ.date : occ.originalDate)) result.push(occ);
