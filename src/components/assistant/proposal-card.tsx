@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { Check, X } from "lucide-react";
+import { useId, useState } from "react";
+import { Check, ChevronDown, ChevronUp, X } from "lucide-react";
 import type { Result } from "@/contracts";
 import type {
   AssistantProposal,
@@ -16,6 +16,10 @@ export type ExecuteProposalAction = (
 ) => Promise<Result<ExecuteProposalResult>>;
 
 export type ProposalStatus = "pending" | "done" | "dismissed";
+
+/** D26: thẻ dài (ví dụ áp dụng phương án phân bổ) chỉ hiện vài dòng đầu, có nút xem thêm. */
+const COLLAPSED_LINES = 3;
+const COLLAPSE_AFTER = 4;
 
 /** Thẻ đề xuất: chỉ ghi khi người dùng bấm "Xác nhận" (D24). */
 export function ProposalCard({
@@ -34,6 +38,12 @@ export function ProposalCard({
   const [doneHref, setDoneHref] = useState<string | null>(null);
   // Một khóa cho mỗi thẻ: bấm lại sau lỗi mạng không ghi trùng.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+  const collapsible = proposal.details.length > COLLAPSE_AFTER;
+  const lines =
+    collapsible && !expanded ? proposal.details.slice(0, COLLAPSED_LINES) : proposal.details;
+  const hiddenCount = proposal.details.length - COLLAPSED_LINES;
 
   async function confirm() {
     if (busy) return;
@@ -56,16 +66,33 @@ export function ProposalCard({
 
   return (
     <div
-      className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3"
+      className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-3"
       aria-label={`Đề xuất: ${proposal.title}`}
     >
-      <p className="font-medium">{proposal.title}</p>
+      <p className="font-medium break-words">{proposal.title}</p>
       {proposal.details.length > 0 ? (
-        <ul className="flex flex-col gap-0.5 text-sm text-muted-foreground">
-          {proposal.details.map((line, i) => (
+        <ul
+          id={listId}
+          className="num flex flex-col gap-0.5 text-sm break-words text-muted-foreground"
+        >
+          {lines.map((line, i) => (
             <li key={i}>{line}</li>
           ))}
         </ul>
+      ) : null}
+      {collapsible ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="-ml-2 self-start"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+          {expanded ? "Thu gọn" : `Xem thêm ${hiddenCount} dòng`}
+        </Button>
       ) : null}
       {status === "pending" ? (
         <div className="flex flex-wrap gap-2 pt-1">
