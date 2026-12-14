@@ -131,7 +131,8 @@ describe("D24a: bộ công cụ gọn", () => {
     // Đo bằng tokenizer Qwen (đợt 3, thêm get_advice + apply_plan): tools 7.396 ký tự ≈ 1.816
     // token; system (fixture) ≈ 534 token; tổng ≈ 2.350 (mục tiêu 2.100–2.400).
     expect(tools.length).toBeLessThanOrEqual(7_600);
-    expect(system.length).toBeLessThanOrEqual(2_000);
+    // Thêm dòng "nêu nguồn tiết kiệm theo savingsSources": system (fixture) ≈ 576 token, tổng ≈ 2.392.
+    expect(system.length).toBeLessThanOrEqual(2_100);
     // Không còn UUID trong lời dặn: dùng mã ngắn.
     expect(system).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
     expect(system).toContain("c15 Danh mục số 15");
