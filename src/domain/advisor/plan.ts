@@ -19,7 +19,7 @@ import { allocateByWeights } from "../money";
 import type { CategoryBucket } from "./assess";
 import { ceilDiv, ceilToStep, roundingStepFor, roundLargestRemainder } from "./stats";
 
-export type AdvisorVariant = "balanced" | "aggressive" | "target";
+export type AdvisorVariant = "rule_50_30_20" | "balanced" | "aggressive" | "target";
 
 /** Tham số theo biến thể (D25, builder chọn). */
 export const VARIANT_RULES: Record<
@@ -35,6 +35,12 @@ export const VARIANT_RULES: Record<
     surplusTo: "leftover" | "savings";
   }
 > = {
+  rule_50_30_20: {
+    flexibleFloorPct: 0,
+    minSavingsPct: 20,
+    emergencyFillPeriods: 12,
+    surplusTo: "savings",
+  },
   balanced: {
     flexibleFloorPct: 80,
     minSavingsPct: 20,

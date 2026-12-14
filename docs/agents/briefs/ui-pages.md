@@ -1,0 +1,13 @@
+# Brief: Dọn các trang còn lại theo UX audit + nhắc hạn + quy đổi VND (D30)
+
+Bạn là kỹ sư frontend Claude dự án Sổ Tiền, làm trong worktree riêng từ `develop`. Đọc `docs/reviews/ux-audit-2026-12-14.md` (có ảnh), `docs/agents/BACKLOG-2026-12-15.md` (các dòng ghi "ui-pages"), `AGENTS.md` (Next.js 16: đọc `node_modules/next/dist/docs/` trước khi đụng routing/manifest), `docs/design/*`.
+
+## Việc
+1. **#16** văn bản lỗi thời và `docs/user-guide.md` lệch giao diện mới (D24–D29): rà và sửa chữ trên UI (bỏ "Sắp có", tên model, "Enter để gửi" trên mobile nếu còn) + cập nhật hướng dẫn sử dụng.
+2. **#22** ẩn "Chốt kỳ" khi còn giữa kỳ (hiện khi gần/đã hết kỳ, vẫn truy cập được qua menu). **#23** chuyển ngân sách không mặc định chọn nguồn "Chưa phân bổ" khi đang âm/không đủ. **#24** trang Ngân sách mobile có dòng tổng ở đầu; công thức hạn mức ẩn dưới "?". **#25** bỏ 3 thẻ số lớn đầu Dòng tiền (trùng Trang chủ), mở đầu bằng biểu đồ. **#26** banner "Kỳ này có dữ liệu từ…" chỉ hiện một lần (nhớ đã đóng). **#28** Hoàn tác sau khi xóa giao dịch (toast có Hoàn tác trong vài giây, dùng cơ chế an toàn: xóa mềm/khôi phục hoặc tạo lại với cùng dữ liệu — chọn cách đúng với repo hiện có).
+3. **Nhắc hạn trong app** (đề xuất thêm 6): dải nhắc ở trang chủ, gọn, tối đa vài mục: trả thẻ sắp đến hạn, hóa đơn định kỳ sắp tới, kỳ cần chốt, quỹ chậm tiến độ; khoản vay/nợ đến hạn lấy từ query của worker `loans` khi có (chưa có thì chừa chỗ). Phối hợp vị trí với worker `ui-ai` (đang sửa trang chủ): đặt thành component riêng, `ui-ai` hoặc điều phối gắn vào trang chủ nếu chồng lấn.
+4. **Quy đổi phụ ≈ VND** (đề xuất thêm 7): khi sổ ở JPY và có tỷ giá tự nhập (D18), cho bật hiện "≈ x ₫" nhỏ cạnh các số chính (trang chủ, giao dịch, ngân sách); tắt mặc định, bật ở Cài đặt. Thiết lập lần đầu gợi ý thêm quỹ hoặc danh mục "Gửi tiền về nhà" (tùy chọn).
+5. **Lối tắt PWA** (đề xuất thêm 3): nếu app có/được phép có web manifest, thêm `shortcuts` "Thêm chi" và "Chụp hóa đơn" mở đúng hộp thoại; giữ CSP nonce, không service worker phức tạp.
+
+## Ràng buộc
+Worker song song: `advisor`, `loans` (thêm mục nav Vay & nợ), `be-fix`, `ai-lean` (panel trợ lý), `ui-ai` (trang chủ, nav, thêm chi nhanh, thiết lập), `jars` (hộp thoại chuyển hũ ở Ngân sách/Quỹ). Không sửa vùng của họ; chồng lấn tối thiểu thì ghi rõ. `useMoney()` cho JPY/VND, tiếng Việt, axe sạch, mobile 390 px không tràn. Kiểm thử nhẹ D22 + e2e các trang đụng tới (`flock /tmp/sotien-heavy.lock`), cuối cùng `flock … pnpm test`. Ghi **D30** vào `docs/decisions.md`. Ảnh `docs/screenshots/pages-*-{desktop,mobile}.png`. Commit nhánh của bạn, không merge; báo SHA khi xong.

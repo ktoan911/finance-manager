@@ -79,6 +79,11 @@ export const settings = sqliteTable(
     /** D18: một đơn vị tiền cho cả ứng dụng (JPY/VND, đều không có phần lẻ). */
     currency: text("currency", { enum: CURRENCIES }).notNull().default("JPY"),
     moneyEpoch: integer("money_epoch").notNull().default(0),
+    /**
+     * #33/D28: lương rơi vào cuối tuần/ngày lễ Nhật thì tiền về ngày làm việc trước. Chỉ đổi ngày
+     * tiền về trong dự báo dòng tiền, không đổi ranh giới kỳ ngân sách (D4).
+     */
+    paydayEarly: integer("payday_early", { mode: "boolean" }).notNull().default(true),
     onboardingCompleted: integer("onboarding_completed", { mode: "boolean" })
       .notNull()
       .default(false),

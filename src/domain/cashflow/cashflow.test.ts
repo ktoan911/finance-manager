@@ -7,6 +7,7 @@ import {
   computeForecast,
   type CashflowAccount,
   type PlannedFlow,
+  negativeBalanceWarnings,
 } from "./index";
 
 const acc = (
@@ -194,5 +195,32 @@ describe("forecast", () => {
     expect(f.lowest).toEqual({ date: "2026-12-20", balance: 185_000 });
     expect(f.points.at(-1)?.balance).toBe(435_000);
     expect(f.milestones.some((m) => m.kind === "payday" && m.date === nextPayday)).toBe(true);
+  });
+});
+
+describe("negativeBalanceWarnings (#30)", () => {
+  const acc = (id: string, type: "cash" | "bank" | "ewallet" | "credit_card", balance: number) => ({
+    id,
+    name: id,
+    type,
+    balance,
+  });
+
+  it("flags only non-archived cash/ewallet accounts below zero, in the book currency", () => {
+    const out = negativeBalanceWarnings(
+      [
+        acc("Tiền mặt", "cash", -6_440),
+        acc("PASMO", "ewallet", -200),
+        acc("Ngân hàng", "bank", -1_000),
+        acc("Thẻ", "credit_card", -50_000),
+        acc("Ví cũ", "cash", 0),
+        { ...acc("Lưu trữ", "cash", -10), archived: true },
+      ],
+      "JPY",
+    );
+    expect(out.map((w) => w.accountId)).toEqual(["Tiền mặt", "PASMO"]);
+    expect(out[0]!.message).toMatch(/^Tiền mặt đang âm −¥6\.440\. /);
+    const vnd = negativeBalanceWarnings([acc("Tiền mặt", "cash", -6_440)], "VND");
+    expect(vnd[0]!.message).toContain("−6.440 ₫");
   });
 });

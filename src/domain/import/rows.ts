@@ -111,7 +111,7 @@ export function validateRow(
   ) => {
     if (err === "out_of_range")
       add(col, field, "amount_out_of_range", raw, "số tiền vượt giới hạn cho phép.");
-    else add(col, field, "amount_invalid", raw, "nhập số nguyên yên.");
+    else add(col, field, "amount_invalid", raw, "nhập số nguyên.");
   };
   if (a.kind === "signed") {
     const raw = cellAt(cells, a.column);
@@ -174,13 +174,7 @@ export function validateRow(
       const r = parseAmountCell(raw);
       if (r.ok) balance = r.value;
       else
-        add(
-          mapping.balanceColumn,
-          "balance",
-          "balance_invalid",
-          raw,
-          "nhập số nguyên yên cho số dư.",
-        );
+        add(mapping.balanceColumn, "balance", "balance_invalid", raw, "nhập số nguyên cho số dư.");
     }
   }
 

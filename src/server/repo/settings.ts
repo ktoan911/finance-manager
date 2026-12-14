@@ -25,6 +25,16 @@ export async function readSettings(ex: Executor): Promise<s.SettingsRow | null> 
   return (await ex.select().from(s.settings).where(eq(s.settings.id, 1)).get()) ?? null;
 }
 
+/** Đơn vị tiền của sổ (D18) để dựng câu hiển thị (#3/D28). Không ghi. */
+export async function readCurrency(ex: Executor): Promise<Currency> {
+  const row = await ex
+    .select({ currency: s.settings.currency })
+    .from(s.settings)
+    .where(eq(s.settings.id, 1))
+    .get();
+  return row?.currency ?? DEFAULT_SETTINGS.currency;
+}
+
 export const DEFAULT_SETTINGS = {
   payDay: 25,
   budgetMode: "pay_period" as BudgetMode,
@@ -32,6 +42,8 @@ export const DEFAULT_SETTINGS = {
   forecastExtraDays: 14,
   currency: "JPY" as Currency,
   moneyEpoch: 0,
+  /** #33/D28: mặc định theo thông lệ Nhật — lương rơi vào ngày nghỉ thì nhận ngày làm việc trước. */
+  paydayEarly: true,
   onboardingCompleted: false,
 } as const;
 
@@ -62,6 +74,8 @@ export interface SettingsPatch {
   reserveAmount?: number;
   forecastExtraDays?: number;
   onboardingCompleted?: boolean;
+  /** #33. */
+  paydayEarly?: boolean;
 }
 
 export async function updateSettings(ex: Executor, patch: SettingsPatch): Promise<s.SettingsRow> {
@@ -83,6 +97,7 @@ export async function updateSettings(ex: Executor, patch: SettingsPatch): Promis
   const set: Partial<s.NewSettingsRow> = {};
   if (patch.reserveAmount !== undefined) set.reserveAmount = yen(patch.reserveAmount);
   if (patch.forecastExtraDays !== undefined) set.forecastExtraDays = patch.forecastExtraDays;
+  if (patch.paydayEarly !== undefined) set.paydayEarly = patch.paydayEarly;
   if (patch.onboardingCompleted !== undefined) {
     set.onboardingCompleted = patch.onboardingCompleted;
     set.onboardingCompletedAt = patch.onboardingCompleted ? Date.now() : null;

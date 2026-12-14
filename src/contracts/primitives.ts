@@ -37,7 +37,7 @@ const coerceYen = (allowNegative: boolean) => (value: unknown) => {
 
 const yenNumber = z
   .number({ error: "Số tiền phải là số" })
-  .refine(isYen, { message: "Số tiền phải là số nguyên yên trong phạm vi cho phép" })
+  .refine(isYen, { message: "Số tiền phải là số nguyên trong phạm vi cho phép" })
   .transform((v) => (v === 0 ? 0 : v) as Yen);
 
 /** Số tiền có dấu (số dư đầu, điều chỉnh). */

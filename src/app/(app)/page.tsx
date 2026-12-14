@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
+import { BalanceWarnings } from "@/components/accounts/balance-warnings";
 import { AlertsBanner } from "@/components/alerts/alerts-banner";
 import { MonthlyReviewCard } from "@/components/advisor/monthly-review-card";
 import { TextLink } from "@/components/common/text-link";
@@ -10,7 +11,7 @@ import { StartChecklist } from "@/components/home/start-checklist";
 import { UpcomingList } from "@/components/overview/upcoming-list";
 import { PageHeader } from "@/components/shell/page-header";
 import { hasTimeFilterParams, pageHref } from "@/lib/ui/drilldown";
-import { fmtDate, fmtRange } from "@/lib/ui/format";
+import { fmtDate, fmtRange, paydayShiftNote } from "@/lib/ui/format";
 import { getPageContext, type PageSearchParams } from "@/lib/ui/page-context";
 import {
   applyAllocationPlan,
@@ -71,6 +72,7 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
           <span className="num">
             Kỳ {fmtRange(vm.period, today)} · còn {vm.daysUntilPayday} ngày đến ngày lương{" "}
             {fmtDate(vm.nextPayday, today)}
+            {paydayShiftNote(vm.paydayShiftedFrom, today)}
           </span>
         }
       />
@@ -114,7 +116,8 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
             budgetHref={budgetHref}
             className="order-1 lg:order-none"
           />
-          <div className="order-2 empty:hidden lg:order-none">
+          <div className="order-2 flex flex-col gap-4 empty:hidden lg:order-none">
+            <BalanceWarnings warnings={vm.accountWarnings} />
             <AlertsBanner context="overview" />
           </div>
           <TextLink

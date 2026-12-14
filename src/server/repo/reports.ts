@@ -201,6 +201,12 @@ export interface ReportEntries {
   cardPayments: { id: string; date: LocalDate; accountId: string; amount: number }[];
 }
 
+/** Σ chi − Σ hoàn theo ngày giao dịch, mọi tài khoản (cùng định nghĩa "Đã chi" ở Tổng quan, #31). */
+export function grossSpendEntries(ds: DataSet): SpendEntry[] {
+  const categories = ds.categories.map((c) => ({ id: c.id, name: c.name, group: c.spendingGroup }));
+  return buildSpendEntries(reportTransactions(liveTransactions(ds)), categories);
+}
+
 /** "Phần tôi thực sự chịu" theo ngày mua gốc. */
 export function buildMyCostEntries(ds: DataSet, sharing: SharingState): SpendEntry[] {
   const live = liveTransactions(ds);
@@ -380,7 +386,7 @@ export function buildComparisonReport(
       : { entries: buildMyCostEntries(ds, sharing), cardPayments: [] };
 
   const merchantFilter = query.merchant ? [normalizeMerchant(query.merchant)] : undefined;
-  const entries = filterEntries(rawEntries, {
+  const spendFilter = {
     ...(query.accountIds ? { accountIds: query.accountIds } : {}),
     ...(query.categoryIds ? { categoryIds: query.categoryIds } : {}),
     ...(merchantFilter ? { merchants: merchantFilter } : {}),
@@ -389,7 +395,8 @@ export function buildComparisonReport(
           groups: query.groups.map((g): SpendingGroupKey => (g === "ungrouped" ? "unassigned" : g)),
         }
       : {}),
-  });
+  };
+  const entries = filterEntries(rawEntries, spendFilter);
   // Trả thẻ chỉ thuộc thước đo ví và chỉ khi không lọc theo danh mục/cửa hàng/nhóm.
   const includeCard =
     query.measure === "wallet" && !query.categoryIds && !query.merchant && !query.groups;
@@ -434,7 +441,14 @@ export function buildComparisonReport(
     partialPeriod: cmp.days.currentIsPartial
       ? { daysElapsed: cmp.days.elapsedDays, daysTotal: rangeLengthDays(range) }
       : null,
+    spendingGap: null,
   };
+  // #31: "Phần tôi thực sự chịu" khác "Đã chi" (chi − hoàn theo ngày giao dịch) ở Tổng quan/Giao dịch.
+  if (query.measure === "my_cost" && !cmp.days.notStarted) {
+    const gross = summarizeSpending(filterEntries(grossSpendEntries(ds), spendFilter), cur).total;
+    if (gross !== totalCurrent)
+      totals.spendingGap = { spending: gross, difference: yen(gross - totalCurrent) };
+  }
 
   // Nhóm chi tiêu
   const summary = summarizeSpending(entries, cur);
