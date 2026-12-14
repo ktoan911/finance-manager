@@ -691,9 +691,9 @@ export const WRITE_TOOLS: WriteTool[] = [
     kind: "write",
     name: "propose_budget",
     description:
-      "Ngân sách kỳ chứa anchor. set_limits: items; transfer: from→to (null = Chưa phân bổ); " +
-      "apply_plan: như get_advice; adjust: amount ±; advance: ứng kỳ sau; close; reverse: id; " +
-      "month_plan: khoản cần dùng trong tháng items (amount tối đa, 0 = bỏ); undo_ai: id.",
+      "Ngân sách kỳ của anchor. set_limits: items; transfer: from→to (null = Chưa phân bổ); " +
+      "apply_plan: như get_advice; adjust: ±amount; advance: ứng kỳ sau; close; reverse: id; " +
+      "month_plan: khoản cần dùng items (amount tối đa), anchor this/next = tháng này/sau.",
     parameters: {
       type: "object",
       properties: {
@@ -746,7 +746,7 @@ export const WRITE_TOOLS: WriteTool[] = [
     name: "propose_goal",
     description:
       "Quỹ mục tiêu. create/update (targetDate null = bỏ hạn); hold: nạp amount vào quỹ id " +
-      "(fromCategoryId null = Chưa phân bổ); release: rút về Chưa phân bổ; archive.",
+      "(mặc định từ Chưa phân bổ); release: rút về Chưa phân bổ; archive.",
     parameters: {
       type: "object",
       properties: {
@@ -888,7 +888,7 @@ export const WRITE_TOOLS: WriteTool[] = [
     kind: "write",
     name: "propose_jar_transfer",
     description:
-      "Chuyển giữa các hũ (lookup jars): from/to = unassigned (Chưa phân bổ), c… hoặc g…. " +
+      "Chuyển giữa các hũ (lookup jars): from/to = unassigned, c… hoặc g…. " +
       "undo: id = mã chuyển.",
     parameters: {
       type: "object",

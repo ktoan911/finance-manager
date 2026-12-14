@@ -78,7 +78,7 @@ vi.mock("@/server/auth/require-owner", () => {
 });
 
 import { askAssistant, executeAssistantProposal } from "@/server/actions/assistant";
-import { planAllocation } from "@/server/actions/advisor";
+import { planAllocation, savePeriodPlan } from "@/server/actions/advisor";
 import { getSpendingAssessment } from "@/server/queries/advisor";
 import { ALL_TOOLS } from "@/server/ai/assistant";
 import { AiProviderError } from "@/server/ai/chat";
@@ -1131,7 +1131,8 @@ describe("D25b/D29 qua trợ lý: kế hoạch tháng, nhật ký AI, tự độ
     const desc = (name: string) =>
       first.tools!.find((t) => t.function.name === name)!.function.description;
     expect(desc("propose_plan_item")).toMatch(/CÓ NGÀY cụ thể.*month_plan/);
-    expect(desc("propose_budget")).toContain("month_plan: khoản cần dùng trong tháng");
+    expect(desc("propose_budget")).toContain("month_plan: khoản cần dùng items");
+    expect(desc("propose_budget")).toContain("anchor this/next = tháng này/sau");
     // Thẻ đúng: khoản đặc biệt của kế hoạch tháng (savePeriodPlan), không có ngày/tài khoản.
     expect(res.data.proposals).toHaveLength(1);
     const [card] = res.data.proposals;
@@ -1141,6 +1142,59 @@ describe("D25b/D29 qua trợ lý: kế hoạch tháng, nhật ký AI, tự độ
     expect((await confirm(card!)).ok).toBe(true);
     expect(await read({ what: "month_plan" })).toMatchObject({
       items: [{ name: "Đám cưới bạn", max: 30_000 }],
+    });
+  });
+
+  describe("kỳ của kế hoạch tháng (hôm nay 13/12, kỳ 25/11–24/12 đã qua quá nửa)", () => {
+    async function monthPlan(question: string, extra: Record<string, unknown>) {
+      state.requests = [];
+      state.script = [
+        toolTurn(
+          call("w1", "propose_budget", {
+            action: "month_plan",
+            items: [{ name: "Đám cưới bạn", amount: 30_000 }],
+            ...extra,
+          }),
+        ),
+        textTurn("…"),
+      ];
+      const res = await ask(question);
+      if (!res.ok) throw new Error(res.error.message);
+      expect(res.data.proposals).toHaveLength(1);
+      return res.data.proposals[0]!;
+    }
+
+    it("'tháng này' (anchor this) → kỳ hiện tại; lưu vẫn tính lại phương án, khoản lấy từ sở thích", async () => {
+      const card = await monthPlan(
+        "Tháng này mình đi đám cưới bạn, tối đa ¥30.000. Lên kế hoạch giúp mình.",
+        { anchor: "this" },
+      );
+      expect(card.title).toMatch(/^Kế hoạch kỳ này 25\/11.*: 1 khoản đặc biệt · tối đa ¥30\.000$/);
+      expect(card.input).toMatchObject({ periodStart: "2026-11-25" });
+      // Thẻ xác nhận gọi đúng savePeriodPlan với input này; gọi trực tiếp để xem phương án.
+      const saved = await savePeriodPlan(card.input as never);
+      if (!saved.ok) throw new Error(saved.error.message);
+      expect(saved.data.plan.period.start).toBe("2026-11-25");
+      expect(saved.data.allocation.targetPeriod.start).toBe("2026-11-25");
+      const special = saved.data.allocation.specialItems?.find((x) => x.name === "Đám cưới bạn");
+      expect(special).toMatchObject({ amount: 30_000, fromWants: 30_000, fromSavings: 0 });
+      // Tự động bật (mặc định): đã áp dụng lại phương án cho kỳ hiện tại dù đã qua quá nửa.
+      expect(saved.data.autoActions.length).toBeGreaterThan(0);
+    });
+
+    it("'tháng sau' (anchor next) → kỳ kế 25/12", async () => {
+      const card = await monthPlan("Tháng sau mình đi đám cưới, tối đa ¥30.000.", {
+        anchor: "next",
+      });
+      expect(card.title).toMatch(/^Kế hoạch kỳ tới 25\/12/);
+      expect(card.input).toMatchObject({ periodStart: "2026-12-25" });
+    });
+
+    it("không nói kỳ → kỳ đích mặc định (kỳ kế khi đã qua quá nửa), thẻ vẫn ghi rõ kỳ", async () => {
+      const card = await monthPlan("Mình sắp đi đám cưới, tối đa ¥30.000.", {});
+      expect(card.title).toMatch(/^Kế hoạch kỳ tới 25\/12/);
+      expect(card.input).toMatchObject({ periodStart: "2026-12-25" });
+      expect((await confirm(card)).ok).toBe(true);
     });
   });
 
