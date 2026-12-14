@@ -5,6 +5,7 @@ import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { useAiPrefill } from "@/hooks/use-ai-prefill";
 import { toast } from "sonner";
 import { CheckCircle2, Plus } from "lucide-react";
 import type { AccountRef, Result } from "@/contracts";
@@ -34,6 +35,8 @@ import { cn } from "@/lib/utils";
 export interface ReconciliationActions {
   saveReconciliation: (input: SaveReconciliationInput) => Promise<Result<ReconciliationRecordVM>>;
 }
+
+const AI_RECONCILE_FORMS = ["reconcile"] as const;
 
 export interface ReconcileFormValues {
   from: string;
@@ -117,6 +120,15 @@ export function ReconciliationView({
   const [noteError, setNoteError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const save = useActionForm();
+  // UX #14: thẻ của trợ lý điền sẵn số dư sao kê và khoảng ngày; người dùng bấm Đối soát để xem.
+  useAiPrefill(AI_RECONCILE_FORMS, (p) =>
+    setValues((v) => ({
+      ...v,
+      statement: p.statement ?? p.statementBalance ?? v.statement,
+      from: p.from ?? v.from,
+      to: p.to ?? v.to,
+    })),
+  );
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

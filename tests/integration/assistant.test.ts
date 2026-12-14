@@ -1012,9 +1012,40 @@ describe("UX #14: parity, các thao tác ghi mới đi qua đề xuất kèm Xá
     expect(res.data.forms).toEqual([
       expect.objectContaining({
         title: "Mở Đối soát số dư",
-        href: `/tai-khoan/${FX.accounts.bank}/doi-soat?ai=1&statementBalance=651590`,
+        href: `/tai-khoan/${FX.accounts.bank}/doi-soat?ai=1&form=reconcile&statementBalance=651590`,
       }),
     ]);
+    // Phần (4): đường dẫn cho các hộp thoại chính, mã ngắn đổi sang id thật cho trình duyệt.
+    const list = await listTransactions({ type: "expense", pageSize: 200 });
+    const tx = list.items[0]!;
+    const links: URL[] = [];
+    for (const [i, args] of [
+      { form: "transaction", prefill: { amount: 1200, accountId: "a1", categoryId: "Ăn ngoài" } },
+      { form: "transaction_edit", prefill: { id: tx.id, amount: tx.amount + 100 } },
+      { form: "share", prefill: { transactionId: tx.id, kind: "split" } },
+      { form: "recurring", prefill: { name: "Tiền điện", amount: 6800 } },
+    ].entries()) {
+      state.requests = [];
+      state.script = [toolTurn(call(`f${i}`, "open_form", args))];
+      const r = await ask("mở form");
+      if (!r.ok) throw new Error(r.error.message);
+      links.push(new URL(`http://x${r.data.forms![0]!.href}`));
+    }
+    const [create, editTx, share, rule] = links as [URL, URL, URL, URL];
+    expect(create.pathname).toBe("/giao-dich");
+    expect(Object.fromEntries(create.searchParams)).toMatchObject({
+      ai: "1",
+      form: "transaction",
+      amount: "1200",
+      categoryId: FX.categories.dining,
+    });
+    expect(create.searchParams.get("accountId")).toMatch(/^acc_/);
+    expect(editTx.searchParams.get("id")).toBe(tx.id);
+    expect(editTx.searchParams.get("form")).toBe("transaction_edit");
+    expect(editTx.searchParams.toString()).toContain(tx.date);
+    expect(share.pathname).toBe("/nguoi");
+    expect(share.searchParams.get("giao-dich")).toBe(tx.id);
+    expect(rule.searchParams.get("tab")).toBe("dinh-ky");
     // Form không cần tài khoản thì không đòi accountId; form lạ → lỗi trả lại cho model.
     const { toolResult: bad } = await proposeOne("open_form", { form: "khong_co" });
     expect(bad).toMatchObject({ error: expect.stringContaining("form phải là") });

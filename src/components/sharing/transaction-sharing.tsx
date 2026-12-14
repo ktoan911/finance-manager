@@ -4,6 +4,7 @@ import { useMoney } from "@/components/providers/currency-provider";
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useAiPrefill } from "@/hooks/use-ai-prefill";
 import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
 import type {
@@ -46,6 +47,8 @@ export interface TransactionSharingActions {
   createTransaction: (input: CreateTransactionInput) => Promise<Result<TransactionResult>>;
 }
 
+const AI_SHARE_FORMS = ["share"] as const;
+
 type Dialog = null | "split" | "paid_for_others" | "refund" | "reimburse";
 
 const describe = (t: TransactionRowVM) => t.merchant ?? t.note ?? "Giao dịch";
@@ -78,6 +81,10 @@ export function TransactionSharing({
     setFormKey((k) => k + 1);
     setDialog(d);
   };
+  // UX #14: `/nguoi?giao-dich=<id>&ai=1&form=share&kind=split|paid_for_others` → mở đúng hộp thoại.
+  useAiPrefill(AI_SHARE_FORMS, (p) => {
+    if (isExpense) open(p.kind === "paid_for_others" ? "paid_for_others" : "split");
+  });
   // UI3-6: tách số còn cần nhận (dương) khỏi số cần trả lại (người đã trả dư sau hoàn tiền).
   const outstanding = share?.participants.reduce((s, p) => s + Math.max(0, p.outstanding), 0) ?? 0;
   const payBack = share?.participants.reduce((s, p) => s + Math.max(0, -p.outstanding), 0) ?? 0;

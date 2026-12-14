@@ -71,7 +71,10 @@ export function RecurringRulePanel({
   accounts,
   categories,
   createRecurringRule,
+  prefill,
 }: {
+  /** UX #14: điền sẵn từ thẻ của trợ lý (kind, name, amount, accountId, categoryId, dayOfMonth). */
+  prefill?: Record<string, string>;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   today: LocalDate;
@@ -85,13 +88,17 @@ export function RecurringRulePanel({
   const router = useRouter();
   const form = useActionForm();
   const formRef = useRef<HTMLFormElement>(null);
-  const [kind, setKind] = useState<"bill" | "salary">("bill");
-  const [name, setName] = useState("");
-  const [amount, setAmount] = useState("");
-  const [accountId, setAccountId] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [kind, setKind] = useState<"bill" | "salary">(
+    prefill?.kind === "salary" ? "salary" : "bill",
+  );
+  const [name, setName] = useState(prefill?.name ?? "");
+  const [amount, setAmount] = useState(prefill?.amount ?? "");
+  const [accountId, setAccountId] = useState(prefill?.accountId ?? "");
+  const [categoryId, setCategoryId] = useState(prefill?.categoryId ?? "");
   const [freqKind, setFreqKind] = useState<RecurrenceFrequencyData["kind"]>("monthly");
-  const [dayOfMonth, setDayOfMonth] = useState(String(Number(today.slice(8, 10))));
+  const [dayOfMonth, setDayOfMonth] = useState(
+    prefill?.dayOfMonth ?? String(Number(today.slice(8, 10))),
+  );
   const [weekday, setWeekday] = useState("1");
   const [month, setMonth] = useState(String(Number(today.slice(5, 7))));
   const [startDate, setStartDate] = useState<string>(today);

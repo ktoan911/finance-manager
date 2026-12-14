@@ -12,6 +12,7 @@ import {
 import { AddTransactionFab } from "./add-transaction-button";
 import { AppSidebar } from "./app-sidebar";
 import { MobileNav } from "./mobile-nav";
+import { useAiPrefill } from "@/hooks/use-ai-prefill";
 import { QuickAddProvider, useQuickAdd } from "./quick-add-context";
 import { SkipLink } from "./skip-link";
 
@@ -21,9 +22,20 @@ function QuickAddSheet(props: {
   categories: CategoryRef[];
   actions: TransactionActions;
 }) {
-  const { open, setOpen } = useQuickAdd();
-  return <TransactionSheet open={open} onOpenChange={setOpen} {...props} />;
+  const { open, setOpen, prefill, openQuickAdd } = useQuickAdd();
+  // UX #14: thẻ "Mở form điền sẵn" của trợ lý → mở ngăn thêm giao dịch/chuyển tiền đã điền sẵn.
+  useAiPrefill(AI_QUICK_ADD_FORMS, (p) =>
+    openQuickAdd({
+      ...p,
+      ...(p.form === "transfer"
+        ? { type: "transfer", accountId: p.fromAccountId ?? p.accountId }
+        : {}),
+    }),
+  );
+  return <TransactionSheet open={open} onOpenChange={setOpen} prefill={prefill} {...props} />;
 }
+
+const AI_QUICK_ADD_FORMS = ["transaction", "transfer"] as const;
 
 /**
  * Vỏ ứng dụng: sidebar desktop, thanh dưới + nút "Thêm giao dịch" trên mobile, ngăn nhập nhanh.

@@ -32,12 +32,22 @@ import {
 } from "./budget-panels";
 import { BudgetTable, type BudgetRowAction } from "./budget-table";
 import { ClosedSnapshotPanel } from "./closed-snapshot";
+import { prefillInt, useAiPrefill } from "@/hooks/use-ai-prefill";
+
+const AI_BUDGET_FORMS = ["budget"] as const;
+const positive = (v: string | undefined) => {
+  const n = prefillInt(v);
+  return n !== undefined && n > 0 ? String(n) : undefined;
+};
+
+/** UX #14: số tiền / lý do điền sẵn từ thẻ "Mở form điền sẵn" của trợ lý. */
+type AiFill = { amount?: string; reason?: string };
 
 type OpenDialog =
-  | { kind: "transfer"; from?: string | null; to?: string | null }
-  | { kind: "advance"; categoryId: string | null }
+  | ({ kind: "transfer"; from?: string | null; to?: string | null } & AiFill)
+  | ({ kind: "advance"; categoryId: string | null } & AiFill)
   | { kind: "base"; categoryId: string }
-  | { kind: "adjust"; categoryId?: string | null; flagIds?: string[] }
+  | ({ kind: "adjust"; categoryId?: string | null; flagIds?: string[] } & AiFill)
   | { kind: "history" }
   | { kind: "close" }
   | null;
@@ -81,6 +91,26 @@ export function BudgetView({
     setDialog(d);
   };
   const close = (o: boolean) => !o && setDialog(null);
+
+  // UX #14: `?ai=1&form=budget&dialog=transfer|advance|adjust|base|close|history&…` từ trợ lý.
+  useAiPrefill(AI_BUDGET_FORMS, (p) => {
+    const fill = { amount: p.amount, reason: p.reason };
+    const nullable = (v: string | undefined) => (v === undefined || v === "" ? null : v);
+    if (p.dialog === "transfer")
+      open({
+        kind: "transfer",
+        from: nullable(p.fromCategoryId),
+        to: nullable(p.toCategoryId),
+        ...fill,
+      });
+    else if (p.dialog === "advance")
+      open({ kind: "advance", categoryId: nullable(p.categoryId), ...fill });
+    else if (p.dialog === "adjust")
+      open({ kind: "adjust", categoryId: nullable(p.categoryId), ...fill });
+    else if (p.dialog === "base" && p.categoryId) open({ kind: "base", categoryId: p.categoryId });
+    else if (p.dialog === "close") open({ kind: "close" });
+    else if (p.dialog === "history") open({ kind: "history" });
+  });
 
   const onRowAction = (action: BudgetRowAction, categoryId: string | null) => {
     if (action === "base" && categoryId) open({ kind: "base", categoryId });
@@ -270,6 +300,8 @@ export function BudgetView({
           onOpenChange={close}
           initialFrom={dialog.from}
           initialTo={dialog.to}
+          initialAmount={positive(dialog.amount)}
+          initialReason={dialog.reason}
         />
       ) : null}
       {dialog?.kind === "advance" ? (
@@ -279,6 +311,8 @@ export function BudgetView({
           open
           onOpenChange={close}
           initialCategoryId={dialog.categoryId}
+          initialAmount={positive(dialog.amount)}
+          initialReason={dialog.reason}
         />
       ) : null}
       {dialog?.kind === "base" ? (
@@ -298,6 +332,8 @@ export function BudgetView({
           onOpenChange={close}
           categoryId={dialog.categoryId}
           resolvesReviewFlagIds={dialog.flagIds}
+          initialDelta={prefillInt(dialog.amount)}
+          initialReason={dialog.reason}
         />
       ) : null}
       {dialog?.kind === "history" ? (

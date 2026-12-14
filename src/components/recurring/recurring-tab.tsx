@@ -49,7 +49,10 @@ export function RecurringTab({
   createOpen,
   onCreateOpenChange,
   initialOccurrenceKey = null,
+  createPrefill,
 }: {
+  /** UX #14: điền sẵn form tạo lịch từ thẻ của trợ lý. */
+  createPrefill?: Record<string, string>;
   initialOccurrenceKey?: string | null;
   vm: RecurringListVM;
   range: DateRange;
@@ -453,6 +456,7 @@ export function RecurringTab({
           accounts={accounts}
           categories={categories}
           createRecurringRule={actions.createRecurringRule}
+          prefill={createPrefill}
         />
       ) : null}
       {detail ? (

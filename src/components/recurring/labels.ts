@@ -53,8 +53,7 @@ export function occurrenceStatus(
     if (o.overdue) out.push({ text: `Quá hạn từ ${fmtDate(o.date, today)}`, tone: "warn" });
     if (rule.direction === "in" && !o.confirmed)
       out.push({ text: "Thu chưa xác nhận", tone: "neutral" });
-    if (o.plannedItemId === null)
-      out.push({ text: "Chưa ghi thành kế hoạch", tone: "neutral" });
+    if (o.plannedItemId === null) out.push({ text: "Chưa ghi thành kế hoạch", tone: "neutral" });
   }
   if (o.clamped) out.push({ text: `Dịch về ${fmtDate(o.date, today)}`, tone: "neutral" });
   return out;

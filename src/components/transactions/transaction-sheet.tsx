@@ -14,7 +14,11 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { transactionsHref } from "@/lib/ui/drilldown";
-import { TransactionForm, type TransactionActions } from "./transaction-form";
+import {
+  type TransactionPrefill,
+  TransactionForm,
+  type TransactionActions,
+} from "./transaction-form";
 
 /**
  * Ngăn thêm/sửa giao dịch: bên phải 480–560 px trên desktop, toàn màn hình trên mobile.
@@ -29,7 +33,10 @@ export function TransactionSheet({
   categories,
   actions,
   currentRange,
+  prefill,
 }: {
+  /** UX #14: điền sẵn từ thẻ "Mở form điền sẵn" của trợ lý. */
+  prefill?: TransactionPrefill;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initial?: TransactionRowVM;
@@ -114,6 +121,7 @@ export function TransactionSheet({
               <TransactionForm
                 key={formKey}
                 initial={initial}
+                prefill={prefill}
                 today={today}
                 accounts={accounts}
                 categories={categories}
