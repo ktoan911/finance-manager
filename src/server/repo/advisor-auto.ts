@@ -20,6 +20,7 @@ import {
   carryoverFromComputation,
   carryoverKey,
   loadAdvisorData,
+  pastHalf,
   planHashOf,
   planOf,
   previewApply,
@@ -73,6 +74,9 @@ export async function runAutoAllocate(
   if (!opts.force) {
     if (planRow?.autoAppliedAt) return null;
     if (status === "unanswered" && today < autoApplyOn(current.shape.start)) return null;
+    // #11: kỳ đã qua quá nửa mà chưa từng tự phân bổ (mở app muộn) ⇒ không đổi hạn mức kỳ gần
+    // hết; kỳ kế tự phân bổ ở đầu kỳ. Người dùng trả lời câu hỏi (`force`) thì vẫn áp dụng.
+    if (pastHalf(current, today)) return null;
   }
   if (status === "unanswered") {
     // Quá 3 ngày chưa trả lời: coi như không có khoản đặc biệt.

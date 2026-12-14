@@ -174,7 +174,7 @@ async function loadAggregates(ex: Executor, range: DateRange) {
 }
 
 /** Kỳ đã qua quá nửa (tính cả hôm nay). */
-function pastHalf(p: ResolvedPeriod, today: LocalDate): boolean {
+export function pastHalf(p: ResolvedPeriod, today: LocalDate): boolean {
   if (today < p.shape.start || today >= p.shape.endExclusive) return false;
   const total = diffDays(p.shape.start, p.shape.endExclusive);
   const elapsed = diffDays(p.shape.start, today) + 1;

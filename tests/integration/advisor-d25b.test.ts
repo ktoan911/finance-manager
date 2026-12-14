@@ -218,7 +218,14 @@ describe("D25b P0: áp dụng phương án", () => {
 });
 
 describe("D25b §3 kế hoạch tháng + §4 tự phân bổ, hoàn tác", () => {
+  it("đã qua quá nửa kỳ mà chưa từng tự phân bổ ⇒ không tự đổi hạn mức kỳ gần hết", async () => {
+    const res = await ensureMonthlyReview();
+    expect(res.ok && res.data.autoActions).toEqual([]);
+    expect((await getPeriodPlan()).shouldAsk).toBe(true);
+  });
+
   it("mặc định BẬT; quá 3 ngày chưa trả lời ⇒ tự phân bổ một lần; hoàn tác một chạm", async () => {
+    setToday("2026-11-30"); // ngày thứ 6 của kỳ 25/11–24/12
     expect((await getAdvisorSettings()).autoEnabled).toBe(true);
     expect((await getPeriodPlan()).shouldAsk).toBe(true);
     const before = await budget();
