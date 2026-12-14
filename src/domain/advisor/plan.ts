@@ -148,6 +148,21 @@ export interface PlanInput {
    * `achievedSavings`/tổng thu nhập; không bao giờ thành hạn mức tiêu.
    */
   carryoverSavings?: Yen;
+  /**
+   * D25b: trả nợ đến hạn trong kỳ đích (D27). 50/30/20: tính trước trong xô 20 %, vượt thì lấy tiếp
+   * từ sở thích (không bao giờ từ nhu cầu). Biến thể khác: trừ khỏi thu nhập như khoản cam kết.
+   */
+  debtRepayments?: readonly PlanDebtInput[];
+}
+
+export interface PlanDebtInput {
+  id: string;
+  loanId: string;
+  label: string;
+  counterpartyName: string;
+  date: LocalDate;
+  amount: Yen;
+  overdue: boolean;
 }
 
 export interface PlanCategoryLine {
@@ -238,7 +253,17 @@ export interface AllocationPlan {
   /** Σ khoản đặc biệt không gắn danh mục (hạn mức của danh mục "Khoản đặc biệt tháng này"). */
   uncategorizedSpecial: Yen;
   /** Tỷ lệ trên thu nhập (%, 1 chữ số); null khi thu nhập = 0. */
-  ratios: { needsPct: number; wantsPct: number; savingsPct: number; carryoverPct: number } | null;
+  ratios: {
+    needsPct: number;
+    wantsPct: number;
+    /** 50/30/20: tiết kiệm + trả nợ; biến thể khác: chỉ tiết kiệm. */
+    savingsPct: number;
+    carryoverPct: number;
+    debtPct: number;
+  } | null;
+  /** Trả nợ đến hạn trong kỳ đích (gồm trong `totalAllocated` và xô `savings` của `buckets`). */
+  debtRepayments: PlanDebtInput[];
+  debtTotal: Yen;
   /** Tiền thừa kỳ trước (đứng ngoài 20 %). */
   carryoverSavings: Yen;
 }
@@ -335,6 +360,12 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
   const rule = VARIANT_RULES[variant];
   const income = Math.max(0, input.income);
   const other = Math.max(0, input.otherCommitments);
+  const debts = [...(input.debtRepayments ?? [])]
+    .filter((d) => d.amount > 0)
+    .sort((a, b) => cmpStr(a.date, b.date) || cmpStr(a.id, b.id));
+  const debt = debts.reduce((acc, d) => acc + d.amount, 0);
+  /** Dòng ra cố định trước khi chia: khoản cam kết khác + trả nợ. */
+  const otherAll = other + debt;
   const notes: string[] = [];
   const money = (n: number) => formatMoney(yen(n), currency);
 
@@ -454,7 +485,9 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
         )
       : 0;
 
-  const desired = desiredSavingsFor(input, goalNeeds, emergencyWanted, step);
+  // 50/30/20: trả nợ nằm trong xô 20 %, phần còn lại của xô mới cho quỹ/dự phòng/tiết kiệm.
+  const bucket20 = desiredSavingsFor(input, goalNeeds, emergencyWanted, step);
+  const desired = variant === "rule_50_30_20" ? Math.max(0, bucket20 - debt) : bucket20;
 
   // 2a. Khoản đặc biệt (§3): không cắt, không làm tròn; chiếm chỗ của sở thích trước.
   const knownCats = new Set(rows.map((r) => r.c.id));
@@ -472,9 +505,9 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
   const baselineTotal = rows.reduce((a, r) => a + r.baseline, 0);
   const floorTotal = rows.reduce((a, r) => a + r.floor, 0);
   const relaxedFloorTotal = rows.reduce((a, r) => a + r.relaxedFloor, 0);
-  const maxFeasibleSavings = Math.max(0, income - other - relaxedFloorTotal - specialTotal);
+  const maxFeasibleSavings = Math.max(0, income - otherAll - relaxedFloorTotal - specialTotal);
   if (income > 0) {
-    let need = baselineTotal + specialTotal - Math.max(0, income - other - desired);
+    let need = baselineTotal + specialTotal - Math.max(0, income - otherAll - desired);
     if (need > 0) {
       for (const bucket of isRule
         ? (["flexible"] as const)
@@ -515,7 +548,7 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
     {
       // Vẫn thiếu: chỉ cắt dưới sàn khi thu nhập không đủ cả mức sàn (giữ tổng ≤ thu nhập).
       const overSpend =
-        baselineTotal + specialTotal - rows.reduce((a, r) => a + r.cut, 0) - (income - other);
+        baselineTotal + specialTotal - rows.reduce((a, r) => a + r.cut, 0) - (income - otherAll);
       if (overSpend > 0) {
         let rest = overSpend;
         for (const bucket of ["flexible", "essential", "fixed"] as const) {
@@ -536,7 +569,7 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
           rest -= take;
         }
         notes.push(
-          `Thu nhập dự kiến ${money(income)} không đủ cho mức chi tối thiểu ${money(floorTotal + other)}: phải cắt dưới mức sàn.`,
+          `Thu nhập dự kiến ${money(income)} không đủ cho mức chi tối thiểu ${money(floorTotal + otherAll)}: phải cắt dưới mức sàn.`,
         );
       }
     }
@@ -557,7 +590,7 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
     proposed[x.i] = rounded[k]!;
   });
   const specialFunded = specials.reduce((a, x) => a + x.funded, 0);
-  let spare = income - other - proposed.reduce((a, b) => a + b, 0) - specialFunded;
+  let spare = income - otherAll - proposed.reduce((a, b) => a + b, 0) - specialFunded;
   // 4a. #27: chênh với hạn mức hiện tại nhỏ hơn một bước ⇒ giữ nguyên hạn mức hiện tại.
   const unchanged = rows.map(() => false);
   if (income > 0) {
@@ -592,7 +625,7 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
   const limitsTotal = proposed.reduce((a, b) => a + b, 0) + specialFunded;
 
   // 5. Tiết kiệm đạt được và chia cho quỹ → dự phòng → tự do.
-  const room = Math.max(0, income - other - limitsTotal);
+  const room = Math.max(0, income - otherAll - limitsTotal);
   let achieved = Math.min(desired, room);
   if (income > 0 && rule.surplusTo === "savings") achieved = room;
   let rest = achieved;
@@ -619,7 +652,7 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
   rest -= emergencyGive;
   const goalsTotal = goalLines.reduce((a, l) => a + l.proposed, 0);
   const savings = achieved - goalsTotal;
-  const totalAllocated = limitsTotal + goalsTotal + savings + other;
+  const totalAllocated = limitsTotal + goalsTotal + savings + otherAll;
   const leftover = income - totalAllocated;
 
   const specialByCat = new Map<string, number>();
@@ -714,7 +747,7 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
   const needsTotal = categories
     .filter((l) => l.bucket !== "flexible")
     .reduce((a, l) => a + l.proposed - l.special, 0);
-  let wantsRoomForSpecial = Math.max(0, income - other - needsTotal - desired);
+  let wantsRoomForSpecial = Math.max(0, income - otherAll - needsTotal - desired);
   const specialLines: PlanSpecialLine[] = specials.map((x) => {
     const fromWants = Math.min(x.funded, wantsRoomForSpecial);
     wantsRoomForSpecial -= fromWants;
@@ -739,8 +772,10 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
       ? {
           needsPct: Math.round((needsTotal * 1000) / income) / 10,
           wantsPct: Math.round((wantsTotal * 1000) / income) / 10,
-          savingsPct: Math.round((achieved * 1000) / income) / 10,
+          savingsPct:
+            Math.round(((achieved + (isRule ? debt : 0)) * 1000) / income) / 10,
           carryoverPct: Math.round((carryover * 1000) / income) / 10,
+          debtPct: Math.round((debt * 1000) / income) / 10,
         }
       : null;
   if (ratios && specialFromSavings > 0) {
@@ -754,9 +789,20 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
   if (ratios && isRule) {
     const pct = (n: number) => `${String(n).replace(".", ",")} %`;
     notes.unshift(
-      `Nhu cầu ${pct(ratios.needsPct)} · sở thích ${pct(ratios.wantsPct)} · tiết kiệm ${pct(ratios.savingsPct)} thu nhập.` +
+      `Nhu cầu ${pct(ratios.needsPct)} · sở thích ${pct(ratios.wantsPct)} · ${debt > 0 ? "tiết kiệm/trả nợ" : "tiết kiệm"} ${pct(ratios.savingsPct)} thu nhập.` +
         (ratios.needsPct > 50 ? " Nhu cầu vượt 50 %: phần vượt lấy từ xô sở thích." : ""),
     );
+    if (debt > 0) {
+      notes.splice(
+        1,
+        0,
+        debt > bucket20
+          ? `Trả nợ đến hạn ${money(debt)} vượt xô 20 % (${money(bucket20)}): phần vượt ${money(debt - bucket20)} lấy từ xô sở thích, không lấy từ nhu cầu.`
+          : `Trả nợ đến hạn ${money(debt)} tính trước trong xô 20 %; còn ${money(bucket20 - debt)} cho quỹ và tiết kiệm.`,
+      );
+    }
+  } else if (ratios && debt > 0) {
+    notes.push(`Trả nợ đến hạn ${money(debt)} được trừ khỏi thu nhập trước khi chia.`);
   }
   if (carryover > 0) {
     notes.push(
@@ -795,7 +841,7 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
       { bucket: "fixed", amount: sumBucket("fixed") },
       { bucket: "essential", amount: sumBucket("essential") },
       { bucket: "flexible", amount: sumBucket("flexible") },
-      { bucket: "savings", amount: yen(savings) },
+      { bucket: "savings", amount: yen(savings + debt) },
       { bucket: "goals", amount: yen(goalsTotal) },
     ],
     notes,
@@ -804,6 +850,8 @@ export function buildAllocationPlan(input: PlanInput): AllocationPlan {
     uncategorizedSpecial: yen(uncategorizedSpecial),
     ratios,
     carryoverSavings: yen(carryover),
+    debtRepayments: debts,
+    debtTotal: yen(debt),
   };
 }
 

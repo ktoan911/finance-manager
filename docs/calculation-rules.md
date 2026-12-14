@@ -262,6 +262,8 @@ Mã nguồn: `src/domain/advisor/` (thuần), `src/server/repo/advisor.ts` (gom 
 - **Nhu cầu** = cố định + thiết yếu theo 9.3 bước 1–2a (trung vị, giới hạn D25a, số đã chi). Không bao giờ bị cắt (trừ khi thu nhập không đủ cả nhu cầu: cắt dưới sàn như 9.3 bước 6, có ghi chú).
 - **Sở thích** = linh hoạt + khoản đặc biệt. Thiếu thì chỉ cắt linh hoạt (sàn 0, sau đó tối thiểu một bước nếu có chi thật). Nhu cầu > 50 % ⇒ phần vượt lấy từ sở thích (nhu cầu + sở thích ≤ 80 %), ghi chú "Nhu cầu vượt 50 %…". Nhu cầu + sở thích < 80 % ⇒ phần dư vào tiết kiệm (không có "phần dư" riêng).
 - `ratios` = nhu cầu / sở thích / tiết kiệm đạt được trên thu nhập (%, 1 chữ số), `carryoverPct` = tiền thừa kỳ trước / thu nhập.
+- **Trả nợ** (D27): `debt` = Σ lần trả nợ đến hạn trong kỳ đích (gồm quá hạn chưa trả nếu kỳ đã bắt đầu). Xô 20 % = ⌈20 % thu nhập⌉; tiết kiệm mong muốn = max(0, xô 20 % − debt). Phần cắt cần = Σ điểm khởi đầu + khoản đặc biệt + debt + tiết kiệm mong muốn − thu nhập, chỉ cắt sở thích ⇒ debt > 20 % thì phần vượt lấy từ sở thích. `ratios.savingsPct` = (tiết kiệm đạt được + debt) / thu nhập, `ratios.debtPct` = debt / thu nhập. Biến thể khác: debt cộng vào khoản cam kết trước khi chia. Tổng: Σ hạn mức + khoản đặc biệt không danh mục + Σ nạp quỹ + tiết kiệm + khoản cam kết + debt = `totalAllocated` ≤ thu nhập.
+- **Kỳ đích mặc định** (`defaultTargetPeriod`): kỳ chứa hôm nay, hoặc kỳ kế khi đã qua quá nửa; dùng chung cho phương án, kế hoạch tháng và thẻ gợi ý.
 
 ### 9.5 D25b: kỳ đang chạy và thay đổi vụn
 

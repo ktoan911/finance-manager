@@ -56,6 +56,7 @@ import {
 } from "@/server/repo/advisor-store";
 import type { Executor } from "@/server/repo/executor";
 import {
+  defaultTargetPeriod,
   assessmentOf,
   claimRegenerate,
   computeReview,
@@ -104,10 +105,12 @@ export async function ensureMonthlyReview(): Promise<Result<EnsureMonthlyReviewR
     const autoActions = await runAutomationVMs(db, today);
     const core = await loadCore(db, today);
     const current = resolvePeriod(core, today);
+    // Kế hoạch tháng gắn với kỳ đích của phương án (kỳ kế khi kỳ hiện tại đã qua quá nửa).
+    const planTarget = defaultTargetPeriod(core, today);
     const periodPlan = periodPlanVM(
       core,
-      current.shape,
-      await loadPeriodPlan(db, current.shape.start),
+      planTarget.shape,
+      await loadPeriodPlan(db, planTarget.shape.start),
       today,
     );
     const extra = { autoActions, periodPlan };
@@ -328,7 +331,8 @@ export async function savePeriodPlan(
     const ids = await withMoneyWriteTransaction(db, d, async (tx) => {
       const core = await loadCore(tx, today);
       const current = resolvePeriod(core, today);
-      const start = d.periodStart ?? current.shape.start;
+      const planTarget = defaultTargetPeriod(core, today);
+      const start = d.periodStart ?? planTarget.shape.start;
       const period = resolvePeriod(core, start);
       if (period.shape.start !== start)
         throw new DomainError("VALIDATION", "Ngày không phải ngày bắt đầu kỳ", {
@@ -361,8 +365,10 @@ export async function savePeriodPlan(
           categoryId: x.categoryId ?? null,
         })),
       );
-      if (start !== current.shape.start) return { start, ids: [] as string[] };
-      const id = await runAutoAllocate(tx, today, { force: true });
+      // Tự áp dụng cho kỳ hiện tại hoặc kỳ đích mặc định; kỳ khác chỉ lưu.
+      if (start !== current.shape.start && start !== planTarget.shape.start)
+        return { start, ids: [] as string[] };
+      const id = await runAutoAllocate(tx, today, { force: true, targetStart: start });
       return { start, ids: id ? [id] : [] };
     });
     const data = await loadAdvisorData(db, today, { targetStart: ids.start });

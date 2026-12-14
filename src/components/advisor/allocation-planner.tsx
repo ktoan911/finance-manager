@@ -28,6 +28,7 @@ import {
   ratioRows,
   savingsBreakdown,
 } from "@/lib/advisor/plan-ui";
+import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 import type { AdvisorActions } from "./types";
 
@@ -477,6 +478,54 @@ function RatioBars({ plan }: { plan: AllocationPlanVM }) {
   );
 }
 
+/**
+ * D25b: khoản trả nợ đến hạn trong kỳ đích (module Vay & nợ). Với 50/30/20 được tính trước trong
+ * xô 20 %; quá hạn có nhãn. Chỉ hiển thị: trả nợ là giao dịch thật, áp dụng phương án không ghi.
+ */
+function DebtRepayments({ plan }: { plan: AllocationPlanVM }) {
+  const money = useMoney();
+  const items = plan.debtRepayments ?? [];
+  if (items.length === 0) return null;
+  const isRule = plan.variant === "rule_50_30_20";
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="plan-debts">
+      <p className="num flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+        <span className="font-semibold">Trả nợ đến hạn kỳ này</span>
+        <span>
+          <span className="font-semibold">{money.format(plan.debtTotal ?? 0)}</span>
+          {plan.ratios?.debtPct ? (
+            <span className="text-muted-foreground"> · {pct(plan.ratios.debtPct)} thu nhập</span>
+          ) : null}
+        </span>
+      </p>
+      <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-sm">
+        {items.map((d) => (
+          <li key={d.id} className="flex flex-col gap-0.5 px-3 py-2">
+            <span className="num flex justify-between gap-3">
+              <span className="min-w-0 font-medium break-words">{d.label}</span>
+              <span className="shrink-0 font-semibold">{money.format(d.amount)}</span>
+            </span>
+            <span className="num flex flex-wrap items-center gap-x-1.5 type-caption text-muted-foreground">
+              {d.counterpartyName} · hạn {fmtDate(d.date, plan.targetPeriod.start)}
+              {d.overdue ? (
+                <span className="rounded-full border border-warning/40 bg-warning-surface px-1.5 font-medium text-warning">
+                  Quá hạn
+                </span>
+              ) : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="type-caption text-pretty text-muted-foreground">
+        {isRule
+          ? "Tính trước trong phần 20 % tiết kiệm/trả nợ; vượt 20 % thì lấy tiếp từ sở thích, không lấy từ nhu cầu."
+          : "Đã trừ khỏi thu nhập trước khi chia hạn mức."}{" "}
+        Trả nợ ghi ở trang Vay & nợ.
+      </p>
+    </div>
+  );
+}
+
 /** D25b §3: khoản đặc biệt của kỳ và nguồn lấy (sở thích trước, rồi tiết kiệm; không lấy nhu cầu). */
 function SpecialItems({ plan }: { plan: AllocationPlanVM }) {
   const money = useMoney();
@@ -529,6 +578,7 @@ export function PlanView({
       <SavingsSummary plan={plan} />
       <RatioBars plan={plan} />
       <SpecialItems plan={plan} />
+      <DebtRepayments plan={plan} />
 
       {plan.dataStatus === "insufficient_data" && !hideDataNote ? (
         <Notice tone="info" title="Chưa đủ dữ liệu">

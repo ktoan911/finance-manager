@@ -154,9 +154,11 @@ export function PeriodPlanCard({
         <CalendarCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
         <div className="min-w-0 flex-1">
           <h2 id={`${id}-h`} className="type-block font-[650]">
-            Kế hoạch tháng này
+            {plan.isNextPeriod ? "Kế hoạch kỳ tới" : "Kế hoạch tháng này"}
           </h2>
-          <p className="num type-caption text-muted-foreground">Kỳ {plan.period.label}</p>
+          <p className="num type-caption text-muted-foreground" data-testid="period-plan-range">
+            {plan.isNextPeriod ? "Kỳ tới" : "Kỳ"} {plan.period.label}
+          </p>
         </div>
         {!editing ? (
           <Button

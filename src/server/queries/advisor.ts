@@ -18,6 +18,7 @@ import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import {
+  defaultTargetPeriod,
   assessmentOf,
   assessmentVM,
   findReview,
@@ -62,9 +63,8 @@ export async function getAdvisorHint(): Promise<AdvisorHintVM> {
   await requireOwner();
   const db = await getDb();
   const today = getToday();
-  const core = await loadCore(db, today);
-  const current = resolvePeriod(core, today);
-  const data = await loadAdvisorData(db, today, { targetStart: current.shape.start });
+  // Kỳ đích mặc định (cùng kỳ với getPeriodPlan / planAllocation không chỉ định kỳ).
+  const data = await loadAdvisorData(db, today);
   const assessment = assessmentOf(data);
   if (!assessment && data.targetIncome.amount <= 0) return { plan: null, applied: null };
   const variant = data.lastApplication?.variant ?? ADVISOR_DEFAULT_VARIANT;
@@ -85,8 +85,9 @@ export async function getPeriodPlan(
   const db = await getDb();
   const today = getToday();
   const core = await loadCore(db, today);
-  const anchor = isLocalDate(params.periodStart) ? params.periodStart : today;
-  const period = resolvePeriod(core, anchor);
+  const period = isLocalDate(params.periodStart)
+    ? resolvePeriod(core, params.periodStart)
+    : defaultTargetPeriod(core, today);
   return periodPlanVM(core, period.shape, await loadPeriodPlan(db, period.shape.start), today);
 }
 

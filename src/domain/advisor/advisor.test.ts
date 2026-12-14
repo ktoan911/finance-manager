@@ -584,9 +584,9 @@ describe("D25b: #11 số đã chi, #27 thay đổi vụn, 50/30/20, khoản đ�
   const sumOk = (p: ReturnType<typeof buildAllocationPlan>) => {
     const limits = p.categories.reduce((a, c) => a + c.proposed, 0);
     const goals = p.goals.reduce((a, g) => a + g.proposed, 0);
-    expect(limits + p.uncategorizedSpecial + goals + p.savings + p.otherCommitments).toBe(
-      p.totalAllocated,
-    );
+    expect(
+      limits + p.uncategorizedSpecial + goals + p.savings + p.otherCommitments + p.debtTotal,
+    ).toBe(p.totalAllocated);
     expect(p.totalAllocated + p.leftover).toBe(p.income);
     expect(p.leftover).toBeGreaterThanOrEqual(0);
   };
@@ -689,6 +689,46 @@ describe("D25b: #11 số đã chi, #27 thay đổi vụn, 50/30/20, khoản đ�
     expect(fromSavings).toBeGreaterThan(0);
     expect(big.notes.join(" ")).toContain("từ tiết kiệm");
     sumOk(big);
+  });
+
+  const debt = (amount: number, overdue = false) => ({
+    id: `debt:l1:2026-12-10`,
+    loanId: "l1",
+    label: "Vay bạn A",
+    counterpartyName: "Bạn A",
+    date: "2026-12-10" as LocalDate,
+    amount: Y(amount),
+    overdue,
+  });
+
+  it("trả nợ: tính trước trong xô 20 %, phần còn lại cho tiết kiệm", () => {
+    const p = buildAllocationPlan(input({ debtRepayments: [debt(30_000)] }));
+    expect(p.debtTotal).toBe(30_000);
+    expect(p.desiredSavings).toBe(30_000); // 60.000 − 30.000
+    expect(line(p, "eat").proposed).toBe(33_000);
+    expect(p.achievedSavings).toBe(300_000 - 133_000 - 33_000 - 30_000);
+    expect(p.buckets.find((b) => b.bucket === "savings")!.amount).toBe(p.savings + 30_000);
+    expect(p.ratios!.debtPct).toBe(10);
+    expect(p.notes.join(" ")).toContain("tính trước trong xô 20 %");
+    sumOk(p);
+  });
+
+  it("trả nợ vượt 20 %: lấy tiếp từ sở thích, không từ nhu cầu", () => {
+    const p = buildAllocationPlan(input({ debtRepayments: [debt(150_000, true)] }));
+    for (const id of ["rent", "food", "train"])
+      expect(line(p, id).proposed).toBe(line(buildAllocationPlan(input()), id).proposed);
+    expect(line(p, "eat").proposed).toBe(300_000 - 133_000 - 150_000);
+    expect(p.achievedSavings).toBe(0);
+    expect(p.debtRepayments[0]!.overdue).toBe(true);
+    expect(p.notes.join(" ")).toContain("vượt xô 20 %");
+    sumOk(p);
+  });
+
+  it("biến thể khác: trả nợ trừ khỏi thu nhập như khoản cam kết", () => {
+    const p = buildAllocationPlan(input({ variant: "balanced", debtRepayments: [debt(20_000)] }));
+    expect(p.totalAllocated).toBeLessThanOrEqual(300_000);
+    expect(p.notes.join(" ")).toContain("trừ khỏi thu nhập");
+    sumOk(p);
   });
 
   it("các biến thể cũ vẫn chạy, tổng khớp với khoản đặc biệt", () => {

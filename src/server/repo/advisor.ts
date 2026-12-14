@@ -60,6 +60,8 @@ import {
   type PeriodPlanState,
 } from "./advisor-store";
 import { loadIncomeBasis } from "./budget-methods";
+import { loadLoanRepaymentsDue } from "./loans";
+import type { LoanDueVM } from "@/contracts/loans";
 import type { Executor } from "./executor";
 import { loadGoalSpendings } from "./goals";
 import { sumEffectsBefore } from "./transactions";
@@ -111,6 +113,8 @@ export interface AdvisorData {
   periodPlan: PeriodPlanState;
   /** D25b: tiền thừa kỳ trước (đứng ngoài 20 %). */
   carryover: { amount: Yen; projected: boolean };
+  /** D25b: trả nợ đến hạn trong kỳ đích (D27, gồm quá hạn chưa trả khi kỳ đích đã bắt đầu). */
+  debts: LoanDueVM[];
   /** D25b (#1): Chưa phân bổ còn lại của kỳ đích (≥ 0; kỳ chưa tạo = 0). */
   unassignedAvailable: Yen;
   /** D25b (#2): số tư vấn muốn nạp / đã nạp cho từng quỹ ở kỳ đích. */
@@ -171,6 +175,16 @@ async function loadAggregates(ex: Executor, range: DateRange) {
       .groupBy(t.date),
   ]);
   return { spend, income };
+}
+
+/**
+ * Kỳ đích mặc định của phương án (#11, D25b): kỳ chứa hôm nay, hoặc kỳ kế khi kỳ đó đã qua quá
+ * nửa. Dùng chung cho `planAllocation` không chỉ định kỳ, kế hoạch tháng và thẻ gợi ý, để khoản
+ * đặc biệt người dùng nhập luôn nằm trong bảng phân bổ đang xem.
+ */
+export function defaultTargetPeriod(core: CoreData, today: LocalDate): ResolvedPeriod {
+  const current = resolvePeriod(core, today);
+  return pastHalf(current, today) ? resolveNextPeriod(core, current) : current;
 }
 
 /** Kỳ đã qua quá nửa (tính cả hôm nay). */
@@ -238,9 +252,7 @@ export async function loadAdvisorData(
     anchor = current;
     target = scope.targetStart
       ? exactPeriod(core, scope.targetStart, "targetPeriodStart")
-      : pastHalf(current, today)
-        ? resolveNextPeriod(core, current)
-        : current;
+      : defaultTargetPeriod(core, today);
   }
   const targetNext = resolveNextPeriod(core, target);
 
@@ -282,6 +294,7 @@ export async function loadAdvisorData(
     settings,
     goalTargets,
     lastApp,
+    loanDues,
   ] = await Promise.all([
     histRange ? loadAggregates(ex, histRange) : Promise.resolve({ spend: [], income: [] }),
     loadIncomeBasis(ex, targetRange),
@@ -307,6 +320,7 @@ export async function loadAdvisorData(
     loadAdvisorSettings(ex),
     target.row ? loadGoalTargets(ex, target.row.id) : Promise.resolve(new Map<string, Yen>()),
     target.row ? lastApplication(ex, target.row.id) : Promise.resolve(null),
+    loadLoanRepaymentsDue(ex, targetRange, today),
   ]);
 
   // Chi/thu theo kỳ lịch sử.
@@ -508,6 +522,7 @@ export async function loadAdvisorData(
     spentSoFar,
     periodPlan,
     carryover,
+    debts: loanDues.items,
     unassignedAvailable,
     goalTargets,
     advisorHeld: target.row ? advisorHeldByGoal(core, target.row.id) : new Map(),
@@ -608,6 +623,15 @@ export function planOf(
       categoryId: x.categoryId,
     })),
     carryoverSavings: data.carryover.amount,
+    debtRepayments: data.debts.map((x) => ({
+      id: `debt:${x.loanId}:${x.date}`,
+      loanId: x.loanId,
+      label: x.label,
+      counterpartyName: x.counterpartyName,
+      date: x.date,
+      amount: x.amount,
+      overdue: x.overdue,
+    })),
   });
 }
 
@@ -832,6 +856,8 @@ export function planVM(
     }),
     carryoverSavings: plan.carryoverSavings,
     carryoverProjected: data.carryover.projected,
+    debtRepayments: plan.debtRepayments,
+    debtTotal: plan.debtTotal,
     ...(preview
       ? {
           applyPreview: {
