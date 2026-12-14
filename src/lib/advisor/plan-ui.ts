@@ -136,7 +136,12 @@ export function ratioRows(plan: AllocationPlanVM): RatioRow[] {
   return [
     row("needs", "Nhu cầu thiết yếu", 50, r.needsPct),
     row("wants", "Sở thích", 30, r.wantsPct),
-    row("savings", "Tiết kiệm / trả nợ", 20, r.savingsPct),
+    row(
+      "savings",
+      r.debtPct ? `Tiết kiệm / trả nợ (trả nợ ${pct(r.debtPct)})` : "Tiết kiệm / trả nợ",
+      20,
+      r.savingsPct,
+    ),
   ];
 }
 
