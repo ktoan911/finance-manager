@@ -1105,6 +1105,71 @@ describe("D25b/D29 qua trợ lý: kế hoạch tháng, nhật ký AI, tự độ
     });
   });
 
+  it("'Tháng này mình đi đám cưới bạn, tối đa ¥30.000. Lên kế hoạch giúp mình.' → month_plan, không phải plan_item", async () => {
+    state.requests = [];
+    state.script = [
+      toolTurn(
+        call("w1", "propose_budget", {
+          action: "month_plan",
+          items: [{ name: "Đám cưới bạn", amount: 30_000 }],
+        }),
+      ),
+      textTurn("Mình đã lập thẻ kế hoạch tháng."),
+    ];
+    const res = await ask(
+      "Tháng này mình đi đám cưới bạn, tối đa ¥30.000. Lên kế hoạch giúp mình.",
+    );
+    if (!res.ok) throw new Error(res.error.message);
+    // Lời dặn và mô tả công cụ phân biệt rõ hai việc (đây là thứ model thật đọc để chọn công cụ).
+    const first = state.requests[0]!;
+    const system = String(first.messages[0]!.content);
+    expect(system).toMatch(
+      /tối đa trong tháng\/kỳ, không ngày hay tài khoản[^\n]*propose_budget month_plan/,
+    );
+    expect(system).toMatch(/có ngày cụ thể: propose_plan_item/);
+    expect(system).toContain("Có cả hai thì đề xuất cả hai");
+    const desc = (name: string) =>
+      first.tools!.find((t) => t.function.name === name)!.function.description;
+    expect(desc("propose_plan_item")).toMatch(/CÓ NGÀY cụ thể.*month_plan/);
+    expect(desc("propose_budget")).toContain("month_plan: khoản cần dùng trong tháng");
+    // Thẻ đúng: khoản đặc biệt của kế hoạch tháng (savePeriodPlan), không có ngày/tài khoản.
+    expect(res.data.proposals).toHaveLength(1);
+    const [card] = res.data.proposals;
+    expect(card).toMatchObject({ kind: "savePeriodPlan" });
+    expect(card!.details[0]).toBe("• Đám cưới bạn: tối đa ¥30.000");
+    expect(card!.input).not.toHaveProperty("accountId");
+    expect((await confirm(card!)).ok).toBe(true);
+    expect(await read({ what: "month_plan" })).toMatchObject({
+      items: [{ name: "Đám cưới bạn", max: 30_000 }],
+    });
+  });
+
+  it("nói cả hai (dự chi tối đa + khoản có ngày) → hai thẻ: month_plan và plan_item", async () => {
+    state.requests = [];
+    state.script = [
+      toolTurn(
+        call("w1", "propose_budget", {
+          action: "month_plan",
+          items: [{ name: "Đám cưới bạn", amount: 30_000 }],
+        }),
+        call("w2", "propose_plan_item", {
+          action: "create",
+          date: "2026-12-20",
+          direction: "out",
+          amount: 12_000,
+          accountId: FX.accounts.bank,
+          label: "Đóng học phí",
+        }),
+      ),
+      textTurn("…"),
+    ];
+    const res = await ask(
+      "Tháng này đi đám cưới tối đa ¥30.000, ngày 20/12 đóng học phí ¥12.000 từ ngân hàng.",
+    );
+    if (!res.ok) throw new Error(res.error.message);
+    expect(res.data.proposals.map((p) => p.kind)).toEqual(["savePeriodPlan", "createPlannedItem"]);
+  });
+
   it("nhật ký AI đã làm: đọc ai_log và hoàn tác qua đề xuất; tắt tự động qua propose_settings", async () => {
     const plan = await propose("propose_budget", {
       action: "month_plan",

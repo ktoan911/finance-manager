@@ -612,8 +612,8 @@ export const WRITE_TOOLS: WriteTool[] = [
     kind: "write",
     name: "propose_transaction",
     description:
-      "Thêm/sửa/xóa giao dịch thu, chi, hoàn tiền. Hóa đơn nhiều loại món: splits theo danh mục, " +
-      "tổng = amount. update: chỉ đưa trường cần đổi.",
+      "Thêm/sửa/xóa giao dịch thu, chi, hoàn tiền. Hóa đơn nhiều loại món: splits theo danh mục. " +
+      "update: chỉ trường cần đổi.",
     parameters: {
       type: "object",
       properties: {
@@ -668,7 +668,7 @@ export const WRITE_TOOLS: WriteTool[] = [
   {
     kind: "write",
     name: "propose_category",
-    description: "Tạo/sửa/lưu trữ danh mục. defaultLimit: hạn mức mặc định mỗi kỳ, null = bỏ.",
+    description: "Tạo/sửa/lưu trữ danh mục. defaultLimit: hạn mức mỗi kỳ, null = bỏ.",
     parameters: {
       type: "object",
       properties: {
@@ -693,7 +693,7 @@ export const WRITE_TOOLS: WriteTool[] = [
     description:
       "Ngân sách kỳ chứa anchor. set_limits: items; transfer: from→to (null = Chưa phân bổ); " +
       "apply_plan: như get_advice; adjust: amount ±; advance: ứng kỳ sau; close; reverse: id; " +
-      "month_plan: khoản đặc biệt items (amount tối đa, 0 = bỏ); undo_ai: id.",
+      "month_plan: khoản cần dùng trong tháng items (amount tối đa, 0 = bỏ); undo_ai: id.",
     parameters: {
       type: "object",
       properties: {
@@ -810,8 +810,8 @@ export const WRITE_TOOLS: WriteTool[] = [
     kind: "write",
     name: "propose_plan_item",
     description:
-      "Khoản kế hoạch dòng tiền. update/cancel: id từ get_cashflow; match: khớp id với " +
-      "transactionId.",
+      "Thu/chi dự kiến CÓ NGÀY cụ thể (dòng tiền; không ngày → month_plan). update/cancel: id " +
+      "từ get_cashflow; match: id với transactionId.",
     parameters: {
       type: "object",
       properties: {
@@ -864,8 +864,8 @@ export const WRITE_TOOLS: WriteTool[] = [
     kind: "write",
     name: "propose_settings",
     description:
-      "Đổi cài đặt (ngày lương, kiểu kỳ, dự phòng, ngày dự báo thêm); ai: AI tự phân bổ/tự bù " +
-      "(autoEnabled), danh mục giữ chuyển dư.",
+      "Đổi cài đặt (ngày lương, kiểu kỳ, dự phòng, dự báo); ai: bật/tắt AI tự phân bổ/tự bù, " +
+      "danh mục giữ chuyển dư.",
     parameters: {
       type: "object",
       properties: {

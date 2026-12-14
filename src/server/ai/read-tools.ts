@@ -618,7 +618,7 @@ export const READ_TOOLS: ReadTool[] = [
     kind: "read",
     name: "get_overview",
     description:
-      "Tổng quan: còn tiêu được đến kỳ lương, số dư, chi so kỳ trước, thu, ngân sách, sắp đến hạn.",
+      "Tổng quan: còn tiêu được đến kỳ lương, số dư, chi so kỳ trước, ngân sách, sắp đến hạn.",
     parameters: OBJ({ period: S }),
     run: runOverview,
   },
@@ -626,8 +626,8 @@ export const READ_TOOLS: ReadTool[] = [
     kind: "read",
     name: "list_transactions",
     description:
-      'Giao dịch theo bộ lọc. mode="summary": tổng theo danh mục/tài khoản + khoản lớn nhất, ' +
-      'dùng cho câu hỏi "chi bao nhiêu". id: một giao dịch.',
+      'Giao dịch theo bộ lọc. mode="summary": tổng theo danh mục/tài khoản + khoản lớn nhất. ' +
+      "id: một giao dịch.",
     parameters: OBJ({
       period: S,
       accountId: S,
@@ -667,7 +667,7 @@ export const READ_TOOLS: ReadTool[] = [
     kind: "read",
     name: "lookup",
     description:
-      'Tra cứu: accounts (số dư), goals (id="archived": đã lưu trữ), goal (id), recurring, people, ' +
+      'Tra cứu: accounts, goals (id="archived": đã lưu trữ), goal (id), recurring, people, ' +
       "settings, alerts, savings, month_plan (khoản đặc biệt), ai_log (việc AI đã làm), jars, loans.",
     parameters: OBJ({ what: { type: "string", enum: [...LOOKUP_KINDS] }, id: S }, ["what"]),
     run: runLookup,
@@ -676,8 +676,8 @@ export const READ_TOOLS: ReadTool[] = [
     kind: "read",
     name: "get_advice",
     description:
-      "Bộ tính tư vấn. review: đánh giá kỳ đã qua; plan: phân bổ thu nhập (savings: muốn tiết " +
-      "kiệm/kỳ, goalIds: quỹ ưu tiên); goal: mỗi kỳ cần bao nhiêu để có target sau periods kỳ.",
+      "Bộ tính tư vấn. review: kỳ đã qua; plan: phân bổ thu nhập (savings: muốn tiết kiệm/kỳ, " +
+      "goalIds: quỹ ưu tiên); goal: mỗi kỳ cần bao nhiêu để đạt target sau periods kỳ.",
     parameters: OBJ({
       mode: { type: "string", enum: [...ADVICE_MODES] },
       variant: { type: "string", enum: [...ADVISOR_VARIANTS] },
