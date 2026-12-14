@@ -107,6 +107,10 @@ export function narrativeFetch(base: typeof fetch = fetch): typeof fetch {
         body.max_completion_tokens = NARRATIVE_MAX_COMPLETION_TOKENS;
         body.response_format = { type: "json_object" };
         body.temperature = 0.3;
+        // Không sinh token suy nghĩ: đã đo Groq nhận "none" với qwen3.8; tránh JSON 700 token bị cắt
+        // và tiết kiệm hạn mức OTPM 1.000/phút của gói miễn phí.
+        body.reasoning_effort = "none";
+        delete body.reasoning_format;
         delete body.tools;
         delete body.tool_choice;
         delete body.parallel_tool_calls;
