@@ -8,7 +8,7 @@ import { currencyChangedError, type MoneyWriteBase, type Warning } from "@/contr
 import type { Db } from "@/db/create-client";
 import type { BudgetWarning } from "@/domain/budget";
 import { formatRangeVi, type LocalDate } from "@/domain/dates";
-import { formatYen, type Currency } from "@/domain/money";
+import { formatMoney, type Currency } from "@/domain/money";
 import { withWriteTransaction, type Executor } from "@/server/repo/executor";
 import { DEFAULT_SETTINGS, readSettings } from "@/server/repo/settings";
 
@@ -73,13 +73,14 @@ export function closedPeriodWarnings(
 export function budgetWarnings(
   warnings: readonly BudgetWarning[],
   categoryName: (id: string | null) => string,
+  currency: Currency,
 ): Warning[] {
   return warnings.map((w) => ({
     code: w.code,
     message:
       w.code === "SOURCE_PERIOD_NEGATIVE"
-        ? `Kỳ nguồn sẽ âm ở ${categoryName(w.categoryId)}: còn ${formatYen(w.remaining)}`
-        : `Danh mục nguồn ${categoryName(w.categoryId)} sẽ âm: còn ${formatYen(w.remaining)}`,
+        ? `Kỳ nguồn sẽ âm ở ${categoryName(w.categoryId)}: còn ${formatMoney(w.remaining, currency)}`
+        : `Danh mục nguồn ${categoryName(w.categoryId)} sẽ âm: còn ${formatMoney(w.remaining, currency)}`,
     details: { periodId: w.periodId, categoryId: w.categoryId, remaining: w.remaining },
   }));
 }

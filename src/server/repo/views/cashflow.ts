@@ -16,6 +16,7 @@ import {
   type AvailableUntilPayday,
   type CashflowInput,
   type CashflowItem,
+  type CurrentBalance,
   type Forecast,
 } from "@/domain/cashflow";
 import { addDays, diffDays, eachDayOfRange, type DateRange, type LocalDate } from "@/domain/dates";
@@ -40,6 +41,8 @@ export interface CashflowCore {
   horizonEndExclusive: LocalDate;
   input: CashflowInput;
   currentBalance: Yen;
+  /** Số dư từng tài khoản trong phạm vi dòng tiền, cuối ngày hôm nay (#30). */
+  accountBalances: CurrentBalance["accounts"];
   available: AvailableUntilPayday;
   forecast: Forecast;
 }
@@ -84,6 +87,7 @@ export function cashflowCore(ds: DataSet, today: LocalDate): CashflowCore {
     horizonEndExclusive: forecast.endExclusive,
     input,
     currentBalance: current.total,
+    accountBalances: current.accounts,
     available,
     forecast,
   };

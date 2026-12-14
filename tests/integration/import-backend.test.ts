@@ -176,7 +176,7 @@ describe("previewImport", () => {
     });
     expect(vm.rows[1]?.issues[0]).toMatchObject({
       line: 3,
-      message: "Dòng 3: nhập số nguyên yên.",
+      message: "Dòng 3: nhập số nguyên.",
     });
     expect(vm.rows[0]?.decision).toBeNull();
     expect(vm.counts.undecided).toBe(2);

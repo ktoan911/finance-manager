@@ -310,6 +310,7 @@ export async function loadTemplateContext(
     periodStatus: period.row ? period.row.status : "not_created",
     income,
     computation,
+    currency: ds.settings.currency,
     goals: activeGoals.map((g) => ({
       goalId: g.id,
       targetAmount: g.targetAmount === null ? null : yen(g.targetAmount),

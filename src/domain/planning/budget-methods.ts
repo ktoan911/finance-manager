@@ -19,12 +19,13 @@ import {
 } from "../dates";
 import {
   allocateByWeights,
-  formatYen,
+  formatMoney,
   splitEvenly,
   subYen,
   sumYen,
   yen,
   ZERO_YEN,
+  type Currency,
   type Yen,
 } from "../money";
 import { ensure, isIntIn, type PlanningIssue } from "./issues";
@@ -137,6 +138,13 @@ export interface PlanningBudgetState {
   otherUnassigned?: Yen;
   categories: readonly CategoryBudgetState[];
   goals: readonly GoalBudgetState[];
+  /** Đơn vị sổ (D18) để dựng thông điệp; mặc định JPY (#3/D28). Không ảnh hưởng số. */
+  currency?: Currency;
+}
+
+/** Định dạng tiền trong thông điệp theo đơn vị của `state` (#3/D28). */
+export function stateMoney(state: Pick<PlanningBudgetState, "currency">, amount: number): string {
+  return formatMoney(amount, state.currency ?? "JPY");
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +212,7 @@ export function previewZeroBased(
   if (unassigned.amount < 0) {
     issues.push({
       code: "over_allocated",
-      message: `Nguồn thiếu ${formatYen(-unassigned.amount)}. Giảm số phân bổ hoặc xem lại nguồn thu.`,
+      message: `Nguồn thiếu ${stateMoney(state, -unassigned.amount)}. Giảm số phân bổ hoặc xem lại nguồn thu.`,
     });
   } else if (config.remainderTo && unassigned.amount > 0) {
     proposals.push({
@@ -372,7 +380,7 @@ export function previewPayYourselfFirst(
     if (shortfall > 0) {
       issues.push({
         code: "insufficient_source",
-        message: `Nguồn thiếu ${formatYen(shortfall)} cho quỹ này. Có thể trích ${formatYen(allocated)}.`,
+        message: `Nguồn thiếu ${stateMoney(state, shortfall)} cho quỹ này. Có thể trích ${stateMoney(state, allocated)}.`,
         path: `goal:${f.goalId}`,
       });
     }
@@ -511,7 +519,7 @@ export function previewSinkingFunds(
       out.push({ ...base, status: "overdue", shortfall: yen(Math.max(0, need - alreadyHeld)) });
       issues.push({
         code: "goal_overdue",
-        message: `Quỹ đã quá hạn, còn thiếu ${formatYen(Math.max(0, need - alreadyHeld))}.`,
+        message: `Quỹ đã quá hạn, còn thiếu ${stateMoney(state, Math.max(0, need - alreadyHeld))}.`,
         path: `goal:${f.goalId}`,
       });
       continue;

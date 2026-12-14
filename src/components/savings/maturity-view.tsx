@@ -187,7 +187,7 @@ export function MaturityView({
     );
   }
 
-  const formatYen = moneyFor(vm.currency);
+  const fmtMoney = moneyFor(vm.currency);
   const withBooks = vm.strategies.filter((s) => s.books.length > 0);
   const strategyKey =
     (search.get("chien-luoc") as StrategyValue | null) ??
@@ -298,7 +298,7 @@ export function MaturityView({
       <div className="grid gap-3 sm:grid-cols-3">
         <KpiCard
           label="Tiền về trong tháng"
-          value={<span className="num">{formatYen(arriving)}</span>}
+          value={<span className="num">{fmtMoney(arriving)}</span>}
           caption="Không tính phần được tái tục."
           testId="kpi-arriving"
         />
@@ -309,7 +309,7 @@ export function MaturityView({
         />
         <KpiCard
           label="Còn khóa"
-          value={<span className="num">{formatYen(strategy.lockedPrincipal)}</span>}
+          value={<span className="num">{fmtMoney(strategy.lockedPrincipal)}</span>}
           caption={
             strategy.lockedPrincipal > 0
               ? `Gốc đáo hạn sau ${formatDateFullVi(vm.endDate)}`
@@ -367,29 +367,29 @@ export function MaturityView({
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Gốc</dt>
-                    <dd className="num">{formatYen(b.principal)}</dd>
+                    <dd className="num">{fmtMoney(b.principal)}</dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Lãi trước thuế · Thuế</dt>
                     <dd className="num">
-                      {formatYen(b.grossInterest)} · {formatYen(b.tax)}
+                      {fmtMoney(b.grossInterest)} · {fmtMoney(b.tax)}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Lãi ròng</dt>
-                    <dd className="num">{formatYen(b.netInterest)}</dd>
+                    <dd className="num">{fmtMoney(b.netInterest)}</dd>
                   </div>
                   <div className="-order-1 sm:order-none">
                     <dt className="text-muted-foreground">Về tài khoản</dt>
-                    <dd className="num">{formatYen(toAccount(b))}</dd>
+                    <dd className="num">{fmtMoney(toAccount(b))}</dd>
                   </div>
                   <div className="-order-1 sm:order-none">
                     <dt className="text-muted-foreground">Tiền tái tục</dt>
-                    <dd className="num">{formatYen(b.rolledOver)}</dd>
+                    <dd className="num">{fmtMoney(b.rolledOver)}</dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Tổng khi đáo hạn</dt>
-                    <dd className="num">{formatYen(b.payout)}</dd>
+                    <dd className="num">{fmtMoney(b.payout)}</dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Ngày đáo hạn kỳ tiếp theo</dt>
@@ -401,9 +401,9 @@ export function MaturityView({
                     <div className="col-span-2">
                       <dt className="text-muted-foreground">Số còn khóa · nếu rút hết ngày xem</dt>
                       <dd className="num">
-                        {formatYen(b.principal)} ·{" "}
+                        {fmtMoney(b.principal)} ·{" "}
                         {b.earlyBreakPayout !== null
-                          ? `${formatYen(b.earlyBreakPayout)}${b.earlyBreakFallback ? " (tạm dùng lãi không kỳ hạn)" : ""}`
+                          ? `${fmtMoney(b.earlyBreakPayout)}${b.earlyBreakFallback ? " (tạm dùng lãi không kỳ hạn)" : ""}`
                           : "Chưa tính được"}
                       </dd>
                     </div>

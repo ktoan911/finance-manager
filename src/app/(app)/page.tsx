@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { formatMoney } from "@/domain/money";
+import { BalanceWarnings } from "@/components/accounts/balance-warnings";
 import { AlertsBanner } from "@/components/alerts/alerts-banner";
 import { MonthlyReviewCard } from "@/components/advisor/monthly-review-card";
 import { KpiCard } from "@/components/common/kpi-card";
@@ -184,6 +185,8 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
             </div>
             <UpcomingList items={vm.upcoming.slice(0, 4)} today={today} currency={currency} />
           </section>
+
+          <BalanceWarnings warnings={vm.accountWarnings} />
 
           <AlertsBanner context="overview" />
 

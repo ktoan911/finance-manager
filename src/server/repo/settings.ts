@@ -25,6 +25,16 @@ export async function readSettings(ex: Executor): Promise<s.SettingsRow | null> 
   return (await ex.select().from(s.settings).where(eq(s.settings.id, 1)).get()) ?? null;
 }
 
+/** Đơn vị tiền của sổ (D18) để dựng câu hiển thị (#3/D28). Không ghi. */
+export async function readCurrency(ex: Executor): Promise<Currency> {
+  const row = await ex
+    .select({ currency: s.settings.currency })
+    .from(s.settings)
+    .where(eq(s.settings.id, 1))
+    .get();
+  return row?.currency ?? DEFAULT_SETTINGS.currency;
+}
+
 export const DEFAULT_SETTINGS = {
   payDay: 25,
   budgetMode: "pay_period" as BudgetMode,

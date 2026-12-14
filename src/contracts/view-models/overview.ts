@@ -1,6 +1,7 @@
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
 import type { TimeFilter } from "../time-filter";
+import type { AccountBalanceWarningVM } from "./accounts";
 import type { BudgetPeriodRefVM, BudgetLineVM } from "./budget";
 import type { BalancePointVM, ShortfallVM } from "./cashflow";
 import type {
@@ -53,6 +54,8 @@ export interface OverviewVM {
     lowestProjected: { date: LocalDate; balance: Yen };
   };
   shortfall: ShortfallVM | null;
+  /** #30: tiền mặt/ví điện tử đang âm (số dư đến hết hôm nay). */
+  accountWarnings: AccountBalanceWarningVM[];
   /** Đã chi trong khoảng lọc (tính đến hết hôm nay), so với cùng mốc của kỳ trước cùng loại. */
   spending: {
     /** Phần khoảng lọc đã trôi qua: [start, min(endExclusive, hôm nay + 1)). */

@@ -1,5 +1,6 @@
 /** View-model Tổng quan (Đợt 1). */
 import type { CategorySpendComparisonVM, OverviewVM, TimeFilter } from "@/contracts";
+import { negativeBalanceWarnings } from "@/domain/cashflow";
 import { addDays, diffDays, minDate, rangeContains, type LocalDate } from "@/domain/dates";
 import { yen } from "@/domain/money";
 import { spendingByCategory, sumMap } from "@/domain/spending";
@@ -30,6 +31,7 @@ export async function buildOverviewVM(
   });
   const filter = resolveFilter(ds, today, time);
   const core = cashflowCore(ds, today);
+  const archivedIds = new Set(ds.cashflowAccounts.filter((a) => a.archived).map((a) => a.id));
 
   // Chi tiêu: phần đã trôi qua của khoảng lọc, so với cùng số ngày đầu kỳ trước cùng loại.
   const elapsedDays = Math.max(0, diffDays(filter.elapsed.start, filter.elapsed.endExclusive));
@@ -81,6 +83,16 @@ export async function buildOverviewVM(
       lowestProjected: core.forecast.lowest,
     },
     shortfall: shortfallVM(core),
+    accountWarnings: negativeBalanceWarnings(
+      core.accountBalances.map((b) => ({
+        id: b.accountId,
+        name: b.name,
+        type: b.type,
+        balance: b.balance,
+        archived: archivedIds.has(b.accountId),
+      })),
+      ds.settings.currency,
+    ),
     spending: {
       range: rangeVM(ds, filter.elapsed, today),
       thisPeriod: compare(sumMap(spentNow), sumMap(spentPrev)),

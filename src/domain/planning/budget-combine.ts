@@ -11,7 +11,7 @@
  *
  * Vượt nguồn (`over_source`) chặn áp dụng khi chưa phân bổ sau < 0 **và** kế hoạch làm nó giảm.
  */
-import { formatYen, sumYen, yen, type Yen } from "../money";
+import { sumYen, yen, type Yen } from "../money";
 import {
   computeUnassigned,
   currentTargetAmount,
@@ -22,6 +22,7 @@ import {
   type MethodPreview,
   type PlanningBudgetState,
   type ProposalSource,
+  stateMoney,
 } from "./budget-methods";
 import { ensure, type PlanningIssue } from "./issues";
 
@@ -158,7 +159,7 @@ export function combineBudgetPreviews(
   if (unassignedAfter < 0 && unassignedAfter < unassignedBefore) {
     issues.push({
       code: "over_source",
-      message: `Nguồn thiếu ${formatYen(-unassignedAfter)}. Giảm số phân bổ hoặc xem lại nguồn thu.`,
+      message: `Nguồn thiếu ${stateMoney(state, -unassignedAfter)}. Giảm số phân bổ hoặc xem lại nguồn thu.`,
     });
   }
   if (
