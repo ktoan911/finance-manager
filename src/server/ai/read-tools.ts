@@ -21,6 +21,7 @@ import { getSavingsOverview } from "@/server/queries/savings";
 import { getSettings } from "@/server/queries/settings";
 import { getPeopleBalances } from "@/server/queries/sharing";
 import { getTransaction, listTransactions } from "@/server/queries/transactions";
+import { ADVICE_MODES, runAdvice } from "./advice";
 import { clean, rangeText, slim } from "./compact";
 import { GUIDE_TOPIC_NAMES, readGuide } from "./guide";
 import { findAccount, findCategory, findGoal, refAlias } from "./refs";
@@ -523,6 +524,24 @@ export const READ_TOOLS: ReadTool[] = [
       "people (chia tiền, ai nợ ai), settings, alerts, savings (lãi tiết kiệm).",
     parameters: OBJ({ what: { type: "string", enum: [...LOOKUP_KINDS] }, id: S }, ["what"]),
     run: runLookup,
+  },
+  {
+    kind: "read",
+    name: "get_advice",
+    description:
+      "Bộ tính tư vấn (số chính xác). review: đánh giá kỳ đã qua; plan: phân bổ thu nhập (savings: " +
+      "muốn tiết kiệm/kỳ, goalIds: quỹ ưu tiên); goal: cần mỗi kỳ để có target sau periods kỳ.",
+    parameters: OBJ({
+      mode: { type: "string", enum: [...ADVICE_MODES] },
+      variant: { type: "string", enum: ["balanced", "aggressive", "target"] },
+      savings: I,
+      goalIds: { type: "array", items: S },
+      anchor: S,
+      target: I,
+      periods: I,
+      goalId: S,
+    }),
+    run: runAdvice,
   },
   {
     kind: "read",

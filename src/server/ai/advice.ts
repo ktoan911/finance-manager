@@ -1,0 +1,203 @@
+import "server-only";
+import {
+  ADVISOR_VARIANTS,
+  type AdvisorPlanResult,
+  type AdvisorVariant,
+  type AllocationPlanVM,
+  type GoalWhatIfVM,
+  type PlanAllocationInput,
+  type SpendingAssessmentVM,
+} from "@/contracts/advisor";
+import { planAllocation } from "@/server/actions/advisor";
+import { getSpendingAssessment, getLatestMonthlyReview } from "@/server/queries/advisor";
+import { getBudgetPeriod } from "@/server/queries/budget";
+import { clean, rangeText } from "./compact";
+import { findGoal } from "./refs";
+import { ToolArgumentError, type AssistantContext } from "./tool-types";
+
+/**
+ * D24a (đợt 3): trợ lý trả lời câu hỏi phân bổ/tiết kiệm bằng số của bộ tính tất định D25
+ * (`src/domain/advisor`), không để model tự ước lượng. Công cụ đọc `get_advice` gọi đúng
+ * `planAllocation` / `getLatestMonthlyReview` (qua `requireOwner*`) rồi trả kết quả rút gọn;
+ * đề xuất `propose_budget action=apply_plan` lập lại đúng phương án để lấy `planHash`.
+ */
+
+export interface PlanRequestArgs {
+  variant: AdvisorVariant;
+  desiredSavings?: number;
+  priorityGoalIds: string[];
+  targetPeriodStart?: string;
+}
+
+function intArg(value: unknown, field: string): number | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const n = typeof value === "string" ? Number(value.replace(/[^\d-]/g, "")) : value;
+  if (typeof n !== "number" || !Number.isInteger(n) || n < 0) {
+    throw new ToolArgumentError(`${field} phải là số nguyên ≥ 0`);
+  }
+  return n;
+}
+
+/** Đối số chung của get_advice (mode plan) và apply_plan → tham số `planAllocation`. */
+export async function planRequestFrom(
+  args: Record<string, unknown>,
+  ctx: AssistantContext,
+): Promise<PlanRequestArgs> {
+  const desiredSavings = intArg(args.savings, "savings");
+  const rawGoals = Array.isArray(args.goalIds) ? args.goalIds : [];
+  const priorityGoalIds = rawGoals.map((g) => {
+    const goal = findGoal(ctx, g);
+    if (!goal) throw new ToolArgumentError(`Không có quỹ ${String(g)} (dùng mã g…)`);
+    return goal.id;
+  });
+  const explicit = ADVISOR_VARIANTS.find((v) => v === args.variant);
+  const variant =
+    explicit ??
+    (desiredSavings !== undefined || priorityGoalIds.length > 0 ? "target" : "balanced");
+  let targetPeriodStart: string | undefined;
+  if (typeof args.anchor === "string" && args.anchor.trim() !== "") {
+    targetPeriodStart = (await getBudgetPeriod({ anchor: args.anchor.trim() })).period.start;
+  }
+  return {
+    variant,
+    ...(desiredSavings !== undefined ? { desiredSavings } : {}),
+    priorityGoalIds: [...new Set(priorityGoalIds)],
+    ...(targetPeriodStart ? { targetPeriodStart } : {}),
+  };
+}
+
+/** Gọi `planAllocation` (action có `requireOwnerForAction`); lỗi → trả lại cho model sửa. */
+export async function runPlan(
+  request: PlanRequestArgs,
+  goalWhatIf?: PlanAllocationInput["goalWhatIf"],
+): Promise<AdvisorPlanResult> {
+  const result = await planAllocation({
+    variant: request.variant,
+    priorityGoalIds: request.priorityGoalIds,
+    ...(request.desiredSavings !== undefined ? { desiredSavings: request.desiredSavings } : {}),
+    ...(request.targetPeriodStart ? { targetPeriodStart: request.targetPeriodStart } : {}),
+    ...(goalWhatIf ? { goalWhatIf } : {}),
+  });
+  if (!result.ok) throw new ToolArgumentError(result.error.message);
+  return result.data;
+}
+
+const TOP_LINES = 8;
+
+/** Phương án rút gọn: tổng xô, dòng đổi nhiều nhất, quỹ, khả thi, danh sách cắt. */
+export function compactPlan(plan: AllocationPlanVM) {
+  const changes = plan.categories
+    .filter((c) => c.deltaVsCurrent !== 0)
+    .sort((a, b) => Math.abs(b.deltaVsCurrent) - Math.abs(a.deltaVsCurrent))
+    .slice(0, TOP_LINES)
+    .map((c) => ({
+      category: c.category.name,
+      current: c.currentLimit,
+      proposed: c.proposed,
+      median: c.baseline,
+    }));
+  return clean({
+    plan: plan.label,
+    period: rangeText(plan.targetPeriod),
+    income: plan.income.amount,
+    incomeBasis: plan.income.label,
+    insufficientData: plan.dataStatus === "insufficient_data",
+    buckets: Object.fromEntries(plan.buckets.map((b) => [b.bucket, b.amount])),
+    changes,
+    unchanged: plan.categories.length - changes.length || undefined,
+    goals: plan.goals.map((g) =>
+      clean({
+        goal: g.goal.name,
+        proposed: g.proposed,
+        neededPerPeriod: g.neededPerPeriod,
+        onTrack: g.onTrack,
+      }),
+    ),
+    emergency: {
+      target: plan.emergency.targetAmount,
+      current: plan.emergency.currentAmount,
+      proposed: plan.emergency.proposed,
+    },
+    desiredSavings: plan.desiredSavings,
+    achievedSavings: plan.achievedSavings,
+    feasible: plan.feasible,
+    maxFeasibleSavings: plan.maxFeasibleSavings,
+    freeSavings: plan.savings,
+    leftover: plan.leftover,
+    cuts: plan.cuts.slice(0, 6).map((c) => ({
+      category: c.categoryName,
+      cut: c.amount,
+      maxCut: c.maxCut,
+    })),
+    notes: plan.notes.slice(0, 3),
+    canApply: plan.canApply,
+  });
+}
+
+export function compactWhatIf(w: GoalWhatIfVM) {
+  return {
+    target: w.targetAmount,
+    periods: w.periods,
+    alreadyHeld: w.alreadyHeld,
+    perPeriod: w.perPeriod,
+    feasible: w.feasible,
+    maxFeasibleSavings: w.maxFeasibleSavings,
+    calculator: w.calculatorHref,
+  };
+}
+
+export function compactAssessment(a: SpendingAssessmentVM) {
+  return clean({
+    period: rangeText(a.period),
+    periods: a.historyPeriods.length,
+    dataNote: a.dataNote,
+    income: a.income.amount,
+    totalSpent: a.totalSpent,
+    medianTotalSpent: a.medianTotalSpent,
+    saved: a.saved,
+    savingsRatePct: a.savingsRatePct,
+    categories: a.categories.slice(0, TOP_LINES).map((c) =>
+      clean({
+        category: c.category.name,
+        last: c.last,
+        median: c.median,
+        deltaPct: c.deltaPct,
+        trend: c.trend === "unknown" ? undefined : c.trend,
+        overLimit: c.overLimitCount || undefined,
+      }),
+    ),
+    flags: a.flags.slice(0, 5).map((f) => f.message),
+  });
+}
+
+export const ADVICE_MODES = ["review", "plan", "goal"] as const;
+
+/** Công cụ đọc `get_advice`. */
+export async function runAdvice(args: Record<string, unknown>, ctx: AssistantContext) {
+  const mode = ADVICE_MODES.find((m) => m === args.mode) ?? "plan";
+  if (mode === "review") {
+    const review = await getLatestMonthlyReview();
+    const assessment = review?.assessment ?? (await getSpendingAssessment());
+    if (!assessment) return { none: true, note: "Chưa có kỳ đã qua nào có dữ liệu để đánh giá." };
+    return compactAssessment(assessment);
+  }
+  if (mode === "goal") {
+    const target = intArg(args.target, "target");
+    const periods = intArg(args.periods, "periods");
+    if (!target || !periods) throw new ToolArgumentError("mode goal cần target và periods > 0");
+    const goal = args.goalId ? findGoal(ctx, args.goalId) : undefined;
+    if (args.goalId && !goal) throw new ToolArgumentError("goalId không có (dùng mã g…)");
+    const request = await planRequestFrom(
+      { ...args, variant: "balanced", savings: undefined },
+      ctx,
+    );
+    const res = await runPlan(request, {
+      targetAmount: target,
+      periods,
+      ...(goal ? { goalId: goal.id } : {}),
+    });
+    return res.goalWhatIf ? compactWhatIf(res.goalWhatIf) : { error: "Không tính được" };
+  }
+  const res = await runPlan(await planRequestFrom(args, ctx));
+  return compactPlan(res.plan);
+}

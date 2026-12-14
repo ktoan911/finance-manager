@@ -128,8 +128,9 @@ describe("D24a: bộ công cụ gọn", () => {
     const ctx = bigContext();
     const tools = JSON.stringify(toolDefinitions(ALL_TOOLS));
     const system = buildSystemPrompt(ctx);
-    // Đo bằng tokenizer Qwen lúc viết: tools 6.508 ký tự ≈ 1.589 token; system (fixture) ≈ 490 token.
-    expect(tools.length).toBeLessThanOrEqual(7_000);
+    // Đo bằng tokenizer Qwen (đợt 3, thêm get_advice + apply_plan): tools 7.396 ký tự ≈ 1.816
+    // token; system (fixture) ≈ 534 token; tổng ≈ 2.350 (mục tiêu 2.100–2.400).
+    expect(tools.length).toBeLessThanOrEqual(7_600);
     expect(system.length).toBeLessThanOrEqual(2_000);
     // Không còn UUID trong lời dặn: dùng mã ngắn.
     expect(system).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);

@@ -26,6 +26,7 @@ import {
   deleteTransaction,
   updateTransaction,
 } from "@/server/actions/transactions";
+import { applyAllocationPlan } from "@/server/actions/advisor";
 import { runAssistant } from "@/server/ai/assistant";
 import { createGroqChat, GroqError } from "@/server/ai/groq";
 import { TokenBudgetError } from "@/server/ai/token-budget";
@@ -121,6 +122,7 @@ const HREF: Record<ProposalKind, string> = {
   createRecurringRule: "/dong-tien",
   pauseRecurringRule: "/dong-tien",
   endRecurringRule: "/dong-tien",
+  applyAllocationPlan: "/ngan-sach",
 };
 
 const DONE: Record<ProposalKind, string> = {
@@ -139,6 +141,7 @@ const DONE: Record<ProposalKind, string> = {
   createRecurringRule: "Đã tạo lịch định kỳ.",
   pauseRecurringRule: "Đã tạm dừng lịch định kỳ.",
   endRecurringRule: "Đã kết thúc lịch định kỳ.",
+  applyAllocationPlan: "Đã áp dụng phương án phân bổ.",
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- input được action đích kiểm lại bằng Zod */
@@ -180,6 +183,8 @@ function dispatch(
       return pauseRecurringRule(plain);
     case "endRecurringRule":
       return endRecurringRule(plain);
+    case "applyAllocationPlan":
+      return applyAllocationPlan(withKey);
   }
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -198,7 +203,16 @@ export async function executeAssistantProposal(
   try {
     const { kind, input: payload, idempotencyKey } = parsed.data;
     const result = await dispatch(kind, payload, idempotencyKey);
-    if (!result.ok) return result;
+    if (!result.ok) {
+      // D24a đợt 3: dữ liệu đổi sau khi lập phương án (planHash lệch) → bảo người dùng hỏi lại.
+      if (kind === "applyAllocationPlan" && result.error.code === "CONFLICT") {
+        return err(
+          "CONFLICT",
+          "Dữ liệu đã thay đổi từ lúc lập phương án. Hãy hỏi lại trợ lý để lập phương án mới.",
+        );
+      }
+      return result;
+    }
     return ok({ kind, message: DONE[kind], href: HREF[kind] });
   } catch (error) {
     return toErr(error);
