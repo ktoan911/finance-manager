@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Sparkles } from "lucide-react";
+import { useAssistant } from "@/components/assistant/assistant-panel";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { isActive, MANAGE_NAV, PRIMARY_NAV, type NavItem } from "@/lib/ui/nav";
@@ -34,7 +35,29 @@ function SidebarLink({ item, pathname }: { item: NavItem; pathname: string }) {
   );
 }
 
-/** Sidebar desktop (≥ 1024 px): mục chính, đường phân cách, nhóm quản lý. */
+/** D26: nút mở trợ lý ở đầu sidebar, kèm phím tắt. */
+function AskAssistantButton() {
+  const { openAssistant, shortcut, open } = useAssistant();
+  return (
+    <button
+      type="button"
+      onClick={() => openAssistant()}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-keyshortcuts="Control+K Meta+K"
+      data-testid="sidebar-ask-assistant"
+      className="mb-4 flex min-h-11 w-full items-center gap-2 rounded-lg border border-sidebar-border bg-card px-3 text-left text-sm font-medium text-sidebar-foreground shadow-xs transition-colors hover:border-sidebar-primary/50 hover:bg-sidebar-accent"
+    >
+      <Sparkles aria-hidden="true" className="size-4 shrink-0 text-sidebar-primary" />
+      <span className="flex-1">Hỏi Sổ Tiền…</span>
+      <kbd className="hidden rounded border border-sidebar-border bg-sidebar px-1.5 font-sans type-caption text-muted-foreground desk:inline">
+        {shortcut}
+      </kbd>
+    </button>
+  );
+}
+
+/** Sidebar desktop (≥ 1024 px): nút hỏi trợ lý, mục chính, đường phân cách, nhóm quản lý. */
 export function AppSidebar() {
   const pathname = usePathname();
   return (
@@ -42,14 +65,15 @@ export function AppSidebar() {
       data-slot="sidebar"
       className="hidden w-[200px] shrink-0 border-r border-sidebar-border bg-sidebar lg:block desk:w-56"
     >
-      <div className="sticky top-0 flex h-dvh flex-col px-3 py-5">
+      <div className="sticky top-0 flex h-dvh flex-col overflow-y-auto px-3 py-5">
         <Link
           href="/"
-          className="mb-6 flex min-h-11 items-center gap-2 rounded-lg px-3 text-lg font-bold text-sidebar-foreground"
+          className="mb-4 flex min-h-11 items-center gap-2 rounded-lg px-3 text-lg font-bold text-sidebar-foreground"
         >
           <BookOpen aria-hidden="true" className="size-6 text-sidebar-primary" strokeWidth={2} />
           Sổ Tiền
         </Link>
+        <AskAssistantButton />
         <nav aria-label="Điều hướng chính" className="flex flex-1 flex-col">
           <ul className="flex flex-col gap-1">
             {PRIMARY_NAV.map((item) => (

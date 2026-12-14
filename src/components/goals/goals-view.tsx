@@ -145,10 +145,13 @@ export function GoalsListView({
   vm,
   today,
   actions,
+  hint,
 }: {
   vm: GoalsListVM;
   today: LocalDate;
   actions: Pick<GoalActions, "createGoal" | "updateGoal">;
+  /** D26: thẻ gợi ý AI ngay dưới tiêu đề. */
+  hint?: React.ReactNode;
 }) {
   const money = useMoney();
   const [creating, setCreating] = useState(false);
@@ -163,6 +166,7 @@ export function GoalsListView({
           </Button>
         }
       />
+      {hint}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FilterTabs filter={vm.filter} />
         <p className="num text-sm" data-testid="goals-total">

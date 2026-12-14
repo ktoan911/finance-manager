@@ -7,7 +7,9 @@ import {
   updateTransaction,
   updateTransfer,
 } from "@/server/actions/transactions";
+import { askAssistant, executeAssistantProposal } from "@/server/actions/assistant";
 import { requireOwner } from "@/server/auth/require-owner";
+import { getServerEnv } from "@/server/env";
 import { getFormOptions } from "@/server/queries/reference";
 import { getAppStatus } from "@/server/queries/settings";
 
@@ -26,6 +28,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         accounts={options.accounts}
         categories={options.categories}
         actions={{ createTransaction, createTransfer, updateTransaction, updateTransfer }}
+        assistant={{
+          ask: askAssistant,
+          execute: executeAssistantProposal,
+          enabled: Boolean(getServerEnv().GROQ_API_KEY),
+        }}
       >
         {children}
       </AppShell>

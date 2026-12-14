@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 test("Tổng quan: KPI, Bù kỳ sau, biểu đồ có bảng, bộ lọc trên URL", async ({ page }) => {
   const errors = collectConsoleErrors(page);
-  await page.goto("/");
+  await page.goto("/tong-quan");
   await expect(page.getByRole("heading", { level: 1, name: "Tổng quan" })).toBeVisible();
   await expect(page.getByTestId("kpi-available")).toContainText("Còn tiêu được đến kỳ lương");
   await expect(page.getByTestId("kpi-balance")).toContainText("Số dư hiện tại");
@@ -37,12 +37,12 @@ test("Tổng quan: KPI, Bù kỳ sau, biểu đồ có bảng, bộ lọc trên 
 });
 
 test("Tổng quan: drill-down Đã chi sang Giao dịch và quay lại", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/tong-quan");
   await page.getByTestId("kpi-spent").getByRole("link", { name: "Xem giao dịch" }).click();
   await expect(page).toHaveURL(/\/giao-dich\?.*range=custom/);
   await expect(page.getByRole("heading", { level: 1, name: "Giao dịch" })).toBeVisible();
   await expect(page.getByTestId("back-link")).toHaveText(/Về Tổng quan/);
   await page.goBack();
-  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await expect(page).toHaveURL(/\/tong-quan(\?.*)?$/);
   await expect(page.getByRole("heading", { level: 1, name: "Tổng quan" })).toBeVisible();
 });

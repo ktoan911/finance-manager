@@ -170,7 +170,7 @@ test("Sao lưu: tệp hỏng, phiên bản chưa hỗ trợ, xem trước và x�
   await expect(page.getByTestId("restore-result")).toContainText("Đã khôi phục");
 });
 
-test("Cài đặt có lối vào quy tắc, cảnh báo, sao lưu; Tổng quan hiện cảnh báo", async ({ page }) => {
+test("Cài đặt có lối vào quy tắc, cảnh báo, sao lưu; Trang chủ hiện cảnh báo", async ({ page }) => {
   await page.goto("/cai-dat");
   await expect(page.getByRole("link", { name: /Sao lưu và khôi phục/ })).toBeVisible();
   await page.goto("/");

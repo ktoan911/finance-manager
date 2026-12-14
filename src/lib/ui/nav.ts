@@ -1,6 +1,7 @@
 import {
   ChartColumn,
   ChartNoAxesCombined,
+  House,
   Layers,
   LayoutDashboard,
   PiggyBank,
@@ -20,16 +21,30 @@ export interface NavItem {
   soon?: boolean;
 }
 
-/** Điều hướng chính theo design-spec (thứ tự cố định). */
+const ASSISTANT: NavItem = { href: "/tro-ly", label: "Trợ lý AI", icon: Sparkles };
+const HOME: NavItem = { href: "/", label: "Trang chủ", icon: House };
+const OVERVIEW: NavItem = { href: "/tong-quan", label: "Tổng quan", icon: LayoutDashboard };
+const TRANSACTIONS: NavItem = { href: "/giao-dich", label: "Giao dịch", icon: ListOrdered };
+const BUDGET: NavItem = { href: "/ngan-sach", label: "Ngân sách", icon: Layers };
+const CASHFLOW: NavItem = { href: "/dong-tien", label: "Dòng tiền", icon: ChartNoAxesCombined };
+const GOALS: NavItem = { href: "/quy-muc-tieu", label: "Quỹ mục tiêu", icon: Target };
+const SAVINGS: NavItem = { href: "/tiet-kiem", label: "Tiết kiệm", icon: PiggyBank };
+const REPORTS: NavItem = { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn };
+
+/**
+ * Điều hướng chính (D26: AI làm trung tâm): "Trợ lý AI" lên đầu, "Trang chủ" là trung tâm AI,
+ * "Tổng quan" chi tiết cũ ở `/tong-quan`; các nhóm còn lại giữ nguyên thứ tự.
+ */
 export const PRIMARY_NAV: readonly NavItem[] = [
-  { href: "/", label: "Tổng quan", icon: LayoutDashboard },
-  { href: "/giao-dich", label: "Giao dịch", icon: ListOrdered },
-  { href: "/ngan-sach", label: "Ngân sách", icon: Layers },
-  { href: "/dong-tien", label: "Dòng tiền", icon: ChartNoAxesCombined },
-  { href: "/quy-muc-tieu", label: "Quỹ mục tiêu", icon: Target },
-  { href: "/tiet-kiem", label: "Tiết kiệm", icon: PiggyBank },
-  { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn },
-  { href: "/tro-ly", label: "Trợ lý AI", icon: Sparkles },
+  ASSISTANT,
+  HOME,
+  OVERVIEW,
+  TRANSACTIONS,
+  BUDGET,
+  CASHFLOW,
+  GOALS,
+  SAVINGS,
+  REPORTS,
 ];
 
 /** Nhóm quản lý dưới đường phân cách. */
@@ -38,9 +53,21 @@ export const MANAGE_NAV: readonly NavItem[] = [
   { href: "/cai-dat", label: "Cài đặt", icon: Settings },
 ];
 
-/** Thanh dưới mobile: bốn mục thường dùng; phần còn lại nằm trong "Thêm". */
-export const BOTTOM_NAV = PRIMARY_NAV.slice(0, 4);
-export const MORE_NAV: readonly NavItem[] = [...PRIMARY_NAV.slice(4), ...MANAGE_NAV];
+/**
+ * Thanh dưới mobile (D26): Trang chủ · Giao dịch · [nút Trợ lý ở giữa] · Ngân sách · Thêm.
+ * `BOTTOM_NAV_START`/`BOTTOM_NAV_END` là hai mục mỗi bên nút Trợ lý; phần còn lại nằm trong "Thêm".
+ */
+export const BOTTOM_NAV_START: readonly NavItem[] = [HOME, TRANSACTIONS];
+export const BOTTOM_NAV_END: readonly NavItem[] = [BUDGET];
+export const MORE_NAV: readonly NavItem[] = [
+  ASSISTANT,
+  OVERVIEW,
+  CASHFLOW,
+  GOALS,
+  SAVINGS,
+  REPORTS,
+  ...MANAGE_NAV,
+];
 
 export function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";

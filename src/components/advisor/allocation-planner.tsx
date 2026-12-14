@@ -1,0 +1,646 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+import { CircleCheck, Loader2 } from "lucide-react";
+import {
+  ADVISOR_VARIANT_LABELS,
+  ADVISOR_VARIANTS,
+  type AdvisorVariant,
+  type AllocationPlanVM,
+  type ApplyAllocationPlanResult,
+  type MonthlyReviewVM,
+  type PlanAllocationInput,
+} from "@/contracts/advisor";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { MoneyInput } from "@/components/forms/money-input";
+import { Notice } from "@/components/states/notice";
+import { Button } from "@/components/ui/button";
+import { useMoney, useMoneyEpoch } from "@/components/providers/currency-provider";
+import { BUCKET_COLORS, BUCKET_LABELS, bucketSegments, planChanges } from "@/lib/advisor/plan-ui";
+import { cn } from "@/lib/utils";
+import type { AdvisorActions } from "./types";
+
+const VARIANT_HINTS: Record<AdvisorVariant, string> = {
+  balanced: "Giữ nhịp chi gần trung vị, cắt nhẹ phần linh hoạt.",
+  aggressive: "Cắt mạnh phần linh hoạt, thiết yếu giữ ≥ 95 % trung vị.",
+  target: "Nhập số muốn tiết kiệm mỗi kỳ hoặc chọn quỹ ưu tiên.",
+};
+
+/**
+ * Phân bổ đề xuất (D26 §6): chọn biến thể, xem xô + hạn mức từng danh mục + nạp từng quỹ, "Áp
+ * dụng" mở hộp xác nhận liệt kê thay đổi. Mọi số đến từ phương án server (D25); thẻ chỉ hiển thị.
+ */
+export function AllocationPlanner({
+  review,
+  actions,
+  onApplied,
+}: {
+  review: MonthlyReviewVM;
+  actions: Pick<AdvisorActions, "plan" | "apply">;
+  onApplied?: (result: ApplyAllocationPlanResult) => void;
+}) {
+  const money = useMoney();
+  const groupName = useId();
+  const [variant, setVariant] = useState<AdvisorVariant>(
+    review.appliedVariant && review.appliedVariant !== "target"
+      ? review.appliedVariant
+      : "balanced",
+  );
+  /** Phương án tính lại (Theo mục tiêu, hoặc sau CONFLICT) đè lên phương án trong đánh giá. */
+  const [fresh, setFresh] = useState<Partial<Record<AdvisorVariant, AllocationPlanVM>>>({});
+  /** Tham số đã dùng để lập `fresh[v]`: áp dụng phải gửi đúng tham số này (khớp planHash). */
+  const [requests, setRequests] = useState<Partial<Record<AdvisorVariant, PlanAllocationInput>>>(
+    {},
+  );
+  const [desiredRaw, setDesiredRaw] = useState("");
+  const [priority, setPriority] = useState<string[]>([]);
+  const [planning, setPlanning] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
+
+  const plan = fresh[variant] ?? review.plans.find((p) => p.variant === variant) ?? null;
+  const goals = review.plans[0]?.goals ?? [];
+  const desired = money.read(desiredRaw);
+
+  function request(v: AdvisorVariant): PlanAllocationInput {
+    const targetPeriodStart = (plan ?? review.plans[0])?.targetPeriod.start;
+    return v === "target"
+      ? {
+          variant: v,
+          targetPeriodStart,
+          ...(desired !== null ? { desiredSavings: desired } : {}),
+          priorityGoalIds: priority,
+        }
+      : { variant: v, targetPeriodStart };
+  }
+
+  /** `reuse`: lập lại đúng tham số lần trước (sau CONFLICT), không lấy giá trị đang sửa trên form. */
+  async function replan(v: AdvisorVariant, reuse = false): Promise<AllocationPlanVM | null> {
+    setPlanning(true);
+    setPlanError(null);
+    const req = (reuse ? requests[v] : undefined) ?? request(v);
+    try {
+      const res = await actions.plan(req);
+      if (!res.ok) {
+        setPlanError(res.error.message);
+        return null;
+      }
+      setFresh((f) => ({ ...f, [v]: res.data.plan }));
+      setRequests((r) => ({ ...r, [v]: req }));
+      return res.data.plan;
+    } catch {
+      setPlanError("Mất kết nối tới server. Thử lại nhé.");
+      return null;
+    } finally {
+      setPlanning(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby={`${groupName}-h`} className="flex flex-col gap-4" id="phan-bo">
+      <div className="flex flex-col gap-1">
+        <h3 id={`${groupName}-h`} className="type-block font-[650]">
+          Phân bổ đề xuất
+          {plan ? (
+            <span className="font-normal text-muted-foreground">
+              {" "}
+              · kỳ {plan.targetPeriod.label}
+            </span>
+          ) : null}
+        </h3>
+        <p className="text-sm text-muted-foreground">
+          Chia toàn bộ thu nhập kỳ tới: cố định → thiết yếu → linh hoạt → tiết kiệm → quỹ.
+        </p>
+      </div>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="sr-only">Chọn phương án</legend>
+        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" data-testid="plan-variants">
+          {ADVISOR_VARIANTS.map((v) => (
+            <label key={v} className="relative flex">
+              <input
+                type="radio"
+                name={groupName}
+                value={v}
+                checked={variant === v}
+                onChange={() => {
+                  setVariant(v);
+                  setPlanError(null);
+                }}
+                className="peer sr-only"
+              />
+              <span
+                className={cn(
+                  "flex min-h-11 w-full cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm font-medium text-muted-foreground transition-colors",
+                  "peer-checked:bg-card peer-checked:font-semibold peer-checked:text-foreground peer-checked:shadow-xs",
+                  "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring",
+                )}
+              >
+                {ADVISOR_VARIANT_LABELS[v]}
+              </span>
+            </label>
+          ))}
+        </div>
+        <p className="type-caption text-muted-foreground">{VARIANT_HINTS[variant]}</p>
+      </fieldset>
+
+      {variant === "target" ? (
+        <TargetForm
+          desiredRaw={desiredRaw}
+          onDesired={setDesiredRaw}
+          goals={goals.map((g) => ({ id: g.goal.id, name: g.goal.name }))}
+          priority={priority}
+          onPriority={setPriority}
+          pending={planning}
+          canSubmit={desired !== null || priority.length > 0}
+          onSubmit={() => void replan("target")}
+        />
+      ) : null}
+
+      {planError ? (
+        <Notice tone="negative" role="alert" title="Chưa lập được phương án">
+          {planError}
+        </Notice>
+      ) : null}
+
+      {plan ? (
+        <PlanView plan={plan} />
+      ) : variant === "target" ? (
+        <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+          Nhập số muốn tiết kiệm mỗi kỳ hoặc chọn quỹ ưu tiên rồi bấm “Lập phương án”.
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">Chưa có phương án cho biến thể này.</p>
+      )}
+
+      {plan ? (
+        <ApplyPlan
+          key={`${plan.variant}-${plan.planHash}`}
+          plan={plan}
+          reviewPeriodStart={review.period.start}
+          request={requests[plan.variant] ?? request(plan.variant)}
+          apply={actions.apply}
+          replan={() => replan(plan.variant, true)}
+          applied={review.status === "applied" && review.appliedVariant === plan.variant}
+          onApplied={onApplied}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function TargetForm({
+  desiredRaw,
+  onDesired,
+  goals,
+  priority,
+  onPriority,
+  pending,
+  canSubmit,
+  onSubmit,
+}: {
+  desiredRaw: string;
+  onDesired: (v: string) => void;
+  goals: { id: string; name: string }[];
+  priority: string[];
+  onPriority: (ids: string[]) => void;
+  pending: boolean;
+  canSubmit: boolean;
+  onSubmit: () => void;
+}) {
+  const money = useMoney();
+  const id = useId();
+  const error = desiredRaw.trim() ? money.error(desiredRaw, { allowZero: true }) : undefined;
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-lg border border-border p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (canSubmit && !error) onSubmit();
+      }}
+      data-testid="target-form"
+    >
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-amt`} className="text-sm font-medium">
+          Muốn tiết kiệm mỗi kỳ ({money.code})
+        </label>
+        <MoneyInput
+          id={`${id}-amt`}
+          value={desiredRaw}
+          onValueChange={onDesired}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-err` : `${id}-hint`}
+          placeholder={money.placeholder}
+        />
+        {error ? (
+          <p id={`${id}-err`} className="text-sm text-negative">
+            {error}
+          </p>
+        ) : (
+          <p id={`${id}-hint`} className="type-caption text-muted-foreground">
+            Gồm cả tiền nạp quỹ. Bỏ trống nếu chỉ muốn ưu tiên quỹ.
+          </p>
+        )}
+      </div>
+      {goals.length > 0 ? (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="text-sm font-medium">Quỹ ưu tiên</legend>
+          {goals.map((g) => (
+            <label key={g.id} className="flex min-h-11 items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={priority.includes(g.id)}
+                onChange={(e) =>
+                  onPriority(
+                    e.target.checked ? [...priority, g.id] : priority.filter((x) => x !== g.id),
+                  )
+                }
+              />
+              {g.name}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+      <div>
+        <Button type="submit" variant="outline" disabled={pending || !canSubmit || !!error}>
+          {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+          {pending ? "Đang lập…" : "Lập phương án"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Thanh phân bổ trên nền thu nhập + chú giải có số (màu không phải kênh duy nhất). */
+function BucketBar({ plan }: { plan: AllocationPlanVM }) {
+  const money = useMoney();
+  const segs = bucketSegments(plan);
+  if (segs.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        {segs.map((s) => (
+          <span
+            key={s.key}
+            className="h-full border-r-2 border-card last:border-r-0"
+            style={{
+              width: `${s.pct}%`,
+              background: s.key === "leftover" ? "transparent" : BUCKET_COLORS[s.key],
+            }}
+          />
+        ))}
+      </div>
+      <ul className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3" aria-label="Phân bổ theo xô">
+        {segs.map((s) => (
+          <li key={s.key} className="flex items-center gap-1.5 type-caption">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "size-2.5 shrink-0 rounded-full",
+                s.key === "leftover" && "border border-input",
+              )}
+              style={{ background: s.key === "leftover" ? "transparent" : BUCKET_COLORS[s.key] }}
+            />
+            <span className="text-muted-foreground">{s.label}</span>
+            <span className="num ml-auto font-semibold">{money.format(s.amount)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Delta({ value }: { value: number }) {
+  const money = useMoney();
+  if (value === 0) return <span className="text-muted-foreground">Giữ nguyên</span>;
+  return (
+    <span className={value < 0 ? "text-positive" : "text-foreground"}>
+      {money.format(value, { sign: "always" })}
+    </span>
+  );
+}
+
+export function PlanView({ plan }: { plan: AllocationPlanVM }) {
+  const money = useMoney();
+  const byBucket = (["fixed", "essential", "flexible"] as const)
+    .map((b) => ({ bucket: b, lines: plan.categories.filter((l) => l.bucket === b) }))
+    .filter((g) => g.lines.length > 0);
+  return (
+    <div className="flex flex-col gap-4" data-testid="plan-view">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="flex flex-col gap-0.5">
+          <dt className="type-caption text-muted-foreground">Thu nhập dự kiến</dt>
+          <dd className="num font-semibold">{money.format(plan.income.amount)}</dd>
+          <dd className="type-caption text-muted-foreground">{plan.income.label}</dd>
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <dt className="type-caption text-muted-foreground">Tiết kiệm được</dt>
+          <dd className="num font-semibold text-positive">{money.format(plan.achievedSavings)}</dd>
+          <dd className="type-caption text-muted-foreground">
+            Mục tiêu {money.format(plan.desiredSavings)}
+          </dd>
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <dt className="type-caption text-muted-foreground">Phần dư</dt>
+          <dd className="num font-semibold">{money.format(plan.leftover)}</dd>
+          <dd className="type-caption text-muted-foreground">
+            Bước làm tròn {money.format(plan.roundingStep)}
+          </dd>
+        </div>
+      </dl>
+
+      {plan.dataStatus === "insufficient_data" ? (
+        <Notice tone="info" title="Chưa đủ dữ liệu">
+          Số đề xuất dựa trên ít kỳ hoặc hạn mức hiện tại. Sẽ chính xác hơn khi có thêm kỳ đầy đủ.
+        </Notice>
+      ) : null}
+
+      {!plan.feasible ? (
+        <Notice tone="warning" title="Chưa đạt mục tiêu tiết kiệm">
+          <span className="num">
+            Tối đa khả thi {money.format(plan.maxFeasibleSavings)} mỗi kỳ khi cắt mọi danh mục về
+            mức sàn.
+          </span>
+          {plan.cuts.length > 0 ? (
+            <span className="mt-1 block">
+              Có thể cắt:{" "}
+              {plan.cuts
+                .map((c) => `${c.categoryName} tối đa ${money.format(c.maxCut)}`)
+                .join(" · ")}
+              .
+            </span>
+          ) : null}
+        </Notice>
+      ) : null}
+
+      <BucketBar plan={plan} />
+
+      <div
+        className="overflow-x-auto rounded-lg border border-border"
+        role="region"
+        aria-label="Bảng hạn mức đề xuất"
+        tabIndex={0}
+      >
+        <table className="w-full text-sm" data-testid="plan-table">
+          <caption className="sr-only">
+            Hạn mức cơ bản đề xuất từng danh mục kỳ {plan.targetPeriod.label}, phương án{" "}
+            {plan.label}
+          </caption>
+          <thead className="bg-muted">
+            <tr className="text-left">
+              <th scope="col" className="px-3 py-2 font-semibold">
+                Danh mục
+              </th>
+              <th scope="col" className="hidden px-3 py-2 text-right font-semibold sm:table-cell">
+                Hiện tại
+              </th>
+              <th scope="col" className="px-3 py-2 text-right font-semibold">
+                Đề xuất
+              </th>
+              <th scope="col" className="px-3 py-2 text-right font-semibold">
+                Thay đổi
+              </th>
+            </tr>
+          </thead>
+          {byBucket.map((g) => (
+            <tbody key={g.bucket}>
+              <tr className="border-t border-border bg-muted/40">
+                <th
+                  scope="colgroup"
+                  colSpan={4}
+                  className="px-3 py-1.5 text-left type-caption font-semibold text-muted-foreground"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="mr-1.5 inline-block size-2 rounded-full align-middle"
+                    style={{ background: BUCKET_COLORS[g.bucket] }}
+                  />
+                  {BUCKET_LABELS[g.bucket]}
+                </th>
+              </tr>
+              {g.lines.map((l) => (
+                <tr key={l.id} className="border-t border-border">
+                  <th scope="row" className="px-3 py-2 text-left font-medium">
+                    {l.category.name}
+                    {l.cut > 0 ? (
+                      <span className="block type-caption font-normal text-muted-foreground">
+                        Trung vị {money.format(l.baseline)}
+                      </span>
+                    ) : null}
+                  </th>
+                  <td className="num hidden px-3 py-2 text-right text-muted-foreground sm:table-cell">
+                    {l.currentLimit === null ? "Chưa đặt" : money.format(l.currentLimit)}
+                  </td>
+                  <td className="num px-3 py-2 text-right font-semibold">
+                    {money.format(l.proposed)}
+                  </td>
+                  <td className="num px-3 py-2 text-right">
+                    <Delta value={l.deltaVsCurrent} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+
+      <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-sm">
+        {plan.goals.map((g) => (
+          <li key={g.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2">
+            <span className="font-medium">Nạp {g.goal.name}</span>
+            <span className="type-caption text-muted-foreground">
+              Cần {money.format(g.neededPerPeriod)}/kỳ
+              {g.periodsLeft !== null ? ` · còn ${g.periodsLeft} kỳ` : " · không đặt hạn"}
+              {g.onTrack ? " · Kịp hạn" : " · Chưa đủ"}
+            </span>
+            <span className="num ml-auto font-semibold">{money.format(g.proposed)}</span>
+          </li>
+        ))}
+        <li className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2">
+          <span className="font-medium">Tiết kiệm (để lại Chưa phân bổ)</span>
+          <span className="type-caption text-muted-foreground">
+            Gồm dự phòng {money.format(plan.emergency.proposed)} · quỹ dự phòng{" "}
+            {plan.emergency.months} tháng còn thiếu {money.format(plan.emergency.shortfall)}
+          </span>
+          <span className="num ml-auto font-semibold">{money.format(plan.savings)}</span>
+        </li>
+        {plan.otherCommitments > 0 ? (
+          <li className="flex items-baseline gap-3 px-3 py-2">
+            <span className="font-medium">Khoản định kỳ khác</span>
+            <span className="num ml-auto font-semibold">{money.format(plan.otherCommitments)}</span>
+          </li>
+        ) : null}
+      </ul>
+
+      {plan.notes.length > 0 ? (
+        <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">
+          {plan.notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+const CANNOT_APPLY = (plan: AllocationPlanVM) =>
+  plan.targetPeriod.closed
+    ? `Kỳ ${plan.targetPeriod.label} đã chốt nên không áp dụng được.`
+    : plan.income.amount <= 0
+      ? "Chưa có thu nhập dự kiến cho kỳ này."
+      : "Phương án này chưa áp dụng được.";
+
+function ApplyPlan({
+  plan,
+  reviewPeriodStart,
+  request,
+  apply,
+  replan,
+  applied,
+  onApplied,
+}: {
+  plan: AllocationPlanVM;
+  reviewPeriodStart: string;
+  request: PlanAllocationInput;
+  apply: AdvisorActions["apply"];
+  replan: () => Promise<AllocationPlanVM | null>;
+  applied: boolean;
+  onApplied?: (result: ApplyAllocationPlanResult) => void;
+}) {
+  const router = useRouter();
+  const money = useMoney();
+  const moneyEpoch = useMoneyEpoch();
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Một khóa cho một lần xác nhận phương án này (gửi lại do mạng chập chờn không ghi hai lần).
+  const [idempotencyKey, setKey] = useState(() => crypto.randomUUID());
+  const changes = planChanges(plan);
+
+  async function confirm() {
+    setPending(true);
+    setError(null);
+    try {
+      const res = await apply({
+        ...request,
+        moneyEpoch,
+        idempotencyKey,
+        planHash: plan.planHash,
+        reviewPeriodStart,
+      });
+      if (res.ok) {
+        setOpen(false);
+        onApplied?.(res.data);
+        toast.success(`Đã áp dụng phương án ${plan.label} cho kỳ ${plan.targetPeriod.label}.`, {
+          action: { label: "Xem ngân sách", onClick: () => router.push(res.data.href) },
+        });
+        router.refresh();
+        return;
+      }
+      if (res.error.code === "CONFLICT") {
+        // Dữ liệu vừa đổi (planHash lệch) hoặc đơn vị tiền đổi: lập lại rồi để người dùng xác nhận lại.
+        const next = await replan();
+        router.refresh();
+        setKey(crypto.randomUUID());
+        setError(
+          next
+            ? "Dữ liệu vừa thay đổi nên phương án đã được tính lại. Xem lại các thay đổi rồi xác nhận."
+            : res.error.message,
+        );
+        return;
+      }
+      setError(res.error.message);
+    } catch {
+      setError("Mất kết nối tới server. Thử lại nhé.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          onClick={() => {
+            setError(null);
+            setOpen(true);
+          }}
+          disabled={!plan.canApply}
+          data-testid="apply-plan"
+        >
+          {applied ? "Áp dụng lại" : "Áp dụng phương án"}
+        </Button>
+        {applied ? (
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-positive">
+            <CircleCheck aria-hidden="true" className="size-4" />
+            Đã áp dụng
+          </span>
+        ) : null}
+      </div>
+      {!plan.canApply ? (
+        <p className="text-sm text-muted-foreground">{CANNOT_APPLY(plan)}</p>
+      ) : null}
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Áp dụng phương án ${plan.label} cho kỳ ${plan.targetPeriod.label}?`}
+        confirmLabel="Xác nhận áp dụng"
+        pendingLabel="Đang áp dụng…"
+        pending={pending}
+        onConfirm={() => void confirm()}
+        error={error}
+      >
+        <div className="flex flex-col gap-3" data-testid="apply-changes">
+          {!plan.targetPeriod.exists ? (
+            <p>Kỳ {plan.targetPeriod.label} chưa có nên sẽ được tạo trước.</p>
+          ) : null}
+          <div>
+            <p className="font-semibold">Hạn mức cơ bản</p>
+            {changes.limits.length === 0 ? (
+              <p className="text-muted-foreground">Không đổi hạn mức nào.</p>
+            ) : (
+              <ul className="mt-1 flex flex-col gap-0.5">
+                {changes.limits.map((l) => (
+                  <li key={l.id} className="num flex justify-between gap-3">
+                    <span>{l.name}</span>
+                    <span>
+                      <span className="text-muted-foreground">
+                        {l.from === null ? "Chưa đặt" : money.format(l.from)} →{" "}
+                      </span>
+                      <span className="font-semibold">{money.format(l.to)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {changes.unchanged > 0 ? (
+              <p className="mt-1 type-caption text-muted-foreground">
+                {changes.unchanged} danh mục giữ nguyên.
+              </p>
+            ) : null}
+          </div>
+          {changes.goals.length > 0 ? (
+            <div>
+              <p className="font-semibold">Nạp quỹ từ Chưa phân bổ</p>
+              <ul className="mt-1 flex flex-col gap-0.5">
+                {changes.goals.map((g) => (
+                  <li key={g.id} className="num flex justify-between gap-3">
+                    <span>{g.name}</span>
+                    <span className="font-semibold">{money.format(g.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <p className="text-muted-foreground">
+            <span className="num">Tiết kiệm {money.format(changes.savings)}</span> để lại trong Chưa
+            phân bổ, không ghi thành giao dịch.
+          </p>
+        </div>
+      </ConfirmDialog>
+    </div>
+  );
+}

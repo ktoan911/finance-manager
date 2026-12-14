@@ -89,14 +89,45 @@ function plain(text: string): string {
   return text.replace(/\*\*(.+?)\*\*/g, "$1");
 }
 
+/** D26: tin gửi từ ngoài vào khung chat (ô hỏi trang chủ, gợi ý nhanh, lối tắt hóa đơn). */
+export interface AssistantInbox {
+  /** Mỗi id chỉ xử lý một lần. */
+  id: string;
+  /** Có ảnh: điền sẵn vào ô nhập; không ảnh: gửi ngay. */
+  text?: string;
+  /** Ảnh hóa đơn đã thu nhỏ (data URL), gắn vào tin kế tiếp. */
+  image?: string;
+}
+
+const LAYOUT = {
+  page: {
+    root: "flex min-h-[60svh] flex-col gap-4",
+    list: "flex flex-1 flex-col gap-3",
+    form: "sticky bottom-20 flex flex-col gap-2 rounded-xl border border-border bg-background p-2 lg:bottom-4",
+  },
+  // Panel (D26): danh sách cuộn riêng, ô nhập ghim đáy panel.
+  panel: {
+    root: "flex min-h-0 flex-1 flex-col gap-3",
+    list: "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-1",
+    form: "mx-4 mb-4 flex shrink-0 flex-col gap-2 rounded-xl border border-border bg-background p-2",
+  },
+} as const;
+
 export function AssistantChat({
   ask,
   execute,
   enabled,
+  suggestions = SUGGESTIONS,
+  inbox = null,
+  layout = "page",
 }: {
   ask: AskAssistantAction;
   execute: ExecuteProposalAction;
   enabled: boolean;
+  /** D26: gợi ý theo trang đang xem. */
+  suggestions?: readonly string[];
+  inbox?: AssistantInbox | null;
+  layout?: keyof typeof LAYOUT;
 }) {
   const router = useRouter();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -107,16 +138,34 @@ export function AssistantChat({
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const loaded = useRef(false);
+  const [ready, setReady] = useState(false);
+  const handledInbox = useRef<string | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- khôi phục phiên một lần sau hydrate
     setTurns(loadTurns());
     loaded.current = true;
+    setReady(true);
   }, []);
   useEffect(() => {
     if (loaded.current) saveTurns(turns);
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [turns, pending]);
+
+  // D26: xử lý tin từ ngoài sau khi đã khôi phục phiên (để không ghi đè lịch sử).
+  useEffect(() => {
+    if (!ready || !inbox || handledInbox.current === inbox.id) return;
+    handledInbox.current = inbox.id;
+    /* eslint-disable react-hooks/set-state-in-effect -- nhận tin một lần theo id */
+    if (inbox.image) {
+      setImage(inbox.image);
+      if (inbox.text) setText(inbox.text);
+    } else if (inbox.text) {
+      void send(inbox.text);
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `send` đổi mỗi lần render
+  }, [ready, inbox]);
 
   async function pickImage(file: File | undefined) {
     setImageError(null);
@@ -204,8 +253,8 @@ export function AssistantChat({
   }
 
   return (
-    <div className="flex min-h-[60svh] flex-col gap-4">
-      <div className="flex flex-1 flex-col gap-3" aria-live="polite">
+    <div className={LAYOUT[layout].root}>
+      <div className={LAYOUT[layout].list} aria-live="polite">
         {turns.length === 0 ? (
           <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
             <p className="text-sm text-muted-foreground">
@@ -213,8 +262,14 @@ export function AssistantChat({
               thay đổi dữ liệu đều chờ bạn bấm Xác nhận.
             </p>
             <div className="flex flex-wrap gap-2">
-              {SUGGESTIONS.map((s) => (
-                <Button key={s} size="sm" variant="outline" onClick={() => send(s)}>
+              {suggestions.map((s) => (
+                <Button
+                  key={s}
+                  size="sm"
+                  variant="outline"
+                  className="h-auto min-h-9 max-w-full py-1.5 text-left whitespace-normal"
+                  onClick={() => send(s)}
+                >
                   {s}
                 </Button>
               ))}
@@ -257,7 +312,7 @@ export function AssistantChat({
       </div>
 
       <form
-        className="sticky bottom-20 flex flex-col gap-2 rounded-xl border border-border bg-background p-2 lg:bottom-4"
+        className={LAYOUT[layout].form}
         onSubmit={(e) => {
           e.preventDefault();
           void send(text);

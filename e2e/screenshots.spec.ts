@@ -28,7 +28,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("@screenshots Tổng quan", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/tong-quan");
   await expect(page.getByTestId("advance-summary")).toBeVisible();
   await page.waitForLoadState("networkidle");
   await shot(page, "tong-quan");
@@ -192,7 +192,7 @@ test.describe("@screenshots đơn vị tiền", () => {
     await shot(page, "currency-xac-nhan", { fullPage: false });
     await dialog.getByTestId("currency-confirm").click();
     await expect(page.getByText(/Đã đổi đơn vị tiền sang/)).toBeVisible();
-    await page.goto("/");
+    await page.goto("/tong-quan");
     await expect(page.getByTestId("advance-summary")).toBeVisible();
     await page.waitForLoadState("networkidle");
     await shot(page, "currency-tong-quan");

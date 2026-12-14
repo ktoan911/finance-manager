@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AlertsBanner } from "@/components/alerts/alerts-banner";
+import { BudgetAdviceHint } from "@/components/advisor/page-hints";
 import { BudgetView } from "@/components/budget/budget-view";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
 import { getPageContext, resolvePageFilter, type PageSearchParams } from "@/lib/ui/page-context";
@@ -13,6 +14,7 @@ import {
   setupBudgetPeriod,
   transferBudget,
 } from "@/server/actions/budget";
+import { getLatestMonthlyReview } from "@/server/advisor-bridge";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getBudgetPeriod } from "@/server/queries/budget";
 
@@ -24,9 +26,12 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
   const [params, ctx] = await Promise.all([searchParams, getPageContext()]);
   // Trang Ngân sách thao tác trên đúng một kỳ ngân sách: chỉ dùng đơn vị theo chế độ ngân sách.
   const { filter, range } = resolvePageFilter(params, ctx, [ctx.defaultKind]);
-  const vm = await getBudgetPeriod({
-    anchor: filter.kind === "custom" ? filter.start : filter.anchor,
-  });
+  const [vm, review] = await Promise.all([
+    getBudgetPeriod({ anchor: filter.kind === "custom" ? filter.start : filter.anchor }),
+    getLatestMonthlyReview(),
+  ]);
+  // D26: gợi ý hạn mức kỳ tới theo phương án Cân bằng của đánh giá tháng mới nhất.
+  const advice = review?.plans.find((p) => p.variant === "balanced") ?? null;
   const historyOpen = params["lich-su"] === "1";
   return (
     <BudgetView
@@ -55,6 +60,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
             key={range.start}
           />
           <AlertsBanner context="budget" />
+          {advice ? <BudgetAdviceHint plan={advice} /> : null}
         </>
       }
     />

@@ -231,7 +231,7 @@ test("mobile: hành động xem trước nằm trong khung và KPI VND giữ s�
   await dialog.getByTestId("currency-continue").click();
   await dialog.getByTestId("currency-confirm").click();
   await expect(page.getByTestId("currency-current")).toContainText("VND");
-  await page.goto("/");
+  await page.goto("/tong-quan");
   const balance = page.getByTestId("kpi-balance");
   await expect(balance).toContainText("₫");
   const fits = await balance.evaluate((card) => {
