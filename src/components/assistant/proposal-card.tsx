@@ -10,6 +10,12 @@ import type {
   ExecuteProposalResult,
 } from "@/contracts/assistant";
 import { Button } from "@/components/ui/button";
+import { isoDatesToVi } from "@/lib/ui/text-dates";
+
+/** Năm hiện tại theo giờ Tokyo (để quyết định có ghi năm sau ngày dd/MM). */
+const CURRENT_YEAR = Number(
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric" }).format(new Date()),
+);
 
 export type ExecuteProposalAction = (
   input: ExecuteProposalInput,
@@ -67,16 +73,16 @@ export function ProposalCard({
   return (
     <div
       className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-3"
-      aria-label={`Đề xuất: ${proposal.title}`}
+      aria-label={`Đề xuất: ${isoDatesToVi(proposal.title, CURRENT_YEAR)}`}
     >
-      <p className="font-medium break-words">{proposal.title}</p>
+      <p className="font-medium break-words">{isoDatesToVi(proposal.title, CURRENT_YEAR)}</p>
       {proposal.details.length > 0 ? (
         <ul
           id={listId}
           className="num flex flex-col gap-0.5 text-sm break-words text-muted-foreground"
         >
           {lines.map((line, i) => (
-            <li key={i}>{line}</li>
+            <li key={i}>{isoDatesToVi(line, CURRENT_YEAR)}</li>
           ))}
         </ul>
       ) : null}
