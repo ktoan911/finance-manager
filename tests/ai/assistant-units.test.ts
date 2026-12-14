@@ -1,48 +1,355 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { askAssistantInputSchema, PROPOSAL_KINDS } from "@/contracts/assistant";
-import { scaledSize } from "@/lib/image-resize";
-import { ALL_TOOLS, serializeToolResult, MAX_TOOL_RESULT_CHARS } from "@/server/ai/assistant";
+import {
+  ASSISTANT_MAX_DURATION_SECONDS,
+  askAssistantInputSchema,
+  PROPOSAL_KINDS,
+} from "@/contracts/assistant";
+import type { TransactionRowVM } from "@/contracts";
+import { RECEIPT_MAX_PIXELS, RECEIPT_MAX_SIDE, scaledSize } from "@/lib/image-resize";
+import {
+  ALL_TOOLS,
+  MAX_TOOL_RESULT_CHARS,
+  serializeToolResult,
+  toolDefinitions,
+} from "@/server/ai/assistant";
 import { APP_GUIDE_MARKDOWN } from "@/server/ai/app-guide";
-import { parsePeriod } from "@/server/ai/read-tools";
+import type { ChatMessage } from "@/server/ai/groq";
+import { GUIDE_MAX_CHARS, GUIDE_TOPIC_NAMES, readGuide } from "@/server/ai/guide";
+import { parsePeriod, summarizeTransactions } from "@/server/ai/read-tools";
+import { parseReceipt, receiptToText } from "@/server/ai/receipt";
+import { findCategory, refAlias } from "@/server/ai/refs";
+import { buildSystemPrompt } from "@/server/ai/system-prompt";
+import {
+  estimateRequestTokens,
+  fitToBudget,
+  imageDimensions,
+  imageTokens,
+  TokenBudgetError,
+} from "@/server/ai/token-budget";
+import type { AssistantContext, WriteTool } from "@/server/ai/tool-types";
+import { resolveWriteAction } from "@/server/ai/write-tools";
+
+/** Ngữ cảnh cỡ thật ở production: id UUID, 15 danh mục, 5 tài khoản, 3 quỹ. */
+function bigContext(): AssistantContext {
+  const uuid = (i: number) => `3f2b8c1e-9a4d-4b7e-8c21-${String(i).padStart(12, "0")}`;
+  return {
+    today: "2026-12-14",
+    currency: "JPY",
+    moneyEpoch: 0,
+    accounts: ["Tiền mặt", "Ngân hàng chính", "PASMO", "PayPay", "Thẻ tín dụng"].map((name, i) => ({
+      id: uuid(100 + i),
+      name,
+      type: i === 4 ? "credit_card" : i === 0 ? "cash" : "bank",
+      archived: false,
+    })),
+    categories: Array.from({ length: 15 }, (_, i) => ({
+      id: uuid(i),
+      name: `Danh mục số ${i + 1}`,
+      kind: i === 14 ? ("income" as const) : ("expense" as const),
+      spendingGroup: i === 14 ? null : ("flexible" as const),
+      archived: false,
+    })),
+    goals: ["Quỹ du lịch", "Quỹ khẩn cấp", "Mua máy tính"].map((name, i) => ({
+      id: uuid(200 + i),
+      name,
+    })),
+  };
+}
 
 describe("D24: hướng dẫn cho trợ lý", () => {
   it("khớp nguyên văn docs/user-guide.md", () => {
     const doc = readFileSync(join(process.cwd(), "docs/user-guide.md"), "utf8");
     expect(APP_GUIDE_MARKDOWN).toBe(doc);
   });
+
+  it("D24a: mỗi mục trả về ≤ 1.500 ký tự, không bao giờ cả tài liệu", () => {
+    for (const topic of GUIDE_TOPIC_NAMES) {
+      const res = readGuide(topic, undefined);
+      expect(res.topic).toBe(topic);
+      expect(String(res.text).length).toBeLessThanOrEqual(GUIDE_MAX_CHARS);
+      expect(String(res.text)).toMatch(/^## /);
+    }
+    // Không có topic: chọn mục khớp từ khóa nhất; không khớp gì thì trả danh sách tên mục.
+    expect(readGuide(undefined, "sao lưu khôi phục").topic).toBe("sao-luu");
+    expect(readGuide("khong-co", undefined)).toMatchObject({ topics: GUIDE_TOPIC_NAMES });
+    // Từ khóa kéo đoạn liên quan lên trong mục dài.
+    const csv = readGuide("csv-chia-tien", "chia tiền");
+    expect(String(csv.text).toLowerCase()).toContain("chia tiền");
+  });
 });
 
-describe("D24: danh sách công cụ", () => {
-  it("tên duy nhất, hợp lệ với API; mỗi loại đề xuất có đúng một công cụ ghi", () => {
+describe("D24a: bộ công cụ gọn", () => {
+  it("tên duy nhất, hợp lệ với API, ≤ 18 công cụ; ghi có tiền tố propose_", () => {
     const names = ALL_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
+    expect(names.length).toBeLessThanOrEqual(18);
     for (const n of names) expect(n).toMatch(/^[a-z_]{3,64}$/);
-    const writeKinds = ALL_TOOLS.flatMap((t) => (t.kind === "write" ? [t.proposalKind] : []));
-    expect([...writeKinds].sort()).toEqual([...PROPOSAL_KINDS].sort());
     for (const t of ALL_TOOLS) {
       expect(t.parameters).toMatchObject({ type: "object" });
       expect(t.description.length).toBeGreaterThan(10);
-      // Công cụ ghi đều có tiền tố propose_ để model biết đó chỉ là đề xuất.
+      expect(t.description.length).toBeLessThanOrEqual(260);
       expect(t.kind === "write").toBe(t.name.startsWith("propose_"));
     }
   });
 
-  it("kết quả dài bị cắt", () => {
+  it("mỗi ProposalKind có đúng một action; mọi action có trong enum của công cụ", () => {
+    const writeTools = ALL_TOOLS.filter((t): t is WriteTool => t.kind === "write");
+    const kinds = writeTools.flatMap((t) => Object.values(t.actions).map((a) => a.proposalKind));
+    expect([...kinds].sort()).toEqual([...PROPOSAL_KINDS].sort());
+    for (const tool of writeTools) {
+      const names = Object.keys(tool.actions);
+      const props = (tool.parameters as { properties: Record<string, { enum?: string[] }> })
+        .properties;
+      if (names.length > 1) expect(props.action?.enum).toEqual(names);
+      for (const name of names) {
+        expect(resolveWriteAction(tool, { action: name })).toBe(tool.actions[name]);
+      }
+      expect(() => resolveWriteAction(tool, { action: "khong_co" })).toThrow(/action phải là/);
+    }
+    // Công cụ một action: bỏ trống action được.
+    const transfer = writeTools.find((t) => t.name === "propose_transfer")!;
+    expect(resolveWriteAction(transfer, {}).proposalKind).toBe("createTransfer");
+    const tx = writeTools.find((t) => t.name === "propose_transaction")!;
+    expect(() => resolveWriteAction(tx, {})).toThrow(/action phải là/);
+  });
+
+  it("chặn hồi quy kích thước: định nghĩa công cụ + lời dặn hệ thống (dữ liệu cỡ production)", () => {
+    const ctx = bigContext();
+    const tools = JSON.stringify(toolDefinitions(ALL_TOOLS));
+    const system = buildSystemPrompt(ctx);
+    // Đo bằng tokenizer Qwen lúc viết: tools 6.508 ký tự ≈ 1.589 token; system (fixture) ≈ 490 token.
+    expect(tools.length).toBeLessThanOrEqual(7_000);
+    expect(system.length).toBeLessThanOrEqual(2_000);
+    // Không còn UUID trong lời dặn: dùng mã ngắn.
+    expect(system).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+    expect(system).toContain("c15 Danh mục số 15");
+    // Phần cố định mỗi request (ước tính bảo thủ, gồm khuôn chat) dưới ~3.500 token.
+    const fixed = estimateRequestTokens(
+      [{ role: "system", content: system }],
+      toolDefinitions(ALL_TOOLS),
+    );
+    expect(fixed).toBeLessThanOrEqual(3_500);
+  });
+
+  it("mã ngắn a1/c1/g1 ↔ id thật; nhận cả id và tên", () => {
+    const ctx = bigContext();
+    const cat = ctx.categories[2]!;
+    expect(refAlias(ctx, "category", cat.id)).toBe("c3");
+    expect(findCategory(ctx, "c3")).toBe(cat);
+    expect(findCategory(ctx, "C3")).toBe(cat);
+    expect(findCategory(ctx, cat.id)).toBe(cat);
+    expect(findCategory(ctx, "danh mục số 3")).toBe(cat);
+    expect(findCategory(ctx, "c99")).toBeUndefined();
+    expect(findCategory(ctx, "")).toBeUndefined();
+  });
+
+  it("kết quả dài bị cắt (≤ 3.000 ký tự) kèm gợi ý lọc hẹp", () => {
+    expect(MAX_TOOL_RESULT_CHARS).toBeLessThanOrEqual(3_000);
     const long = serializeToolResult({ s: "x".repeat(MAX_TOOL_RESULT_CHARS * 2) });
-    expect(long.length).toBeLessThan(MAX_TOOL_RESULT_CHARS + 100);
+    expect(long.length).toBeLessThan(MAX_TOOL_RESULT_CHARS + 150);
     expect(long).toContain("đã cắt bớt");
     expect(serializeToolResult(undefined)).toBe("null");
   });
 
-  it("bộ lọc thời gian sai thì bỏ (dùng kỳ mặc định)", () => {
-    expect(parsePeriod({ kind: "month", anchor: "2026-12-01" })).toEqual({
+  it("bộ lọc thời gian dạng chuỗi gọn; sai thì bỏ (dùng kỳ mặc định)", () => {
+    const today = "2026-12-14";
+    expect(parsePeriod("month", today)).toEqual({ kind: "month", anchor: today });
+    expect(parsePeriod("payPeriod", today)).toEqual({ kind: "payPeriod", anchor: today });
+    expect(parsePeriod("month@2026-11-01", today)).toEqual({ kind: "month", anchor: "2026-11-01" });
+    expect(parsePeriod("2026-11", today)).toEqual({ kind: "month", anchor: "2026-11-01" });
+    expect(parsePeriod("2026-11-01..2026-11-30", today)).toEqual({
+      kind: "custom",
+      start: "2026-11-01",
+      endExclusive: "2026-12-01",
+    });
+    expect(parsePeriod({ kind: "month", anchor: "2026-12-01" }, today)).toEqual({
       kind: "month",
       anchor: "2026-12-01",
     });
-    expect(parsePeriod({ kind: "month", anchor: "12/2026" })).toBeUndefined();
-    expect(parsePeriod("tháng này")).toBeUndefined();
+    expect(parsePeriod({ kind: "month", anchor: "12/2026" }, today)).toBeUndefined();
+    expect(parsePeriod("tháng này", today)).toBeUndefined();
+    expect(parsePeriod("2026-11-30..2026-11-01", today)).toBeUndefined();
+  });
+
+  it("tổng hợp giao dịch: chi = chi − hoàn, theo danh mục/tài khoản, khoản lớn nhất", () => {
+    const acc = { id: "a", name: "Tiền mặt", type: "cash" as const, archived: false };
+    const cat = (name: string) => ({
+      id: name,
+      name,
+      kind: "expense" as const,
+      spendingGroup: null,
+      archived: false,
+    });
+    const row = (
+      id: string,
+      type: TransactionRowVM["type"],
+      amount: number,
+      splits: [string, number][],
+    ) =>
+      ({
+        id,
+        type,
+        date: "2026-12-01",
+        amount,
+        account: acc,
+        toAccount: null,
+        merchant: null,
+        note: null,
+        splits: splits.map(([c, a], i) => ({
+          id: `${id}-${i}`,
+          category: cat(c),
+          amount: a,
+          note: null,
+        })),
+        fee: null,
+        inClosedPeriod: false,
+      }) as unknown as TransactionRowVM;
+    const s = summarizeTransactions([
+      row("t1", "expense", 1_000, [
+        ["Ăn ngoài", 600],
+        ["Siêu thị", 400],
+      ]),
+      row("t2", "expense", 300, [["Ăn ngoài", 300]]),
+      row("t3", "refund", 100, [["Siêu thị", 100]]),
+      row("t4", "income", 5_000, [["Lương", 5_000]]),
+      row("t5", "transfer", 200, []),
+    ]);
+    expect(s).toMatchObject({ count: 5, income: 5_000, spending: 1_200, transfers: 1 });
+    expect(s.byCategory).toEqual([
+      { category: "Ăn ngoài", total: 900, count: 2 },
+      { category: "Siêu thị", total: 300, count: 2 },
+    ]);
+    expect(s.byAccount).toEqual([{ account: "Tiền mặt", total: 1_200, count: 3 }]);
+    expect(s.top.map((t) => t.id)).toEqual(["t1", "t2"]);
+    expect(s.top[0]).not.toHaveProperty("closedPeriod");
+  });
+});
+
+describe("D24a: ngân sách token", () => {
+  const sys: ChatMessage = { role: "system", content: "s".repeat(1_000) };
+  const user = (n: number): ChatMessage => ({
+    role: "user",
+    content: `câu ${n} ` + "u".repeat(2_000),
+  });
+  const assistant = (n: number): ChatMessage => ({
+    role: "assistant",
+    content: `đáp ${n} ` + "a".repeat(2_000),
+  });
+
+  it("vừa ngân sách thì giữ nguyên", () => {
+    const messages = [sys, user(1)];
+    const fitted = fitToBudget(messages, undefined, 6_000);
+    expect(fitted.messages).toEqual(messages);
+    expect(fitted.droppedHistory).toBe(0);
+  });
+
+  it("bỏ lịch sử cũ nhất trước, giữ lời dặn và tin người dùng cuối; không sửa mảng gốc", () => {
+    const messages = [sys, user(1), assistant(1), user(2), assistant(2), user(3)];
+    const copy = structuredClone(messages);
+    const budget = estimateRequestTokens([sys, assistant(2), user(3)]) + 5;
+    const fitted = fitToBudget(messages, undefined, budget);
+    expect(fitted.messages[0]).toBe(sys);
+    expect(fitted.messages.at(-1)).toEqual(user(3));
+    expect(fitted.droppedHistory).toBe(3);
+    expect(fitted.estimate).toBeLessThanOrEqual(budget);
+    expect(messages).toEqual(copy);
+  });
+
+  it("rồi rút gọn kết quả công cụ của vòng trước, sau đó vòng mới nhất; vẫn vượt thì báo lỗi", () => {
+    const call = (id: string): ChatMessage => ({
+      role: "assistant",
+      content: null,
+      tool_calls: [{ id, type: "function", function: { name: "x", arguments: "{}" } }],
+    });
+    const result = (id: string): ChatMessage => ({
+      role: "tool",
+      tool_call_id: id,
+      content: "r".repeat(3_500),
+    });
+    const messages = [sys, user(1), call("c1"), result("c1"), call("c2"), result("c2")];
+    const onlyOld = fitToBudget(messages, undefined, estimateRequestTokens(messages) - 500);
+    const contents = onlyOld.messages.map((m) => (m.role === "tool" ? m.content.length : 0));
+    expect(contents[3]).toBeLessThan(500);
+    expect(contents[5]).toBe(3_500);
+
+    const both = fitToBudget(messages, undefined, estimateRequestTokens(messages) - 1_500);
+    const lastTool = both.messages[5];
+    expect(lastTool?.role === "tool" && lastTool.content).toContain("đã rút gọn");
+
+    expect(() => fitToBudget(messages, undefined, 500)).toThrow(TokenBudgetError);
+  });
+
+  it("ảnh tính theo số điểm ảnh (đọc kích thước JPEG/PNG từ data URL)", () => {
+    // PNG 1280×960: chữ ký + IHDR.
+    const png = Buffer.alloc(33);
+    png.writeUInt32BE(0x89504e47, 0);
+    png.writeUInt32BE(1280, 16);
+    png.writeUInt32BE(960, 20);
+    const pngUrl = `data:image/png;base64,${png.toString("base64")}`;
+    expect(imageDimensions(pngUrl)).toEqual({ width: 1280, height: 960 });
+    // JPEG: SOI, APP0 (độ dài 16), SOF0 (cao 1600, rộng 1200).
+    const jpeg = Buffer.from([
+      0xff,
+      0xd8,
+      0xff,
+      0xe0,
+      0x00,
+      0x10,
+      ...Array(14).fill(0),
+      0xff,
+      0xc0,
+      0x00,
+      0x11,
+      0x08,
+      0x06,
+      0x40,
+      0x04,
+      0xb0,
+      0x03,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+    ]);
+    const jpegUrl = `data:image/jpeg;base64,${jpeg.toString("base64")}`;
+    expect(imageDimensions(jpegUrl)).toEqual({ width: 1200, height: 1600 });
+    // 1200×1600 đo được ~2.050 token ở Groq: ước tính phải ≥ số đo.
+    expect(imageTokens(jpegUrl)).toBeGreaterThanOrEqual(2_050);
+    expect(imageTokens(pngUrl)).toBeLessThan(imageTokens(jpegUrl));
+    expect(imageDimensions("data:image/webp;base64,AAAA")).toBeNull();
+  });
+});
+
+describe("D24a: đọc hóa đơn (parse khoan dung)", () => {
+  it("JSON trong rào ```json hoặc kèm chữ thừa; số dạng chuỗi có ký hiệu tiền", () => {
+    const raw =
+      'Đây là kết quả:\n```json\n{"merchant":"Lawson","date":"2026-12-12","total":"¥1,280",' +
+      '"tax":95,"items":[{"name":"Bento","amount":880},{"name":"Trà","price":"400"}]}\n```';
+    const data = parseReceipt(raw);
+    expect(data).toMatchObject({
+      merchant: "Lawson",
+      date: "2026-12-12",
+      total: 1_280,
+      tax: 95,
+      items: [
+        { name: "Bento", amount: 880 },
+        { name: "Trà", amount: 400 },
+      ],
+    });
+    const text = receiptToText(data!);
+    expect(text).toContain("cửa hàng Lawson");
+    expect(text).toContain("tổng đã trả 1280");
+    expect(text).toContain("- Bento: 880");
+  });
+
+  it("không có JSON dùng được → null (dùng văn bản thô)", () => {
+    expect(parseReceipt("Mình không đọc được ảnh")).toBeNull();
+    expect(parseReceipt("{không phải json}")).toBeNull();
+    expect(parseReceipt('{"foo":1}')).toBeNull();
   });
 });
 
@@ -81,5 +388,22 @@ describe("thu nhỏ ảnh hóa đơn", () => {
     expect(scaledSize(4000, 3000, 1600)).toEqual({ width: 1600, height: 1200 });
     expect(scaledSize(1000, 3000, 1600)).toEqual({ width: 533, height: 1600 });
     expect(scaledSize(800, 600, 1600)).toEqual({ width: 800, height: 600 });
+  });
+  it("D24a: giới hạn theo tổng điểm ảnh, hóa đơn dài vẫn giữ bề ngang", () => {
+    expect(scaledSize(4000, 3000, RECEIPT_MAX_SIDE, RECEIPT_MAX_PIXELS)).toEqual({
+      width: 1280,
+      height: 960,
+    });
+    const tall = scaledSize(1000, 3000, RECEIPT_MAX_SIDE, RECEIPT_MAX_PIXELS);
+    expect(tall.width * tall.height).toBeLessThanOrEqual(RECEIPT_MAX_PIXELS * 1.01);
+    expect(tall.width).toBeGreaterThan(600);
+    expect(tall.height).toBeLessThanOrEqual(RECEIPT_MAX_SIDE);
+  });
+});
+
+describe("D24a: maxDuration của trang trợ lý", () => {
+  it("khớp ASSISTANT_MAX_DURATION_SECONDS (route segment config phải là số literal)", () => {
+    const page = readFileSync(join(process.cwd(), "src/app/(app)/tro-ly/page.tsx"), "utf8");
+    expect(page).toContain(`export const maxDuration = ${ASSISTANT_MAX_DURATION_SECONDS};`);
   });
 });
