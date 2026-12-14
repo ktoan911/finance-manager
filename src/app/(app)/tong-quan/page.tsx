@@ -107,7 +107,7 @@ export default async function OverviewDetailPage({
           primary
           testId="kpi-available"
           className="col-span-2 lg:col-span-6"
-          label="Còn tiêu được đến kỳ lương"
+          label="Tiền khả dụng đến kỳ lương"
           value={
             <span
               className={cn(
