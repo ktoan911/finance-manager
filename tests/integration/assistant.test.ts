@@ -1,5 +1,5 @@
 /**
- * D24: trợ lý AI chạy với query/action thật trên DB đã migrate + fixture; Groq được thay bằng
+ * D24: trợ lý AI chạy với query/action thật trên DB đã migrate + fixture; Workers AI được thay bằng
  * kịch bản cố định. Kiểm: cổng chủ sở hữu, công cụ đọc, đề xuất (không ghi), xác nhận (ghi qua
  * action có sẵn, idempotent), sửa giao dịch, hạn mức ngân sách, lỗi đối số được trả lại cho AI.
  */
@@ -9,21 +9,20 @@ import { buildFixture, FX } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { createTestDb, type TestDb } from "../support/test-db";
 import type * as CloudflareModule from "@/server/ai/cloudflare";
-import type * as GroqModule from "@/server/ai/groq";
+import type * as ChatModule from "@/server/ai/chat";
 
-type ChatCompletionFn = GroqModule.ChatCompletionFn;
-type ChatCompletionRequest = GroqModule.ChatCompletionRequest;
-type ChatCompletionResult = GroqModule.ChatCompletionResult;
+type ChatCompletionFn = ChatModule.ChatCompletionFn;
+type ChatCompletionRequest = ChatModule.ChatCompletionRequest;
+type ChatCompletionResult = ChatModule.ChatCompletionResult;
 
 const state = vi.hoisted(() => ({
   db: null as unknown as Db,
   authorized: true,
   getDbCalls: 0,
-  groqKey: "test-groq-key" as string | undefined,
+  aiEnabled: true,
   script: [] as (ChatCompletionResult | Error)[],
   budget: 6_000,
   requests: [] as ChatCompletionRequest[],
-  cloudflare: false,
   created: [] as { provider: string; options: Record<string, unknown> }[],
 }));
 
@@ -36,34 +35,15 @@ vi.mock("@/db/client", () => ({
 }));
 vi.mock("@/server/env", () => ({
   getServerEnv: () => ({
-    GROQ_API_KEY: state.groqKey,
-    GROQ_MODEL: "test-model",
-    GROQ_INPUT_TOKEN_BUDGET: state.budget,
-    GROQ_MAX_COMPLETION_TOKENS: 900,
-    GROQ_MAX_WAIT_SECONDS: 0,
-    GROQ_REASONING_EFFORT: "low",
-    ...(state.cloudflare
+    AI_INPUT_TOKEN_BUDGET: state.budget,
+    AI_MAX_COMPLETION_TOKENS: 900,
+    AI_MAX_WAIT_SECONDS: 0,
+    AI_REASONING_EFFORT: "low",
+    ...(state.aiEnabled
       ? { CLOUDFLARE_ACCOUNT_ID: "acc-test", CLOUDFLARE_AI_API_TOKEN: "cf-token" }
       : {}),
   }),
 }));
-vi.mock("@/server/ai/groq", async (importOriginal) => {
-  const actual = await importOriginal<typeof GroqModule>();
-  const chat: ChatCompletionFn = async (request) => {
-    state.requests.push(structuredClone(request));
-    const next = state.script.shift();
-    if (!next) throw new Error("kịch bản Groq đã hết");
-    if (next instanceof Error) throw next;
-    return next;
-  };
-  return {
-    ...actual,
-    createGroqChat: vi.fn((options: Record<string, unknown>) => {
-      state.created.push({ provider: "groq", options });
-      return chat;
-    }),
-  };
-});
 vi.mock("@/server/ai/cloudflare", async (importOriginal) => {
   const actual = await importOriginal<typeof CloudflareModule>();
   const chat: ChatCompletionFn = async (request) => {
@@ -101,7 +81,7 @@ import { askAssistant, executeAssistantProposal } from "@/server/actions/assista
 import { planAllocation } from "@/server/actions/advisor";
 import { getSpendingAssessment } from "@/server/queries/advisor";
 import { ALL_TOOLS } from "@/server/ai/assistant";
-import { AiProviderError, GroqError } from "@/server/ai/groq";
+import { AiProviderError } from "@/server/ai/chat";
 import { estimateRequestTokens } from "@/server/ai/token-budget";
 import { getBudgetPeriod } from "@/server/queries/budget";
 import { listTransactions, getTransaction } from "@/server/queries/transactions";
@@ -143,11 +123,10 @@ beforeEach(async () => {
   state.db = t.db;
   state.authorized = true;
   state.getDbCalls = 0;
-  state.groqKey = "test-groq-key";
+  state.aiEnabled = true;
   state.script = [];
   state.requests = [];
   state.budget = 6_000;
-  state.cloudflare = false;
   state.created = [];
   await insertFixture(t.db, buildFixture(TODAY));
 });
@@ -157,7 +136,7 @@ const ask = (content: string, image?: string) =>
   askAssistant({ messages: [{ role: "user", content }], ...(image ? { image } : {}) });
 
 describe("D24: cổng và cấu hình", () => {
-  it("chưa đăng nhập → UNAUTHORIZED, không đọc DB, không gọi Groq", async () => {
+  it("chưa đăng nhập → UNAUTHORIZED, không đọc DB, không gọi AI", async () => {
     state.authorized = false;
     expect(await ask("chào")).toMatchObject({ ok: false, error: { code: "UNAUTHORIZED" } });
     expect(
@@ -171,8 +150,8 @@ describe("D24: cổng và cấu hình", () => {
     expect(state.requests).toHaveLength(0);
   });
 
-  it("thiếu GROQ_API_KEY → NOT_IMPLEMENTED", async () => {
-    state.groqKey = undefined;
+  it("thiếu biến Cloudflare → NOT_IMPLEMENTED", async () => {
+    state.aiEnabled = false;
     expect(await ask("chào")).toMatchObject({ ok: false, error: { code: "NOT_IMPLEMENTED" } });
   });
 
@@ -578,13 +557,16 @@ describe("D24a: ngân sách token và lỗi kích thước", () => {
       content: `tin ${i} ` + "y".repeat(3_000),
     }));
     const messages = [...history, { role: "user" as const, content: "Hỏi tiếp" }];
-    state.script = [new GroqError("Groq trả lỗi 413", 413), textTurn("Ok")];
+    state.script = [new AiProviderError("Workers AI trả lỗi 413", 413), textTurn("Ok")];
     expect((await askAssistant({ messages })).ok).toBe(true);
     expect(state.requests).toHaveLength(2);
     expect(state.requests[1]!.messages.length).toBeLessThan(state.requests[0]!.messages.length);
 
     state.requests = [];
-    state.script = [new GroqError("Groq trả lỗi 413", 413), new GroqError("Groq trả lỗi 413", 413)];
+    state.script = [
+      new AiProviderError("Workers AI trả lỗi 413", 413),
+      new AiProviderError("Workers AI trả lỗi 413", 413),
+    ];
     const res = await askAssistant({ messages });
     expect(res).toMatchObject({
       ok: false,
@@ -592,7 +574,7 @@ describe("D24a: ngân sách token và lỗi kích thước", () => {
     });
   });
 
-  it("vượt ngân sách dù đã cắt hết → báo lỗi thân thiện, không gọi Groq", async () => {
+  it("vượt ngân sách dù đã cắt hết → báo lỗi thân thiện, không gọi AI", async () => {
     state.budget = 2_000;
     const res = await ask("Hỏi " + "z".repeat(5_900));
     expect(res).toMatchObject({
@@ -603,7 +585,7 @@ describe("D24a: ngân sách token và lỗi kích thước", () => {
   });
 
   it("429 không chờ được nữa → thông báo có thời gian chờ", async () => {
-    state.script = [new GroqError("Groq trả lỗi 429", 429, 45)];
+    state.script = [new AiProviderError("Workers AI trả lỗi 429", 429, 45)];
     const res = await ask("chào");
     expect(res).toMatchObject({
       ok: false,
@@ -832,8 +814,7 @@ describe("D24a đợt 3: tư vấn phân bổ bằng bộ tính tất định (D
 });
 
 describe("D24b: nhà cung cấp AI", () => {
-  it("đủ biến Cloudflare → dùng Workers AI (ưu tiên hơn Groq), cùng cấu hình chung", async () => {
-    state.cloudflare = true;
+  it("đủ biến Cloudflare → dùng Workers AI với cấu hình chung AI_*", async () => {
     state.script = [textTurn("Chào bạn")];
     expect(await ask("chào")).toMatchObject({ ok: true, data: { message: "Chào bạn" } });
     expect(state.created.map((c) => c.provider)).toEqual(["cloudflare"]);
@@ -846,14 +827,7 @@ describe("D24b: nhà cung cấp AI", () => {
     });
   });
 
-  it("không có Cloudflare → Groq như cũ", async () => {
-    state.script = [textTurn("Chào")];
-    await ask("chào");
-    expect(state.created.map((c) => c.provider)).toEqual(["groq"]);
-  });
-
   it("hết 10.000 neurons trong ngày (3036) → báo hết lượt, reset 9:00 giờ Tokyo", async () => {
-    state.cloudflare = true;
     state.script = [
       new AiProviderError("Workers AI trả lỗi 429 (3036)", 429, null, {
         provider: "cloudflare",
@@ -871,7 +845,7 @@ describe("D24b: nhà cung cấp AI", () => {
   });
 
   it("chưa cấu hình nhà cung cấp nào → thông báo trung lập, không nhắc Groq", async () => {
-    state.groqKey = undefined;
+    state.aiEnabled = false;
     const res = await ask("chào");
     expect(res).toMatchObject({ ok: false, error: { code: "NOT_IMPLEMENTED" } });
     expect(!res.ok && res.error.message).not.toMatch(/groq/i);

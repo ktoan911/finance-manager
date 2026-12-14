@@ -5,7 +5,7 @@ import {
   createCloudflareChat,
   estimateNeurons,
 } from "@/server/ai/cloudflare";
-import { AiProviderError, GROQ_CHAT_URL, GroqError } from "@/server/ai/groq";
+import { AiProviderError, stripThinking } from "@/server/ai/chat";
 import {
   aiSettings,
   createProviderChat,
@@ -42,34 +42,22 @@ function bodyOf(fetchImpl: ReturnType<typeof vi.fn>, call = 0): Record<string, u
 
 const CF = { CLOUDFLARE_ACCOUNT_ID: "acc123", CLOUDFLARE_AI_API_TOKEN: "cf-secret" };
 
-describe("D24b: chọn nhà cung cấp", () => {
-  it("bỏ trống AI_PROVIDER: Cloudflare nếu đủ biến, không thì Groq, không thì chưa bật", () => {
-    expect(resolveAiProvider({ ...CF, GROQ_API_KEY: "g" })).toEqual({
+describe("D24b: nhà cung cấp (chỉ Cloudflare Workers AI)", () => {
+  it("đủ CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_AI_API_TOKEN thì bật, thiếu thì chưa bật", () => {
+    expect(resolveAiProvider(CF)).toEqual({
       provider: "cloudflare",
       accountId: "acc123",
       apiToken: "cf-secret",
       model: "@cf/qwen/qwen3.8-27b",
     });
-    expect(resolveAiProvider({ CLOUDFLARE_ACCOUNT_ID: "acc123", GROQ_API_KEY: "g" })).toEqual({
-      provider: "groq",
-      apiKey: "g",
-      model: "qwen/qwen3.8-27b",
+    expect(resolveAiProvider({ ...CF, CLOUDFLARE_AI_MODEL: "@cf/x/y" })).toMatchObject({
+      model: "@cf/x/y",
     });
-    expect(resolveAiProvider({})).toBeNull();
+    expect(resolveAiProvider({ CLOUDFLARE_ACCOUNT_ID: "acc123" })).toBeNull();
     expect(isAiEnabled({})).toBe(false);
   });
 
-  it("AI_PROVIDER ép nhà cung cấp; thiếu biến của nhà cung cấp đó → chưa bật", () => {
-    expect(resolveAiProvider({ ...CF, GROQ_API_KEY: "g", AI_PROVIDER: "groq" })).toMatchObject({
-      provider: "groq",
-    });
-    expect(resolveAiProvider({ GROQ_API_KEY: "g", AI_PROVIDER: "cloudflare" })).toBeNull();
-    expect(
-      resolveAiProvider({ ...CF, AI_PROVIDER: "cloudflare", CLOUDFLARE_AI_MODEL: "@cf/x/y" }),
-    ).toMatchObject({ model: "@cf/x/y" });
-  });
-
-  it("cấu hình chung: AI_* → GROQ_* → mặc định gói miễn phí", () => {
+  it("cấu hình chung AI_*, bỏ trống thì mặc định gói miễn phí", () => {
     expect(aiSettings({})).toEqual({
       inputTokenBudget: 6_000,
       maxCompletionTokens: 900,
@@ -78,32 +66,27 @@ describe("D24b: chọn nhà cung cấp", () => {
     });
     expect(
       aiSettings({
-        GROQ_INPUT_TOKEN_BUDGET: 5_000,
         AI_INPUT_TOKEN_BUDGET: 8_000,
-        GROQ_REASONING_EFFORT: "medium",
-        GROQ_MAX_WAIT_SECONDS: 10,
+        AI_REASONING_EFFORT: "none",
+        AI_MAX_WAIT_SECONDS: 10,
       }),
-    ).toMatchObject({ inputTokenBudget: 8_000, reasoningEffort: "medium", maxWaitSeconds: 10 });
+    ).toMatchObject({ inputTokenBudget: 8_000, reasoningEffort: "none", maxWaitSeconds: 10 });
   });
 
-  it("createProviderChat gọi đúng endpoint của từng nhà cung cấp", async () => {
+  it("createProviderChat gọi endpoint Workers AI", async () => {
     const fetchImpl = vi.fn(async () => json(OK));
-    const f = fetchImpl as unknown as typeof fetch;
     await createProviderChat(
       { provider: "cloudflare", accountId: "acc123", apiToken: "t", model: "@cf/qwen/qwen3.8-27b" },
-      { fetchImpl: f },
+      { fetchImpl: fetchImpl as unknown as typeof fetch },
     )({ messages: [] });
-    await createProviderChat(
-      { provider: "groq", apiKey: "k", model: "m" },
-      { fetchImpl: f },
-    )({
-      messages: [],
-    });
-    const urls = fetchImpl.mock.calls.map((c) => (c as unknown as [string])[0]);
-    expect(urls).toEqual([
+    expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe(
       "https://api.cloudflare.com/client/v4/accounts/acc123/ai/v1/chat/completions",
-      GROQ_CHAT_URL,
-    ]);
+    );
+  });
+
+  it("stripThinking bỏ phần <think>", () => {
+    expect(stripThinking("<think>a\nb</think>  xin chào ")).toBe("xin chào");
+    expect(stripThinking("không có")).toBe("không có");
   });
 });
 
@@ -148,7 +131,6 @@ describe("D24b: client Cloudflare Workers AI", () => {
       max_completion_tokens: 900,
       reasoning_effort: "low",
     });
-    // Tham số riêng của Groq không gửi sang Workers AI.
     expect(body).not.toHaveProperty("reasoning_format");
     expect(body).not.toHaveProperty("chat_template_kwargs");
     expect(JSON.stringify(body.messages)).toContain("data:image/jpeg;base64,AA");
@@ -221,7 +203,6 @@ describe("D24b: client Cloudflare Workers AI", () => {
       const fetchImpl = vi.fn(async () => json(body, 429));
       const error = await chatWith(fetchImpl)({ messages: [] }).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(AiProviderError);
-      expect(error).toBeInstanceOf(GroqError);
       expect(error).toMatchObject({ status: 429, provider: "cloudflare", dailyQuota: true });
       expect(fetchImpl).toHaveBeenCalledTimes(1);
       expect((error as Error).message).not.toContain("cf-secret");
@@ -286,10 +267,11 @@ describe("D24b: thông báo lỗi trung lập theo nhà cung cấp", () => {
   it("giới hạn, key sai, quá lớn: nêu đúng tên nhà cung cấp đang dùng", () => {
     const cf429 = new AiProviderError("x", 429, 30, { provider: "cloudflare" });
     expect(providerErrorMessage(cf429, tooLarge)).toBe(
-      "Cloudflare Workers AI đang giới hạn lượt gọi. Thử lại sau khoảng 30 giây.",
+      "Cloudflare Workers AI đang quá tải. Thử lại sau khoảng 30 giây.",
     );
-    const groq401 = new AiProviderError("x", 401);
-    expect(providerErrorMessage(groq401, tooLarge)).toContain("Groq");
+    expect(providerErrorMessage(new AiProviderError("x", 401), tooLarge)).toContain(
+      "API token Cloudflare Workers AI",
+    );
     expect(providerErrorMessage(new AiProviderError("x", 413), tooLarge)).toBe(tooLarge);
     expect(providerFallbackReason(new Error("x"))).toBe(
       "Trợ lý AI đang lỗi; đây là nhận xét theo luật.",

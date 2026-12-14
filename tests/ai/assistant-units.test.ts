@@ -15,7 +15,7 @@ import {
   toolDefinitions,
 } from "@/server/ai/assistant";
 import { APP_GUIDE_MARKDOWN } from "@/server/ai/app-guide";
-import type { ChatMessage } from "@/server/ai/groq";
+import type { ChatMessage } from "@/server/ai/chat";
 import { GUIDE_MAX_CHARS, GUIDE_TOPIC_NAMES, readGuide } from "@/server/ai/guide";
 import { parsePeriod, summarizeTransactions } from "@/server/ai/read-tools";
 import {

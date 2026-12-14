@@ -28,7 +28,7 @@ import {
 } from "@/server/actions/transactions";
 import { applyAllocationPlan } from "@/server/actions/advisor";
 import { runAssistant } from "@/server/ai/assistant";
-import { AiProviderError } from "@/server/ai/groq";
+import { AiProviderError } from "@/server/ai/chat";
 import {
   aiSettings,
   createProviderChat,

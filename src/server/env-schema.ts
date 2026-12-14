@@ -6,19 +6,15 @@
 import { z } from "zod";
 
 export const DEFAULT_LOCAL_DATABASE_URL = "file:./.data/dev.db";
-export const DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b";
 /**
- * D24a: mặc định cho gói Groq miễn phí (đo thật: 7.000 token đầu vào/phút, 1.000 token đầu ra/phút).
- * Gói trả phí thì nâng lên qua env.
+ * D24a/D24b: trợ lý AI chỉ dùng Cloudflare Workers AI (gói Free 10.000 neurons/ngày). Mặc định cấu
+ * hình chung `AI_*` cho gói miễn phí; gói trả phí thì nâng lên.
  */
-export const DEFAULT_GROQ_INPUT_TOKEN_BUDGET = 6_000;
-export const DEFAULT_GROQ_MAX_COMPLETION_TOKENS = 900;
-export const DEFAULT_GROQ_MAX_WAIT_SECONDS = 60;
-/** D24a đợt 2: mức suy nghĩ của model (token suy nghĩ tính vào giới hạn đầu ra/phút). */
-export const GROQ_REASONING_EFFORTS = ["none", "low", "medium", "high", "default"] as const;
-export const DEFAULT_GROQ_REASONING_EFFORT = "low";
-/** D24b: Cloudflare Workers AI (gói Free 10.000 neurons/ngày). */
-export const AI_PROVIDERS = ["groq", "cloudflare"] as const;
+export const DEFAULT_AI_INPUT_TOKEN_BUDGET = 6_000;
+export const DEFAULT_AI_MAX_COMPLETION_TOKENS = 900;
+export const DEFAULT_AI_MAX_WAIT_SECONDS = 60;
+export const AI_REASONING_EFFORTS = ["none", "low", "medium", "high", "default"] as const;
+export const DEFAULT_AI_REASONING_EFFORT = "low";
 export const DEFAULT_CLOUDFLARE_AI_MODEL = "@cf/qwen/qwen3.8-27b";
 
 const emptyToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
@@ -74,26 +70,6 @@ export const serverEnvSchema = databaseEnvSchema
      * Bị cấm ở production.
      */
     APP_FIXED_NOW: z.preprocess(emptyToUndefined, z.iso.datetime({ offset: true }).optional()),
-    /** Trợ lý AI (Groq). Để trống = tắt trợ lý; không bao giờ gửi xuống trình duyệt. */
-    GROQ_API_KEY: optionalString,
-    /** Model Groq cho trợ lý (cần hỗ trợ gọi công cụ và đọc ảnh). */
-    GROQ_MODEL: z.preprocess(emptyToUndefined, z.string().default(DEFAULT_GROQ_MODEL)),
-    /** D24a: trần token đầu vào ước tính của MỘT request Groq; vượt thì cắt lịch sử/kết quả cũ. */
-    GROQ_INPUT_TOKEN_BUDGET: intWithDefault(2_000, 1_000_000, DEFAULT_GROQ_INPUT_TOKEN_BUDGET),
-    /** D24a: `max_completion_tokens` mỗi request (gói miễn phí giới hạn 1.000 token đầu ra/phút). */
-    GROQ_MAX_COMPLETION_TOKENS: intWithDefault(128, 32_768, DEFAULT_GROQ_MAX_COMPLETION_TOKENS),
-    /** D24a: tổng thời gian (giây) được chờ giới hạn theo phút của Groq trong một lượt hỏi. */
-    GROQ_MAX_WAIT_SECONDS: intWithDefault(0, 90, DEFAULT_GROQ_MAX_WAIT_SECONDS),
-    /** D24a: `reasoning_effort` cho vòng trợ lý; đọc hóa đơn luôn dùng "none". */
-    GROQ_REASONING_EFFORT: z.preprocess(
-      emptyToUndefined,
-      z.enum(GROQ_REASONING_EFFORTS).default(DEFAULT_GROQ_REASONING_EFFORT),
-    ),
-    /**
-     * D24b: nhà cung cấp AI. Bỏ trống = Cloudflare nếu có đủ `CLOUDFLARE_ACCOUNT_ID` và
-     * `CLOUDFLARE_AI_API_TOKEN`, không thì Groq nếu có `GROQ_API_KEY`.
-     */
-    AI_PROVIDER: z.preprocess(emptyToUndefined, z.enum(AI_PROVIDERS).optional()),
     /** D24b: Account ID Cloudflare (Workers AI). */
     CLOUDFLARE_ACCOUNT_ID: optionalString,
     /** D24b: API token Workers AI (quyền Workers AI Read + Edit). Chỉ ở server. */
@@ -102,23 +78,17 @@ export const serverEnvSchema = databaseEnvSchema
       emptyToUndefined,
       z.string().default(DEFAULT_CLOUDFLARE_AI_MODEL),
     ),
-    /**
-     * D24b: cấu hình chung cho mọi nhà cung cấp; bỏ trống thì dùng biến `GROQ_*` cùng tên (giữ tương
-     * thích D24a), rồi mặc định.
-     */
-    AI_INPUT_TOKEN_BUDGET: z.preprocess(
+    /** D24a/D24b: trần token đầu vào ước tính của MỘT request; vượt thì cắt lịch sử/kết quả cũ. */
+    AI_INPUT_TOKEN_BUDGET: intWithDefault(2_000, 1_000_000, DEFAULT_AI_INPUT_TOKEN_BUDGET),
+    /** `max_completion_tokens` mỗi request (token ra tính neurons đắt gấp ~7 token vào). */
+    AI_MAX_COMPLETION_TOKENS: intWithDefault(128, 32_768, DEFAULT_AI_MAX_COMPLETION_TOKENS),
+    /** Tổng thời gian (giây) được chờ khi Workers AI tạm hết chỗ trong một lượt hỏi. */
+    AI_MAX_WAIT_SECONDS: intWithDefault(0, 90, DEFAULT_AI_MAX_WAIT_SECONDS),
+    /** Mức suy nghĩ cho vòng trợ lý; đọc hóa đơn và diễn giải tháng luôn "none". */
+    AI_REASONING_EFFORT: z.preprocess(
       emptyToUndefined,
-      z.coerce.number().int().min(2_000).max(1_000_000).optional(),
+      z.enum(AI_REASONING_EFFORTS).default(DEFAULT_AI_REASONING_EFFORT),
     ),
-    AI_MAX_COMPLETION_TOKENS: z.preprocess(
-      emptyToUndefined,
-      z.coerce.number().int().min(128).max(32_768).optional(),
-    ),
-    AI_MAX_WAIT_SECONDS: z.preprocess(
-      emptyToUndefined,
-      z.coerce.number().int().min(0).max(90).optional(),
-    ),
-    AI_REASONING_EFFORT: z.preprocess(emptyToUndefined, z.enum(GROQ_REASONING_EFFORTS).optional()),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return;

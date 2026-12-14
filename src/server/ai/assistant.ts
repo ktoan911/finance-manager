@@ -7,11 +7,11 @@ import {
   type AssistantReply,
 } from "@/contracts/assistant";
 import {
-  GroqError,
+  AiProviderError,
   type ChatCompletionFn,
   type ChatMessage,
   type ChatToolDefinition,
-} from "./groq";
+} from "./chat";
 import { READ_TOOLS } from "./read-tools";
 import { normalizeMoneyText } from "./money-text";
 import { planReceipt, readReceipt } from "./receipt";
@@ -92,7 +92,7 @@ async function callWithinBudget(
   try {
     return await chat({ messages: fitted.messages, tools, estimatedInputTokens: fitted.estimate });
   } catch (error) {
-    if (!(error instanceof GroqError) || error.status !== 413) throw error;
+    if (!(error instanceof AiProviderError) || error.status !== 413) throw error;
     const smaller = fitToBudget(messages, tools, Math.floor(budget * RETRY_413_BUDGET_RATIO));
     return chat({ messages: smaller.messages, tools, estimatedInputTokens: smaller.estimate });
   }

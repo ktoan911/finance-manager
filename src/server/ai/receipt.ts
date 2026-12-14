@@ -3,7 +3,7 @@ import type { AccountRef, CategoryRef, LocalDate } from "@/contracts";
 import type { AssistantProposal } from "@/contracts/assistant";
 import { isLocalDate } from "@/domain/dates/local-date";
 import { formatMoney } from "@/domain/money";
-import type { ChatCompletionFn, ChatMessage } from "./groq";
+import type { ChatCompletionFn, ChatMessage } from "./chat";
 import { findAccount, findCategory, refAlias } from "./refs";
 import { estimateRequestTokens } from "./token-budget";
 import { ToolArgumentError, type AssistantContext } from "./tool-types";

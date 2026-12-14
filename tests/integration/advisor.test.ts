@@ -1,5 +1,5 @@
 /**
- * D25: tư vấn phân bổ + đánh giá tháng trên DB thật đã migrate + fixture. Groq được thay bằng
+ * D25: tư vấn phân bổ + đánh giá tháng trên DB thật đã migrate + fixture. Workers AI được thay bằng
  * kịch bản cố định (không gọi thật). Kiểm: cổng chủ sở hữu, tạo lười idempotent (kể cả gửi song
  * song: một hàng, một request AI), diễn giải AI/khoan dung/kiểm số/văn bản theo luật, đánh giá lại
  * có giới hạn tần suất, lập phương án, áp dụng (allocation + goal hold, tạo kỳ D6a, gửi lại không
@@ -13,15 +13,16 @@ import * as s from "@/db/schema";
 import { buildFixture, FX } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { createTestDb, type TestDb } from "../support/test-db";
-import type * as GroqModule from "@/server/ai/groq";
+import type * as CloudflareModule from "@/server/ai/cloudflare";
+import type * as ChatModule from "@/server/ai/chat";
 
-type ChatCompletionRequest = GroqModule.ChatCompletionRequest;
-type ChatCompletionResult = GroqModule.ChatCompletionResult;
+type ChatCompletionRequest = ChatModule.ChatCompletionRequest;
+type ChatCompletionResult = ChatModule.ChatCompletionResult;
 
 const state = vi.hoisted(() => ({
   db: null as unknown as Db,
   authorized: true,
-  groqKey: "test-groq-key" as string | undefined,
+  aiKey: "test-cf-token" as string | undefined,
   script: [] as (ChatCompletionResult | Error)[],
   requests: [] as ChatCompletionRequest[],
 }));
@@ -29,18 +30,22 @@ const state = vi.hoisted(() => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDb: vi.fn(async () => state.db) }));
 vi.mock("@/server/env", () => ({
-  getServerEnv: () => ({ GROQ_API_KEY: state.groqKey, GROQ_MODEL: "test-model" }),
+  getServerEnv: () => ({
+    CLOUDFLARE_ACCOUNT_ID: "acc-test",
+    CLOUDFLARE_AI_API_TOKEN: state.aiKey,
+    CLOUDFLARE_AI_MODEL: "test-model",
+  }),
 }));
-vi.mock("@/server/ai/groq", async (importOriginal) => {
-  const actual = await importOriginal<typeof GroqModule>();
+vi.mock("@/server/ai/cloudflare", async (importOriginal) => {
+  const actual = await importOriginal<typeof CloudflareModule>();
   return {
     ...actual,
-    createGroqChat: vi.fn(() => async (request: ChatCompletionRequest) => {
+    createCloudflareChat: vi.fn(() => async (request: ChatCompletionRequest) => {
       state.requests.push(structuredClone(request));
       // Nhường lượt để hai lời gọi song song chồng nhau thật.
       await new Promise((r) => setTimeout(r, 5));
       const next = state.script.shift();
-      if (!next) throw new Error("kịch bản Groq đã hết");
+      if (!next) throw new Error("kịch bản AI đã hết");
       if (next instanceof Error) throw next;
       return next;
     }),
@@ -71,7 +76,7 @@ import {
 } from "@/server/actions/advisor";
 import { getLatestMonthlyReview, getMonthlyReview } from "@/server/queries/advisor";
 import { narrativeChat } from "@/server/ai/advisor-narrative";
-import { GroqError } from "@/server/ai/groq";
+import { AiProviderError } from "@/server/ai/chat";
 import { exportBackupData, restoreBusinessData, wipeBusinessData } from "@/server/repo/backup";
 import { withWriteTransaction } from "@/server/repo/executor";
 
@@ -107,7 +112,7 @@ beforeEach(async () => {
   t = await createTestDb();
   state.db = t.db;
   state.authorized = true;
-  state.groqKey = "test-groq-key";
+  state.aiKey = "test-cf-token";
   state.script = [];
   state.requests = [];
   await insertFixture(t.db, buildFixture(TODAY));
@@ -121,7 +126,7 @@ const ageReview = (ms: number) =>
   );
 
 describe("D25: cổng", () => {
-  it("chưa đăng nhập → UNAUTHORIZED, không gọi Groq, không ghi", async () => {
+  it("chưa đăng nhập → UNAUTHORIZED, không gọi AI, không ghi", async () => {
     state.authorized = false;
     expect(await ensureMonthlyReview()).toMatchObject({
       ok: false,
@@ -201,8 +206,8 @@ describe("D25: đánh giá tháng tạo lười", () => {
     expect(state.requests).toHaveLength(1);
   });
 
-  it("thiếu key → văn bản theo luật, không gọi Groq; số liệu vẫn đủ", async () => {
-    state.groqKey = undefined;
+  it("thiếu key → văn bản theo luật, không gọi AI; số liệu vẫn đủ", async () => {
+    state.aiKey = undefined;
     const res = await ensureMonthlyReview();
     expect(res.ok).toBe(true);
     if (!res.ok) return;
@@ -214,12 +219,12 @@ describe("D25: đánh giá tháng tạo lười", () => {
     expect(res.data.review!.plans[0]!.categories.length).toBeGreaterThan(0);
   });
 
-  it("Groq lỗi hoặc JSON hỏng → theo luật; số lạ của AI bị thay bằng câu theo luật", async () => {
-    state.script = [new GroqError("Groq trả lỗi 429", 429)];
+  it("AI lỗi hoặc JSON hỏng → theo luật; số lạ của AI bị thay bằng câu theo luật", async () => {
+    state.script = [new AiProviderError("Workers AI trả lỗi 429", 429)];
     const res = await ensureMonthlyReview();
     expect(res.ok && res.data.review!.narrative).toMatchObject({
       source: "rules",
-      fallbackReason: expect.stringContaining("giới hạn"),
+      fallbackReason: expect.stringContaining("quá tải"),
     });
 
     await ageReview(11 * 60_000);
@@ -272,7 +277,7 @@ describe("D25: đánh giá tháng tạo lười", () => {
   });
 
   it("sang kỳ mới → đánh giá kỳ vừa đóng với 2 kỳ đầy đủ (đủ dữ liệu)", async () => {
-    state.groqKey = undefined;
+    state.aiKey = undefined;
     await ensureMonthlyReview();
     setToday("2026-12-26");
     const res = await ensureMonthlyReview();
@@ -291,7 +296,7 @@ describe("D25: đánh giá tháng tạo lười", () => {
   });
 
   it("đổi phiên bản tiền (khôi phục/đổi đơn vị) → tính lại khi ensure", async () => {
-    state.groqKey = undefined;
+    state.aiKey = undefined;
     const first = await ensureMonthlyReview();
     await t.db.update(s.settings).set({ moneyEpoch: 5 });
     const again = await ensureMonthlyReview();
@@ -331,7 +336,7 @@ describe("D25: lập và áp dụng phương án", () => {
   });
 
   it("áp dụng: ghi đúng hạn mức + nạp quỹ; gửi lại không ghi trùng; đánh dấu đánh giá", async () => {
-    state.groqKey = undefined;
+    state.aiKey = undefined;
     await ensureMonthlyReview();
     const planned = await planAllocation({ variant: "balanced" });
     if (!planned.ok) throw new Error("plan failed");
@@ -451,7 +456,7 @@ describe("D25: lập và áp dụng phương án", () => {
 
 describe("D25: sao lưu và xóa dữ liệu", () => {
   it("bảng tư vấn nằm trong bản sao lưu, bị wipe và khôi phục lại", async () => {
-    state.groqKey = undefined;
+    state.aiKey = undefined;
     await ensureMonthlyReview();
     const planned = await planAllocation({ variant: "balanced" });
     if (!planned.ok) throw new Error("plan failed");

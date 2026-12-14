@@ -1,8 +1,8 @@
 /**
- * Kiểm thử SỐNG trợ lý AI với nhà cung cấp thật (tùy chọn, tốn quota). Chỉ chạy khi LIVE_AI=1 (hoặc LIVE_GROQ=1 như cũ):
+ * Kiểm thử SỐNG trợ lý AI với Cloudflare Workers AI thật (tùy chọn, tốn neurons). Chỉ chạy khi LIVE_AI=1:
  *   LIVE_AI=1 LIVE_RECEIPT=/đường/dẫn/hoa-don.jpg LIVE_OUT=/tmp/ket-qua.json pnpm vitest run tests/live
- * Đọc AI_PROVIDER, GROQ_* và CLOUDFLARE_* (D24b) từ .env.local, chọn nhà cung cấp như app. Với
- * Workers AI in thêm neurons ước tính mỗi request và cả câu. Dữ liệu là fixture hư cấu trên DB tạm.
+ * Đọc CLOUDFLARE_* và AI_* (D24b) từ .env.local. In neurons thật (`usage.neurons` / header
+ * `cf-ai-neurons`) và neurons ước tính mỗi request và cả câu. Dữ liệu là fixture hư cấu trên DB tạm.
  * Mục đích: đo token/thời gian thật và đọc chất lượng câu trả lời khi đổi model hoặc gói.
  */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -12,9 +12,8 @@ import { buildFixture } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { createTestDb, type TestDb } from "../support/test-db";
 import type * as CloudflareModule from "@/server/ai/cloudflare";
-import type * as GroqModule from "@/server/ai/groq";
 
-const LIVE = process.env.LIVE_AI === "1" || process.env.LIVE_GROQ === "1";
+const LIVE = process.env.LIVE_AI === "1";
 
 function readEnvLocal(): Record<string, string> {
   if (!existsSync(".env.local")) return {};
@@ -48,7 +47,7 @@ const state = vi.hoisted(() => {
     env: {} as Record<string, string>,
     calls: [] as CallLog[],
     waits: [] as { ms: number; reason: string }[],
-    /** Bọc fetch thật: ghi usage/giới hạn của mỗi request (Groq hoặc Workers AI). */
+    /** Bọc fetch thật: ghi usage/giới hạn của mỗi request (Workers AI). */
     recordingFetch: null as unknown as (provider: string) => typeof fetch,
   };
   s.recordingFetch = (provider) => async (input, init) => {
@@ -98,9 +97,6 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDb: vi.fn(async () => state.db) }));
 vi.mock("@/server/env", () => ({
   getServerEnv: () => ({
-    AI_PROVIDER: state.env.AI_PROVIDER || undefined,
-    GROQ_API_KEY: state.env.GROQ_API_KEY,
-    GROQ_MODEL: state.env.GROQ_MODEL || "qwen/qwen3.8-27b",
     CLOUDFLARE_ACCOUNT_ID: state.env.CLOUDFLARE_ACCOUNT_ID,
     CLOUDFLARE_AI_API_TOKEN: state.env.CLOUDFLARE_AI_API_TOKEN,
     CLOUDFLARE_AI_MODEL: state.env.CLOUDFLARE_AI_MODEL || "@cf/qwen/qwen3.8-27b",
@@ -108,25 +104,8 @@ vi.mock("@/server/env", () => ({
     AI_MAX_COMPLETION_TOKENS: num(state.env.AI_MAX_COMPLETION_TOKENS),
     AI_MAX_WAIT_SECONDS: num(state.env.AI_MAX_WAIT_SECONDS),
     AI_REASONING_EFFORT: state.env.AI_REASONING_EFFORT || undefined,
-    GROQ_INPUT_TOKEN_BUDGET: Number(state.env.GROQ_INPUT_TOKEN_BUDGET || 6000),
-    GROQ_MAX_COMPLETION_TOKENS: Number(state.env.GROQ_MAX_COMPLETION_TOKENS || 900),
-    GROQ_MAX_WAIT_SECONDS: Number(state.env.GROQ_MAX_WAIT_SECONDS || 60),
-    GROQ_REASONING_EFFORT: state.env.GROQ_REASONING_EFFORT || "low",
   }),
 }));
-vi.mock("@/server/ai/groq", async (importOriginal) => {
-  const actual = await importOriginal<typeof GroqModule>();
-  return {
-    ...actual,
-    createGroqChat: vi.fn((options: GroqModule.GroqChatOptions) =>
-      actual.createGroqChat({
-        ...options,
-        fetchImpl: state.recordingFetch("groq"),
-        onWait: (ms, reason) => state.waits.push({ ms, reason }),
-      }),
-    ),
-  };
-});
 vi.mock("@/server/ai/cloudflare", async (importOriginal) => {
   const actual = await importOriginal<typeof CloudflareModule>();
   return {
@@ -171,7 +150,7 @@ const QUESTIONS: { id: string; q: string; image?: boolean }[] = [
   { id: "hoa-don", q: "Đọc hóa đơn này và ghi giúp mình.", image: true },
 ];
 
-describe.skipIf(!LIVE)("Trợ lý AI với Groq thật", () => {
+describe.skipIf(!LIVE)("Trợ lý AI với Workers AI thật", () => {
   beforeAll(async () => {
     state.env = readEnvLocal();
     process.env.APP_FIXED_NOW = `${TODAY}T03:00:00Z`;
