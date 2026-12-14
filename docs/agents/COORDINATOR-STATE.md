@@ -80,3 +80,14 @@ Sau 01:30 (Claude reset): (a) briefs/d18-wave2-sweep.md khi w2-frontend xong; (b
 
 ## 2026-12-14 ~01:25 — HOÀN TẤT, phát hành v1.0.0
 Cổng cuối trên a870b6f: lint/typecheck 0 lỗi; vitest 1.347 đạt (0 it.fails); acceptance 57/57; migrate 0000→0014 + seed; build; e2e 132 đạt / 0 lỗi; check:secrets sạch. Đã sửa FIN-1..6 (D20a, D23) và hồi quy layout key. main = develop, tag v1.0.0. Không còn worker nào chạy. Việc còn lại thuộc chủ dự án: cấu hình Turso/Vercel/Google rồi chạy migration + smoke theo docs/deploy.md; các mục giai đoạn 2 ghi trong docs/HANDOFF.md.
+
+## 2026-12-14 tối — Giai đoạn "AI làm trung tâm"
+
+- Chủ dự án tự merge PR #1 (đăng nhập mật khẩu, D8a) và #2 (trợ lý Groq, D24); develop/main = 1bb0a31 trước giai đoạn này.
+- Đo Groq miễn phí thật (`qwen/qwen3.8-27b`): ITPM 7.000, TPM 8.000, OTPM 1.000, 100 req/ngày; app gửi 5.247 token cố định → ảnh 7.295 (413), vòng 2 7.589 (413). Script chẩn đoán: scratchpad `groq-diag.mts` (key trong `.env.local`, gitignored; nhắc chủ dự án đổi key sau).
+- Thiết kế: `docs/superpowers/specs/2026-12-14-ai-center-design.md` (phương án A: bộ tính tất định + AI diễn giải).
+- Workers (Opus 5.5, worktree từ develop ef4a4de / 1bb0a31):
+  - `ai-lean` ctx_87b683612cf1 — D24a gọn công cụ, ngân sách token, hóa đơn hai bước, chờ rate limit.
+  - `advisor` ctx_c3676b228cb4 — D25 domain + contract `src/contracts/advisor.ts` (báo SHA sớm) + migration 0015 + đánh giá tháng.
+  - `ui-ai` ctx_c1303c748448 — D26 bố cục AI trung tâm + panel trợ lý + sửa biểu đồ dự báo (commit riêng, báo SHA sớm).
+- Sau khi merge: điều phối chạy lại groq-diag + bộ câu hỏi thật; kết quả kém → khuyên chủ dự án đổi model/nâng gói (chủ dự án dặn).
