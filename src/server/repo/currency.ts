@@ -117,6 +117,10 @@ const SIMPLE: readonly { table: string; cols: readonly string[]; positive?: read
     { table: "alert_events", cols: ["spent_at_trigger", "limit_at_trigger"] },
     { table: "reimbursement_links", cols: ["amount"], positive: ["amount"] },
     { table: "refund_links", cols: ["amount"], positive: ["amount"] },
+    // D25b: khoản đặc biệt và số tư vấn muốn nạp quỹ. Nhật ký `advisor_actions` không quy đổi
+    // (lịch sử; hoàn tác bị chặn theo `money_epoch`).
+    { table: "advisor_special_items", cols: ["max_amount"], positive: ["max_amount"] },
+    { table: "advisor_goal_targets", cols: ["target_amount"] },
   ];
 
 const SNAPSHOT_PARTS = [

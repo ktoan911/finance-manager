@@ -58,6 +58,8 @@ import {
   type Executor,
 } from "@/server/repo";
 import { movementVM, type MovementLookup } from "@/server/repo/views";
+import { recordCloseCarryover } from "@/server/repo/advisor-auto";
+import { effectivePolicy, loadAdvisorSettings } from "@/server/repo/advisor-store";
 
 // ---------------------------------------------------------------------------
 // Hỗ trợ (không export: file "use server" chỉ export action)
@@ -466,7 +468,12 @@ export async function closePeriod(input: ClosePeriodInput): Promise<Result<Close
     const today = getToday();
     const work = (tx: Executor) => async () => {
       const period = await storedPeriod(tx, d.periodStart);
-      const res = await budgetRepo.closePeriod(tx, period.id, today);
+      // D25b: tự động bật ⇒ `carry` (trừ danh mục người dùng giữ) chuyển vào tiết kiệm.
+      const advisorSettings = await loadAdvisorSettings(tx);
+      const res = await budgetRepo.closePeriod(tx, period.id, today, (c) =>
+        effectivePolicy(c, advisorSettings),
+      );
+      await recordCloseCarryover(tx, today, res.period.id, res.nextPeriod.id);
       const nextLabel = formatRangeVi({
         start: res.nextPeriod.start as LocalDate,
         endExclusive: res.nextPeriod.endExclusive as LocalDate,

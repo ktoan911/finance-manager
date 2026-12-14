@@ -111,6 +111,9 @@ beforeEach(async () => {
   state.script = [];
   state.requests = [];
   await insertFixture(t.db, buildFixture(TODAY));
+  // Các bộ D25 viết trước chế độ tự động (D25b §4): tắt để chỉ kiểm luồng xác nhận thủ công.
+  // Bộ D25b bật lại (hoặc xóa dòng để kiểm mặc định BẬT).
+  await t.db.insert(adv.advisorSettings).values({ id: 1, autoEnabled: false });
 });
 afterEach(() => t?.cleanup());
 
@@ -154,8 +157,9 @@ describe("D25: đánh giá tháng tạo lười", () => {
     expect(review.period.endExclusive).toBe("2026-11-25");
     expect(review.status).toBe("pending");
     expect(review.assessment.dataStatus).toBe("insufficient_data"); // mới có 1 kỳ đầy đủ
-    expect(review.plans.map((p) => p.variant)).toEqual(["balanced", "aggressive"]);
-    expect(review.plans[0]!.targetPeriod.start).toBe("2026-11-25");
+    expect(review.plans.map((p) => p.variant)).toEqual(["rule_50_30_20", "balanced", "aggressive"]);
+    // D25b #11: kỳ 25/11–24/12 đã qua quá nửa (13/12) ⇒ phương án nhắm kỳ kế.
+    expect(review.plans[0]!.targetPeriod.start).toBe("2026-12-25");
     // D25a: mới 1 kỳ đầy đủ ⇒ không hạ cố định/thiết yếu dưới hạn mức hiện tại (Tàu điện ¥8.000).
     for (const plan of review.plans) {
       for (const line of plan.categories) {
@@ -312,7 +316,7 @@ describe("D25: lập và áp dụng phương án", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     const { plan, goalWhatIf } = res.data;
-    expect(plan.targetPeriod.start).toBe("2026-11-25");
+    expect(plan.targetPeriod.start).toBe("2026-12-25"); // #11: kỳ đang chạy đã qua quá nửa
     expect(plan.income.amount).toBeGreaterThan(0);
     expect(plan.totalAllocated).toBeLessThanOrEqual(plan.income.amount);
     expect(plan.totalAllocated + plan.leftover).toBe(plan.income.amount);
@@ -349,7 +353,7 @@ describe("D25: lập và áp dụng phương án", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.data.periodCreated).toBe(false);
-    expect(res.data.href).toContain("anchor=2026-11-25");
+    expect(res.data.href).toContain(`anchor=${plan.targetPeriod.start}`);
 
     const periodId = res.data.periodId;
     const allocs = new Map(
@@ -373,10 +377,13 @@ describe("D25: lập và áp dụng phương án", () => {
           ),
         );
     const holdsBefore = (await holds()).length;
+    // D25b #1: Chưa phân bổ kỳ đích = 0 ⇒ không nạp ngay, ghi "nạp khi có tiền".
     if (goalLine.proposed > 0) {
-      expect(res.data.goalHolds).toEqual([
-        expect.objectContaining({ goalId: FX.goals.travel, amount: goalLine.proposed }),
-      ]);
+      const preview = plan.applyPreview!.goals.find((g) => g.goalId === FX.goals.travel)!;
+      expect(res.data.goalHolds.reduce((a, g) => a + g.amount, 0)).toBe(preview.holdNow);
+      expect(res.data.goalPending?.reduce((a, g) => a + g.amount, 0) ?? 0).toBe(
+        preview.pendingAfter,
+      );
     }
 
     const replay = await applyAllocationPlan(input);

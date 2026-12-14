@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 import { ArrowRight, Loader2, Sparkles } from "lucide-react";
-import type { AllocationPlanVM, GoalWhatIfVM } from "@/contracts/advisor";
+import type { AdvisorHintVM, AllocationPlanVM, GoalWhatIfVM } from "@/contracts/advisor";
+import { formatDateVi, tokyoDateOf } from "@/domain/dates";
 import { useAssistant } from "@/components/assistant/assistant-panel";
 import { MoneyInput } from "@/components/forms/money-input";
 import { useMoney } from "@/components/providers/currency-provider";
@@ -68,11 +69,39 @@ function PlanLink({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Ngân sách: hạn mức đề xuất kỳ tới (phương án Cân bằng), các danh mục đổi nhiều nhất. */
-export function BudgetAdviceHint({ plan }: { plan: AllocationPlanVM }) {
+/** D25b #4: "Đã áp dụng ngày dd/MM · Xem" khi phương án của kỳ đã được áp dụng. */
+function AppliedNote({ applied }: { applied: AdvisorHintVM["applied"] }) {
+  if (!applied) return null;
+  return (
+    <p className="text-sm" data-testid="hint-applied">
+      <span className="font-medium text-positive">
+        Đã áp dụng ngày {formatDateVi(tokyoDateOf(applied.appliedAt))}
+      </span>{" "}
+      ·{" "}
+      <Link
+        href="/#phan-bo"
+        className="font-medium text-primary underline-offset-4 hover:underline"
+      >
+        Xem
+      </Link>
+    </p>
+  );
+}
+
+/**
+ * Ngân sách: hạn mức đề xuất (phương án mặc định, tính từ số hiện tại), các danh mục đổi nhiều nhất.
+ * Đã áp dụng ⇒ chỉ hiện trạng thái và các thay đổi mới phát sinh sau đó (nếu có).
+ */
+export function BudgetAdviceHint({
+  plan,
+  applied = null,
+}: {
+  plan: AllocationPlanVM;
+  applied?: AdvisorHintVM["applied"];
+}) {
   const money = useMoney();
   const changed = plan.categories
-    .filter((l) => l.currentLimit === null || l.proposed !== l.currentLimit)
+    .filter((l) => !l.unchanged && (l.currentLimit === null || l.proposed !== l.currentLimit))
     .sort((a, b) => Math.abs(b.deltaVsCurrent) - Math.abs(a.deltaVsCurrent))
     .slice(0, 4);
   const total = plan.categories.reduce((s, l) => s + l.proposed, 0);
@@ -88,14 +117,19 @@ export function BudgetAdviceHint({ plan }: { plan: AllocationPlanVM }) {
       title={`Hạn mức đề xuất kỳ ${plan.targetPeriod.label} · ${plan.label}`}
       question="Kỳ tới nên đặt hạn mức từng danh mục thế nào?"
       testId="hint-budget"
-      footer={<PlanLink>Xem phương án và áp dụng</PlanLink>}
+      footer={applied ? undefined : <PlanLink>Xem phương án và áp dụng</PlanLink>}
     >
+      <AppliedNote applied={applied} />
       <p className="num text-sm text-muted-foreground">
         Tổng hạn mức {money.format(total)} trên thu nhập {money.format(plan.income.amount)}, tiết
         kiệm {money.format(plan.achievedSavings)}.
       </p>
       {changed.length === 0 ? (
         <p className="text-sm">Hạn mức hiện tại đã khớp đề xuất.</p>
+      ) : applied ? (
+        <p className="text-sm text-muted-foreground">
+          Có {changed.length} thay đổi mới từ sau khi áp dụng. <PlanLink>Xem phương án</PlanLink>
+        </p>
       ) : (
         <ul className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
           {changed.map((l) => (
@@ -131,34 +165,53 @@ export function BudgetAdviceHint({ plan }: { plan: AllocationPlanVM }) {
   );
 }
 
-/** Quỹ mục tiêu: cần nạp mỗi kỳ để kịp hạn, theo phương án. */
-export function GoalsAdviceHint({ plan }: { plan: AllocationPlanVM }) {
+/**
+ * Quỹ mục tiêu: cần nạp mỗi kỳ để kịp hạn, theo phương án tính từ số quỹ đang giữ hiện tại
+ * (D25b #4). Đã áp dụng ⇒ hiện số đã nạp kỳ này và phần chờ "nạp khi có tiền".
+ */
+export function GoalsAdviceHint({
+  plan,
+  applied = null,
+}: {
+  plan: AllocationPlanVM;
+  applied?: AdvisorHintVM["applied"];
+}) {
   const money = useMoney();
   if (plan.goals.length === 0) return null;
+  const steps = new Map((plan.applyPreview?.goals ?? []).map((g) => [g.goalId, g]));
   return (
     <HintCard
       title="Cần nạp mỗi kỳ để kịp hạn"
       question="Mỗi kỳ cần nạp bao nhiêu để kịp hạn các quỹ?"
       testId="hint-goals"
-      footer={<PlanLink>Xem phương án phân bổ</PlanLink>}
+      footer={applied ? undefined : <PlanLink>Xem phương án phân bổ</PlanLink>}
     >
+      <AppliedNote applied={applied} />
       <ul className="flex flex-col gap-1.5 text-sm">
-        {plan.goals.map((g) => (
-          <li key={g.id} className="flex flex-wrap items-baseline gap-x-3">
-            <span className="font-medium">{g.goal.name}</span>
-            <span className="num type-caption text-muted-foreground">
-              Còn thiếu {money.format(g.remaining)}
-              {g.periodsLeft !== null ? ` · ${g.periodsLeft} kỳ đến hạn` : " · không đặt hạn"}
-            </span>
-            <span className="num ml-auto">
-              Cần <span className="font-semibold">{money.format(g.neededPerPeriod)}</span>/kỳ · đề
-              xuất nạp{" "}
-              <span className={cn("font-semibold", g.onTrack ? "text-positive" : "text-warning")}>
-                {money.format(g.proposed)}
+        {plan.goals.map((g) => {
+          const step = steps.get(g.goal.id);
+          return (
+            <li key={g.id} className="flex flex-wrap items-baseline gap-x-3">
+              <span className="font-medium">{g.goal.name}</span>
+              <span className="num type-caption text-muted-foreground">
+                Còn thiếu {money.format(g.remaining)}
+                {g.periodsLeft !== null ? ` · ${g.periodsLeft} kỳ đến hạn` : " · không đặt hạn"}
               </span>
-            </span>
-          </li>
-        ))}
+              <span className="num ml-auto">
+                Cần <span className="font-semibold">{money.format(g.neededPerPeriod)}</span>/kỳ ·{" "}
+                {applied && step ? "đã nạp kỳ này " : "đề xuất nạp "}
+                <span className={cn("font-semibold", g.onTrack ? "text-positive" : "text-warning")}>
+                  {money.format(applied && step ? step.alreadyHeld : g.proposed)}
+                </span>
+                {step && step.alreadyHeld < step.target ? (
+                  <span className="block type-caption text-muted-foreground">
+                    Chờ nạp khi có tiền {money.format(step.target - step.alreadyHeld)}
+                  </span>
+                ) : null}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </HintCard>
   );

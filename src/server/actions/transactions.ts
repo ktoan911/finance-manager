@@ -31,8 +31,40 @@ import {
 import { getToday } from "@/server/clock";
 import { plannedRepo, transactionsRepo, withWriteTransaction, type Executor } from "@/server/repo";
 import { transactionRowVM } from "@/server/repo/views";
+import { runAutoRebalance } from "@/server/repo/advisor-auto";
+import { actionsByIds, actionVMs } from "@/server/repo/advisor-store";
+import type { AdvisorActionVM } from "@/contracts/advisor";
+import type { LocalDate } from "@/domain/dates";
 
 type RepoOutcome = Awaited<ReturnType<typeof transactionsRepo.createTransaction>>;
+
+/**
+ * D25b §4: sau khi ghi/sửa khoản chi, chạy tự bù chi lố (transaction riêng, sau khi giao dịch đã
+ * ghi). Lỗi tự bù không làm hỏng việc ghi giao dịch.
+ */
+async function autoRebalanceAfter(
+  db: Awaited<ReturnType<typeof getDb>>,
+  today: LocalDate,
+  tx: { id: string; type: string; date: LocalDate; categoryIds: string[] },
+): Promise<AdvisorActionVM[]> {
+  if (tx.type !== "expense" || tx.categoryIds.length === 0) return [];
+  try {
+    const ids = await withWriteTransaction(db, (ex) =>
+      runAutoRebalance(ex, today, {
+        date: tx.date,
+        categoryIds: tx.categoryIds,
+        sourceRef: tx.id,
+      }),
+    );
+    if (ids.length === 0) return [];
+    const rows = await actionsByIds(db, ids);
+    const epoch = (await db.select().from(s.settings).get())?.moneyEpoch ?? 0;
+    return actionVMs(db, rows, today, epoch);
+  } catch (error) {
+    console.error("[advisor] auto rebalance failed", error);
+    return [];
+  }
+}
 
 /**
  * Kết quả dựng TRONG transaction ghi (BE-7) từ dữ liệu repo vừa ghi; chỉ đọc thêm kỳ và kế hoạch
@@ -111,8 +143,16 @@ export async function createTransaction(
       }
       return { res, ...(await rowResult(tx, res)) };
     });
+    const autoActions = out.res.replayed
+      ? []
+      : await autoRebalanceAfter(db, today, {
+          id: out.res.data.transaction.id,
+          type: d.type,
+          date: d.date,
+          categoryIds: d.type === "adjustment" ? [] : d.splits.map((sp) => sp.categoryId),
+        });
     revalidateFinancialPages();
-    return ok(out.result, {
+    return ok(autoActions.length > 0 ? { ...out.result, autoActions } : out.result, {
       replayed: out.res.replayed,
       warnings: out.res.replayed
         ? []
@@ -167,8 +207,14 @@ export async function updateTransaction(
       });
       return rowResult(tx, res);
     });
+    const autoActions = await autoRebalanceAfter(db, today, {
+      id: d.id,
+      type: d.type,
+      date: d.date,
+      categoryIds: d.type === "adjustment" ? [] : d.splits.map((sp) => sp.categoryId),
+    });
     revalidateFinancialPages();
-    return ok(out.result, {
+    return ok(autoActions.length > 0 ? { ...out.result, autoActions } : out.result, {
       warnings: [...futureDateWarnings(d.date, today), ...closedPeriodWarnings(out.flagged)],
     });
   } catch (error) {
