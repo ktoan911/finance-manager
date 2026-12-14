@@ -7,6 +7,7 @@ import { MonthlyReviewCard } from "@/components/advisor/monthly-review-card";
 import { KpiCard } from "@/components/common/kpi-card";
 import { TextLink } from "@/components/common/text-link";
 import { HomeAskBox } from "@/components/home/home-ask-box";
+import { JarTransferButton } from "@/components/jars/jar-transfer-dialog";
 import { UpcomingList } from "@/components/overview/upcoming-list";
 import { PageHeader } from "@/components/shell/page-header";
 import { hasTimeFilterParams, pageHref } from "@/lib/ui/drilldown";
@@ -20,6 +21,7 @@ import {
   planAllocation,
   regenerateMonthlyReview,
 } from "@/server/actions/advisor";
+import { listJars, transferBetweenJars, undoJarTransfer } from "@/server/actions/jars";
 import { getLatestMonthlyReview } from "@/server/queries/advisor";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getOverview } from "@/server/queries/overview";
@@ -170,6 +172,13 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
                 {budget.isPreview ? "Thiết lập ngân sách" : "Xem ngân sách"}
               </TextLink>
             }
+          />
+
+          {/* D29: chuyển giữa hạn mức danh mục, tiết kiệm và quỹ mục tiêu ngay từ trang chủ. */}
+          <JarTransferButton
+            actions={{ listJars, transferBetweenJars, undoJarTransfer }}
+            today={today}
+            className="w-full"
           />
 
           <section

@@ -14,6 +14,7 @@ import {
   setupBudgetPeriod,
   transferBudget,
 } from "@/server/actions/budget";
+import { listJars, transferBetweenJars, undoJarTransfer } from "@/server/actions/jars";
 import { getLatestMonthlyReview } from "@/server/queries/advisor";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getBudgetPeriod } from "@/server/queries/budget";
@@ -38,6 +39,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
       vm={vm}
       payDay={ctx.payDay}
       initialHistoryOpen={historyOpen}
+      jarActions={{ listJars, transferBetweenJars, undoJarTransfer }}
       actions={{
         setupBudgetPeriod,
         setBaseAllocations,

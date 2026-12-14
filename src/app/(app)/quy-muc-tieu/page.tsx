@@ -3,6 +3,7 @@ import { GoalsAdviceHint } from "@/components/advisor/page-hints";
 import { GoalsListView } from "@/components/goals/goals-view";
 import { getPageContext, type PageSearchParams } from "@/lib/ui/page-context";
 import { createGoal, updateGoal } from "@/server/actions/goals";
+import { listJars, transferBetweenJars, undoJarTransfer } from "@/server/actions/jars";
 import { getLatestMonthlyReview } from "@/server/queries/advisor";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getGoalsList } from "@/server/queries/goals";
@@ -25,6 +26,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: PageSe
       vm={vm}
       today={ctx.today}
       actions={{ createGoal, updateGoal }}
+      jarActions={{ listJars, transferBetweenJars, undoJarTransfer }}
       hint={advice ? <GoalsAdviceHint plan={advice} /> : null}
     />
   );
