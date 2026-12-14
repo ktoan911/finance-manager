@@ -1,4 +1,5 @@
 import {
+  TIME_FILTER_PARAM_KEYS,
   timeFilterToSearchParams,
   transactionQueryToSearchParams,
   type TimeFilter,
@@ -36,7 +37,8 @@ export function safeBackHref(value: string | undefined | null): string | null {
 }
 
 export const PAGE_NAMES: Record<string, string> = {
-  "/": "Tổng quan",
+  "/": "Trang chủ",
+  "/tong-quan": "Tổng quan",
   "/giao-dich": "Giao dịch",
   "/ngan-sach": "Ngân sách",
   "/dong-tien": "Dòng tiền",
@@ -47,8 +49,15 @@ export const PAGE_NAMES: Record<string, string> = {
 };
 
 export function pageNameOf(href: string): string {
-  const path = href.split("?")[0] ?? "/";
+  const [path = "/", query = ""] = href.split("?");
+  // D26: liên kết cũ "/?range=…" là Tổng quan (trang chủ chuyển hướng sang /tong-quan).
+  if (path === "/" && hasTimeFilterParams(new URLSearchParams(query))) return "Tổng quan";
   return PAGE_NAMES[path] ?? "trang trước";
+}
+
+/** URL có tham số bộ lọc thời gian (`timeFilterToSearchParams`) không. */
+export function hasTimeFilterParams(params: URLSearchParams): boolean {
+  return TIME_FILTER_PARAM_KEYS.some((k) => params.has(k));
 }
 
 export function rangeToCustom(range: DateRange): TimeFilter {
