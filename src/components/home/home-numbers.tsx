@@ -128,7 +128,8 @@ export function HomeNumbers({
           tiêu trong kỳ mà chưa tiêu.{" "}
           <strong className="font-semibold text-foreground">Tiền khả dụng</strong> là tiền thật
           trong các tài khoản sau khi trừ các khoản phải trả tới kỳ lương, gồm cả phần để dành, nên
-          thường lớn hơn. Tiêu theo ngân sách để phần còn lại thành tiền để dành.
+          thường lớn hơn. Phần ngân sách chưa tiêu đến cuối kỳ được tính là tiết kiệm của kỳ sau,
+          không thành tiền tiêu thêm.
         </p>
       </details>
 

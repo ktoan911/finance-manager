@@ -372,6 +372,10 @@ function SavingsSummary({ plan }: { plan: AllocationPlanVM }) {
           .
         </p>
       ) : null}
+      <p className="type-caption text-pretty text-muted-foreground">
+        Ngân sách chưa tiêu đến cuối kỳ được tính là tiết kiệm của kỳ sau, không thành tiền tiêu
+        thêm.
+      </p>
     </div>
   );
 }
