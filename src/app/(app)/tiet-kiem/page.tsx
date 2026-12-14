@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { SavingsAdviceHint } from "@/components/advisor/page-hints";
 import { CalculatorView } from "@/components/savings/calculator-view";
-import { planAllocation } from "@/server/actions/advisor-bridge";
-import { getLatestMonthlyReview } from "@/server/advisor-bridge";
+import { planAllocation } from "@/server/actions/advisor";
+import { getLatestMonthlyReview } from "@/server/queries/advisor";
 import { calculateSavings, solveSavings } from "@/server/actions/savings";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getSavingsOverview } from "@/server/queries/savings";

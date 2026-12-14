@@ -19,8 +19,8 @@ import {
   ensureMonthlyReview,
   planAllocation,
   regenerateMonthlyReview,
-} from "@/server/actions/advisor-bridge";
-import { getLatestMonthlyReview } from "@/server/advisor-bridge";
+} from "@/server/actions/advisor";
+import { getLatestMonthlyReview } from "@/server/queries/advisor";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getOverview } from "@/server/queries/overview";
 

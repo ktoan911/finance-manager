@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { samplePlan } from "./sample-review";
+import { samplePlan } from "../../../tests/fixtures/advisor-sample";
 import { bucketSegments, planChanges, retryAfterText } from "./plan-ui";
 
 describe("planChanges", () => {

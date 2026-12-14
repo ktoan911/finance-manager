@@ -202,9 +202,10 @@ function ReviewBody({
         <>
           {n.source === "rules" ? (
             <Notice tone="info" title="Nhận xét theo luật">
-              Trợ lý AI chưa diễn giải được
-              {n.fallbackReason ? ` (${n.fallbackReason.replace(/\.$/, "")})` : ""}. Mọi con số vẫn
-              đầy đủ và tính từ dữ liệu của bạn.
+              {n.fallbackReason
+                ? n.fallbackReason.replace(/\.?$/, ".")
+                : "Trợ lý AI chưa diễn giải được."}{" "}
+              Mọi con số vẫn đầy đủ và tính từ dữ liệu của bạn.
             </Notice>
           ) : null}
           {a.dataStatus === "insufficient_data" && a.dataNote ? (

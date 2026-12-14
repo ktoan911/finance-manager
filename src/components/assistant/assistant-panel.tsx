@@ -261,8 +261,9 @@ function AssistantPanel({
       />
       <div
         ref={panelRef}
-        role="dialog"
-        aria-modal="true"
+        // Panel luôn mount (giữ câu trả lời đang chờ); chỉ là hộp thoại khi đang mở.
+        role={open ? "dialog" : undefined}
+        aria-modal={open ? true : undefined}
         aria-labelledby={titleId}
         aria-describedby={descId}
         hidden={!open}

@@ -1,8 +1,6 @@
 /**
- * Dữ liệu MẪU cho giao diện tư vấn (D26) khi phần server D25 chưa merge. Chỉ dùng cho xem trước
- * khi phát triển (`ADVISOR_PREVIEW` ở môi trường không phải production), ảnh chụp tài liệu và test
- * giao diện; không bao giờ hiện cho người dùng thật. Số khớp fixture seed (danh mục, quỹ du lịch,
- * lương ¥282.000) và tự nhất quán: tổng phân bổ ≤ thu nhập, các xô cộng đúng.
+ * Phương án/đánh giá tư vấn MẪU, chỉ dùng cho unit test giao diện (D26 `plan-ui`). Số khớp fixture
+ * seed (danh mục, quỹ du lịch, lương ¥282.000) và tự nhất quán: tổng phân bổ ≤ thu nhập.
  */
 import type {
   GoalWhatIfVM,

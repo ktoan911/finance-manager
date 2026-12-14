@@ -3,7 +3,7 @@ import { GoalsAdviceHint } from "@/components/advisor/page-hints";
 import { GoalsListView } from "@/components/goals/goals-view";
 import { getPageContext, type PageSearchParams } from "@/lib/ui/page-context";
 import { createGoal, updateGoal } from "@/server/actions/goals";
-import { getLatestMonthlyReview } from "@/server/advisor-bridge";
+import { getLatestMonthlyReview } from "@/server/queries/advisor";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getGoalsList } from "@/server/queries/goals";
 

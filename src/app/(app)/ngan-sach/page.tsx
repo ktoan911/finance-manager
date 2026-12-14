@@ -14,7 +14,7 @@ import {
   setupBudgetPeriod,
   transferBudget,
 } from "@/server/actions/budget";
-import { getLatestMonthlyReview } from "@/server/advisor-bridge";
+import { getLatestMonthlyReview } from "@/server/queries/advisor";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getBudgetPeriod } from "@/server/queries/budget";
 

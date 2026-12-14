@@ -165,7 +165,7 @@ export function AllocationPlanner({
       ) : null}
 
       {plan ? (
-        <PlanView plan={plan} />
+        <PlanView plan={plan} hideDataNote={review.assessment.dataStatus === "insufficient_data"} />
       ) : variant === "target" ? (
         <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
           Nhập số muốn tiết kiệm mỗi kỳ hoặc chọn quỹ ưu tiên rồi bấm “Lập phương án”.
@@ -322,7 +322,14 @@ function Delta({ value }: { value: number }) {
   );
 }
 
-export function PlanView({ plan }: { plan: AllocationPlanVM }) {
+export function PlanView({
+  plan,
+  hideDataNote = false,
+}: {
+  plan: AllocationPlanVM;
+  /** Đánh giá phía trên đã báo "Chưa đủ dữ liệu" thì không nhắc lại. */
+  hideDataNote?: boolean;
+}) {
   const money = useMoney();
   const byBucket = (["fixed", "essential", "flexible"] as const)
     .map((b) => ({ bucket: b, lines: plan.categories.filter((l) => l.bucket === b) }))
@@ -351,7 +358,7 @@ export function PlanView({ plan }: { plan: AllocationPlanVM }) {
         </div>
       </dl>
 
-      {plan.dataStatus === "insufficient_data" ? (
+      {plan.dataStatus === "insufficient_data" && !hideDataNote ? (
         <Notice tone="info" title="Chưa đủ dữ liệu">
           Số đề xuất dựa trên ít kỳ hoặc hạn mức hiện tại. Sẽ chính xác hơn khi có thêm kỳ đầy đủ.
         </Notice>
