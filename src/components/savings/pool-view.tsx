@@ -29,12 +29,10 @@ import { formatRatePpm, parseRatePercentInput, type Compounding } from "@/domain
 import { savingsBookProjections, savingsBookValue } from "@/domain/savings-pool";
 import { ChipGroup, SidePanel } from "@/components/cashflow/w2-ui";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
-import { KpiCard } from "@/components/common/kpi-card";
 import { DateInput } from "@/components/forms/date-input";
 import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput } from "@/components/forms/money-input";
 import { useMoney } from "@/components/providers/currency-provider";
-import { EmptyState } from "@/components/states/empty-state";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -108,39 +106,95 @@ export function SavingsPoolView({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <KpiCard
-          primary
-          testId="savings-pool-available"
-          label="Tổng tiết kiệm đang có"
-          value={
-            <span className={cn("whitespace-nowrap", vm.available < 0 && "text-negative")}>
-              {money.format(vm.available)}
-            </span>
-          }
-          caption="Dùng để mở sổ gửi hoặc cho vay. Tự cộng phần thu nhập chưa dành để tiêu."
-          action={
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={() => setOpenBook(true)} disabled={vm.available <= 0}>
-                Mở sổ tiết kiệm
-              </Button>
-              <Button variant="outline" onClick={() => setAdjust(true)}>
-                Thêm / rút tiền
-              </Button>
+      <section
+        aria-label="Số tiền tiết kiệm"
+        data-testid="savings-hero"
+        className="overflow-hidden rounded-2xl border border-primary/30 bg-linear-to-br from-primary/15 via-accent/30 to-card"
+      >
+        <div className="flex flex-col gap-5 p-5 lg:p-7">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-0" data-testid="savings-pool-available">
+              <p className="text-sm font-semibold tracking-wide text-primary uppercase">
+                Tiết kiệm tự do
+              </p>
+              <p
+                className={cn(
+                  "num text-4xl leading-tight font-bold tracking-tight sm:text-5xl",
+                  vm.available < 0 && "text-negative",
+                )}
+              >
+                {money.format(vm.available)}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Chưa gửi sổ, chưa cho vay: dùng được ngay để mở sổ hoặc cho vay.
+              </p>
             </div>
-          }
-        />
-        <KpiCard
-          testId="savings-pool-total"
-          label="Tổng cả sổ gửi"
-          value={<span className="whitespace-nowrap">{money.format(vm.totalWithBooks)}</span>}
-          caption={
-            vm.books.length > 0
-              ? `Gồm ${vm.books.length} sổ đang gửi, giá trị hôm nay ${money.format(b.openBooksValue)}.`
-              : "Chưa có sổ gửi nào."
-          }
-        />
-      </div>
+            <div className="text-left sm:text-right" data-testid="savings-pool-total">
+              <p className="text-xs font-medium text-muted-foreground">Tổng cả sổ gửi</p>
+              <p className="num text-2xl font-semibold">{money.format(vm.totalWithBooks)}</p>
+            </div>
+          </div>
+
+          {vm.books.length > 0 ? (
+            <ul
+              className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+              aria-label="Tiền trong từng sổ"
+            >
+              {vm.books.map((book) => {
+                const oneYear = book.projections.find((p) => p.months === 12);
+                return (
+                  <li key={book.id}>
+                    <a
+                      href={`#so-${book.id}`}
+                      className="flex h-full flex-col gap-1 rounded-xl border border-border bg-card/90 p-4 shadow-sm transition hover:border-primary/50"
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-semibold">{book.name}</span>
+                        <span className="num shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs font-medium">
+                          {formatRatePpm(book.ratePpm)}
+                        </span>
+                      </span>
+                      <span className="num text-2xl font-bold tracking-tight">
+                        {money.format(book.valueToday)}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        Gốc {money.format(book.principal)}
+                        {book.interestToday > 0 ? (
+                          <span className="text-positive">
+                            {" "}
+                            · lãi +{money.format(book.interestToday)}
+                          </span>
+                        ) : null}
+                      </span>
+                      {oneYear ? (
+                        <span className="text-xs text-muted-foreground">
+                          1 năm nữa:{" "}
+                          <span className="num font-semibold text-foreground">
+                            {money.format(oneYear.value)}
+                          </span>
+                        </span>
+                      ) : null}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="rounded-xl border border-dashed border-border bg-card/60 p-4 text-sm text-muted-foreground">
+              Chưa có sổ nào. Mở sổ để tiền tiết kiệm sinh lãi.
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setOpenBook(true)} disabled={vm.available <= 0}>
+              Mở sổ tiết kiệm
+            </Button>
+            <Button variant="outline" onClick={() => setAdjust(true)}>
+              Thêm / rút tiền
+            </Button>
+          </div>
+        </div>
+      </section>
 
       {!vm.hasBudget ? (
         <Notice tone="info">
@@ -181,17 +235,12 @@ export function SavingsPoolView({
         </dl>
       </section>
 
-      <section aria-labelledby="pool-books" className="flex flex-col gap-3">
-        <h2 id="pool-books" className="text-base font-semibold">
-          Sổ tiết kiệm đang gửi
-        </h2>
-        {vm.books.length === 0 ? (
-          <EmptyState
-            title="Chưa có sổ nào"
-            description="Mở sổ, nhập lãi suất năm để xem số tiền nhận được sau 3 tháng, 1 năm, 5 năm…"
-          />
-        ) : (
-          vm.books.map((book) => (
+      {vm.books.length > 0 ? (
+        <section aria-labelledby="pool-books" className="flex flex-col gap-3">
+          <h2 id="pool-books" className="text-base font-semibold">
+            Chi tiết sổ đang gửi
+          </h2>
+          {vm.books.map((book) => (
             <BookCard
               key={book.id}
               book={book}
@@ -199,9 +248,9 @@ export function SavingsPoolView({
               onClose={() => setClosing(book)}
               onDelete={() => setDeleting(book)}
             />
-          ))
-        )}
-      </section>
+          ))}
+        </section>
+      ) : null}
 
       {vm.closedBooks.length > 0 ? (
         <section aria-labelledby="pool-closed" className="flex flex-col gap-2">
@@ -312,7 +361,8 @@ function BookCard({
   }, [book, today, customMonths]);
   return (
     <article
-      className="flex flex-col gap-3 rounded-xl border border-border p-4"
+      id={`so-${book.id}`}
+      className="flex scroll-mt-20 flex-col gap-3 rounded-xl border border-border p-4"
       data-testid="savings-book"
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
