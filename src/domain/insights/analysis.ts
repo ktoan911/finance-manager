@@ -4,7 +4,7 @@
  */
 import type { InsightAnalysis, InsightStats } from "@/contracts/insights";
 import { numberTokens, usesOnlyKnownNumbers } from "@/domain/advisor";
-import { addDays } from "@/domain/dates";
+import { addDays, parseLocalDate, type LocalDate } from "@/domain/dates";
 import { formatMoney } from "@/domain/money";
 
 export const INSIGHT_SUMMARY_MAX_CHARS = 6_000;
@@ -25,6 +25,12 @@ const PREV_NOUN: Record<InsightStats["kind"], string> = {
   year: "năm trước",
 };
 
+/** "15/12/2026" — AI chép lại nguyên dạng nên không đưa ngày ISO vào bản tóm tắt. */
+const vd = (d: LocalDate) => {
+  const p = parseLocalDate(d);
+  return `${String(p.day).padStart(2, "0")}/${String(p.month).padStart(2, "0")}/${p.year}`;
+};
+
 /** Phần trăm thay đổi làm tròn số nguyên; kỳ trước bằng 0 → null. */
 export function pctChange(current: number, previous: number): number | null {
   if (previous === 0) return null;
@@ -38,9 +44,9 @@ export function buildInsightSummary(s: InsightStats): string {
   const m = (n: number) => formatMoney(n, s.currency);
   const md = (n: number) => formatMoney(n, s.currency, { sign: "always" });
   const lines: string[] = [];
-  lines.push(`Kỳ: ${s.title} (${s.start} → trước ${s.endExclusive}). So với: ${s.previous.title}.`);
+  lines.push(`Kỳ: ${s.title}. So với: ${s.previous.title}.`);
   if (s.asOf < addDays(s.endExclusive, -1)) {
-    lines.push(`Kỳ chưa kết thúc: số liệu tạm tính đến ${s.asOf} (kỳ trước là cả kỳ).`);
+    lines.push(`Kỳ chưa kết thúc: số liệu tạm tính đến ${vd(s.asOf)} (kỳ trước là cả kỳ).`);
   }
   lines.push(
     `Thu ${m(s.income)} (kỳ trước ${m(s.previous.income)}); chi ${m(s.spent)} (kỳ trước ${m(s.previous.spent)}, chênh ${md(s.spent - s.previous.spent)}, ${pctText(pctChange(s.spent, s.previous.spent))}); còn lại ${m(s.net)}.`,
@@ -59,13 +65,13 @@ export function buildInsightSummary(s: InsightStats): string {
   if (s.topExpenses.length > 0) {
     lines.push("Khoản chi lớn nhất:");
     for (const t of s.topExpenses)
-      lines.push(`- ${t.date} ${t.label} (${t.category}) ${m(t.amount)}`);
+      lines.push(`- ${vd(t.date)} ${t.label} (${t.category}) ${m(t.amount)}`);
   }
   if (s.budget) {
     const b = s.budget;
     const perDayLeft = b.daysLeft > 0 ? Math.floor(Math.max(0, b.remaining) / b.daysLeft) : 0;
     lines.push(
-      `Ngân sách kỳ lương ${b.periodStart} → trước ${b.periodEndExclusive}: hạn mức ${m(b.limit)}, đã chi ${m(b.spent)}, còn ${m(b.remaining)}, còn ${b.daysLeft} ngày (≈ ${m(perDayLeft)}/ngày).`,
+      `Ngân sách kỳ lương ${vd(b.periodStart)} – ${vd(addDays(b.periodEndExclusive, -1))}: hạn mức ${m(b.limit)}, đã chi ${m(b.spent)}, còn ${m(b.remaining)}, còn ${b.daysLeft} ngày (≈ ${m(perDayLeft)}/ngày).`,
     );
     if (b.overspent.length > 0) {
       lines.push(`Vượt hạn mức: ${b.overspent.map((o) => `${o.name} ${m(o.over)}`).join("; ")}.`);
@@ -79,7 +85,9 @@ export function buildInsightSummary(s: InsightStats): string {
   if (s.upcoming.length > 0) {
     lines.push("Sắp tới (7 ngày):");
     for (const u of s.upcoming) {
-      lines.push(`- ${u.date} ${u.label} ${u.direction === "in" ? "thu" : "chi"} ${m(u.amount)}`);
+      lines.push(
+        `- ${vd(u.date)} ${u.label} ${u.direction === "in" ? "thu" : "chi"} ${m(u.amount)}`,
+      );
     }
   }
   const text = lines.join("\n");
@@ -126,7 +134,7 @@ export function rulesInsight(s: InsightStats): InsightAnalysis {
     observations.push(`${riser.name} tăng từ ${m(riser.previous)} lên ${m(riser.amount)}.`);
   }
   const big = s.topExpenses[0];
-  if (big) observations.push(`Khoản lớn nhất: ${big.label} ${m(big.amount)} (${big.date}).`);
+  if (big) observations.push(`Khoản lớn nhất: ${big.label} ${m(big.amount)} (${vd(big.date)}).`);
 
   if (s.budget) {
     const b = s.budget;
@@ -153,7 +161,7 @@ export function rulesInsight(s: InsightStats): InsightAnalysis {
   const outgoing = s.upcoming.filter((u) => u.direction === "out");
   if (outgoing.length > 0) {
     const first = outgoing[0]!;
-    suggestions.push(`Chuẩn bị ${m(first.amount)} cho ${first.label} ngày ${first.date}.`);
+    suggestions.push(`Chuẩn bị ${m(first.amount)} cho ${first.label} ngày ${vd(first.date)}.`);
   }
   if (suggestions.length === 0) suggestions.push("Giữ nhịp chi tiêu như hiện tại.");
   return { headline, observations, suggestions };
