@@ -149,16 +149,22 @@ export function InsightsView({ vm, actions }: { vm: InsightsVM; actions: Insight
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>("all");
   const [pending, startTransition] = useTransition();
-  const [catchingUp, setCatchingUp] = useState(false);
+  const [catchingUp, setCatchingUp] = useState(() => vm.missing.length > 0);
   // Giữ nhãn "Mới" cho bản chưa đọc lúc thấy lần đầu trong lần mở trang này (dù đã đánh dấu đọc).
-  const [newIds, setNewIds] = useState<ReadonlySet<string>>(() => new Set());
+  const unreadIds = (reports: InsightReportVM[]) => reports.filter((r) => !r.read).map((r) => r.id);
+  const [newIds, setNewIds] = useState<ReadonlySet<string>>(() => new Set(unreadIds(vm.reports)));
+  const [seenReports, setSeenReports] = useState(vm.reports);
+  if (seenReports !== vm.reports) {
+    setSeenReports(vm.reports);
+    const fresh = unreadIds(vm.reports);
+    if (fresh.length > 0) setNewIds(new Set([...newIds, ...fresh]));
+  }
   const caughtUp = useRef(false);
 
   // Mở trang = đã đọc. Sau khi đánh dấu, làm mới để chấm đỏ trên menu tắt.
   useEffect(() => {
     const unread = vm.reports.filter((r) => !r.read).map((r) => r.id);
     if (unread.length === 0) return;
-    setNewIds((prev) => new Set([...prev, ...unread]));
     void actions.markInsightsRead({ ids: unread.slice(0, 100) }).then(() => router.refresh());
   }, [actions, router, vm.reports]);
 
@@ -166,7 +172,6 @@ export function InsightsView({ vm, actions }: { vm: InsightsVM; actions: Insight
   useEffect(() => {
     if (caughtUp.current || vm.missing.length === 0) return;
     caughtUp.current = true;
-    setCatchingUp(true);
     void actions.catchUpInsights().then((r) => {
       setCatchingUp(false);
       if (!r.ok) toast.error(r.error.message);
