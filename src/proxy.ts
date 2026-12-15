@@ -6,7 +6,8 @@ import { legacyRedirectTarget } from "@/lib/ui/legacy-redirects";
 const isProd = process.env.NODE_ENV === "production";
 
 function isPublicPath(pathname: string): boolean {
-  return /^\/(login|dang-ky|api\/auth)(\/|$)/.test(pathname);
+  // D36: /api/cron do Vercel Cron gọi (không cookie); route tự kiểm CRON_SECRET.
+  return /^\/(login|dang-ky|api\/auth|api\/cron)(\/|$)/.test(pathname);
 }
 
 /**

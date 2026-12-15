@@ -100,6 +100,8 @@ export const serverEnvSchema = databaseEnvSchema
         .max(64)
         .optional(),
     ),
+    /** D36: Vercel Cron gửi `Authorization: Bearer <CRON_SECRET>`; bỏ trống = cron bị từ chối. */
+    CRON_SECRET: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
     /** D24a/D24b: trần token đầu vào ước tính của MỘT request; vượt thì cắt lịch sử/kết quả cũ. */
     AI_INPUT_TOKEN_BUDGET: intWithDefault(2_000, 1_000_000, DEFAULT_AI_INPUT_TOKEN_BUDGET),
     /** `max_completion_tokens` mỗi request (token ra tính neurons đắt gấp ~7 token vào). */

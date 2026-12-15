@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { BOTTOM_NAV_END, BOTTOM_NAV_START, isActive, MORE_NAV, type NavItem } from "@/lib/ui/nav";
+import { UnreadDot, useAnyNavBadge, useNavBadge } from "./nav-badges";
 
 const itemClass =
   "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-center type-caption font-medium";
@@ -77,12 +78,45 @@ function AssistantNavButton({ pathname }: { pathname: string }) {
   );
 }
 
+function MoreLink({
+  item,
+  pathname,
+  onNavigate,
+}: {
+  item: NavItem;
+  pathname: string;
+  onNavigate: () => void;
+}) {
+  const active = isActive(pathname, item.href);
+  const unread = useNavBadge(item.href);
+  const Icon = item.icon;
+  return (
+    <li>
+      <Link
+        href={item.href}
+        onClick={onNavigate}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "flex min-h-12 items-center gap-3 rounded-lg px-3 text-base",
+          active ? "bg-accent font-semibold text-accent-foreground" : "hover:bg-muted",
+        )}
+      >
+        <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
+        <span className="flex-1">{item.label}</span>
+        <UnreadDot count={unread} />
+        {item.soon ? <Badge variant="outline">Sắp có</Badge> : null}
+      </Link>
+    </li>
+  );
+}
+
 /** Thanh điều hướng dưới (< 1024 px): Trang chủ · Giao dịch · [Trợ lý] · Ngân sách · Thêm. */
 export function MobileNav() {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
   // Trang Trợ lý đã được đánh dấu ở nút giữa.
   const inMore = MORE_NAV.some((item) => isActive(pathname, item.href));
+  const moreUnread = useAnyNavBadge(MORE_NAV.map((item) => item.href));
 
   return (
     <>
@@ -112,11 +146,12 @@ export function MobileNav() {
             >
               <span
                 className={cn(
-                  "flex h-7 w-12 items-center justify-center rounded-full",
+                  "relative flex h-7 w-12 items-center justify-center rounded-full",
                   inMore && "bg-accent",
                 )}
               >
                 <Ellipsis aria-hidden="true" className="size-5" />
+                <UnreadDot count={moreUnread} dot className="absolute top-0 right-2.5" />
               </span>
               <span className={cn(inMore && "font-semibold")}>Thêm</span>
             </button>
@@ -134,27 +169,14 @@ export function MobileNav() {
             <SheetDescription className="sr-only">Các mục điều hướng khác</SheetDescription>
           </SheetHeader>
           <ul className="flex flex-col gap-1 px-4">
-            {MORE_NAV.map((item) => {
-              const active = isActive(pathname, item.href);
-              const Icon = item.icon;
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    onClick={() => setMoreOpen(false)}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "flex min-h-12 items-center gap-3 rounded-lg px-3 text-base",
-                      active ? "bg-accent font-semibold text-accent-foreground" : "hover:bg-muted",
-                    )}
-                  >
-                    <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
-                    <span className="flex-1">{item.label}</span>
-                    {item.soon ? <Badge variant="outline">Sắp có</Badge> : null}
-                  </Link>
-                </li>
-              );
-            })}
+            {MORE_NAV.map((item) => (
+              <MoreLink
+                key={item.href}
+                item={item}
+                pathname={pathname}
+                onNavigate={() => setMoreOpen(false)}
+              />
+            ))}
           </ul>
         </SheetContent>
       </Sheet>

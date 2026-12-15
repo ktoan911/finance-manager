@@ -14,6 +14,7 @@ import { requireOwner } from "@/server/auth/require-owner";
 import { isAiEnabled } from "@/server/ai/provider";
 import { setPreference } from "@/server/actions/preferences";
 import { getServerEnv } from "@/server/env";
+import { getUnreadInsightCount } from "@/server/queries/insights";
 import { getPreferences } from "@/server/queries/preferences";
 import { getFormOptions } from "@/server/queries/reference";
 import { getAppStatus } from "@/server/queries/settings";
@@ -25,7 +26,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   await requireOwner();
   const status = await getAppStatus();
   if (!status.onboardingCompleted) redirect("/chao-mung");
-  const [options, preferences] = await Promise.all([getFormOptions(), getPreferences()]);
+  const [options, preferences, unreadInsights] = await Promise.all([
+    getFormOptions(),
+    getPreferences(),
+    getUnreadInsightCount(),
+  ]);
   return (
     <CurrencyProvider currency={status.currency} moneyEpoch={status.moneyEpoch}>
       <PreferencesProvider initial={preferences} save={setPreference}>
@@ -35,6 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           categories={options.categories}
           actions={{ createTransaction, createTransfer, updateTransaction, updateTransfer }}
           undoAdvisorAction={undoAdvisorAction}
+          navBadges={{ "/thong-bao": unreadInsights }}
           assistant={{
             ask: askAssistant,
             execute: executeAssistantProposal,
