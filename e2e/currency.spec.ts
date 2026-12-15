@@ -113,21 +113,8 @@ test.describe("Luồng đầy đủ trên desktop", () => {
       .getByRole("listitem")
       .filter({ hasText: goalName });
     await expect(goalCard).toContainText(`1.200.000${NBSP}₫`);
-    const listShortcut = goalCard.getByRole("link", { name: "Tính cách gửi tiết kiệm" });
-    const savingsHref = (await listShortcut.getAttribute("href"))!;
-    expect(savingsHref).toMatch(/^\/tiet-kiem\/tinh-nguoc\?quy=.+$/);
-    const goalId = new URL(savingsHref, "http://localhost").searchParams.get("quy")!;
-    await listShortcut.click();
-    await expect(page.getByLabel("Dùng mục tiêu của quỹ")).toHaveValue(goalId);
-    await expect(page.getByLabel("Mục tiêu (VND)")).toHaveValue("1.200.000");
-
-    await page.goto("/quy-muc-tieu");
     await goalCard.getByRole("link", { name: new RegExp(goalName) }).click();
     await expect(page.getByTestId("goal-progress")).toContainText(`1.200.000${NBSP}₫`);
-    const detailShortcut = page.getByRole("link", { name: "Tính cách gửi tiết kiệm" });
-    await expect(detailShortcut).toHaveAttribute("href", savingsHref);
-    await detailShortcut.click();
-    await expect(page.getByLabel("Dùng mục tiêu của quỹ")).toHaveValue(goalId);
   });
 
   test("quy đổi theo tỷ giá 1 JPY = 180 VND: ca bắt buộc nhân tỷ giá", async ({ page }) => {
@@ -139,52 +126,6 @@ test.describe("Luồng đầy đủ trên desktop", () => {
     // Bù kỳ sau 4.000 × 180, kỳ sau còn 26.000 × 180.
     await expect(page.getByTestId("advance-summary")).toContainText(`Bù kỳ sau 720.000${NBSP}₫`);
     await expect(page.getByTestId("advance-summary")).toContainText(`Kỳ sau còn 4.680.000${NBSP}₫`);
-  });
-
-  test("Tiết kiệm dùng ô tiền của sổ và giữ nhãn đơn vị của kịch bản cũ", async ({ page }) => {
-    const name = `Tiết kiệm bằng yên ${Date.now()}`;
-    await page.goto("/tiet-kiem");
-    const yenInput = page.getByLabel("Số tiền ban đầu (JPY)");
-    await expect(yenInput.locator("..").getByText("¥", { exact: true })).toBeVisible();
-    await yenInput.fill("¥50,000");
-    await yenInput.blur();
-    await expect(yenInput).toHaveValue("50.000");
-    await page.getByRole("button", { name: "Tính và so sánh" }).click();
-    await page.getByRole("button", { name: "Lưu kịch bản" }).click();
-    const dialog = page.getByTestId("save-scenario-dialog");
-    await dialog.getByLabel("Tên kịch bản").fill(name);
-    await dialog.getByRole("button", { name: "Lưu kịch bản" }).click();
-    await expect(dialog).toBeHidden();
-
-    const settingsTab = await page.context().newPage();
-    try {
-      await changeCurrency(settingsTab, "relabel");
-    } finally {
-      await settingsTab.close();
-    }
-    await page.getByRole("button", { name: "Lưu kịch bản" }).click();
-    await dialog.getByLabel("Tên kịch bản").fill(`${name} từ tab cũ`);
-    await dialog.getByRole("button", { name: "Lưu kịch bản" }).click();
-    await expect(dialog.getByRole("alert")).toContainText("Đơn vị tiền của sổ vừa thay đổi");
-    await dialog.getByRole("button", { name: "Về Máy tính để tính lại" }).click();
-    const dongInput = page.getByLabel("Số tiền ban đầu (VND)");
-    await expect(dongInput.locator("..").getByText("₫", { exact: true })).toBeVisible();
-    await expect(page.getByText("Nhập số nguyên đồng.", { exact: true })).toBeVisible();
-    await dongInput.fill("１２３.０００ ₫");
-    await dongInput.blur();
-    await expect(dongInput).toHaveValue("123.000");
-    await page.getByRole("button", { name: "Tính và so sánh" }).click();
-    await expect(page.getByTestId("kpi-final")).toContainText("₫");
-
-    await page.getByRole("link", { name: "Tính ngược" }).click();
-    const target = page.getByLabel("Mục tiêu (VND)");
-    await target.fill("999.000đ");
-    await target.blur();
-    await expect(target).toHaveValue("999.000");
-
-    await page.getByRole("link", { name: "Đã lưu" }).click();
-    const scenario = page.getByTestId("scenario-item").filter({ hasText: name });
-    await expect(scenario.getByTestId("currency-badge")).toHaveText("Lưu theo ¥");
   });
 
   test("D16.2: bỏ dòng tách có chia tiền → liệt kê liên kết rồi gửi lại với confirmDetach", async ({

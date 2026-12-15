@@ -15,6 +15,15 @@ export type ActionCoverage =
   | { via: "form"; form: OpenFormName }
   | { via: "excluded"; reason: string };
 
+/**
+ * D33: máy tính lãi D15 đã bỏ khỏi giao diện theo yêu cầu chủ dự án (mục Tiết kiệm chỉ còn Tổng
+ * tiết kiệm và sổ gửi). Action cũ giữ lại để dữ liệu/sao lưu cũ vẫn đọc được, nhưng không còn đường
+ * nào dẫn tới nên AI cũng không dùng.
+ */
+const CALCULATOR_REMOVED: ActionCoverage = {
+  via: "excluded",
+  reason: "Máy tính lãi đã bỏ khỏi giao diện (D33); dùng sổ gửi ở trang Tiết kiệm",
+};
 const P = (kind: ProposalKind): ActionCoverage => ({ via: "propose", kind });
 const F = (form: OpenFormName): ActionCoverage => ({ via: "form", form });
 
@@ -136,14 +145,14 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "rules.dismissAlert": F("alerts"),
   "rules.restoreAlert": F("alerts"),
   // Tiết kiệm
-  "savings.calculateSavings": F("savings"),
-  "savings.solveSavings": F("savings_solve"),
-  "savings.upsertSavingsRateTable": F("rate_table"),
-  "savings.deleteSavingsRateTable": F("rate_table"),
-  "savings.saveSavingsScenario": F("scenario"),
-  "savings.deleteSavingsScenario": F("scenario"),
-  "savings.createSavingsReminder": F("reminder"),
-  "savings.deleteSavingsReminder": F("reminder"),
+  "savings.calculateSavings": CALCULATOR_REMOVED,
+  "savings.solveSavings": CALCULATOR_REMOVED,
+  "savings.upsertSavingsRateTable": CALCULATOR_REMOVED,
+  "savings.deleteSavingsRateTable": CALCULATOR_REMOVED,
+  "savings.saveSavingsScenario": CALCULATOR_REMOVED,
+  "savings.deleteSavingsScenario": CALCULATOR_REMOVED,
+  "savings.createSavingsReminder": CALCULATOR_REMOVED,
+  "savings.deleteSavingsReminder": CALCULATOR_REMOVED,
   // D33: Tổng tiết kiệm và sổ gửi (trích trong app).
   "savings-pool.openSavingsBook": F("savings_book"),
   "savings-pool.closeSavingsBook": F("savings_book"),

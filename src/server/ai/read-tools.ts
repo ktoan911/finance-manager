@@ -21,7 +21,6 @@ import { getOverview } from "@/server/queries/overview";
 import { getRecurringList } from "@/server/queries/recurring";
 import { getComparisonReport } from "@/server/queries/reports";
 import { getAlerts, getCategorySuggestion } from "@/server/queries/rules";
-import { getSavingsOverview } from "@/server/queries/savings";
 import { getSavingsPool } from "@/server/queries/savings-pool";
 import { getSettings } from "@/server/queries/settings";
 import { getPeopleBalances } from "@/server/queries/sharing";
@@ -588,25 +587,22 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
     case "alerts":
       return orNone(slim(await getAlerts()));
     case "savings": {
-      // D33: Tổng tiết kiệm (đang có, sổ gửi, cho vay) + kịch bản máy tính lãi đã lưu.
-      const [pool, calculator] = await Promise.all([getSavingsPool(), getSavingsOverview()]);
+      // D33: Tổng tiết kiệm (đang có, cách tính, sổ gửi, tiền đang cho vay).
+      const pool = await getSavingsPool();
       return slim({
-        pool: {
-          available: pool.available,
-          totalWithBooks: pool.totalWithBooks,
-          currentPeriod: pool.breakdown.currentPeriod,
-          fromPastPeriods: pool.breakdown.fromPastPeriods,
-          lentOut: pool.breakdown.lentOut,
-          books: pool.books.map((b) => ({
-            name: b.name,
-            principal: b.principal,
-            ratePpm: b.ratePpm,
-            openDate: b.openDate,
-            valueToday: b.valueToday,
-            in12Months: b.projections.find((p) => p.months === 12)?.value,
-          })),
-        },
-        calculator: orNone(slim(calculator)),
+        available: pool.available,
+        totalWithBooks: pool.totalWithBooks,
+        currentPeriod: pool.breakdown.currentPeriod,
+        fromPastPeriods: pool.breakdown.fromPastPeriods,
+        lentOut: pool.breakdown.lentOut,
+        books: pool.books.map((b) => ({
+          name: b.name,
+          principal: b.principal,
+          ratePpm: b.ratePpm,
+          openDate: b.openDate,
+          valueToday: b.valueToday,
+          in12Months: b.projections.find((p) => p.months === 12)?.value,
+        })),
       });
     }
     default:

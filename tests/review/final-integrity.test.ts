@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { applyRateTable, defaultDraft, parseDraft } from "@/components/savings/draft-model";
 import type { ChangeCurrencyInput, Result } from "@/contracts";
 import type { SavingsCalcInput } from "@/contracts/savings";
 import type { Db } from "@/db/create-client";
@@ -11,11 +10,7 @@ import { buildFixture, FX } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { advanceBudget } from "@/server/actions/budget";
 import { matchPlannedItem, unmatchPlannedItem } from "@/server/actions/planned";
-import {
-  calculateSavings,
-  saveSavingsScenario,
-  upsertSavingsRateTable,
-} from "@/server/actions/savings";
+import { calculateSavings, saveSavingsScenario } from "@/server/actions/savings";
 import { changeCurrency, updateSettings } from "@/server/actions/settings";
 import { deleteTransaction, updateTransaction } from "@/server/actions/transactions";
 import { getCashflow } from "@/server/queries/cashflow";
@@ -260,39 +255,7 @@ it("FIN-3: xóa giao dịch khớp một phần chỉ trả 6.800 yên về dự
   expect(remaining.reduce((sum, planned) => sum + planned.amount, 0)).toBe(6_800);
 });
 
-it("FIN-4: tự chọn dòng 6 tháng phải dùng cách xử lý đáo hạn của dòng đó", async () => {
-  const table = must(
-    await upsertSavingsRateTable({
-      moneyEpoch: 0,
-      institution: "Ngân hàng thử nghiệm",
-      productName: "Tiền gửi có kỳ hạn",
-      recordedOn: TODAY,
-      ordinaryRatePpm: 0,
-      rows: [
-        { termMonths: 6, ratePpm: 10_000, onMaturity: "to_ordinary" },
-        { termMonths: 24, ratePpm: 5_000, onMaturity: "rollover_principal_and_interest" },
-      ],
-    }),
-  );
-  const draft = applyRateTable(
-    {
-      ...defaultDraft(asLocalDate("2027-01-01"), "exempt", "JPY"),
-      initialDeposit: "1000000",
-      monthlyDeposit: "0",
-      autoFitTerm: true,
-    },
-    table,
-    24,
-  );
-  const parsed = parseDraft(draft, "JPY");
-  expect(parsed.errors).toEqual({});
-  const vm = must(await calculateSavings(parsed.input!));
-  const lump = vm.strategies.find((strategy) => strategy.key === "lump_sum")!;
-  expect({
-    bookTerms: lump.books.map((book) => book.termMonths),
-    finalTotal: lump.valuation?.finalTotal,
-  }).toEqual({ bookTerms: [6], finalTotal: 1_049_589 });
-});
+// FIN-4 (tự chọn kỳ hạn từ bảng lãi trong máy tính) bỏ cùng giao diện máy tính lãi (D33).
 
 it("FIN-5: không lưu lại số đã tính theo JPY với nhãn VND", async () => {
   const calc = {

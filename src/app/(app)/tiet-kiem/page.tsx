@@ -1,27 +1,28 @@
 import type { Metadata } from "next";
-import { SavingsAdviceHint } from "@/components/advisor/page-hints";
-import { CalculatorView } from "@/components/savings/calculator-view";
-import { planAllocation } from "@/server/actions/advisor";
-import { getAdvisorHint } from "@/server/queries/advisor";
-import { calculateSavings, solveSavings } from "@/server/actions/savings";
+import { SavingsPoolView } from "@/components/savings/pool-view";
+import { defaultSavingsTaxProfile } from "@/domain/money";
+import {
+  adjustSavings,
+  closeSavingsBook,
+  deleteSavingsBook,
+  openSavingsBook,
+} from "@/server/actions/savings-pool";
 import { requireOwner } from "@/server/auth/require-owner";
-import { getSavingsOverview } from "@/server/queries/savings";
+import { getAppStatus } from "@/server/queries/settings";
+import { getSavingsPool } from "@/server/queries/savings-pool";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Tiết kiệm · Máy tính" };
+export const metadata: Metadata = { title: "Tiết kiệm" };
 
-export default async function SavingsCalculatorPage() {
+/** D33: Tổng tiết kiệm đang có, cách tính, sổ gửi ngân hàng và điều chỉnh tay. */
+export default async function SavingsPoolPage() {
   await requireOwner();
-  const [overview, hint] = await Promise.all([getSavingsOverview(), getAdvisorHint()]);
-  // D26/D25b: gắn máy tính lãi với phương án phân bổ hiện tại (số tiết kiệm mỗi kỳ, "nếu…").
-  const plan = hint.plan;
+  const [vm, status] = await Promise.all([getSavingsPool(), getAppStatus()]);
   return (
-    <div className="flex flex-col gap-5">
-      <SavingsAdviceHint plan={plan} planAction={planAllocation} />
-      <CalculatorView
-        overview={overview}
-        actions={{ calculate: calculateSavings, solve: solveSavings }}
-      />
-    </div>
+    <SavingsPoolView
+      vm={vm}
+      defaultTax={defaultSavingsTaxProfile(status.currency)}
+      actions={{ openSavingsBook, closeSavingsBook, deleteSavingsBook, adjustSavings }}
+    />
   );
 }

@@ -251,7 +251,7 @@ export async function planAllocation(
         perPeriod: res.perPeriod,
         feasible: res.feasible,
         maxFeasibleSavings: plan.maxFeasibleSavings,
-        calculatorHref: "/tiet-kiem/tinh-nguoc",
+        calculatorHref: "/tiet-kiem",
       };
     }
     return ok({ plan: vm, goalWhatIf: whatIf });

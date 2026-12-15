@@ -1,26 +1,19 @@
-import { SavingsProvider } from "@/components/savings/savings-context";
-import { defaultSavingsTaxProfile } from "@/domain/money";
-import { SavingsShell } from "@/components/savings/savings-shell";
+import { PageHeader } from "@/components/shell/page-header";
 import { requireOwner } from "@/server/auth/require-owner";
-import { getAppStatus } from "@/server/queries/settings";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Máy tính lãi tiết kiệm (savings-spec): sáu màn dùng chung đầu vào nháp trong phiên.
- * Chỉ mô phỏng, không ghi giao dịch thật.
- */
+/** D33: Tiết kiệm = Tổng tiết kiệm và sổ gửi ngân hàng (máy tính lãi D15 đã bỏ khỏi giao diện). */
 export default async function SavingsLayout({ children }: { children: React.ReactNode }) {
   await requireOwner();
-  const status = await getAppStatus();
-  // D18: hồ sơ thuế mặc định theo đơn vị (JPY → Nhật 20,315 %, VND → Không chịu thuế).
   return (
-    <SavingsProvider
-      today={status.today}
-      currency={status.currency}
-      defaultTaxKind={defaultSavingsTaxProfile(status.currency)}
-    >
-      <SavingsShell>{children}</SavingsShell>
-    </SavingsProvider>
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        title="Tiết kiệm"
+        description="Tổng tiết kiệm tự cộng phần thu nhập chưa dành để tiêu; sổ gửi chỉ trích trong app."
+        showAdd={false}
+      />
+      {children}
+    </div>
   );
 }
