@@ -47,9 +47,9 @@ const RULES: { prefix: string; build: (c: Ctx) => AssistantPageContext }[] = [
     build: ({ money, example }) => ({
       page: "Tiết kiệm",
       suggestions: [
-        `Muốn có ${money(example(1_000_000))} sau 12 tháng thì mỗi tháng cần bao nhiêu?`,
+        "Tổng tiết kiệm của mình đang có bao nhiêu?",
+        `Gửi ${money(example(1_000_000))} lãi 0,3 %/năm thì 1 năm sau nhận bao nhiêu?`,
         "Mỗi kỳ mình tiết kiệm được tối đa bao nhiêu?",
-        "Phương án tiết kiệm mạnh khác cân bằng ở đâu?",
       ],
     }),
   },

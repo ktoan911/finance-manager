@@ -109,17 +109,16 @@ Cách chia chính là phân bổ đề xuất của trợ lý ở Trang chủ. N
 
 Chọn **Xem trước thay đổi** trước khi **Áp dụng**. Bạn có thể dùng nhiều mẫu trên cùng một ngân sách. Nếu hai mẫu đề xuất mức khác cho cùng danh mục hoặc quỹ, hãy chọn số muốn dùng ở bản xem trước.
 
-## 6. Tính lãi tiết kiệm
+## 6. Tổng tiết kiệm và sổ gửi
 
-Mở **Quỹ mục tiêu → Tính lãi tiết kiệm**. Nếu đã có quỹ, mở quỹ và chọn **Tính theo quỹ này** để lấy mục tiêu và hạn.
+Mở **Tiết kiệm → Tổng & sổ gửi**. **Tổng tiết kiệm đang có** tự tính, không cần bấm gì:
 
-1. Trong **Máy tính**, nhập số tiền ban đầu, khoản góp mỗi tháng, ngày góp và ngày muốn có tiền. Nhập lãi suất năm, ví dụ **0,300%**, hoặc chọn mức bạn đã lưu trong **Lãi suất**. Kiểm tra kỳ hạn, hồ sơ thuế và cách xử lý khi đáo hạn. Hồ sơ mặc định trên máy tính là **Nhật Bản · 20,315%**.
-2. Chọn **Tính và so sánh**. **Mở từng sổ** bắt đầu một sổ mới mỗi lần gửi. **Gửi góp vào một sổ** tính lãi cho từng khoản từ ngày góp, mặc định theo cùng ngày kết thúc. Nếu sản phẩm có kỳ riêng cho mỗi lần góp, chọn cách tương ứng. **Không kỳ hạn** là một phương án đối chiếu. **Gửi một lần** cho biết kết quả chỉ dùng vốn ban đầu, với tổng gốc riêng khi bạn có góp thêm ở các phương án khác.
-3. So **Tổng cuối sau thuế** cùng với **Rút được không mất lãi** ở ngày bạn cần. Nếu sổ đáo hạn muộn hơn ngày đó, mở ngày đáo hạn hoặc xem kết quả **Giả sử rút hết vào ngày xem**. Khi kết quả tạm dùng lãi không kỳ hạn để ước tính rút sớm, kiểm tra điều khoản thật của sản phẩm trước khi rút.
-4. Mở **Tính ngược → Cần góp mỗi tháng** nếu đã biết mục tiêu và hạn. Chọn **Cần bao lâu** nếu đã biết số góp mỗi tháng. Ví dụ, với ¥100.000 ban đầu, mục tiêu ¥400.000, lãi 0% và 12 lần góp, bạn cần góp ¥25.000 mỗi lần.
-5. Bấm **Lưu kịch bản** để giữ lại kết quả và giả định lúc tính. Mở **Đáo hạn** để xem ngày tiền về và đặt nhắc cho kịch bản đã lưu. Khi muốn thử lãi mới, mở **Đã lưu → Tính lại với bảng lãi mới**.
+- Đặt ngân sách kỳ này xong, phần thu nhập chưa dành để tiêu (thu nhập − tổng hạn mức) vào ngay.
+- Hết kỳ, phần ngân sách không tiêu hết tự cộng dồn vào, không cần chốt kỳ.
+- Cho vay bị trừ khỏi Tổng (không cho vay quá số đang có); được trả lại bao nhiêu cộng lại bấy nhiêu.
+- **Thêm / rút tiền** để thêm số tiết kiệm có sẵn trước khi dùng app, hoặc lấy ra khi tiêu.
 
-Đây là bản tính thử. Tiền, lãi và ngày trong kịch bản chỉ dùng để xem trước. Bạn ghi giao dịch thật riêng trong **Giao dịch**.
+Bấm **Mở sổ tiết kiệm**, nhập tên, số tiền muốn trích từ Tổng, lãi suất năm (ví dụ 0,3), cách nhập lãi và ngày mở. Sổ chỉ trích trong app, số dư tài khoản không đổi. Lãi được cộng vào gốc trong sổ: mỗi sổ hiện giá trị hôm nay và số tiền nhận được nếu giữ thêm 3 tháng, 6 tháng, 1–5 năm, hoặc số tháng bạn nhập. **Rút sổ** đưa gốc + lãi sau thuế ngày rút về Tổng; **Xóa** dùng khi nhập nhầm.
 
 ## 7. Nhập CSV, đối soát và chia tiền
 
@@ -175,7 +174,7 @@ Với khoản bạn đang nợ, bấm **Ghi trả nợ**. Nếu có tiền lãi,
 
 **Tại sao ứng kỳ sau không làm tài khoản có thêm tiền?** **Ngân sách → Ứng kỳ sau** đổi hạn mức được dùng giữa hai kỳ. Để xem tiền đã thật sự vào hay ra, mở **Giao dịch** hoặc **Dòng tiền**.
 
-**Tôi không thấy nút Nhập CSV hoặc Tính lãi tiết kiệm.** **Nhập CSV** nằm trong **Giao dịch**. **Tính lãi tiết kiệm** nằm trong **Tiết kiệm** và trong **Quỹ mục tiêu**. Trên điện thoại, các mục này ở **Thêm**.
+**Tôi không thấy nút Nhập CSV hoặc sổ tiết kiệm.** **Nhập CSV** nằm trong **Giao dịch**. Sổ tiết kiệm và Tổng tiết kiệm nằm trong **Tiết kiệm**. Trên điện thoại, các mục này ở **Thêm**.
 
 **Tôi xóa nhầm giao dịch.** Bấm **Hoàn tác** trên thông báo ngay sau khi xóa. Nếu thông báo đã tắt, ghi lại giao dịch đó. Với giao dịch đã khớp kế hoạch, Sổ Tiền không có nút Hoàn tác vì kế hoạch đã trở lại trạng thái dự kiến; hãy ghi lại giao dịch rồi khớp lại.
 

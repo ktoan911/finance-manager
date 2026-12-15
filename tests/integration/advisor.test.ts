@@ -325,7 +325,7 @@ describe("D25: lập và áp dụng phương án", () => {
     expect(plan.income.amount).toBeGreaterThan(0);
     expect(plan.totalAllocated).toBeLessThanOrEqual(plan.income.amount);
     expect(plan.totalAllocated + plan.leftover).toBe(plan.income.amount);
-    expect(goalWhatIf).toMatchObject({ periods: 10, calculatorHref: "/tiet-kiem/tinh-nguoc" });
+    expect(goalWhatIf).toMatchObject({ periods: 10, calculatorHref: "/tiet-kiem" });
     expect(goalWhatIf!.perPeriod).toBe(Math.ceil((500_000 - goalWhatIf!.alreadyHeld) / 10));
     const again = await planAllocation({ variant: "target", desiredSavings: 60_000 });
     expect(again.ok && again.data.plan.planHash).toBe(plan.planHash);

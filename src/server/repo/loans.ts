@@ -304,6 +304,23 @@ function groupsOf(computed: readonly ComputedLoan[]): LoanCounterpartyGroupVM[] 
 }
 
 /** Tài khoản dùng để đưa/nhận tiền: tài khoản thật đang dùng, không gồm thẻ tín dụng và khoản vay. */
+/**
+ * D33: tiền đang cho vay lấy từ Tổng tiết kiệm = Σ (số còn phải thu − số dư đầu) của khoản cho vay
+ * chưa xóa. Khoản có từ trước (số dư đầu) không lấy từ Tổng nên không bị trừ, nhưng tiền được trả
+ * của nó vẫn cộng vào; xóa nợ khó đòi đưa số còn về 0 (khoản lỗ đã nằm trong chi tiêu).
+ */
+export async function loadLentOutNet(ex: Executor, today: LocalDate): Promise<number> {
+  const state = await loadState(ex, today);
+  let total = 0;
+  for (const row of state.loans) {
+    const account = state.accountById.get(row.accountId);
+    if (!account || directionOfAccount(account.type) !== "lent") continue;
+    const c = computeLoan(state, row);
+    total += c.ledger.outstanding - account.openingBalance;
+  }
+  return total;
+}
+
 export function loanFormAccounts(accounts: Iterable<s.AccountRow>): AccountRef[] {
   return [...accounts]
     .filter((a) => a.archivedAt === null && !isLoanAccountType(a.type) && a.type !== "credit_card")

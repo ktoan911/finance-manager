@@ -335,7 +335,7 @@ export function sampleGoalWhatIf(targetAmount: number, periods: number): GoalWha
     perPeriod,
     feasible: perPeriod <= plan.maxFeasibleSavings,
     maxFeasibleSavings: plan.maxFeasibleSavings,
-    calculatorHref: "/tiet-kiem/tinh-nguoc",
+    calculatorHref: "/tiet-kiem",
   };
   return vm as unknown as GoalWhatIfVM;
 }

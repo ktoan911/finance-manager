@@ -71,16 +71,6 @@ function goalPills(g: GoalSummaryVM, today: LocalDate) {
   );
 }
 
-function SavingsGoalLink({ goalId }: { goalId: string }) {
-  return (
-    <Button asChild variant="outline" size="sm">
-      <Link href={`/tiet-kiem/tinh-nguoc?quy=${encodeURIComponent(goalId)}`}>
-        Tính cách gửi tiết kiệm
-      </Link>
-    </Button>
-  );
-}
-
 function GoalList({
   vm,
   selectedId,
@@ -117,11 +107,6 @@ function GoalList({
             <Progress goal={g} />
             {goalPills(g, today)}
           </Link>
-          {!compact && !g.archived ? (
-            <div className="px-4 pb-4">
-              <SavingsGoalLink goalId={g.id} />
-            </div>
-          ) : null}
         </li>
       ))}
     </ul>
@@ -313,7 +298,6 @@ export function GoalDetailView({
                 <Button type="button" variant="ghost" onClick={() => setPanel("archive")}>
                   Lưu trữ
                 </Button>
-                <SavingsGoalLink goalId={g.id} />
               </>
             ) : null}
           </div>

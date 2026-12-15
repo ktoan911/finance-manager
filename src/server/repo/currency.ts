@@ -122,6 +122,9 @@ const SIMPLE: readonly { table: string; cols: readonly string[]; positive?: read
     { table: "advisor_special_items", cols: ["max_amount"], positive: ["max_amount"] },
     { table: "advisor_goal_targets", cols: ["target_amount"] },
     { table: "loans", cols: ["installment_amount"], positive: ["installment_amount"] },
+    // D33: sổ gửi và điều chỉnh Tổng tiết kiệm.
+    { table: "savings_books", cols: ["principal", "payout"], positive: ["principal"] },
+    { table: "savings_adjustments", cols: ["amount"] },
   ];
 
 const SNAPSHOT_PARTS = [

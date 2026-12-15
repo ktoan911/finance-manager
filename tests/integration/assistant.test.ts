@@ -5,6 +5,8 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db/create-client";
+import * as sv from "@/db/savings-schema";
+import type { LocalDate } from "@/domain/dates";
 import { buildFixture, FX } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { createTestDb, type TestDb } from "../support/test-db";
@@ -129,6 +131,10 @@ beforeEach(async () => {
   state.budget = 6_000;
   state.created = [];
   await insertFixture(t.db, buildFixture(TODAY));
+  // D33: cho vay chỉ được tối đa Tổng tiết kiệm; cấp sẵn một khoản để các ca cho vay không bị chặn.
+  await t.db
+    .insert(sv.savingsAdjustments)
+    .values({ date: TODAY as LocalDate, amount: 10_000_000, note: "Vốn test" });
 });
 afterEach(() => t?.cleanup());
 

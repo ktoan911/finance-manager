@@ -327,7 +327,7 @@ export function SavingsAdviceHint({
               </span>
             )}{" "}
             <Link href={result.calculatorHref} className="font-medium text-primary underline">
-              Tính lãi nếu gửi tiết kiệm
+              Mở sổ tiết kiệm
             </Link>
           </p>
         ) : null}

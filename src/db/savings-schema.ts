@@ -17,9 +17,12 @@ import {
   intRangeCheck,
   isIntegerCheck,
   jsonCheck,
+  nonNegativeYenCheck,
+  positiveYenCheck,
   realDateCheck,
   textCheck,
   updatedAtColumn,
+  yenCheck,
 } from "./sql-checks";
 
 const date = (name: string) => text(name).$type<LocalDate>();
@@ -171,6 +174,76 @@ export const savingsReminders = sqliteTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// D33: Tổng tiết kiệm và sổ gửi (migration 0020). Khác máy tính ở trên: đây là sổ THẬT của chủ
+// sổ trong app, nhưng vẫn chỉ "trích trong app" (không ghi giao dịch, không đổi số dư tài khoản).
+// ---------------------------------------------------------------------------
+
+export const SAVINGS_BOOK_TAX_PROFILES = ["japan", "exempt"] as const;
+
+/**
+ * Sổ tiết kiệm gửi ngân hàng: trích `principal` từ Tổng tiết kiệm lúc mở; lãi nhập gốc theo
+ * `compounding` nên giá trị sổ tăng dần (tính khi đọc). Rút sổ (`closed_date` + `payout`) trả giá trị
+ * lúc rút về Tổng tiết kiệm. Xóa (`deleted_at`) = như chưa từng mở.
+ */
+export const savingsBooks = sqliteTable(
+  "savings_books",
+  {
+    id: idColumn(),
+    name: text("name").notNull(),
+    principal: integer("principal").notNull(),
+    ratePpm: integer("rate_ppm").notNull(),
+    compounding: text("compounding", { enum: SAVINGS_COMPOUNDINGS }).notNull(),
+    taxProfile: text("tax_profile", { enum: SAVINGS_BOOK_TAX_PROFILES }).notNull(),
+    openDate: date("open_date").notNull(),
+    closedDate: date("closed_date"),
+    payout: integer("payout"),
+    note: text("note"),
+    idempotencyKey: text("idempotency_key").unique(),
+    deletedAt: integer("deleted_at"),
+    createdAt: createdAtColumn(),
+    updatedAt: updatedAtColumn(),
+  },
+  (t) => [
+    check("savings_books_name", textCheck(t.name, 40)),
+    check("savings_books_principal", positiveYenCheck(t.principal)),
+    check("savings_books_rate", intRangeCheck(t.ratePpm, 0, 100_000)),
+    check("savings_books_compounding", enumCheck(t.compounding, SAVINGS_COMPOUNDINGS)),
+    check("savings_books_tax", enumCheck(t.taxProfile, SAVINGS_BOOK_TAX_PROFILES)),
+    check("savings_books_open_date", realDateCheck(t.openDate)),
+    check("savings_books_closed_date", realDateCheck(t.closedDate)),
+    check(
+      "savings_books_closed_after_open",
+      sql`${t.closedDate} IS NULL OR ${t.closedDate} >= ${t.openDate}`,
+    ),
+    check("savings_books_payout", nonNegativeYenCheck(t.payout)),
+    check("savings_books_closed_shape", sql`(${t.closedDate} IS NULL) = (${t.payout} IS NULL)`),
+    check("savings_books_note", textCheck(t.note, 200)),
+  ],
+);
+
+/** Điều chỉnh tay Tổng tiết kiệm (+ thêm tiền có sẵn, − rút ra dùng). */
+export const savingsAdjustments = sqliteTable(
+  "savings_adjustments",
+  {
+    id: idColumn(),
+    date: date("date").notNull(),
+    amount: integer("amount").notNull(),
+    note: text("note"),
+    idempotencyKey: text("idempotency_key").unique(),
+    createdAt: createdAtColumn(),
+  },
+  (t) => [
+    check("savings_adjustments_date", realDateCheck(t.date)),
+    check("savings_adjustments_amount", yenCheck(t.amount)),
+    check("savings_adjustments_note", textCheck(t.note, 200)),
+    index("savings_adjustments_date_idx").on(t.date),
+  ],
+);
+
+export type SavingsBookRow = typeof savingsBooks.$inferSelect;
+export type SavingsAdjustmentRow = typeof savingsAdjustments.$inferSelect;
+
 export type SavingsRateTableRow = typeof savingsRateTables.$inferSelect;
 export type SavingsRateRowRow = typeof savingsRateRows.$inferSelect;
 export type SavingsScenarioRow = typeof savingsScenarios.$inferSelect;
@@ -181,4 +254,6 @@ export const SAVINGS_TABLE_NAMES = [
   "savings_rate_rows",
   "savings_scenarios",
   "savings_reminders",
+  "savings_books",
+  "savings_adjustments",
 ] as const;
