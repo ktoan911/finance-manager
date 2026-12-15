@@ -17,21 +17,26 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: "#f7f6f0",
     theme_color: "#1d5f5a",
-    icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
+    // Icon "sổ mặt cười" (2026-12-15). PNG cho Android/iOS (iOS không dùng SVG), SVG cho trình duyệt.
+    icons: [
+      { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+    ],
     shortcuts: [
       {
         name: "Thêm chi",
         short_name: "Thêm chi",
         description: "Ghi một khoản chi",
         url: `/?${PWA_SHORTCUT_PARAM}=them-chi`,
-        icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
+        icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }],
       },
       {
         name: "Chụp hóa đơn",
         short_name: "Hóa đơn",
         description: "Chụp hóa đơn để trợ lý ghi giúp",
         url: `/?${PWA_SHORTCUT_PARAM}=chup-hoa-don`,
-        icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
+        icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }],
       },
     ],
   };
