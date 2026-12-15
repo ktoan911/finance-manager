@@ -42,7 +42,7 @@ import {
   useActionForm,
   type FieldErrors,
 } from "@/hooks/use-action-form";
-import { fmtDate } from "@/lib/ui/format";
+import { fmtDate, fmtRange } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 
 export interface SavingsPoolActions {
@@ -81,7 +81,7 @@ export function SavingsPoolView({
     ...(cur
       ? [
           {
-            label: `Kỳ này (${fmtDate(cur.start, vm.today)}–${fmtDate(cur.endExclusive, vm.today)})`,
+            label: `Kỳ này (${fmtRange({ start: cur.start, endExclusive: cur.endExclusive }, vm.today)})`,
             value: cur.contribution,
             hint: `Thu nhập ${money.format(cur.income)} − đã dành để tiêu ${money.format(cur.committed)}`,
           },

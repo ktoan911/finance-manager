@@ -181,6 +181,10 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
     via: "excluded",
     reason: "Mật khẩu đăng nhập (D8): AI không bao giờ đặt hay đổi",
   },
+  "preferences.setPreference": {
+    via: "excluded",
+    reason: "Tùy chọn giao diện (D34) app tự lưu khi bấm, không phải thao tác dữ liệu",
+  },
   "reset.resetAllData": {
     via: "excluded",
     reason:

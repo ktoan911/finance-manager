@@ -51,7 +51,7 @@ describe("UX #14: AI làm được mọi việc người dùng làm (parity)", (
     for (const kind of PROPOSAL_KINDS) expect(writeKinds.has(kind), kind).toBe(true);
   });
 
-  it("chỉ loại trừ đúng các nhóm đã thống nhất (sao lưu, khôi phục, mật khẩu, đổi đơn vị, đặt lại dữ liệu, việc tự động nội bộ, máy tính lãi đã bỏ)", () => {
+  it("chỉ loại trừ đúng các nhóm đã thống nhất (sao lưu, khôi phục, mật khẩu, đổi đơn vị, đặt lại dữ liệu, việc tự động nội bộ, máy tính lãi đã bỏ, tùy chọn giao diện)", () => {
     const excluded = Object.entries(ACTION_COVERAGE)
       .filter(([, c]) => c.via === "excluded")
       .map(([a]) => a)
@@ -62,6 +62,7 @@ describe("UX #14: AI làm được mọi việc người dùng làm (parity)", (
       "backup.confirmRestore",
       "backup.previewRestore",
       "password.setOwnerPassword",
+      "preferences.setPreference",
       "reset.resetAllData",
       "savings.calculateSavings",
       "savings.createSavingsReminder",

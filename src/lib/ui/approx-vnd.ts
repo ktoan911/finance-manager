@@ -2,8 +2,8 @@ import { formatMoney } from "@/domain/money";
 
 /**
  * D30 · quy đổi phụ ≈ ₫ (UX đề xuất thêm 7): sổ ở JPY, người dùng bật hiện "≈ x ₫" nhỏ cạnh các số
- * chính theo tỷ giá tự nhập. Chỉ để tham khảo: không ghi DB, không đổi số trong sổ, lưu trên từng
- * thiết bị (localStorage). Tỷ giá là phân số nguyên `num/den` = số ₫ cho 1 ¥ (giống D18).
+ * chính theo tỷ giá tự nhập. Chỉ để tham khảo: không đổi số trong sổ; lưu trên Turso ở khóa tùy
+ * chọn `approx-vnd` (D34), dùng chung mọi thiết bị. Tỷ giá là phân số nguyên `num/den` = số ₫ cho 1 ¥ (giống D18).
  */
 export interface ApproxVndPref {
   enabled: boolean;
