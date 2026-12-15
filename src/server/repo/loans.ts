@@ -610,7 +610,7 @@ async function loadLoanForWrite(ex: Executor, loanId: string, today: LocalDate) 
 }
 
 /** Danh mục theo tên (chưa lưu trữ, không phân biệt hoa thường); tạo nếu chưa có. */
-async function namedCategoryId(
+export async function namedCategoryId(
   ex: Executor,
   kind: "expense" | "income",
   name: string,

@@ -52,14 +52,31 @@ export function committedSpending(lines: readonly CommittedLine[], totalSpent: n
 
 /**
  * Phần dư của kỳ hiện tại đưa vào Tổng tiết kiệm. Lương chưa ghi mà đã có hạn mức thì không trừ
- * trước cả hạn mức (tiền đó sẽ đến từ lương), chỉ trừ phần đã thật sự chi vượt thu nhập.
+ * trước cả hạn mức (tiền đó sẽ đến từ lương), chỉ trừ phần đã thật sự chi vượt thu nhập và phần
+ * rút khẩn cấp chưa tiêu (`emergencyReserved`, D35) để Tổng giảm ngay khi rút.
  */
 export function currentPeriodContribution(
   income: number,
   committed: number,
   spent: number,
+  emergencyReserved = 0,
 ): number {
-  return Math.max(income - committed, Math.min(0, income - spent));
+  return Math.max(income - committed, Math.min(0, income - spent) - emergencyReserved);
+}
+
+/**
+ * D35: phần tiền rút khẩn cấp còn chưa tiêu của kỳ hiện tại: với mỗi danh mục nhận tiền rút khẩn
+ * cấp E, phần chưa tiêu là `min(E, hạn mức − đã chi)` (không âm).
+ */
+export function emergencyReserved(
+  lines: readonly { emergency: number; adjustedLimit: number; spent: number }[],
+): number {
+  let total = 0;
+  for (const l of lines) {
+    if (l.emergency <= 0) continue;
+    total += Math.max(0, Math.min(l.emergency, l.adjustedLimit - l.spent));
+  }
+  return total;
 }
 
 export interface SavingsBookInput {

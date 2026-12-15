@@ -693,8 +693,9 @@ export const READ_TOOLS: ReadTool[] = [
     kind: "read",
     name: "get_advice",
     description:
-      "Bộ tính tư vấn. review: kỳ đã qua; plan: phân bổ thu nhập (savings: muốn tiết kiệm/kỳ, " +
-      "goalIds: quỹ ưu tiên); goal: mỗi kỳ cần bao nhiêu để đạt target sau periods kỳ.",
+      "Bộ tính tư vấn. review: kỳ đã qua; plan: phân bổ thu nhập (savings/kỳ, goalIds ưu tiên); " +
+      "goal: mỗi kỳ cần bao nhiêu cho quỹ; saving: gửi sổ đạt target sau periods tháng (rate " +
+      "%/năm, monthly): cần gửi/tháng, số sổ, lãi tối thiểu.",
     parameters: OBJ({
       mode: { type: "string", enum: [...ADVICE_MODES] },
       variant: { type: "string", enum: [...ADVISOR_VARIANTS] },
@@ -704,6 +705,9 @@ export const READ_TOOLS: ReadTool[] = [
       target: I,
       periods: I,
       goalId: S,
+      rate: S,
+      monthly: I,
+      start: I,
     }),
     run: runAdvice,
   },

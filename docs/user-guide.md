@@ -116,9 +116,12 @@ Mở **Tiết kiệm → Tổng & sổ gửi**. **Tổng tiết kiệm đang có
 - Đặt ngân sách kỳ này xong, phần thu nhập chưa dành để tiêu (thu nhập − tổng hạn mức) vào ngay.
 - Hết kỳ, phần ngân sách không tiêu hết tự cộng dồn vào, không cần chốt kỳ.
 - Cho vay bị trừ khỏi Tổng (không cho vay quá số đang có); được trả lại bao nhiêu cộng lại bấy nhiêu.
-- **Thêm / rút tiền** để thêm số tiết kiệm có sẵn trước khi dùng app, hoặc lấy ra khi tiêu.
+- **+ Bổ sung tiết kiệm** cộng thẳng vào Tiết kiệm tự do, ví dụ số tiết kiệm có sẵn trước khi dùng app hay tiền thưởng.
+- **Rút khẩn cấp** lấy tiền ra khi thật sự cần, bắt buộc ghi lý do. Số tiền được cộng vào hạn mức một danh mục chi kỳ này (mặc định **Khẩn cấp**); ghi khoản chi vào danh mục đó, tiêu không hết thì cuối kỳ tự về lại tiết kiệm. Các lần rút hiện ở **Rút khẩn cấp gần đây** kèm lý do.
 
 Bấm **Mở sổ tiết kiệm**, nhập tên, số tiền muốn trích từ Tổng, lãi suất năm (ví dụ 0,3), cách nhập lãi và ngày mở. Sổ chỉ trích trong app, số dư tài khoản không đổi. Lãi được cộng vào gốc trong sổ: mỗi sổ hiện giá trị hôm nay và số tiền nhận được nếu giữ thêm 3 tháng, 6 tháng, 1–5 năm, hoặc số tháng bạn nhập. **Rút sổ** đưa gốc + lãi sau thuế ngày rút về Tổng; **Xóa** dùng khi nhập nhầm.
+
+Hỏi trợ lý để lập kế hoạch gửi, ví dụ "Muốn có ¥1.000.000 sau 24 tháng, lãi 0,3 % thì mỗi tháng gửi bao nhiêu, mở mấy sổ?" hoặc "Mỗi tháng gửi ¥30.000 thì lãi tối thiểu bao nhiêu để sau 2 năm có ¥800.000?". Trợ lý tính bằng đúng bộ tính của sổ gửi (lãi nhập gốc, thuế) và so với Tiết kiệm tự do và phần dư kỳ này.
 
 ## 7. Nhập CSV, đối soát và chia tiền
 

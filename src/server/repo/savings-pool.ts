@@ -2,15 +2,23 @@
  * D33: Tổng tiết kiệm và sổ gửi. Đọc tính khi đọc (D19), ghi chỉ chạm hai bảng `savings_books`,
  * `savings_adjustments` (không giao dịch, không số dư tài khoản, không sổ cái ngân sách).
  */
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import type { SavingsAdjustmentVM, SavingsBookVM, SavingsPoolVM } from "@/contracts/savings-pool";
+import { and, desc, eq, isNull, like, sql } from "drizzle-orm";
+import {
+  EMERGENCY_REASON_PREFIX,
+  type EmergencyWithdrawalVM,
+  type SavingsAdjustmentVM,
+  type SavingsBookVM,
+  type SavingsPoolVM,
+} from "@/contracts/savings-pool";
 import * as sv from "@/db/savings-schema";
+import * as s from "@/db/schema";
 import { addDays, type LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { formatMoney, yen, type Currency, type Yen } from "@/domain/money";
 import {
   committedSpending,
   currentPeriodContribution,
+  emergencyReserved,
   savingsBookProjections,
   savingsBookValue,
   savingsPoolAvailable,
@@ -18,7 +26,9 @@ import {
 } from "@/domain/savings-pool";
 import type { RatePpm } from "@/domain/savings";
 import type { Executor } from "./executor";
-import { loadLentOutNet } from "./loans";
+import { createBudgetAdjustment } from "./budget";
+import { loadLentOutNet, namedCategoryId } from "./loans";
+import { findPeriodContainingDate } from "./periods";
 import { computeBudget, loadDataSet, resolvePeriod } from "./views";
 
 // ---------------------------------------------------------------------------
@@ -115,13 +125,37 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
           .map((l) => ({ adjustedLimit: l.adjustedLimit, spent: l.spent })),
         now.spent,
       );
+      const emergencyByCategory = new Map<string, number>();
+      for (const m of ds.movementRows) {
+        if (
+          m.kind === "adjustment" &&
+          m.toPeriodId === current.id &&
+          m.toCategoryId !== null &&
+          m.reason.startsWith(EMERGENCY_REASON_PREFIX) &&
+          !ds.movementRows.some((r) => r.reversesMovementId === m.id)
+        ) {
+          emergencyByCategory.set(
+            m.toCategoryId,
+            (emergencyByCategory.get(m.toCategoryId) ?? 0) + m.amount,
+          );
+        }
+      }
+      const reserved = emergencyReserved(
+        computation.lines
+          .filter((l) => l.categoryId !== null)
+          .map((l) => ({
+            emergency: emergencyByCategory.get(l.categoryId!) ?? 0,
+            adjustedLimit: l.adjustedLimit,
+            spent: l.spent,
+          })),
+      );
       currentPeriod = {
         start,
         endExclusive: current.endExclusive as LocalDate,
         income: yen(now.income),
         committed: yen(committed),
         spent: yen(now.spent),
-        contribution: yen(currentPeriodContribution(now.income, committed, now.spent)),
+        contribution: yen(currentPeriodContribution(now.income, committed, now.spent, reserved)),
       };
     }
   }
@@ -140,6 +174,7 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
     ex.all<{ total: number | null }>(sql`SELECT SUM(amount) AS total FROM savings_adjustments`),
     loadLentOutNet(ex, today),
   ]);
+  const emergencies = await loadEmergencies(ex);
   const books = bookRows.map((r) => savingsBookVM(r, today));
   const open = books.filter((b) => b.closedDate === null);
   const closed = books.filter((b) => b.closedDate !== null).reverse();
@@ -172,7 +207,101 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
     books: open,
     closedBooks: closed,
     adjustments: adjustmentRows.map(adjustmentVM),
+    emergencies,
+    expenseCategories: ds.categories
+      .filter((c) => c.kind === "expense" && c.archivedAt === null)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((c) => ({ id: c.id, name: c.name })),
   };
+}
+
+/** Rút khẩn cấp gần đây: movement `adjustment` có lý do bắt đầu bằng tiền tố, chưa bị đảo. */
+async function loadEmergencies(ex: Executor, limit = 10): Promise<EmergencyWithdrawalVM[]> {
+  const m = s.budgetMovements;
+  const rows = await ex
+    .select({
+      id: m.id,
+      amount: m.amount,
+      reason: m.reason,
+      createdAt: m.createdAt,
+      periodStart: s.budgetPeriods.start,
+      categoryName: s.categories.name,
+    })
+    .from(m)
+    .innerJoin(s.budgetPeriods, eq(s.budgetPeriods.id, m.toPeriodId))
+    .leftJoin(s.categories, eq(s.categories.id, m.toCategoryId))
+    .where(
+      and(
+        eq(m.kind, "adjustment"),
+        like(m.reason, `${EMERGENCY_REASON_PREFIX}%`),
+        sql`NOT EXISTS (SELECT 1 FROM budget_movements r WHERE r.reverses_movement_id = ${m.id})`,
+      ),
+    )
+    .orderBy(desc(m.createdAt))
+    .limit(limit);
+  return rows.map((r) => ({
+    id: r.id,
+    amount: yen(r.amount),
+    reason: (r.reason ?? "").slice(EMERGENCY_REASON_PREFIX.length),
+    categoryName: r.categoryName ?? "Chưa phân bổ",
+    periodStart: r.periodStart as LocalDate,
+    createdAt: r.createdAt,
+  }));
+}
+
+export interface EmergencyData {
+  idempotencyKey: string;
+  amount: number;
+  reason: string;
+  categoryId?: string | null | undefined;
+}
+
+/**
+ * D35: rút khẩn cấp = cộng `amount` vào hạn mức một danh mục chi của kỳ chứa hôm nay (movement
+ * `adjustment` có lý do). Tổng tiết kiệm giảm đúng `amount` (phần "đã dành để tiêu" tăng); ghi khoản
+ * chi vào danh mục đó sau này không trừ lần hai. Hết kỳ mà chưa tiêu thì tự về lại Tổng.
+ */
+export async function emergencyWithdraw(
+  ex: Executor,
+  d: EmergencyData,
+  today: LocalDate,
+  currency: Currency,
+): Promise<{ movementId: string; replayed: boolean }> {
+  const original = await ex
+    .select({ id: s.budgetMovements.id })
+    .from(s.budgetMovements)
+    .where(eq(s.budgetMovements.idempotencyKey, d.idempotencyKey))
+    .get();
+  if (original) return { movementId: original.id, replayed: true };
+  const period = await findPeriodContainingDate(ex, today);
+  if (!period)
+    throw new DomainError(
+      "VALIDATION",
+      "Kỳ này chưa có ngân sách. Đặt ngân sách ở trang Ngân sách rồi rút khẩn cấp.",
+    );
+  if (period.status === "closed")
+    throw new DomainError("PERIOD_CLOSED", "Kỳ này đã chốt, không rút khẩn cấp vào được.");
+  await assertSavingsAvailable(ex, today, d.amount, currency, "amount", "rút khẩn cấp");
+  const categoryId = d.categoryId ?? (await namedCategoryId(ex, "expense", "Khẩn cấp", "one_off"));
+  const res = await createBudgetAdjustment(ex, {
+    periodId: period.id,
+    period,
+    categoryId,
+    amount: d.amount,
+    reason: `${EMERGENCY_REASON_PREFIX}${d.reason.trim()}`,
+    idempotencyKey: d.idempotencyKey,
+  });
+  return { movementId: res.movement.id, replayed: res.replayed };
+}
+
+export async function emergencyWithdrawalVM(
+  ex: Executor,
+  movementId: string,
+): Promise<EmergencyWithdrawalVM> {
+  const list = await loadEmergencies(ex, 50);
+  const found = list.find((e) => e.id === movementId);
+  if (!found) throw new DomainError("NOT_FOUND", "Không tìm thấy lần rút khẩn cấp");
+  return found;
 }
 
 const adjustmentVM = (r: sv.SavingsAdjustmentRow): SavingsAdjustmentVM => ({

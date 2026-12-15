@@ -10,7 +10,9 @@
  *
  * Query: `getSavingsPool(): Promise<SavingsPoolVM>` (`src/server/queries/savings-pool.ts`).
  * Action (`src/server/actions/savings-pool.ts`, `Result<T>`, `moneyEpoch`, idempotent):
- *   `openSavingsBook`, `closeSavingsBook`, `deleteSavingsBook`, `adjustSavings`.
+ *   `openSavingsBook`, `closeSavingsBook`, `deleteSavingsBook`, `adjustSavings`,
+ *   `emergencyWithdraw` (D35: rút khẩn cấp, bắt buộc nêu lý do; cộng vào hạn mức một danh mục chi
+ *   của kỳ này nên Tổng giảm đúng một lần, khoản chi ghi sau không trừ lần hai).
  */
 import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
@@ -98,6 +100,37 @@ export const adjustSavingsInputSchema = moneyWriteBase.extend({
 });
 export type AdjustSavingsInput = z.input<typeof adjustSavingsInputSchema>;
 
+/** Tiền tố lý do của movement rút khẩn cấp (để liệt kê lại ở trang Tiết kiệm). */
+export const EMERGENCY_REASON_PREFIX = "Rút khẩn cấp: ";
+
+export const emergencyWithdrawInputSchema = moneyWriteBase.extend({
+  idempotencyKey: idempotencyKeySchema,
+  amount: positiveYenSchema.describe("Số tiền rút khỏi Tổng tiết kiệm"),
+  reason: z
+    .string()
+    .trim()
+    .min(5, "Nói rõ lý do (ít nhất 5 ký tự)")
+    .max(160, "Tối đa 160 ký tự")
+    .describe("Lý do rút khẩn cấp, ví dụ 'Sửa xe máy hỏng'"),
+  /** Danh mục chi nhận thêm hạn mức; bỏ trống = "Khẩn cấp" (tạo nếu chưa có). */
+  categoryId: idSchema.nullish(),
+});
+export type EmergencyWithdrawInput = z.input<typeof emergencyWithdrawInputSchema>;
+
+export interface EmergencyWithdrawalVM {
+  id: string;
+  amount: Yen;
+  reason: string;
+  categoryName: string;
+  periodStart: LocalDate;
+  createdAt: number;
+}
+
+export interface EmergencyWithdrawResult {
+  withdrawal: EmergencyWithdrawalVM;
+  available: Yen;
+}
+
 // ---------------------------------------------------------------------------
 // View-model
 // ---------------------------------------------------------------------------
@@ -164,6 +197,10 @@ export interface SavingsPoolVM {
   books: SavingsBookVM[];
   closedBooks: SavingsBookVM[];
   adjustments: SavingsAdjustmentVM[];
+  /** Rút khẩn cấp gần đây (chưa bị đảo). */
+  emergencies: EmergencyWithdrawalVM[];
+  /** Danh mục chi đang dùng (chọn nơi nhận tiền rút khẩn cấp). */
+  expenseCategories: { id: string; name: string }[];
 }
 
 export interface SavingsBookResult {
