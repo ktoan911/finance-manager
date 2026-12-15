@@ -178,6 +178,12 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
 - Sau kiểm thật (2026-12-15): câu "Tháng này mình đi đám cưới bạn, tối đa ¥30.000. Lên kế hoạch giúp mình." bị model chọn `propose_plan_item` (khoản dòng tiền có ngày, tài khoản). Lời dặn thêm một dòng phân biệt: khoản cần dùng/dự chi tối đa trong tháng hoặc kỳ, không ngày hay tài khoản cụ thể → `propose_budget` month_plan (kế hoạch tháng, rồi phân bổ 50/30/20); thu/chi dự kiến có ngày cụ thể → `propose_plan_item`; nói cả hai thì đề xuất cả hai. Mô tả `propose_plan_item` ghi "CÓ NGÀY cụ thể (không ngày → month_plan)". Rút vài mô tả khác để bù: token ≈ 2.761 + 549 ≈ 3.310.
 - Kỳ của kế hoạch tháng qua trợ lý (kiểm thật 2026-12-15: nói "tháng này" mà thẻ ghi kỳ kế vì kỳ hiện tại đã qua quá nửa): `propose_budget` month_plan nhận `anchor` = this (tháng/kỳ này → kỳ chứa hôm nay, kể cả đã qua quá nửa), next (tháng sau/kỳ tới → kỳ kế), một ngày (kỳ chứa ngày đó); bỏ trống = kỳ đích mặc định của phương án. Thẻ luôn ghi "Kế hoạch kỳ này/kỳ tới <khoảng ngày>" và chốt `periodStart` vào input để xác nhận lưu đúng kỳ đã hiện. `savePeriodPlan` cho kỳ hiện tại đã qua quá nửa vẫn tính lại và (tự động bật) áp dụng lại phương án; khoản đặc biệt lấy từ chỗ trống của xô sở thích tính trên hạn mức cả kỳ (thu nhập − cam kết − nhu cầu − tiết kiệm mong muốn), không trừ phần đã tiêu trong kỳ. Token ≈ 2.754 + 549 ≈ 3.303.
 
+## D32. Đặt lại về ban đầu
+
+- Cài đặt → "Đặt lại về ban đầu": xóa toàn bộ dữ liệu nghiệp vụ trong một transaction bằng `deleteBusinessData` (cùng hàm với khôi phục sao lưu và `db:seed --reset`), gồm cả bảng phụ không sao lưu (`alert_events`, `import_rows`, `currency_changes`). Giữ bảng đăng nhập (user, session, account, verification) và `restore_runs`.
+- Phải gõ đúng "XÓA HẾT" (so khớp bỏ dấu, không phân biệt hoa thường, gộp khoảng trắng). Action `resetAllData` kiểm lại ở server. Không hoàn tác được; giao diện nhắc tải bản sao lưu trước.
+- Xong thì `settings` trống → layout đưa về `/chao-mung` như lúc mới cài; trình duyệt xóa các khóa `so-tien:*` (lịch sử trợ lý, nhớ thêm nhanh, gợi ý đã ẩn).
+
 ## D9. Môi trường
 
 - `src/server/env.ts` dùng `import 'server-only'` + Zod. Các biến `TURSO_DATABASE_URL` (local mặc định `file:./.data/dev.db`), `TURSO_AUTH_TOKEN` (để trống khi local), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL`, `AUTH_DEV_LOGIN`.
