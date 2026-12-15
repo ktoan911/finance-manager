@@ -8,6 +8,9 @@ import { ok, type Result } from "@/contracts";
 import {
   adjustSavingsInputSchema,
   closeSavingsBookInputSchema,
+  emergencyWithdrawInputSchema,
+  type EmergencyWithdrawInput,
+  type EmergencyWithdrawResult,
   deleteSavingsBookInputSchema,
   openSavingsBookInputSchema,
   type AdjustSavingsInput,
@@ -130,6 +133,45 @@ export async function adjustSavings(
           replayed,
           result: {
             adjustment: pool.savingsAdjustmentVM(row),
+            available: await pool.savingsAvailable(tx, today),
+          },
+        };
+      },
+    );
+    if (!out.replayed) revalidateFinancialPages();
+    return ok(out.result, { replayed: out.replayed });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/**
+ * D35: rút khẩn cấp từ Tổng tiết kiệm, bắt buộc nêu lý do. Tiền vào hạn mức một danh mục chi của kỳ
+ * này (mặc định "Khẩn cấp"), không vượt Tổng đang có.
+ */
+export async function emergencyWithdraw(
+  input: EmergencyWithdrawInput,
+): Promise<Result<EmergencyWithdrawResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(emergencyWithdrawInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const out = await withMoneyWriteTransaction(
+      await getDb(),
+      parsed.data,
+      async (tx, currency) => {
+        const { movementId, replayed } = await pool.emergencyWithdraw(
+          tx,
+          parsed.data,
+          today,
+          currency,
+        );
+        return {
+          replayed,
+          result: {
+            withdrawal: await pool.emergencyWithdrawalVM(tx, movementId),
             available: await pool.savingsAvailable(tx, today),
           },
         };

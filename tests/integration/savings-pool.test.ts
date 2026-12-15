@@ -35,8 +35,10 @@ import {
   adjustSavings,
   closeSavingsBook,
   deleteSavingsBook,
+  emergencyWithdraw,
   openSavingsBook,
 } from "@/server/actions/savings-pool";
+import { createTransaction } from "@/server/actions/transactions";
 import { getAccounts } from "@/server/queries/accounts";
 import { getSavingsPool } from "@/server/queries/savings-pool";
 import { exportBackupData } from "@/server/repo/backup";
@@ -290,5 +292,45 @@ describe("không đụng sổ cái", () => {
     const a = await open(50_000);
     if (a.ok) await closeSavingsBook({ moneyEpoch: 0, id: a.data.book.id, closeDate: TODAY });
     expect((await t.db.select().from(s.transactions)).length).toBe(before);
+  });
+});
+
+describe("D35: rút khẩn cấp", () => {
+  const withdraw = (amount: number, reason: string) =>
+    emergencyWithdraw({ moneyEpoch: 0, idempotencyKey: key(), amount, reason });
+
+  it("bắt buộc lý do, không vượt Tổng, trừ đúng một lần kể cả khi ghi khoản chi", async () => {
+    await setPool(50_000);
+    expect(await withdraw(10_000, "gấp")).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION", fieldErrors: { reason: [expect.any(String)] } },
+    });
+    expect(await withdraw(60_000, "Sửa xe máy hỏng")).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION", fieldErrors: { amount: [expect.stringContaining("Tối đa")] } },
+    });
+    const res = await withdraw(20_000, "Sửa xe máy hỏng");
+    expect(res).toMatchObject({
+      ok: true,
+      data: {
+        available: 30_000,
+        withdrawal: { amount: 20_000, reason: "Sửa xe máy hỏng", categoryName: "Khẩn cấp" },
+      },
+    });
+    const vm = await getSavingsPool();
+    expect(vm.emergencies[0]).toMatchObject({ amount: 20_000, reason: "Sửa xe máy hỏng" });
+    const cat = vm.expenseCategories.find((c) => c.name === "Khẩn cấp")!;
+    expect(cat).toBeDefined();
+    const spent = await createTransaction({
+      moneyEpoch: 0,
+      idempotencyKey: key(),
+      type: "expense",
+      date: TODAY,
+      amount: 20_000,
+      accountId: FX.accounts.bank,
+      splits: [{ categoryId: cat.id, amount: 20_000 }],
+    });
+    expect(spent.ok).toBe(true);
+    expect(await available()).toBe(30_000);
   });
 });

@@ -17,6 +17,8 @@ import {
   type AdjustSavingsInput,
   type CloseSavingsBookInput,
   type DeleteSavingsBookInput,
+  type EmergencyWithdrawInput,
+  type EmergencyWithdrawResult,
   type OpenSavingsBookInput,
   type SavingsAdjustmentResult,
   type SavingsBookResult,
@@ -36,6 +38,7 @@ import { useMoney } from "@/components/providers/currency-provider";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   firstError,
   focusFirstInvalid,
@@ -50,6 +53,7 @@ export interface SavingsPoolActions {
   closeSavingsBook: (i: CloseSavingsBookInput) => Promise<Result<SavingsBookResult>>;
   deleteSavingsBook: (i: DeleteSavingsBookInput) => Promise<Result<SavingsBookResult>>;
   adjustSavings: (i: AdjustSavingsInput) => Promise<Result<SavingsAdjustmentResult>>;
+  emergencyWithdraw: (i: EmergencyWithdrawInput) => Promise<Result<EmergencyWithdrawResult>>;
 }
 
 const horizonLabel = (months: number) =>
@@ -67,6 +71,7 @@ export function SavingsPoolView({
   const money = useMoney();
   const [openBook, setOpenBook] = useState(false);
   const [adjust, setAdjust] = useState(false);
+  const [emergency, setEmergency] = useState(false);
   const [closing, setClosing] = useState<SavingsBookVM | null>(null);
   const [deleting, setDeleting] = useState<SavingsBookVM | null>(null);
   const b = vm.breakdown;
@@ -87,7 +92,7 @@ export function SavingsPoolView({
           },
         ]
       : []),
-    ...(b.adjustments !== 0 ? [{ label: "Thêm / rút tay", value: b.adjustments }] : []),
+    ...(b.adjustments !== 0 ? [{ label: "Bổ sung tay", value: b.adjustments }] : []),
     ...(b.openBooksPrincipal !== 0 ? [{ label: "Đang gửi sổ", value: -b.openBooksPrincipal }] : []),
     ...(b.closedBooksGain !== 0 ? [{ label: "Lãi từ sổ đã rút", value: b.closedBooksGain }] : []),
     ...(b.lentOut !== 0
@@ -186,11 +191,24 @@ export function SavingsPoolView({
           )}
 
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setOpenBook(true)} disabled={vm.available <= 0}>
+            <Button onClick={() => setAdjust(true)} data-testid="savings-topup">
+              + Bổ sung tiết kiệm
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setOpenBook(true)}
+              disabled={vm.available <= 0}
+            >
               Mở sổ tiết kiệm
             </Button>
-            <Button variant="outline" onClick={() => setAdjust(true)}>
-              Thêm / rút tiền
+            <Button
+              variant="outline"
+              className="border-negative/50 text-negative hover:bg-negative-surface"
+              onClick={() => setEmergency(true)}
+              disabled={vm.available <= 0}
+              data-testid="savings-emergency"
+            >
+              Rút khẩn cấp
             </Button>
           </div>
         </div>
@@ -276,10 +294,33 @@ export function SavingsPoolView({
         </section>
       ) : null}
 
+      {vm.emergencies.length > 0 ? (
+        <section aria-labelledby="pool-emergency" className="flex flex-col gap-2">
+          <h2 id="pool-emergency" className="text-base font-semibold">
+            Rút khẩn cấp gần đây
+          </h2>
+          <ul className="flex flex-col divide-y divide-border rounded-xl border border-negative/30">
+            {vm.emergencies.map((e) => (
+              <li key={e.id} className="flex items-start justify-between gap-3 px-4 py-2">
+                <div className="min-w-0 text-sm">
+                  <div className="font-medium">{e.reason}</div>
+                  <div className="text-xs text-muted-foreground">
+                    Vào hạn mức {e.categoryName} · kỳ từ {fmtDate(e.periodStart, vm.today)}
+                  </div>
+                </div>
+                <div className="num shrink-0 text-sm font-semibold text-negative">
+                  −{money.format(e.amount)}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {vm.adjustments.length > 0 ? (
         <section aria-labelledby="pool-adjust" className="flex flex-col gap-2">
           <h2 id="pool-adjust" className="text-base font-semibold">
-            Thêm / rút tay gần đây
+            Bổ sung gần đây
           </h2>
           <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
             {vm.adjustments.map((a) => (
@@ -317,9 +358,17 @@ export function SavingsPoolView({
         <AdjustPanel
           open={adjust}
           onOpenChange={setAdjust}
-          available={vm.available}
           today={vm.today}
           action={actions.adjustSavings}
+        />
+      ) : null}
+      {emergency ? (
+        <EmergencyPanel
+          open={emergency}
+          onOpenChange={setEmergency}
+          available={vm.available}
+          categories={vm.expenseCategories}
+          action={actions.emergencyWithdraw}
         />
       ) : null}
       {closing ? (
@@ -621,13 +670,11 @@ function OpenBookPanel({
 function AdjustPanel({
   open,
   onOpenChange,
-  available,
   today,
   action,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  available: number;
   today: LocalDate;
   action: SavingsPoolActions["adjustSavings"];
 }) {
@@ -635,7 +682,6 @@ function AdjustPanel({
   const router = useRouter();
   const form = useActionForm();
   const ref = useRef<HTMLFormElement>(null);
-  const [direction, setDirection] = useState<"in" | "out">("in");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState<string>(today);
   const [note, setNote] = useState("");
@@ -648,21 +694,19 @@ function AdjustPanel({
     const amountError = money.error(amount, { required: true });
     const value = money.read(amount) ?? 0;
     if (amountError) v.amount = [amountError];
-    else if (direction === "out" && value > available)
-      v.amount = [`Tối đa ${money.format(Math.max(0, available))}.`];
     if (!isLocalDate(date)) v.date = ["Chọn ngày."];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
     const r = await form.run((key, submitMoney) =>
       submitMoney(action, {
         idempotencyKey: key,
-        amount: direction === "in" ? value : -value,
+        amount: value,
         date: date as LocalDate,
         note: note.trim() || null,
       }),
     );
     if (r?.ok) {
-      toast.success(`Tổng tiết kiệm giờ là ${money.format(r.data.available)}.`);
+      toast.success(`Đã bổ sung. Tiết kiệm tự do giờ là ${money.format(r.data.available)}.`);
       onOpenChange(false);
       router.refresh();
     } else focusFirstInvalid(ref.current);
@@ -672,25 +716,12 @@ function AdjustPanel({
     <SidePanel
       open={open}
       onOpenChange={onOpenChange}
-      title="Thêm / rút tiền tiết kiệm"
-      description="Ví dụ: thêm số tiết kiệm có sẵn trước khi dùng app, hoặc lấy ra để chi."
+      title="Bổ sung tiết kiệm tự do"
+      description="Cộng thẳng vào Tiết kiệm tự do, ví dụ số tiết kiệm có sẵn trước khi dùng app, tiền thưởng, quà."
       testId="savings-adjust-form"
     >
       <form ref={ref} noValidate onSubmit={submit} className="flex flex-col gap-4">
-        <ChipGroup
-          label="Thêm hay rút"
-          value={direction}
-          onChange={setDirection}
-          options={[
-            { value: "in", label: "Thêm vào" },
-            { value: "out", label: "Lấy ra" },
-          ]}
-        />
-        <Field
-          label={money.label("Số tiền")}
-          hint={direction === "out" ? `Tối đa ${money.format(Math.max(0, available))}.` : undefined}
-          error={firstError(all, "amount")}
-        >
+        <Field label={money.label("Số tiền bổ sung")} error={firstError(all, "amount")}>
           {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
         </Field>
         <Field label="Ngày" error={firstError(all, "date")}>
@@ -698,16 +729,23 @@ function AdjustPanel({
         </Field>
         <Field label="Ghi chú (không bắt buộc)" error={firstError(all, "note")}>
           {(p) => (
-            <Input {...p} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
+            <Input
+              {...p}
+              value={note}
+              maxLength={200}
+              placeholder="Ví dụ: tiền thưởng cuối năm"
+              onChange={(e) => setNote(e.target.value)}
+            />
           )}
         </Field>
+        <Notice tone="info">Cần lấy tiền ra thì dùng Rút khẩn cấp (phải nêu lý do).</Notice>
         <FormError message={form.formError} />
         <div className="sticky bottom-0 flex gap-2 border-t border-border bg-popover pt-3">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Hủy
           </Button>
           <Button type="submit" disabled={form.pending} className="flex-1 sm:ml-auto sm:flex-none">
-            {form.pending ? "Đang lưu…" : "Lưu"}
+            {form.pending ? "Đang lưu…" : "Bổ sung"}
           </Button>
         </div>
       </form>
@@ -815,5 +853,123 @@ function DeleteBookDialog({
         tiết kiệm, không tính lãi. Muốn nhận cả lãi thì chọn Rút sổ.
       </p>
     </ConfirmDialog>
+  );
+}
+
+function EmergencyPanel({
+  open,
+  onOpenChange,
+  available,
+  categories,
+  action,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  available: number;
+  categories: { id: string; name: string }[];
+  action: SavingsPoolActions["emergencyWithdraw"];
+}) {
+  const money = useMoney();
+  const router = useRouter();
+  const form = useActionForm();
+  const ref = useRef<HTMLFormElement>(null);
+  const existing = categories.find((c) => c.name.trim().toLocaleLowerCase("vi") === "khẩn cấp");
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [categoryId, setCategoryId] = useState(existing?.id ?? "");
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const all = { ...form.fieldErrors, ...errors };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const v: FieldErrors = {};
+    const amountError = money.error(amount, { required: true });
+    const value = money.read(amount) ?? 0;
+    if (amountError) v.amount = [amountError];
+    else if (value > available) v.amount = [`Tối đa ${money.format(Math.max(0, available))}.`];
+    if (reason.trim().length < 5) v.reason = ["Nói rõ lý do (ít nhất 5 ký tự)."];
+    setErrors(v);
+    if (Object.keys(v).length) return focusFirstInvalid(ref.current);
+    const r = await form.run((key, submitMoney) =>
+      submitMoney(action, {
+        idempotencyKey: key,
+        amount: value,
+        reason: reason.trim(),
+        categoryId: categoryId || null,
+      }),
+    );
+    if (r?.ok) {
+      toast.success(
+        `Đã rút ${money.format(value)} vào hạn mức ${r.data.withdrawal.categoryName} kỳ này. ` +
+          "Nhớ ghi khoản chi vào danh mục đó.",
+      );
+      onOpenChange(false);
+      router.refresh();
+    } else focusFirstInvalid(ref.current);
+  };
+
+  return (
+    <SidePanel
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Rút khẩn cấp từ tiết kiệm"
+      description={`Tiết kiệm tự do đang có ${money.format(available)}.`}
+      testId="savings-emergency-form"
+    >
+      <form ref={ref} noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <Notice tone="warning">
+          Chỉ dùng khi thật sự cần. Số tiền được cộng vào hạn mức của danh mục bạn chọn trong kỳ
+          này; tiêu không hết thì cuối kỳ tự về lại tiết kiệm.
+        </Notice>
+        <Field
+          label={money.label("Số tiền cần rút")}
+          hint={`Tối đa ${money.format(Math.max(0, available))}.`}
+          error={firstError(all, "amount")}
+        >
+          {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
+        </Field>
+        <Field
+          label="Lý do (bắt buộc)"
+          hint="Ví dụ: sửa xe máy hỏng, viện phí, vé máy bay về quê gấp."
+          error={firstError(all, "reason")}
+        >
+          {(p) => (
+            <Textarea
+              {...p}
+              value={reason}
+              maxLength={160}
+              rows={3}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Dùng cho danh mục" error={firstError(all, "categoryId")}>
+          {(p) => (
+            <NativeSelect {...p} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              {existing ? null : <option value="">Khẩn cấp (tạo mới)</option>}
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        </Field>
+        <FormError message={form.formError} />
+        <div className="sticky bottom-0 flex gap-2 border-t border-border bg-popover pt-3">
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Hủy
+          </Button>
+          <Button
+            type="submit"
+            variant="destructive"
+            disabled={form.pending}
+            className="flex-1 sm:ml-auto sm:flex-none"
+          >
+            {form.pending ? "Đang rút…" : "Rút khẩn cấp"}
+          </Button>
+        </div>
+      </form>
+    </SidePanel>
   );
 }

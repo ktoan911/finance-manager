@@ -136,7 +136,8 @@ describe("D24a: bộ công cụ gọn", () => {
     // Kiểm thật: phân biệt month_plan (dự chi tối đa trong tháng) với plan_item (có ngày): lời dặn
     // ≈ 549, tools ≈ 2.761, tổng ≈ 3.310.
     // Kỳ của month_plan (anchor this/next): tools ≈ 2.754, tổng ≈ 3.303.
-    expect(tools.length).toBeLessThanOrEqual(11_400);
+    // D35 (get_advice mode=saving: rate, monthly, start), bỏ 5 form máy tính lãi (D33): +~120 ký tự.
+    expect(tools.length).toBeLessThanOrEqual(11_600);
     // Thêm dòng "nêu nguồn tiết kiệm theo savingsSources": system (fixture) ≈ 576 token, tổng ≈ 2.392.
     expect(system.length).toBeLessThanOrEqual(2_100);
     // Không còn UUID trong lời dặn: dùng mã ngắn.

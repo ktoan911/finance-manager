@@ -12,6 +12,19 @@ import {
 import { planAllocation } from "@/server/actions/advisor";
 import { getSpendingAssessment, getLatestMonthlyReview } from "@/server/queries/advisor";
 import { getBudgetPeriod } from "@/server/queries/budget";
+import { getSavingsPool } from "@/server/queries/savings-pool";
+import { addMonths } from "@/domain/dates";
+import { defaultSavingsTaxProfile } from "@/domain/money";
+import { formatRatePpm, parseRatePercentInput, type RatePpm } from "@/domain/savings";
+import {
+  SAVINGS_PLAN_MAX_MONTHS,
+  minimumRate,
+  requiredMonthly,
+  roundUpTo,
+  savingsPlanBooks,
+  savingsPlanFinal,
+  type SavingsPlanBase,
+} from "@/domain/savings-pool/plan";
 import { clean, rangeText } from "./compact";
 import { findGoal } from "./refs";
 import { ToolArgumentError, type AssistantContext } from "./tool-types";
@@ -216,7 +229,7 @@ export function compactAssessment(a: SpendingAssessmentVM) {
   });
 }
 
-export const ADVICE_MODES = ["review", "plan", "goal"] as const;
+export const ADVICE_MODES = ["review", "plan", "goal", "saving"] as const;
 
 /** Công cụ đọc `get_advice`. */
 export async function runAdvice(args: Record<string, unknown>, ctx: AssistantContext) {
@@ -227,6 +240,7 @@ export async function runAdvice(args: Record<string, unknown>, ctx: AssistantCon
     if (!assessment) return { none: true, note: "Chưa có kỳ đã qua nào có dữ liệu để đánh giá." };
     return compactAssessment(assessment);
   }
+  if (mode === "saving") return runSavingPlan(args, ctx);
   if (mode === "goal") {
     const target = intArg(args.target, "target");
     const periods = intArg(args.periods, "periods");
@@ -248,4 +262,75 @@ export async function runAdvice(args: Record<string, unknown>, ctx: AssistantCon
   const review = await getLatestMonthlyReview();
   const assessment = review?.assessment ?? (await getSpendingAssessment());
   return compactPlan(res.plan, assessment?.income.amount ?? null);
+}
+
+/**
+ * D35: `get_advice mode=saving`: muốn có `target` sau `periods` tháng (gửi sổ, lãi `rate` %/năm,
+ * nhập gốc hằng tháng, thuế theo đơn vị sổ). Trả: cần gửi bao nhiêu mỗi tháng (có lãi và không lãi),
+ * mấy sổ, lãi tối thiểu với số gửi `monthly` (bỏ trống = phần dư kỳ này), so với Tiết kiệm tự do.
+ * Mọi số do bộ tính `src/domain/savings-pool/plan.ts`; model chỉ diễn giải.
+ */
+async function runSavingPlan(args: Record<string, unknown>, ctx: AssistantContext) {
+  const target = intArg(args.target, "target");
+  const months = intArg(args.periods, "periods");
+  if (!target || !months)
+    throw new ToolArgumentError("mode saving cần target và periods (tháng) > 0");
+  if (months > SAVINGS_PLAN_MAX_MONTHS)
+    throw new ToolArgumentError(`periods tối đa ${SAVINGS_PLAN_MAX_MONTHS} tháng`);
+  let ratePpm: RatePpm = 0;
+  if (args.rate !== undefined && args.rate !== null && args.rate !== "") {
+    const parsed = parseRatePercentInput(String(args.rate));
+    if (!parsed.ok) throw new ToolArgumentError('rate là %/năm, ví dụ "0,3"');
+    ratePpm = parsed.value;
+  }
+  const pool = await getSavingsPool();
+  const free = Math.max(0, pool.available);
+  const startArg = intArg(args.start, "start");
+  const start = startArg ?? free;
+  const surplus = pool.breakdown.currentPeriod?.contribution ?? null;
+  const monthlyArg = intArg(args.monthly, "monthly");
+  const base: SavingsPlanBase = {
+    today: pool.today,
+    months,
+    start,
+    compounding: "monthly",
+    taxProfile: defaultSavingsTaxProfile(ctx.currency),
+  };
+  const need = requiredMonthly(base, target, ratePpm);
+  const needNoInterest = ratePpm === 0 ? need : requiredMonthly(base, target, 0);
+  const tryMonthly = monthlyArg ?? (surplus !== null && surplus > 0 ? surplus : need);
+  const minRate = minimumRate(base, target, tryMonthly);
+  const finalAtRate = savingsPlanFinal(base, need, ratePpm);
+  return clean({
+    target,
+    months,
+    endDate: addMonths(pool.today, months),
+    rate: formatRatePpm(ratePpm),
+    start,
+    startNote: startArg === undefined ? "start = Tiết kiệm tự do hiện có" : undefined,
+    freeSavings: pool.available,
+    thisPeriodSurplus: surplus,
+    needMonthly: need,
+    needMonthlyRounded: roundUpTo(need, 1_000),
+    needMonthlyNoInterest: needNoInterest,
+    totalDeposits: start + need * months,
+    finalValue: finalAtRate,
+    interestAfterTax: finalAtRate - start - need * months,
+    books: {
+      timeDeposits: savingsPlanBooks(start, need, months),
+      note: "Gửi có kỳ hạn: mỗi lần gửi mở một sổ (sổ đầu là số ban đầu). Sổ góp hằng tháng: 1 sổ.",
+    },
+    withMonthly: {
+      monthly: tryMonthly,
+      source:
+        monthlyArg !== undefined
+          ? "người dùng"
+          : surplus !== null && surplus > 0
+            ? "phần dư kỳ này"
+            : "needMonthly",
+      finalAtRate: savingsPlanFinal(base, tryMonthly, ratePpm),
+      minRate: minRate === null ? "không đạt được dù lãi 100 %" : formatRatePpm(minRate),
+    },
+    enoughFromSurplus: surplus !== null ? surplus >= need : undefined,
+  });
 }

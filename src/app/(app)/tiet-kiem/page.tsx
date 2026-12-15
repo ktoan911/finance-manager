@@ -5,6 +5,7 @@ import {
   adjustSavings,
   closeSavingsBook,
   deleteSavingsBook,
+  emergencyWithdraw,
   openSavingsBook,
 } from "@/server/actions/savings-pool";
 import { requireOwner } from "@/server/auth/require-owner";
@@ -22,7 +23,13 @@ export default async function SavingsPoolPage() {
     <SavingsPoolView
       vm={vm}
       defaultTax={defaultSavingsTaxProfile(status.currency)}
-      actions={{ openSavingsBook, closeSavingsBook, deleteSavingsBook, adjustSavings }}
+      actions={{
+        openSavingsBook,
+        closeSavingsBook,
+        deleteSavingsBook,
+        adjustSavings,
+        emergencyWithdraw,
+      }}
     />
   );
 }
