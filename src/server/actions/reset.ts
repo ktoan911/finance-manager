@@ -12,6 +12,7 @@ import { revalidateFinancialPages } from "@/server/action-support";
 import { parseInput, toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { withWriteTransaction } from "@/server/repo/executor";
+import { writePreference } from "@/server/repo/preferences";
 import { deleteBusinessData } from "@/server/repo/reset";
 
 /**
@@ -25,7 +26,12 @@ export async function resetAllData(input: ResetAllDataInput): Promise<Result<Res
   const parsed = parseInput(resetAllDataInputSchema, input);
   if (!parsed.ok) return parsed;
   try {
-    await withWriteTransaction(await getDb(), (tx) => deleteBusinessData(tx));
+    await withWriteTransaction(await getDb(), async (tx) => {
+      await deleteBusinessData(tx);
+      // D34: lịch sử chat và lựa chọn thêm nhanh nói về dữ liệu cũ; tùy chọn hiển thị giữ nguyên.
+      await writePreference(tx, "assistant-chat", null);
+      await writePreference(tx, "quick-add", null);
+    });
     revalidateFinancialPages();
     return ok({ redirectTo: "/chao-mung" });
   } catch (error) {

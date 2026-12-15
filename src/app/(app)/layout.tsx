@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { CurrencyProvider } from "@/components/providers/currency-provider";
+import { PreferencesProvider } from "@/components/providers/preferences-provider";
 import { AppShell } from "@/components/shell/app-shell";
 import {
   createTransaction,
@@ -11,7 +12,9 @@ import { askAssistant, executeAssistantProposal } from "@/server/actions/assista
 import { undoAdvisorAction } from "@/server/actions/advisor";
 import { requireOwner } from "@/server/auth/require-owner";
 import { isAiEnabled } from "@/server/ai/provider";
+import { setPreference } from "@/server/actions/preferences";
 import { getServerEnv } from "@/server/env";
+import { getPreferences } from "@/server/queries/preferences";
 import { getFormOptions } from "@/server/queries/reference";
 import { getAppStatus } from "@/server/queries/settings";
 
@@ -22,23 +25,25 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   await requireOwner();
   const status = await getAppStatus();
   if (!status.onboardingCompleted) redirect("/chao-mung");
-  const options = await getFormOptions();
+  const [options, preferences] = await Promise.all([getFormOptions(), getPreferences()]);
   return (
     <CurrencyProvider currency={status.currency} moneyEpoch={status.moneyEpoch}>
-      <AppShell
-        today={status.today}
-        accounts={options.accounts}
-        categories={options.categories}
-        actions={{ createTransaction, createTransfer, updateTransaction, updateTransfer }}
-        undoAdvisorAction={undoAdvisorAction}
-        assistant={{
-          ask: askAssistant,
-          execute: executeAssistantProposal,
-          enabled: isAiEnabled(getServerEnv()),
-        }}
-      >
-        {children}
-      </AppShell>
+      <PreferencesProvider initial={preferences} save={setPreference}>
+        <AppShell
+          today={status.today}
+          accounts={options.accounts}
+          categories={options.categories}
+          actions={{ createTransaction, createTransfer, updateTransaction, updateTransfer }}
+          undoAdvisorAction={undoAdvisorAction}
+          assistant={{
+            ask: askAssistant,
+            execute: executeAssistantProposal,
+            enabled: isAiEnabled(getServerEnv()),
+          }}
+        >
+          {children}
+        </AppShell>
+      </PreferencesProvider>
     </CurrencyProvider>
   );
 }

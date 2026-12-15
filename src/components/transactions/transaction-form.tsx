@@ -1,6 +1,7 @@
 "use client";
 
 import { useMoney } from "@/components/providers/currency-provider";
+import { usePreferenceStore } from "@/components/providers/preferences-provider";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
@@ -33,9 +34,8 @@ import { ACCOUNT_TYPE_UI, TRANSACTION_TYPE_ORDER, TRANSACTION_TYPE_UI } from "@/
 import {
   chipCategories,
   defaultAccountId,
-  readQuickAddMemory,
+  parseQuickAddMemory,
   rememberQuickAdd,
-  writeQuickAddMemory,
   type QuickAddMemory,
 } from "@/lib/ui/quick-add-memory";
 import { cn } from "@/lib/utils";
@@ -194,8 +194,9 @@ export function TransactionForm({
   const money = useMoney();
   const mode = initial ? "edit" : "create";
   // UX #8: nhớ tài khoản và danh mục lần trước (chỉ khi thêm mới; form chỉ dựng phía client).
+  const prefs = usePreferenceStore();
   const [memory] = useState<QuickAddMemory | null>(() =>
-    initial || typeof window === "undefined" ? null : readQuickAddMemory(),
+    initial ? null : parseQuickAddMemory(prefs.get("quick-add")),
   );
   const [defaults] = useState(() => ({
     accountId: initial
@@ -421,7 +422,8 @@ export function TransactionForm({
     if (result.ok) {
       setDetachItems(null);
       if (memory && isCategorized(state.type)) {
-        writeQuickAddMemory(
+        prefs.set(
+          "quick-add",
           rememberQuickAdd(memory, {
             accountId: state.accountId,
             kind: state.type === "income" ? "income" : "expense",
@@ -429,7 +431,7 @@ export function TransactionForm({
           }),
         );
       } else if (memory && state.accountId) {
-        writeQuickAddMemory({ ...memory, accountId: state.accountId });
+        prefs.set("quick-add", { ...memory, accountId: state.accountId });
       }
       onSaved(result.data, mode);
       return;

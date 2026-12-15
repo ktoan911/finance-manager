@@ -14,6 +14,7 @@ import {
   type AssistantProposal,
   type AssistantReply,
 } from "@/contracts/assistant";
+import { usePreferenceStore } from "@/components/providers/preferences-provider";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { resizeImageToDataUrl } from "@/lib/image-resize";
@@ -39,7 +40,6 @@ interface Turn {
   error?: boolean;
 }
 
-const STORAGE_KEY = "so-tien:assistant:v1";
 const SUGGESTIONS = [
   "Tháng này mình đã chi bao nhiêu, nhiều nhất vào đâu?",
   "Ngân sách kỳ này còn bao nhiêu?",
@@ -47,27 +47,27 @@ const SUGGESTIONS = [
   "Cách ghi giao dịch thẻ tín dụng thế nào?",
 ];
 
-function loadTurns(): Turn[] {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Turn[]) : [];
-  } catch {
-    return [];
-  }
+type PrefStore = ReturnType<typeof usePreferenceStore>;
+
+/** D34: lịch sử chat lưu trên Turso (khóa `assistant-chat`), dùng chung mọi thiết bị. */
+function loadTurns(store: PrefStore): Turn[] {
+  const v = store.get("assistant-chat");
+  return Array.isArray(v) ? (v as Turn[]) : [];
 }
 
-function saveTurns(turns: Turn[]) {
-  try {
-    // Không lưu ảnh để khỏi vượt dung lượng sessionStorage.
-    const slim = turns.map((t) => {
+const MAX_SAVED_CHARS = 350_000;
+
+function saveTurns(store: PrefStore, turns: Turn[]) {
+  // Không lưu ảnh; giữ tối đa 60 lượt gần nhất và dưới giới hạn kích thước.
+  let slim = turns
+    .map((t) => {
       const copy = { ...t };
       delete copy.image;
       return copy;
-    });
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(slim.slice(-60)));
-  } catch {
-    // sessionStorage có thể bị chặn; bỏ qua.
-  }
+    })
+    .slice(-60);
+  while (slim.length > 0 && JSON.stringify(slim).length > MAX_SAVED_CHARS) slim = slim.slice(1);
+  store.set("assistant-chat", slim);
 }
 
 const STATUS_NOTE: Record<ProposalStatus, string> = {
@@ -170,6 +170,7 @@ export function AssistantChat({
   layout?: keyof typeof LAYOUT;
 }) {
   const router = useRouter();
+  const prefs = usePreferenceStore();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
   const [image, setImage] = useState<string | null>(null);
@@ -185,15 +186,20 @@ export function AssistantChat({
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- khôi phục phiên một lần sau hydrate
-    setTurns(loadTurns());
+    setTurns(loadTurns(prefs));
     setReady(true);
-  }, []);
+  }, [prefs]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [turns, pending, ready]);
   useEffect(() => {
     // Chỉ lưu sau khi đã khôi phục phiên (render có `ready`): lần chạy đầu cùng lượt với effect
     // khôi phục vẫn mang `turns = []` và sẽ xóa lịch sử (rõ nhất khi StrictMode chạy effect hai lần).
-    if (ready) saveTurns(turns);
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [turns, pending, ready]);
+    if (!ready) return;
+    // Gom các thay đổi liên tiếp (đang chờ → trả lời → xác nhận) thành một lần ghi.
+    const timer = setTimeout(() => saveTurns(prefs, turns), 800);
+    return () => clearTimeout(timer);
+  }, [turns, ready, prefs]);
 
   // D26: xử lý tin từ ngoài sau khi đã khôi phục phiên (để không ghi đè lịch sử).
   useEffect(() => {

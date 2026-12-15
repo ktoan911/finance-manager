@@ -23,7 +23,7 @@ Nếu bạn đã thêm Sổ Tiền vào màn hình chính điện thoại, nhấ
 
 Bạn có thể chỉnh ngày lương, kiểu kỳ, khoản dự phòng và danh mục trong **Cài đặt**. Sổ Tiền hiển thị ngày lịch mới có hiệu lực. Kỳ đã tạo giữ mốc ngày cũ.
 
-Khi sổ ở yên, bạn có thể xem thêm số quy đổi sang đồng: mở **Cài đặt → Đơn vị tiền → Quy đổi phụ ≈ ₫**, bật **Hiện số quy đổi ≈ ₫** và nhập tỷ giá, ví dụ **1 ¥ = 170 ₫**. Trang chủ, Giao dịch và Ngân sách sẽ hiện thêm dòng nhỏ như **≈ 5.100.000 ₫** cạnh các số chính. Số quy đổi chỉ để tham khảo, không đổi dữ liệu trong sổ. Cài đặt này lưu trên từng thiết bị và mặc định tắt.
+Khi sổ ở yên, bạn có thể xem thêm số quy đổi sang đồng: mở **Cài đặt → Đơn vị tiền → Quy đổi phụ ≈ ₫**, bật **Hiện số quy đổi ≈ ₫** và nhập tỷ giá, ví dụ **1 ¥ = 170 ₫**. Trang chủ, Giao dịch và Ngân sách sẽ hiện thêm dòng nhỏ như **≈ 5.100.000 ₫** cạnh các số chính. Số quy đổi chỉ để tham khảo, không đổi dữ liệu trong sổ. Cài đặt này lưu cùng sổ, dùng chung trên mọi thiết bị, và mặc định tắt.
 
 ## 2. Đọc ba chỉ số tiền
 

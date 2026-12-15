@@ -1,9 +1,8 @@
 /**
- * UX #8: nhớ tài khoản và danh mục của lần ghi trước để thêm chi nhanh (≤ 3 chạm). Chỉ lưu id trong
- * localStorage của trình duyệt (không phải dữ liệu tiền), đọc/ghi đều bọc try/catch.
+ * UX #8: nhớ tài khoản và danh mục của lần ghi trước để thêm chi nhanh (≤ 3 chạm). Chỉ lưu id, trên
+ * Turso (D34, khóa tùy chọn `quick-add`), dùng chung mọi thiết bị.
  */
 
-const KEY = "so-tien:quick-add:v1";
 const MAX_RECENT = 6;
 
 export interface QuickAddMemory {
@@ -14,22 +13,18 @@ export interface QuickAddMemory {
 
 const EMPTY: QuickAddMemory = { accountId: null, recent: { expense: [], income: [] } };
 
-export function readQuickAddMemory(): QuickAddMemory {
-  try {
-    const raw = window.localStorage.getItem(KEY);
-    if (!raw) return EMPTY;
-    const v = JSON.parse(raw) as Partial<QuickAddMemory>;
-    const ids = (x: unknown) =>
-      Array.isArray(x)
-        ? x.filter((s): s is string => typeof s === "string").slice(0, MAX_RECENT)
-        : [];
-    return {
-      accountId: typeof v.accountId === "string" ? v.accountId : null,
-      recent: { expense: ids(v.recent?.expense), income: ids(v.recent?.income) },
-    };
-  } catch {
-    return EMPTY;
-  }
+/** Đọc giá trị đã lưu (bất kỳ dạng nào); hỏng hoặc thiếu → rỗng. */
+export function parseQuickAddMemory(value: unknown): QuickAddMemory {
+  if (!value || typeof value !== "object") return EMPTY;
+  const v = value as Partial<QuickAddMemory>;
+  const ids = (x: unknown) =>
+    Array.isArray(x)
+      ? x.filter((s): s is string => typeof s === "string").slice(0, MAX_RECENT)
+      : [];
+  return {
+    accountId: typeof v.accountId === "string" ? v.accountId : null,
+    recent: { expense: ids(v.recent?.expense), income: ids(v.recent?.income) },
+  };
 }
 
 /** Ghi nhận lần lưu: tài khoản và các danh mục vừa dùng lên đầu danh sách gần đây. */
@@ -43,14 +38,6 @@ export function rememberQuickAdd(
     accountId: used.accountId,
     recent: { ...prev.recent, [used.kind]: unique },
   };
-}
-
-export function writeQuickAddMemory(memory: QuickAddMemory): void {
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(memory));
-  } catch {
-    // Trình duyệt chặn lưu trữ: chỉ mất phần tiện lợi.
-  }
 }
 
 /**

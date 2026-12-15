@@ -1,52 +1,18 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback } from "react";
+import { usePreference } from "@/components/providers/preferences-provider";
 import { useCurrency } from "@/components/providers/currency-provider";
-import {
-  APPROX_VND_EVENT,
-  APPROX_VND_STORAGE_KEY,
-  formatApproxVnd,
-  parseApproxVndPref,
-  type ApproxVndPref,
-} from "@/lib/ui/approx-vnd";
+import { formatApproxVnd, parseApproxVndPref, type ApproxVndPref } from "@/lib/ui/approx-vnd";
 import { cn } from "@/lib/utils";
 
-function readRaw(): string | null {
-  try {
-    return window.localStorage.getItem(APPROX_VND_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function subscribe(onChange: () => void): () => void {
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === null || e.key === APPROX_VND_STORAGE_KEY) onChange();
-  };
-  window.addEventListener("storage", onStorage);
-  window.addEventListener(APPROX_VND_EVENT, onChange);
-  return () => {
-    window.removeEventListener("storage", onStorage);
-    window.removeEventListener(APPROX_VND_EVENT, onChange);
-  };
-}
-
-/**
- * D30: cài đặt quy đổi phụ ≈ ₫ của thiết bị này. Máy chủ và lần vẽ đầu luôn coi là tắt (không lệch
- * hydrate); sau khi hydrate mới đọc localStorage.
- */
+/** D30/D34: cài đặt quy đổi phụ ≈ ₫, lưu trên Turso (đồng bộ mọi thiết bị). */
 export function useApproxVndPref(): [ApproxVndPref | null, (next: ApproxVndPref | null) => void] {
-  const raw = useSyncExternalStore(subscribe, readRaw, () => null);
-  const pref = parseApproxVndPref(raw);
-  const save = useCallback((next: ApproxVndPref | null) => {
-    try {
-      if (next) window.localStorage.setItem(APPROX_VND_STORAGE_KEY, JSON.stringify(next));
-      else window.localStorage.removeItem(APPROX_VND_STORAGE_KEY);
-    } catch {
-      // Trình duyệt chặn lưu trữ: chỉ là tiện ích hiển thị, bỏ qua.
-    }
-    window.dispatchEvent(new Event(APPROX_VND_EVENT));
-  }, []);
+  const [value, set] = usePreference("approx-vnd");
+  const pref = parseApproxVndPref(
+    value === undefined || value === null ? null : JSON.stringify(value),
+  );
+  const save = useCallback((next: ApproxVndPref | null) => set(next), [set]);
   return [pref, save];
 }
 

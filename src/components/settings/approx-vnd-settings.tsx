@@ -13,7 +13,7 @@ import { parseRate } from "@/lib/ui/rate";
 
 /**
  * D30: Cài đặt → Đơn vị tiền → "Quy đổi phụ ≈ ₫". Tắt mặc định; bật thì cần tỷ giá 1 ¥ = x ₫
- * (gợi ý sẵn từ lần quy đổi D18 gần nhất nếu có). Lưu trên thiết bị này, không đổi dữ liệu sổ.
+ * (gợi ý sẵn từ lần quy đổi D18 gần nhất nếu có). Lưu trên Turso (D34), dùng chung mọi thiết bị, không đổi dữ liệu sổ.
  */
 export function ApproxVndSettings({ history }: { history: SettingsVM["currencyChanges"] }) {
   const currency = useCurrency();
@@ -65,14 +65,14 @@ export function ApproxVndSettings({ history }: { history: SettingsVM["currencyCh
         if (!r) return;
         save({ enabled: true, ...r });
         setDraft(null);
-        toast.success("Đã bật quy đổi phụ ≈ ₫ trên thiết bị này.");
+        toast.success("Đã bật quy đổi phụ ≈ ₫.");
       }}
     >
       <div>
         <p className="text-sm font-medium">Quy đổi phụ ≈ ₫</p>
         <p className="type-caption font-medium text-muted-foreground">
           Hiện thêm số tiền khoảng bằng đồng cạnh các số chính ở Trang chủ, Giao dịch và Ngân sách.
-          Chỉ để tham khảo, không đổi dữ liệu trong sổ. Lưu trên thiết bị này.
+          Chỉ để tham khảo, không đổi dữ liệu trong sổ. Dùng chung trên mọi thiết bị.
         </p>
       </div>
       <Field

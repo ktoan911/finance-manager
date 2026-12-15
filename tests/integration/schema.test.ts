@@ -59,6 +59,7 @@ describe("migration", () => {
     for (const table of wave23) expect(names).toContain(table);
     expect(names.filter((n) => !wave23.has(n))).toEqual([
       "accounts",
+      "app_preferences",
       "budget_allocations",
       "budget_movements",
       "budget_periods",
