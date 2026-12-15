@@ -222,7 +222,13 @@ export function createCloudflareChat(options: CloudflareChatOptions): ChatComple
             authorization: `Bearer ${options.apiToken}`,
             "content-type": "application/json",
             "x-session-affinity": options.sessionAffinity ?? CLOUDFLARE_SESSION_AFFINITY,
-            ...(useCredits && gatewayId ? { [CF_GATEWAY_HEADER]: gatewayId } : {}),
+            // Unified billing cần gateway có xác thực: gửi cùng token (quyền AI Gateway Run).
+            ...(useCredits && gatewayId
+              ? {
+                  [CF_GATEWAY_HEADER]: gatewayId,
+                  "cf-aig-authorization": `Bearer ${options.apiToken}`,
+                }
+              : {}),
           },
           body,
           signal: AbortSignal.timeout(Math.min(timeoutMs, remainingTime)),

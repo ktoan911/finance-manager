@@ -345,6 +345,8 @@ describe("D24d: hết lượt free mới trừ credit nạp trước (AI Gateway
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(headersOf(fetchImpl, 0).get(CF_GATEWAY_HEADER)).toBeNull();
     expect(headersOf(fetchImpl, 1).get(CF_GATEWAY_HEADER)).toBe("so-tien");
+    expect(headersOf(fetchImpl, 1).get("cf-aig-authorization")).toBe("Bearer cf-secret");
+    expect(headersOf(fetchImpl, 0).get("cf-aig-authorization")).toBeNull();
     expect(bodyOf(fetchImpl, 1)).toEqual(bodyOf(fetchImpl, 0));
     expect(usages).toEqual([expect.objectContaining({ billing: "credits" })]);
 
