@@ -148,7 +148,8 @@ describe("D24a: bộ công cụ gọn", () => {
       [{ role: "system", content: system }],
       toolDefinitions(ALL_TOOLS),
     );
-    expect(fixed).toBeLessThanOrEqual(4_600);
+    // D35: get_advice mode=saving thêm ~20 token.
+    expect(fixed).toBeLessThanOrEqual(4_700);
   });
 
   it("mã ngắn a1/c1/g1 ↔ id thật; nhận cả id và tên", () => {
