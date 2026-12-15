@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { SettingsWave3Links } from "@/components/rules/settings-links";
 import { AdvisorSettingsSection } from "@/components/settings/advisor-settings-section";
 import { PasswordSection } from "@/components/settings/password-section";
+import { ResetSection } from "@/components/settings/reset-section";
 import { SettingsView } from "@/components/settings/settings-view";
 import { archiveCategory, createCategory, updateCategory } from "@/server/actions/categories";
 import { setOwnerPassword } from "@/server/actions/password";
+import { resetAllData } from "@/server/actions/reset";
 import { changeCurrency, updateSettings } from "@/server/actions/settings";
 import { updateAdvisorSettings } from "@/server/actions/advisor";
 import { getAdvisorSettings } from "@/server/queries/advisor";
@@ -44,6 +46,7 @@ export default async function SettingsPage() {
       />
       <PasswordSection status={passwordStatus} setPassword={setOwnerPassword} />
       <SettingsWave3Links />
+      <ResetSection reset={resetAllData} />
     </div>
   );
 }
