@@ -66,6 +66,7 @@ describe("migration", () => {
       "categories",
       "currency_changes",
       "goals",
+      "insight_reports",
       "ledger_reset_guard",
       "pay_schedule_history",
       "period_review_flags",

@@ -7,9 +7,11 @@ import { useAssistant } from "@/components/assistant/assistant-panel";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { isActive, MANAGE_NAV, PRIMARY_NAV, type NavItem } from "@/lib/ui/nav";
+import { UnreadDot, useNavBadge } from "./nav-badges";
 
 function SidebarLink({ item, pathname }: { item: NavItem; pathname: string }) {
   const active = isActive(pathname, item.href);
+  const unread = useNavBadge(item.href);
   const Icon = item.icon;
   return (
     <li>
@@ -25,6 +27,7 @@ function SidebarLink({ item, pathname }: { item: NavItem; pathname: string }) {
       >
         <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />
         <span className="flex-1">{item.label}</span>
+        <UnreadDot count={unread} />
         {item.soon ? (
           <Badge variant="outline" className="h-5 px-1.5 text-[0.6875rem] font-medium">
             Sắp có

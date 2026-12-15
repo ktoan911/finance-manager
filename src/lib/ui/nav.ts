@@ -1,4 +1,5 @@
 import {
+  Bell,
   ChartColumn,
   ChartNoAxesCombined,
   HandCoins,
@@ -28,6 +29,8 @@ const CASHFLOW: NavItem = { href: "/dong-tien", label: "Dòng tiền", icon: Cha
 const GOALS: NavItem = { href: "/quy-muc-tieu", label: "Quỹ mục tiêu", icon: Target };
 const SAVINGS: NavItem = { href: "/tiet-kiem", label: "Tiết kiệm", icon: PiggyBank };
 const REPORTS: NavItem = { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn };
+/** D36: nhận xét định kỳ của AI (ngày/tuần/tháng/năm), có chấm đỏ khi chưa đọc. */
+export const NOTIFICATIONS: NavItem = { href: "/thong-bao", label: "Thông báo", icon: Bell };
 
 /**
  * Điều hướng chính (D26). Trợ lý không còn là một mục nav (UX #18): lối vào là nút "Hỏi Sổ Tiền"
@@ -42,6 +45,7 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   GOALS,
   SAVINGS,
   REPORTS,
+  NOTIFICATIONS,
 ];
 
 /** Nhóm quản lý dưới đường phân cách. */
@@ -61,6 +65,7 @@ export const MANAGE_NAV: readonly NavItem[] = [
 export const BOTTOM_NAV_START: readonly NavItem[] = [HOME, TRANSACTIONS];
 export const BOTTOM_NAV_END: readonly NavItem[] = [BUDGET];
 export const MORE_NAV: readonly NavItem[] = [
+  NOTIFICATIONS,
   CASHFLOW,
   GOALS,
   SAVINGS,

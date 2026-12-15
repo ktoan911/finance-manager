@@ -165,6 +165,16 @@ Với khoản bạn đang nợ, bấm **Ghi trả nợ**. Nếu có tiền lãi,
 - Bấm tên khoản để xem lịch còn lại và lịch sử. Muốn sửa hoặc xóa một lần trả, mở giao dịch đó trong **Giao dịch**; số còn lại tự tính lại. Khoản đã tất toán có thể **Lưu trữ**.
 - Trang **Chi hộ** hiện cả số chờ nhận từ chia tiền lẫn số vay/nợ theo từng người.
 
+## 10. Thông báo: AI nhận xét mỗi ngày, tuần, tháng, năm
+
+Mở **Thông báo** (trên điện thoại nằm trong **Thêm**). Chấm đỏ cạnh mục này là số nhận xét mới chưa đọc; mở trang là đã đọc.
+
+- Mỗi tối khoảng 21:00 (giờ Tokyo), Sổ Tiền tự tổng hợp thu chi trong ngày, so với hôm qua, xem ngân sách kỳ lương, tiết kiệm và các khoản sắp đến hạn, rồi gửi cho AI phân tích. Mỗi bản có một câu tóm tắt, phần **Nhận xét** và phần **Đề xuất** làm được ngay trong app.
+- Tối Chủ nhật có thêm bản **Tuần** (thứ Hai đến Chủ nhật), tối ngày cuối tháng có bản **Tháng**, tối 31/12 có bản **Năm**.
+- Bấm **Phân tích … ngay** để AI phân tích kỳ đang chạy (bản tạm tính đến hôm nay). Tối đó bản đầy đủ sẽ thay bản tạm tính.
+- AI chỉ chép số có sẵn trong dữ liệu, không tự bịa số. Nếu AI không trả lời được, bạn nhận bản **Nhận xét theo luật** do app tự tính.
+- Nếu tối nào app không chạy được, lần mở trang Thông báo sau đó sẽ tự tạo bù bản còn thiếu.
+
 ## Câu hỏi thường gặp
 
 **Tại sao tôi có ¥90.000 nhưng chỉ còn tiêu được ¥30.000?** Mở **Trang chủ → Xem cách tính**. Số còn tiêu được đã trừ các khoản phải trả và tiền dự phòng, đồng thời cộng các khoản thu đã xác nhận trước ngày lương.

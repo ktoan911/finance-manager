@@ -186,6 +186,19 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
     via: "excluded",
     reason: "Tùy chọn giao diện (D34) app tự lưu khi bấm, không phải thao tác dữ liệu",
   },
+  // D36: nhận xét định kỳ bản thân là việc AI chạy nền; trợ lý tự phân tích được qua get_advice.
+  "insights.catchUpInsights": {
+    via: "excluded",
+    reason: "Việc tự động nội bộ: tạo bù nhận xét AI định kỳ khi mở trang Thông báo (D36)",
+  },
+  "insights.generateInsightNow": {
+    via: "excluded",
+    reason: "Nút tạo nhận xét AI định kỳ (D36); trong chat trợ lý tự phân tích qua get_advice",
+  },
+  "insights.markInsightsRead": {
+    via: "excluded",
+    reason: "Trạng thái đã đọc của thông báo (D36), app tự đánh dấu khi mở trang",
+  },
   "reset.resetAllData": {
     via: "excluded",
     reason:
