@@ -74,17 +74,15 @@ export function AppShell({
             <AssistantInertFrame>
               <SkipLink />
               {/*
-        UI-3/D26: dưới 1024 px khung là một cột cao đúng màn hình; chỉ vùng nội dung cuộn. Thanh
-        dưới CỐ ĐỊNH ở đáy màn hình (fixed, không trôi theo trang kể cả khi trình duyệt điện thoại
-        kéo cả trang/nảy), nên nội dung có đệm đáy = thanh 4 rem + vùng an toàn + nút tròn "Thêm
-        giao dịch" nổi phía trên thanh. Từ 1024 px cuộn cả trang, có sidebar.
+        D42 (iPhone): cả trang cuộn bằng cuộn của tài liệu ở mọi cỡ màn hình — không còn khung
+        cao đúng màn hình với vùng nội dung cuộn riêng (trên iOS, nhất là khi mở từ màn hình
+        chính, vùng cuộn lồng hay "đơ" sau cú nảy đầu/cuối trang và lệch khi bàn phím bật). Thanh
+        dưới và nút "Thêm giao dịch" CỐ ĐỊNH; nội dung có đệm đáy = thanh 4 rem + vùng an toàn +
+        nút tròn. Đệm trên = vùng an toàn (tai thỏ) khi chạy toàn màn hình.
       */}
-              <div className="flex h-dvh flex-col lg:h-auto lg:min-h-dvh lg:flex-row">
+              <div className="flex min-h-dvh flex-col pt-[env(safe-area-inset-top)] lg:flex-row lg:pt-0">
                 <AppSidebar />
-                <div
-                  data-scroll-root
-                  className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain scroll-pt-4 scroll-pb-40 lg:overflow-visible lg:overscroll-auto lg:scroll-pb-4"
-                >
+                <div data-scroll-root className="flex min-w-0 flex-1 flex-col">
                   <main
                     id="noi-dung"
                     tabIndex={-1}

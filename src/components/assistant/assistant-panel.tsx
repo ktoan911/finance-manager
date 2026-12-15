@@ -226,6 +226,25 @@ function AssistantPanel({
     };
   }, [open]);
 
+  // D42 (iPhone): bàn phím bật thì `fixed inset-0` vẫn cao bằng cả màn hình ⇒ ô nhập bị bàn phím
+  // che, trang nền bị đẩy lên. Theo `visualViewport`: đặt panel đúng phần nhìn thấy.
+  const [viewport, setViewport] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!open || !vv) return;
+    const update = () => {
+      const keyboard = window.innerWidth < 1024 && vv.height < window.innerHeight - 80;
+      setViewport(keyboard ? { top: vv.offsetTop, height: vv.height } : null);
+    };
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+      setViewport(null);
+    };
+  }, [open]);
+
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (e.key === "Escape") {
       e.stopPropagation();
@@ -266,6 +285,9 @@ function AssistantPanel({
         hidden={!open}
         onKeyDown={onKeyDown}
         data-testid="assistant-panel"
+        style={
+          viewport ? { top: viewport.top, height: viewport.height, bottom: "auto" } : undefined
+        }
         className={cn(
           "fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
           "lg:left-auto lg:w-[28rem] lg:border-l lg:border-border lg:shadow-xl",

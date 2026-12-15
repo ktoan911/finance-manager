@@ -97,7 +97,7 @@ function MoreLink({
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex min-h-12 items-center gap-3 rounded-lg px-3 text-base",
+          "flex min-h-12 items-center gap-2.5 rounded-lg px-3 text-[0.9375rem] leading-tight",
           active ? "bg-accent font-semibold text-accent-foreground" : "hover:bg-muted",
         )}
       >
@@ -162,13 +162,14 @@ export function MobileNav() {
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
         <SheetContent
           side="bottom"
-          className="rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]"
+          className="max-h-[85dvh] gap-2 overflow-y-auto overscroll-contain rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]"
         >
           <SheetHeader>
             <SheetTitle className="type-block">Thêm mục</SheetTitle>
             <SheetDescription className="sr-only">Các mục điều hướng khác</SheetDescription>
           </SheetHeader>
-          <ul className="flex flex-col gap-1 px-4">
+          {/* D42: danh sách dài (≈ 12 mục) — 2 cột và cuộn được trong ngăn trên màn hình thấp. */}
+          <ul className="grid grid-cols-2 gap-1 px-4">
             {MORE_NAV.map((item) => (
               <MoreLink
                 key={item.href}

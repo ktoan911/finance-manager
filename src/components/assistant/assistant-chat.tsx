@@ -143,12 +143,13 @@ const LAYOUT = {
   page: {
     root: "flex min-h-[60svh] flex-col gap-4",
     list: "flex flex-1 flex-col gap-3",
-    form: "sticky bottom-20 flex flex-col gap-2 rounded-xl border border-border bg-background p-2 lg:bottom-4",
+    // D42: ghim trên thanh dưới (4 rem + vùng an toàn iPhone), không bị thanh che.
+    form: "sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] flex flex-col gap-2 rounded-xl border border-border bg-background p-2 lg:bottom-4",
   },
   // Panel (D26): danh sách cuộn riêng, ô nhập ghim đáy panel.
   panel: {
     root: "flex min-h-0 flex-1 flex-col gap-3",
-    list: "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-1",
+    list: "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-1",
     form: "mx-4 mb-4 flex shrink-0 flex-col gap-2 rounded-xl border border-border bg-background p-2",
   },
 } as const;

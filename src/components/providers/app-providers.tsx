@@ -3,6 +3,7 @@
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ScrollLockGuard } from "./scroll-lock-guard";
 
 /** Giao diện Theo thiết bị / Sáng / Tối (lớp `.dark` trên `<html>`), tooltip và toast. */
 export function AppProviders({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
@@ -16,6 +17,7 @@ export function AppProviders({ children, nonce }: { children: React.ReactNode; n
     >
       <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
       <Toaster position="top-center" closeButton richColors={false} />
+      <ScrollLockGuard />
     </ThemeProvider>
   );
 }
