@@ -177,6 +177,13 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
 - Dự phòng (`withFallback`): DeepInfra lỗi bất kỳ (`AiProviderError`, trừ 413 để nơi gọi tự cắt) thì gửi lại đúng request sang Cloudflare nếu có cấu hình. Cả hai lỗi thì báo lỗi của Cloudflare.
 - Chưa kiểm bằng request thật (môi trường dev không ra mạng): tên trường suy nghĩ của Qwen4 trên DeepInfra, định dạng lỗi 402, ảnh data URL. Nếu DeepInfra từ chối tham số thì dự phòng Cloudflare vẫn trả lời và log `[ai] fallback` cho biết.
 
+## D24f. Bật suy luận cho DeepInfra (2026-12-15)
+
+- Người dùng thấy độ chính xác chưa ổn khi chạy `Qwen4-35B-A3B` với suy nghĩ `low` (trợ lý) và `none` (hóa đơn, gợi ý danh mục, diễn giải tháng: các mức này chọn để tiết kiệm neurons Cloudflare).
+- DeepInfra có mức sàn `DEEPINFRA_REASONING_EFFORT` (mặc định `medium`): mức thật = cao hơn giữa mức request xin và mức sàn, nên mọi việc AI trên DeepInfra đều suy luận ít nhất `medium`. `none` ở biến này trả về hành vi cũ. Cloudflare dự phòng không đổi.
+- Token suy nghĩ tính vào `max_tokens`, nên client cộng thêm ngân sách theo mức (low 1.024, medium 4.096, high 8.192) vào độ dài câu trả lời của app, để câu trả lời không bị cắt. Log usage thêm `reasoningTokens`.
+- Chi phí: vài nghìn token ra mỗi request × $0,36/M ≈ $0,001; chậm hơn vài giây mỗi request (model ~200 token/giây), vẫn trong trần 120 giây của trợ lý.
+
 ## D24c. Trợ lý: hiển thị, sửa thẻ, parity với người dùng (UX audit 2026-12-14)
 
 - Câu trả lời hiển thị một tập Markdown an toàn (`src/components/assistant/markdown.tsx`): đoạn, tiêu đề (dòng đậm), danh sách, bảng đơn giản, đậm, nghiêng, mã, liên kết chỉ khi trỏ vào trang trong app. Chỉ dựng phần tử React, không HTML thô, hợp CSP nonce (UX #9).

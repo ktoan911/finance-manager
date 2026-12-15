@@ -6,6 +6,7 @@ import {
   DEFAULT_AI_REASONING_EFFORT,
   DEFAULT_CLOUDFLARE_AI_MODEL,
   DEFAULT_DEEPINFRA_MODEL,
+  DEFAULT_DEEPINFRA_REASONING_EFFORT,
 } from "@/server/env-schema";
 import {
   AiProviderError,
@@ -25,7 +26,13 @@ import { createDeepInfraChat } from "./deepinfra";
  * Mọi khóa chỉ ở server.
  */
 export type AiProviderConfig = (
-  | { provider: "deepinfra"; apiKey: string; model: string }
+  | {
+      provider: "deepinfra";
+      apiKey: string;
+      model: string;
+      /** D24f: mức suy nghĩ tối thiểu (mặc định medium). */
+      reasoningFloor?: ReasoningEffort;
+    }
   | {
       provider: "cloudflare";
       accountId: string;
@@ -43,6 +50,7 @@ export type AiProviderConfig = (
 export interface AiEnv {
   DEEPINFRA_API_KEY?: string | undefined;
   DEEPINFRA_MODEL?: string | undefined;
+  DEEPINFRA_REASONING_EFFORT?: ReasoningEffort | undefined;
   CLOUDFLARE_ACCOUNT_ID?: string | undefined;
   CLOUDFLARE_AI_API_TOKEN?: string | undefined;
   CLOUDFLARE_AI_MODEL?: string | undefined;
@@ -78,6 +86,7 @@ export function resolveAiProvider(env: AiEnv): AiProviderConfig | null {
       provider: "deepinfra",
       apiKey: env.DEEPINFRA_API_KEY,
       model: env.DEEPINFRA_MODEL || DEFAULT_DEEPINFRA_MODEL,
+      reasoningFloor: env.DEEPINFRA_REASONING_EFFORT ?? DEFAULT_DEEPINFRA_REASONING_EFFORT,
       ...(cloudflare ? { fallback: cloudflare } : {}),
     };
   }
@@ -132,7 +141,11 @@ function createSingleChat(
     ...(options.onWait ? { onWait: options.onWait } : {}),
   };
   if (config.provider === "deepinfra") {
-    return createDeepInfraChat({ apiKey: config.apiKey, ...common });
+    return createDeepInfraChat({
+      apiKey: config.apiKey,
+      ...(config.reasoningFloor ? { reasoningFloor: config.reasoningFloor } : {}),
+      ...common,
+    });
   }
   return createCloudflareChat({
     accountId: config.accountId,

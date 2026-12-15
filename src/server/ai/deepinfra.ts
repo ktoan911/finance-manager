@@ -21,15 +21,47 @@ import {
 export const DEEPINFRA_CHAT_URL = "https://api.deepinfra.com/v1/openai/chat/completions";
 export const DEFAULT_DEEPINFRA_MODEL = "Qwen/Qwen4-35B-A3B";
 
+type DeepInfraEffort = "none" | "low" | "medium" | "high";
+
 /** Mức suy nghĩ chung của app → `reasoning_effort` của DeepInfra ("default" cũng giữ ở `low`). */
-export function deepInfraReasoning(effort: ReasoningEffort): "none" | "low" | "medium" | "high" {
+export function deepInfraReasoning(effort: ReasoningEffort): DeepInfraEffort {
   return effort === "default" ? "low" : effort;
 }
+
+const EFFORT_RANK: Record<DeepInfraEffort, number> = { none: 0, low: 1, medium: 2, high: 3 };
+
+/**
+ * D24f: mức suy nghĩ thật = cao hơn giữa mức request xin và mức sàn của DeepInfra
+ * (`DEEPINFRA_REASONING_EFFORT`, mặc định medium). Nhờ vậy cả đọc hóa đơn, gợi ý danh mục và diễn
+ * giải tháng (vốn xin "none" để tiết kiệm neurons Cloudflare) cũng được suy luận khi chạy DeepInfra.
+ */
+export function effectiveDeepInfraEffort(
+  requested: ReasoningEffort,
+  floor: ReasoningEffort | undefined,
+): DeepInfraEffort {
+  const a = deepInfraReasoning(requested);
+  if (floor === undefined) return a;
+  const b = deepInfraReasoning(floor);
+  return EFFORT_RANK[b] > EFFORT_RANK[a] ? b : a;
+}
+
+/**
+ * Token suy nghĩ tính vào `max_tokens`; cộng thêm phần này để câu trả lời không bị cắt mất khi model
+ * nghĩ lâu (`maxCompletionTokens` của app vẫn là độ dài câu trả lời).
+ */
+export const REASONING_TOKEN_BUDGET: Record<DeepInfraEffort, number> = {
+  none: 0,
+  low: 1_024,
+  medium: 4_096,
+  high: 8_192,
+};
 
 export interface DeepInfraUsage {
   promptTokens: number | null;
   completionTokens: number | null;
   cachedTokens: number | null;
+  /** Token suy nghĩ (`usage.completion_tokens_details.reasoning_tokens`). */
+  reasoningTokens: number | null;
   /** Chi phí DeepInfra ước tính cho request (USD, `usage.estimated_cost`). */
   estimatedCost: number | null;
 }
@@ -83,6 +115,8 @@ export interface DeepInfraChatOptions {
   now?: () => number;
   /** Báo usage của mỗi request thành công (mặc định ghi log server). */
   onUsage?: (usage: DeepInfraUsage) => void;
+  /** D24f: mức suy nghĩ tối thiểu cho mọi request (bỏ trống = theo request). */
+  reasoningFloor?: ReasoningEffort;
 }
 
 const RATE_RETRY_MS = [2_000, 5_000];
@@ -101,16 +135,19 @@ export function createDeepInfraChat(options: DeepInfraChatOptions): ChatCompleti
     (options.deadline === undefined || now() + ms + MIN_REQUEST_MS <= options.deadline);
 
   return async (request) => {
-    const effort = request.reasoningEffort ?? options.reasoningEffort ?? DEFAULT_REASONING_EFFORT;
+    const effort = effectiveDeepInfraEffort(
+      request.reasoningEffort ?? options.reasoningEffort ?? DEFAULT_REASONING_EFFORT,
+      options.reasoningFloor,
+    );
     const body = JSON.stringify({
       model: options.model,
       messages: request.messages,
       ...(request.tools && request.tools.length > 0
         ? { tools: request.tools, tool_choice: "auto" }
         : {}),
-      reasoning_effort: deepInfraReasoning(effort),
+      reasoning_effort: effort,
       temperature: request.temperature ?? 0.6,
-      max_tokens: request.maxCompletionTokens ?? maxCompletion,
+      max_tokens: (request.maxCompletionTokens ?? maxCompletion) + REASONING_TOKEN_BUDGET[effort],
       ...(request.responseFormat ? { response_format: { type: request.responseFormat } } : {}),
     });
 
@@ -167,6 +204,7 @@ export function createDeepInfraChat(options: DeepInfraChatOptions): ChatCompleti
           completion_tokens?: unknown;
           estimated_cost?: unknown;
           prompt_tokens_details?: { cached_tokens?: unknown };
+          completion_tokens_details?: { reasoning_tokens?: unknown };
         };
       };
       const raw = (await res.json()) as Raw;
@@ -175,6 +213,7 @@ export function createDeepInfraChat(options: DeepInfraChatOptions): ChatCompleti
         promptTokens: numberOrNull(raw.usage?.prompt_tokens),
         completionTokens: numberOrNull(raw.usage?.completion_tokens),
         cachedTokens: numberOrNull(raw.usage?.prompt_tokens_details?.cached_tokens),
+        reasoningTokens: numberOrNull(raw.usage?.completion_tokens_details?.reasoning_tokens),
         estimatedCost: numberOrNull(raw.usage?.estimated_cost),
       };
       (options.onUsage ?? ((u) => console.info("[ai] deepinfra usage", JSON.stringify(u))))(report);

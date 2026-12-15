@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { AiProviderError } from "@/server/ai/chat";
-import { DEEPINFRA_CHAT_URL, createDeepInfraChat, deepInfraReasoning } from "@/server/ai/deepinfra";
+import {
+  DEEPINFRA_CHAT_URL,
+  createDeepInfraChat,
+  deepInfraReasoning,
+  effectiveDeepInfraEffort,
+} from "@/server/ai/deepinfra";
 import {
   createProviderChat,
   providerErrorMessage,
@@ -71,7 +76,7 @@ describe("D24e: client DeepInfra", () => {
       model: "Qwen/Qwen4-35B-A3B",
       tool_choice: "auto",
       reasoning_effort: "low",
-      max_tokens: 300,
+      max_tokens: 300 + 1_024,
       response_format: { type: "json_object" },
     });
     expect(call.body).not.toHaveProperty("chat_template_kwargs");
@@ -83,11 +88,38 @@ describe("D24e: client DeepInfra", () => {
     expect(deepInfraReasoning("high")).toBe("high");
   });
 
+  it("D24f: mức sàn suy luận nâng cả request xin none (hóa đơn), cộng ngân sách token suy nghĩ", async () => {
+    expect(effectiveDeepInfraEffort("none", "medium")).toBe("medium");
+    expect(effectiveDeepInfraEffort("high", "medium")).toBe("high");
+    expect(effectiveDeepInfraEffort("default", undefined)).toBe("low");
+    expect(effectiveDeepInfraEffort("low", "none")).toBe("low");
+    const fetchImpl = okFetch();
+    await chatWith(fetchImpl, { reasoningFloor: "medium" })({
+      messages: [],
+      reasoningEffort: "none",
+      maxCompletionTokens: 700,
+    });
+    expect(callOf(fetchImpl).body).toMatchObject({ reasoning_effort: "medium", max_tokens: 4_796 });
+    const off = okFetch();
+    await chatWith(off, { reasoningFloor: "none" })({
+      messages: [],
+      reasoningEffort: "none",
+      maxCompletionTokens: 700,
+    });
+    expect(callOf(off).body).toMatchObject({ reasoning_effort: "none", max_tokens: 700 });
+  });
+
   it("ghi usage kèm chi phí ước tính", async () => {
     const seen: unknown[] = [];
     await chatWith(okFetch(), { onUsage: (u: unknown) => seen.push(u) })({ messages: [] });
     expect(seen).toEqual([
-      { promptTokens: 2800, completionTokens: 250, cachedTokens: null, estimatedCost: 0.000258 },
+      {
+        promptTokens: 2800,
+        completionTokens: 250,
+        cachedTokens: null,
+        reasoningTokens: null,
+        estimatedCost: 0.000258,
+      },
     ]);
   });
 
@@ -121,11 +153,17 @@ describe("D24e: chọn nhà cung cấp và dự phòng", () => {
       provider: "deepinfra",
       apiKey: "test-di",
       model: "Qwen/Qwen4-35B-A3B",
+      reasoningFloor: "medium",
       fallback: { provider: "cloudflare", accountId: "acc123" },
     });
     expect(
       resolveAiProvider({ DEEPINFRA_API_KEY: "test-di", DEEPINFRA_MODEL: "Qwen/Other" }),
-    ).toEqual({ provider: "deepinfra", apiKey: "test-di", model: "Qwen/Other" });
+    ).toEqual({
+      provider: "deepinfra",
+      apiKey: "test-di",
+      model: "Qwen/Other",
+      reasoningFloor: "medium",
+    });
     expect(resolveAiProvider(CF)).toMatchObject({ provider: "cloudflare" });
     expect(resolveAiProvider(CF)).not.toHaveProperty("fallback");
     expect(resolveAiProvider({})).toBeNull();
