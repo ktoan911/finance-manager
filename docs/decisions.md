@@ -440,3 +440,7 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
   4. **iOS tự phóng to ô nhập chữ < 16 px** (rồi không thu lại) ⇒ chỉ trên iOS (`@supports (-webkit-touch-callout: none)`) ô nhập/chọn có cỡ chữ ≥ 16 px.
   5. **Trợ lý**: panel toàn màn hình bám `visualViewport` khi bàn phím bật (ô nhập không bị che); danh sách tin `overscroll-contain`; trang Trợ lý ghim ô nhập trên thanh dưới tính cả vùng an toàn (trước đây `bottom-20` bị thanh dưới iPhone che một phần).
   6. Metadata `appleWebApp` (capable, tiêu đề, thanh trạng thái đặc).
+- 2026-12-16 · **D43 – Trợ lý trên iPhone: khung chat cuộn được, nút Gửi không tràn** (ảnh chụp của chủ dự án: panel trợ lý đơ không vuốt, nút Gửi tràn khung):
+  1. Dưới 1024 px panel **không còn là lớp `fixed` toàn màn hình có vùng cuộn riêng** (+ khóa `overflow` của `<html>`): iOS không cho vuốt vùng cuộn đó. Panel nằm trong luồng trang, trang nền ẩn (`max-lg:hidden` trên khung `inert`), cả cuộc trò chuyện cuộn bằng tài liệu; đầu panel dính trên, ô nhập dính đáy (tính vùng an toàn). Mở thì cuộn tới tin cuối, đóng thì trả lại vị trí đang xem của trang (cùng trang). Desktop giữ cột phải cố định có vùng cuộn riêng. Bỏ mẹo `visualViewport` của D42 (không còn cần).
+  2. Trên thiết bị cảm ứng không tự focus ô nhập khi mở (bàn phím che mất cuộc trò chuyện).
+  3. Hàng nút dưới ô nhập: màn hẹp chỉ hiện biểu tượng "Ảnh hóa đơn", "Cuộc mới" (nhãn vẫn cho trình đọc màn hình), nhóm nút trái được xuống dòng, nút Gửi không co.

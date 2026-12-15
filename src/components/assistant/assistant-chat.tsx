@@ -147,10 +147,12 @@ const LAYOUT = {
     form: "sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] flex flex-col gap-2 rounded-xl border border-border bg-background p-2 lg:bottom-4",
   },
   // Panel (D26): danh sách cuộn riêng, ô nhập ghim đáy panel.
+  // D43: điện thoại — danh sách nằm trong luồng trang (tài liệu cuộn), ô nhập dính đáy màn hình;
+  // desktop — danh sách cuộn riêng trong cột panel.
   panel: {
     root: "flex min-h-0 flex-1 flex-col gap-3",
-    list: "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-1",
-    form: "mx-4 mb-4 flex shrink-0 flex-col gap-2 rounded-xl border border-border bg-background p-2",
+    list: "flex flex-1 flex-col gap-3 px-4 pt-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain",
+    form: "sticky bottom-0 z-10 mx-0 flex shrink-0 flex-col gap-2 border-t border-border bg-background p-2 px-4 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:static lg:mx-4 lg:mb-4 lg:rounded-xl lg:border lg:px-2 lg:pb-2",
   },
 } as const;
 
@@ -463,7 +465,7 @@ export function AssistantChat({
           Enter để gửi, Shift+Enter xuống dòng.
         </p>
         <div className="flex items-center justify-between gap-2">
-          <div className="flex gap-1">
+          <div className="flex min-w-0 flex-wrap gap-1">
             <input
               ref={fileRef}
               type="file"
@@ -482,7 +484,8 @@ export function AssistantChat({
               disabled={pending}
             >
               <ImagePlus aria-hidden="true" />
-              Ảnh hóa đơn
+              {/* D43: màn hẹp chỉ hiện biểu tượng để nút Gửi không tràn. */}
+              <span className="max-sm:sr-only">Ảnh hóa đơn</span>
             </Button>
             <VoiceInputButton
               disabled={pending}
@@ -505,11 +508,16 @@ export function AssistantChat({
                 disabled={pending}
               >
                 <Trash2 aria-hidden="true" />
-                Cuộc mới
+                <span className="max-sm:sr-only">Cuộc mới</span>
               </Button>
             ) : null}
           </div>
-          <Button type="submit" size="sm" disabled={pending || (!text.trim() && !image)}>
+          <Button
+            type="submit"
+            size="sm"
+            className="shrink-0"
+            disabled={pending || (!text.trim() && !image)}
+          >
             <SendHorizontal aria-hidden="true" />
             Gửi
           </Button>

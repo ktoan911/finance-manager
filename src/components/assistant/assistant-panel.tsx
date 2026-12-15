@@ -80,6 +80,8 @@ export function AssistantProvider({
   const onAssistantPage = pathname === ASSISTANT_PAGE;
   const [open, setOpen] = useState(false);
   const [inbox, setInbox] = useState<AssistantInbox | null>(null);
+  // D43: trên điện thoại panel thay chỗ trang (trang ẩn đi) ⇒ nhớ vị trí cuộn để trả lại khi đóng.
+  const savedScroll = useRef<{ path: string; y: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const isMac = useIsMac();
 
@@ -99,10 +101,20 @@ export function AssistantProvider({
       if (message && (message.text?.trim() || message.image)) {
         setInbox({ id: crypto.randomUUID(), ...message });
       }
+      if (!open) savedScroll.current = { path: pathname, y: window.scrollY };
       setOpen(true);
     },
-    [onAssistantPage],
+    [onAssistantPage, open, pathname],
   );
+  useEffect(() => {
+    if (open) return;
+    const saved = savedScroll.current;
+    savedScroll.current = null;
+    // Đóng trên cùng trang: trả lại chỗ đang xem (chuyển trang thì để Next cuộn về đầu).
+    if (saved && saved.path === pathname && saved.y > 0) {
+      requestAnimationFrame(() => window.scrollTo(0, saved.y));
+    }
+  }, [open, pathname]);
   const closeAssistant = useCallback(() => setOpen(false), []);
   const pickReceipt = useCallback(() => fileRef.current?.click(), []);
 
@@ -174,8 +186,10 @@ export function AssistantInertFrame({
   children: React.ReactNode;
 }) {
   const { open } = useAssistant();
+  // D43: dưới 1024 px panel nằm trong luồng trang và trang nền ẩn hẳn ⇒ cả khung chat cuộn bằng
+  // cuộn của tài liệu (iPhone không vuốt được vùng cuộn trong lớp `fixed` toàn màn hình).
   return (
-    <div inert={open} className={className}>
+    <div inert={open} className={cn(className, open && "max-lg:hidden")}>
       {children}
     </div>
   );
@@ -209,39 +223,26 @@ function AssistantPanel({
     returnFocus.current = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
     // Chờ panel hiện (bỏ `hidden`) rồi focus ô nhập, hoặc phần tử đầu tiên nếu trợ lý chưa bật.
+    const desktop = window.matchMedia("(min-width: 1024px)").matches;
+    const touch = window.matchMedia("(pointer: coarse)").matches;
     const id = requestAnimationFrame(() => {
-      const target =
-        panel?.querySelector<HTMLElement>("#assistant-input") ??
-        panel?.querySelector<HTMLElement>(FOCUSABLE);
-      target?.focus();
+      if (!desktop) window.scrollTo(0, document.documentElement.scrollHeight);
+      // Điện thoại: không tự bật bàn phím che mất cuộc trò chuyện.
+      const target = touch
+        ? panel?.querySelector<HTMLElement>(FOCUSABLE)
+        : (panel?.querySelector<HTMLElement>("#assistant-input") ??
+          panel?.querySelector<HTMLElement>(FOCUSABLE));
+      target?.focus({ preventScroll: !desktop });
     });
+    // Desktop: panel nổi trên trang ⇒ khóa cuộn trang. Điện thoại: panel chính là trang.
     const root = document.documentElement;
     const prevOverflow = root.style.overflow;
-    root.style.overflow = "hidden";
+    if (desktop) root.style.overflow = "hidden";
     return () => {
       cancelAnimationFrame(id);
       root.style.overflow = prevOverflow;
       const back = returnFocus.current;
       if (back && back.isConnected) back.focus();
-    };
-  }, [open]);
-
-  // D42 (iPhone): bàn phím bật thì `fixed inset-0` vẫn cao bằng cả màn hình ⇒ ô nhập bị bàn phím
-  // che, trang nền bị đẩy lên. Theo `visualViewport`: đặt panel đúng phần nhìn thấy.
-  const [viewport, setViewport] = useState<{ top: number; height: number } | null>(null);
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!open || !vv) return;
-    const update = () => {
-      const keyboard = window.innerWidth < 1024 && vv.height < window.innerHeight - 80;
-      setViewport(keyboard ? { top: vv.offsetTop, height: vv.height } : null);
-    };
-    vv.addEventListener("resize", update);
-    vv.addEventListener("scroll", update);
-    return () => {
-      vv.removeEventListener("resize", update);
-      vv.removeEventListener("scroll", update);
-      setViewport(null);
     };
   }, [open]);
 
@@ -289,12 +290,13 @@ function AssistantPanel({
           viewport ? { top: viewport.top, height: viewport.height, bottom: "auto" } : undefined
         }
         className={cn(
-          "fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
-          "lg:left-auto lg:w-[28rem] lg:border-l lg:border-border lg:shadow-xl",
+          // Điện thoại: trong luồng trang (cuộn bằng tài liệu); desktop: cột phải cố định 28 rem.
+          "flex min-h-dvh flex-col bg-background pt-[env(safe-area-inset-top)]",
+          "lg:fixed lg:inset-y-0 lg:right-0 lg:z-50 lg:min-h-0 lg:w-[28rem] lg:border-l lg:border-border lg:pt-0 lg:shadow-xl",
           "motion-safe:animate-in motion-safe:fade-in-0 lg:motion-safe:slide-in-from-right-10",
         )}
       >
-        <div className="flex items-start gap-2 border-b border-border px-4 py-3">
+        <div className="sticky top-[env(safe-area-inset-top)] z-10 flex items-start gap-2 border-b border-border bg-background px-4 py-3 lg:static">
           <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
             <Sparkles aria-hidden="true" className="size-5" />
           </span>
