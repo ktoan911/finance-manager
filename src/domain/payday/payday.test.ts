@@ -21,6 +21,7 @@ const plan: PaydayPlanVM = {
       adjustment: "tighten",
       reason: null,
       advancedOut: yen(4_000),
+      overspendDeduct: yen(0),
     },
   ],
   goals: [{ goalId: "g1", name: "Du lịch", proposed: yen(10_000), neededPerPeriod: yen(10_000) }],

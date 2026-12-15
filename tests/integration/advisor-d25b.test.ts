@@ -46,6 +46,7 @@ import {
   listAdvisorActions,
 } from "@/server/queries/advisor";
 import { getBudgetPeriod } from "@/server/queries/budget";
+import { SERVER_KEYS, writeServerValue } from "@/server/repo/server-kv";
 
 const TODAY = "2026-12-13";
 const CURRENT = "2026-11-25";
@@ -350,7 +351,27 @@ describe("D25b §3 kế hoạch tháng + §4 tự phân bổ, hoàn tác", () =>
   });
 });
 
+describe("D41: mặc định để âm trong kỳ (không tự bù)", () => {
+  it("chi lố khi chưa bật tự bù ⇒ danh mục âm, không có việc AI nào", async () => {
+    const shopping = (await budget()).lines.find((l) => l.category.id === FX.categories.shopping)!;
+    const res = await createTransaction({
+      moneyEpoch: 0,
+      idempotencyKey: crypto.randomUUID(),
+      type: "expense",
+      date: TODAY,
+      accountId: FX.accounts.cash,
+      amount: shopping.remaining + 5_000,
+      splits: [{ categoryId: FX.categories.shopping, amount: shopping.remaining + 5_000 }],
+    });
+    expect(res.ok && res.data.autoActions).toBeUndefined();
+    const after = (await budget()).lines.find((l) => l.category.id === FX.categories.shopping)!;
+    expect(after.remaining).toBe(-5_000);
+  });
+});
+
 describe("D25b §4 tự bù chi lố", () => {
+  // D41: tự bù chỉ chạy khi bật rõ ràng.
+  beforeEach(() => writeServerValue(t.db, SERVER_KEYS.autoRebalance, true));
   async function line(categoryId: string) {
     return (await budget()).lines.find((l) => l.category.id === categoryId)!;
   }

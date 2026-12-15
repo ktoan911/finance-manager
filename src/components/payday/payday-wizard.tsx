@@ -126,6 +126,8 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
   const [pending, startTransition] = useTransition();
   const [step, setStep] = useState<Step>(vm.sweep.doneAt ? "questions" : "sweep");
   const [includeGoals, setIncludeGoals] = useState(true);
+  // D41: chi lố kỳ trước (để âm tới kỳ lương) bù từ đâu.
+  const [overMode, setOverMode] = useState<Record<string, "savings" | "next">>({});
   const [swept, setSwept] = useState<PaydaySweepResult | null>(null);
 
   // Câu hỏi
@@ -154,6 +156,10 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
         idempotencyKey: crypto.randomUUID(),
         targetPeriodStart: vm.target.start,
         includeGoals,
+        overspent: (vm.sweep.previous?.overspent ?? []).map((o) => ({
+          categoryId: o.categoryId,
+          mode: overMode[o.categoryId] ?? "savings",
+        })),
       });
       if (!r.ok) {
         toast.error(r.error.message);
@@ -328,6 +334,54 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
           ) : (
             <p className="text-sm text-muted-foreground">Chưa có kỳ ngân sách trước.</p>
           )}
+
+          {vm.sweep.previous && vm.sweep.previous.overspent.length > 0 ? (
+            <fieldset
+              className="flex flex-col gap-2 border-t border-border pt-3"
+              data-testid="payday-overspent"
+            >
+              <legend className="text-sm font-medium">Danh mục chi lố kỳ trước: bù từ đâu?</legend>
+              <p className="text-xs text-muted-foreground">
+                Phần lố đã trừ vào Tiết kiệm tự do lúc chi. Chọn “Trừ vào tháng này” để tháng này
+                nhịn đúng số đó (hạn mức danh mục giảm sau khi chia), Tiết kiệm tự do được trả lại.
+              </p>
+              {vm.sweep.previous.overspent.map((o) => {
+                const mode = overMode[o.categoryId] ?? "savings";
+                return (
+                  <div
+                    key={o.categoryId}
+                    className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/60 px-3 py-2"
+                  >
+                    <span className="min-w-32 flex-1 text-sm font-medium">
+                      {o.name}{" "}
+                      <span className="num text-negative">lố {money.format(o.amount)}</span>
+                    </span>
+                    {(
+                      [
+                        ["savings", "Từ Tiết kiệm tự do"],
+                        ["next", "Trừ vào tháng này"],
+                      ] as const
+                    ).map(([m, label]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={mode === m}
+                        onClick={() => setOverMode((cur) => ({ ...cur, [o.categoryId]: m }))}
+                        className={cn(
+                          "min-h-10 rounded-lg border px-3 text-sm",
+                          mode === m
+                            ? "border-primary bg-accent font-semibold"
+                            : "border-input bg-card hover:bg-muted",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
+            </fieldset>
+          ) : null}
 
           <div className="flex flex-col gap-2 border-t border-border pt-3">
             <label className="flex items-center gap-2 text-sm font-medium">
@@ -703,6 +757,9 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
                               ? " · nới"
                               : ""}
                           {c.special > 0 ? ` · gồm khoản lớn ${money.format(c.special)}` : ""}
+                          {c.overspendDeduct > 0
+                            ? ` · trừ chi lố tháng trước ${money.format(c.overspendDeduct)}`
+                            : ""}
                           {c.advancedOut > 0
                             ? ` · tháng trước đã ứng ${money.format(c.advancedOut)}, còn dùng ${money.format(
                                 valueOf(key, c.proposed) - c.advancedOut,
@@ -786,6 +843,13 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
             Đã chia tiền cho kỳ {period}
           </p>
           <ul className="flex flex-col gap-1 text-sm">
+            {applied.overspendDeducted > 0 ? (
+              <li>
+                Đã trừ chi lố tháng trước{" "}
+                <span className="num font-semibold">{money.format(applied.overspendDeducted)}</span>{" "}
+                vào hạn mức tháng này.
+              </li>
+            ) : null}
             <li>
               Đổi hạn mức <span className="num font-semibold">{applied.allocationsChanged}</span>{" "}
               danh mục.

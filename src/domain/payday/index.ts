@@ -29,6 +29,8 @@ export function paydaySummary(p: PaydayPlanVM, currency: Currency): string {
               ? " | muốn nới"
               : ""
         }${c.special > 0 ? ` | gồm khoản lớn ${m(c.special)}` : ""}${
+          c.overspendDeduct > 0 ? ` | trừ chi lố tháng trước ${m(c.overspendDeduct)}` : ""
+        }${
           c.advancedOut > 0
             ? ` | tháng trước đã ứng ${m(c.advancedOut)}, còn dùng ${m(c.proposed - c.advancedOut)}`
             : ""
@@ -62,6 +64,11 @@ export function rulesExplanation(p: PaydayPlanVM, currency: Currency): PaydayExp
   if (over.length > 0)
     tips.push(
       `${over.map((c) => c.name).join(", ")} kỳ trước chi nhiều hơn hạn mức mới: cần chi ít lại.`,
+    );
+  const deducted = p.categories.filter((c) => c.overspendDeduct > 0);
+  if (deducted.length > 0)
+    tips.push(
+      `Tháng trước chi lố ${deducted.map((c) => `${c.name} ${m(c.overspendDeduct)}`).join(", ")}: tháng này nhịn phần đó.`,
     );
   const advanced = p.categories.filter((c) => c.advancedOut > 0);
   if (advanced.length > 0)

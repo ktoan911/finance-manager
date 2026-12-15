@@ -327,3 +327,59 @@ describe("D40: bù chi lố — từ Tiết kiệm tự do hoặc trừ vào th�
     expect(await pool()).toBe(pv2.data.after);
   });
 });
+
+describe("D41: chi lố kỳ trước để âm tới kỳ lương, Nhận lương hỏi bù từ đâu", () => {
+  it("chọn trừ vào tháng này: lưu khi dồn, hiện trong phương án, trừ một lần khi áp dụng", async () => {
+    const pP = await periodId(P);
+    const g = FX.categories.groceries;
+    const line = (await computePeriodBudget(t.db, pP)).lines.find((l) => l.categoryId === g)!;
+    const spend = Math.max(0, line.remaining) + 7_000;
+    await t.db.insert(s.transactions).values({
+      id: "tx_prev_overspend",
+      type: "expense",
+      date: asLocalDate("2026-12-20"),
+      amount: spend,
+      accountId: FX.accounts.card,
+      merchant: "Siêu thị",
+    });
+    await t.db
+      .insert(s.transactionSplits)
+      .values({ transactionId: "tx_prev_overspend", categoryId: g, amount: spend });
+
+    const vm = await getPayday();
+    expect(vm.sweep.previous?.overspent).toContainEqual(
+      expect.objectContaining({ categoryId: g, amount: 7_000 }),
+    );
+
+    const sw = await paydaySweep({
+      moneyEpoch: 0,
+      idempotencyKey: key(),
+      targetPeriodStart: A,
+      overspent: [{ categoryId: g, mode: "next" }],
+    });
+    expect(sw).toMatchObject({
+      ok: true,
+      data: { deductions: [{ categoryId: g, amount: 7_000 }] },
+    });
+    expect((await getPayday()).sweep.deductions).toEqual([
+      expect.objectContaining({ categoryId: g, amount: 7_000 }),
+    ]);
+
+    const plan = await planPayday(answers());
+    expect(plan.ok && plan.data.categories.find((c) => c.categoryId === g)?.overspendDeduct).toBe(
+      7_000,
+    );
+
+    const applied = await applyPayday({ moneyEpoch: 0, idempotencyKey: key(), answers: answers() });
+    expect(applied).toMatchObject({ ok: true, data: { overspendDeducted: 7_000 } });
+    // Áp dụng lại: không trừ lặp.
+    const again = await applyPayday({ moneyEpoch: 0, idempotencyKey: key(), answers: answers() });
+    expect(again).toMatchObject({ ok: true, data: { overspendDeducted: 0 } });
+    const moves = await t.db
+      .select()
+      .from(s.budgetMovements)
+      .where(eq(s.budgetMovements.reason, "Trừ chi lố tháng trước (tháng này nhịn)"));
+    expect(moves).toHaveLength(1);
+    expect(moves[0]).toMatchObject({ kind: "adjustment", amount: 7_000, fromCategoryId: g });
+  });
+});

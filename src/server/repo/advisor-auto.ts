@@ -46,6 +46,7 @@ import {
   reversedByOf,
 } from "./budget";
 import type { Executor } from "./executor";
+import { readServerValue, SERVER_KEYS } from "./server-kv";
 import { findPeriodContainingDate, getPeriod } from "./periods";
 import { loadCore, resolvePeriod } from "./views";
 
@@ -177,6 +178,8 @@ export async function runAutoRebalance(
 ): Promise<string[]> {
   const settings = await loadAdvisorSettings(ex);
   if (!settings.autoEnabled || w.categoryIds.length === 0) return [];
+  // D41: chủ dự án muốn trong kỳ cứ để âm (xử lý khi Nhận lương); chỉ chạy khi bật rõ ràng.
+  if ((await readServerValue<boolean>(ex, SERVER_KEYS.autoRebalance)) !== true) return [];
   const period = await findPeriodContainingDate(ex, w.date);
   if (!period || period.status === "closed") return [];
   const comp = await computePeriodBudget(ex, period);

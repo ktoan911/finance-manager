@@ -268,8 +268,12 @@ export function BudgetView({
         >
           <p className="text-sm font-semibold text-warning">
             {overspent.some((l) => l.remaining < 0)
-              ? "Có danh mục đã chi lố. Bù bằng Tiết kiệm tự do hoặc trừ vào tháng sau?"
+              ? "Có danh mục đã chi lố."
               : "Có danh mục đã dùng hết hạn mức."}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Trong kỳ cứ để âm; tới ngày lương, bước Nhận lương sẽ hỏi bù từ Tiết kiệm tự do hay trừ
+            vào tháng mới. Muốn bù ngay thì bấm danh mục.
           </p>
           <ul className="flex flex-wrap gap-2">
             {overspent.map((l) => (
