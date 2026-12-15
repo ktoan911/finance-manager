@@ -57,6 +57,16 @@ Ví dụ, **Ăn ngoài** có hạn mức cơ bản **¥30.000** và đã chi **�
 
 Nếu kỳ sau có hạn mức gốc ¥30.000 và chưa chi gì, phần còn dùng của kỳ sau là **¥26.000**. Trong **Ngân sách**, bấm **Xem khoản ứng** ở dòng **Bù kỳ sau ¥4.000 · Kỳ sau còn ¥26.000** để mở lịch sử. Muốn hoàn tác một khoản phân bổ đã ghi, mở **Ngân sách → Lịch sử phân bổ → Đảo khoản** và xem tác động trước khi xác nhận.
 
+### Nhận lương
+
+Ngày lương về, bấm **Nhận lương** (thẻ nổi bật ở **Trang chủ** trong 3 ngày đầu kỳ, hoặc nút ở **Ngân sách**). Lương về sớm vì cuối tuần (còn ≤ 3 ngày tới kỳ mới) thì app chia cho kỳ tới.
+
+1. **Dồn về Tiết kiệm tự do**: app chốt kỳ trước (phần dư hạn mức của mọi danh mục về tiết kiệm, bất kể cài đặt chuyển dư) và nhả hết tiền đang giữ trong các quỹ mục tiêu (bỏ chọn nếu muốn giữ quỹ). Xem trước Tiết kiệm tự do trước → sau rồi bấm **Dồn về Tiết kiệm tự do**, hoặc **Bỏ qua**.
+2. **Vài câu hỏi**: lương thực nhận (điền sẵn theo giao dịch lương), tháng này có khoản lớn nào (tên, số tiền, gắn danh mục hoặc để riêng), muốn để dành bao nhiêu (số tiền hoặc % lương, gồm cả nạp quỹ) và danh mục muốn **siết** (−15 %) hay **nới** (+15 %) so với mức chi thường.
+3. **Chia tiền**: bộ tính của app đề xuất hạn mức từng danh mục và số nạp từng quỹ; AI giải thích vì sao và đưa vài lời khuyên. Sửa số trong bảng nếu muốn (các ô tổng cập nhật ngay), rồi bấm **Áp dụng**. Phần lương chưa chia hết nằm lại **Tiết kiệm tự do**. Sau đó app không tự đổi hạn mức của kỳ này nữa.
+
+**Sửa hạn mức cơ bản** hoặc **Điều chỉnh hạn mức** của kỳ hiện tại cũng đổi Tiết kiệm tự do: tăng hạn mức thì lấy từ Tiết kiệm tự do, giảm thì trả về (hộp thoại hiện Tiết kiệm tự do trước → sau). Danh mục đã chi quá mức mới thì phần đã chi vẫn được tính.
+
 ### Chuyển giữa các hũ
 
 Mỗi **hũ** là một chỗ giữ tiền theo mục đích: hạn mức còn lại của một danh mục (ví dụ **Mua sắm**), **Chưa phân bổ / Tiết kiệm** (gồm tiền thừa kỳ trước) và từng **quỹ mục tiêu**. Bấm **Chuyển giữa các hũ** ở **Ngân sách**, **Quỹ mục tiêu** hoặc **Trang chủ**, chọn **Từ hũ**, **Đến hũ** (mỗi hũ có số còn bên cạnh, nút ⇅ đổi chỗ hai bên), nhập số tiền và lý do nếu muốn, xem số trước → sau rồi bấm **Chuyển**. Ví dụ, chuyển ¥1.000 từ **Mua sắm** sang **Quỹ du lịch**: Mua sắm còn ¥6.200 → ¥5.200, quỹ giữ ¥0 → ¥1.000.
@@ -116,6 +126,7 @@ Mở **Tiết kiệm → Tổng & sổ gửi**. **Tổng tiết kiệm đang có
 - Đặt ngân sách kỳ này xong, phần thu nhập chưa dành để tiêu (thu nhập − tổng hạn mức) vào ngay.
 - Hết kỳ, phần ngân sách không tiêu hết tự cộng dồn vào, không cần chốt kỳ.
 - Cho vay bị trừ khỏi Tổng (không cho vay quá số đang có); được trả lại bao nhiêu cộng lại bấy nhiêu.
+- Tiền đang giữ trong **Quỹ mục tiêu** đã dành riêng nên không tính là tự do: nạp quỹ làm Tiết kiệm tự do giảm, rút quỹ thì cộng lại.
 - **+ Bổ sung tiết kiệm** cộng thẳng vào Tiết kiệm tự do, ví dụ số tiết kiệm có sẵn trước khi dùng app hay tiền thưởng.
 - **Rút khẩn cấp** lấy tiền ra khi thật sự cần, bắt buộc ghi lý do. Số tiền được cộng vào hạn mức một danh mục chi kỳ này (mặc định **Khẩn cấp**); ghi khoản chi vào danh mục đó, tiêu không hết thì cuối kỳ tự về lại tiết kiệm. Các lần rút hiện ở **Rút khẩn cấp gần đây** kèm lý do.
 

@@ -563,12 +563,34 @@ export function assessmentOf(data: AdvisorData): SpendingAssessment | null {
   });
 }
 
+/**
+ * D39 (Nhận lương): thay số đầu vào của phương án mà không đổi bộ tính — thu nhập người dùng nhập,
+ * khoản lớn tháng này (thay khoản đặc biệt đã lưu) và hệ số siết/nới điểm khởi đầu từng danh mục.
+ */
+export interface PlanOverrides {
+  income?: Yen;
+  specialItems?: { id: string; name: string; amount: Yen; categoryId: string | null }[];
+  /** Nhân trung vị (hoặc hạn mức hiện tại khi chưa có lịch sử) của danh mục. */
+  baselineFactor?: ReadonlyMap<string, number>;
+}
+
 export function planOf(
   data: AdvisorData,
   assessment: SpendingAssessment | null,
   req: PlanRequest,
+  overrides: PlanOverrides = {},
 ): AllocationPlan {
   const stats = new Map(assessment?.categories.map((c) => [c.categoryId, c]) ?? []);
+  const specialItems =
+    overrides.specialItems ??
+    data.periodPlan.items.map((x) => ({
+      id: x.id,
+      name: x.name,
+      amount: yen(x.maxAmount),
+      categoryId: x.categoryId,
+    }));
+  const factorOf = (id: string) => overrides.baselineFactor?.get(id) ?? 1;
+  const scale = (v: Yen, f: number): Yen => (f === 1 ? v : yen(Math.max(0, Math.round(v * f))));
   const known = new Set(data.goals.map((g) => g.id));
   for (const id of req.priorityGoalIds ?? []) {
     if (!known.has(id))
@@ -576,22 +598,23 @@ export function planOf(
         priorityGoalIds: ["Quỹ không tồn tại hoặc đã lưu trữ"],
       });
   }
-  const specialCats = new Set(
-    data.periodPlan.items.flatMap((x) => (x.categoryId ? [x.categoryId] : [])),
-  );
+  const specialCats = new Set(specialItems.flatMap((x) => (x.categoryId ? [x.categoryId] : [])));
   const categories: PlanCategoryInput[] = data.core.categories
     .filter((c) => c.kind === "expense" && c.archivedAt === null)
     .map((c) => {
       const st = stats.get(c.id);
+      const f = factorOf(c.id);
+      const periods = st?.periods ?? 0;
+      const limit = data.targetLimits.get(c.id) ?? null;
       return {
         id: c.id,
         name: c.name,
         bucket: bucketOf(c.spendingGroup),
-        median: st?.median ?? yen(0),
-        periods: st?.periods ?? 0,
+        median: scale(st?.median ?? yen(0), f),
+        periods,
         volatilityPct: st?.volatilityPct ?? null,
         last: st?.last ?? yen(0),
-        currentLimit: data.targetLimits.get(c.id) ?? null,
+        currentLimit: limit !== null && periods === 0 ? scale(limit, f) : limit,
         commitment: data.commitments.get(c.id) ?? yen(0),
         spentSoFar: yen(Math.max(0, data.spentSoFar.get(c.id) ?? 0)),
       };
@@ -608,7 +631,7 @@ export function planOf(
   return buildAllocationPlan({
     variant: req.variant,
     currency: data.currency,
-    income: data.targetIncome.amount,
+    income: overrides.income ?? data.targetIncome.amount,
     fullPeriods: assessment?.fullPeriods ?? 0,
     otherCommitments: data.otherCommitments,
     categories,
@@ -616,12 +639,7 @@ export function planOf(
     liquidUnreserved: data.liquidUnreserved,
     desiredSavings: req.desiredSavings,
     priorityGoalIds: req.priorityGoalIds,
-    specialItems: data.periodPlan.items.map((x) => ({
-      id: x.id,
-      name: x.name,
-      amount: yen(x.maxAmount),
-      categoryId: x.categoryId,
-    })),
+    specialItems,
     carryoverSavings: data.carryover.amount,
     debtRepayments: data.debts.map((x) => ({
       id: `debt:${x.loanId}:${x.date}`,

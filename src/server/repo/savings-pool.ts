@@ -8,6 +8,7 @@ import {
   type EmergencyWithdrawalVM,
   type SavingsAdjustmentVM,
   type SavingsBookVM,
+  type SavingsEffectVM,
   type SavingsPoolVM,
 } from "@/contracts/savings-pool";
 import * as sv from "@/db/savings-schema";
@@ -19,6 +20,7 @@ import {
   committedSpending,
   currentPeriodContribution,
   emergencyReserved,
+  poolAfterLimitChange,
   savingsBookProjections,
   savingsBookValue,
   savingsPoolAvailable,
@@ -26,7 +28,8 @@ import {
 } from "@/domain/savings-pool";
 import type { RatePpm } from "@/domain/savings";
 import type { Executor } from "./executor";
-import { createBudgetAdjustment } from "./budget";
+import { computePeriodBudget, createBudgetAdjustment } from "./budget";
+import { totalHeld } from "./goals";
 import { loadLentOutNet, namedCategoryId } from "./loans";
 import { findPeriodContainingDate } from "./periods";
 import { computeBudget, loadDataSet, resolvePeriod } from "./views";
@@ -98,6 +101,41 @@ export function savingsBookVM(row: sv.SavingsBookRow, today: LocalDate): Savings
 // Tổng tiết kiệm
 // ---------------------------------------------------------------------------
 
+/**
+ * D39: Tiết kiệm tự do trước/sau khi hạn mức (sau điều chỉnh) của một danh mục đổi `delta`. Chỉ kỳ
+ * hiện tại ảnh hưởng ngay; kỳ khác trả `affects: false`.
+ */
+export async function savingsEffectOfLimitChange(
+  ex: Executor,
+  today: LocalDate,
+  input: { periodStart: LocalDate; categoryId: string; delta: number },
+): Promise<SavingsEffectVM> {
+  const vm = await buildSavingsPoolVM(ex, today);
+  const cur = vm.breakdown.currentPeriod;
+  if (!cur || cur.start !== input.periodStart || input.delta === 0) {
+    return {
+      affects: Boolean(cur && cur.start === input.periodStart),
+      before: vm.available,
+      after: vm.available,
+    };
+  }
+  const period = await findPeriodContainingDate(ex, cur.start);
+  if (!period) return { affects: false, before: vm.available, after: vm.available };
+  const comp = await computePeriodBudget(ex, period);
+  const line = comp.lines.find((l) => l.categoryId === input.categoryId);
+  const after = poolAfterLimitChange({
+    available: vm.available,
+    income: cur.income,
+    committed: cur.committed,
+    spent: cur.spent,
+    emergencyReserved: cur.emergencyReserved,
+    contribution: cur.contribution,
+    line: { adjustedLimit: line?.adjustedLimit ?? 0, spent: line?.spent ?? 0 },
+    delta: input.delta,
+  });
+  return { affects: true, before: vm.available, after: yen(after) };
+}
+
 export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promise<SavingsPoolVM> {
   const ds = await loadDataSet(ex, today, (c) => {
     const p = resolvePeriod(c, today);
@@ -155,12 +193,13 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
         income: yen(now.income),
         committed: yen(committed),
         spent: yen(now.spent),
+        emergencyReserved: yen(reserved),
         contribution: yen(currentPeriodContribution(now.income, committed, now.spent, reserved)),
       };
     }
   }
 
-  const [bookRows, adjustmentRows, adjustmentSum, lentOut] = await Promise.all([
+  const [bookRows, adjustmentRows, adjustmentSum, lentOut, goalsHeld] = await Promise.all([
     ex
       .select()
       .from(sv.savingsBooks)
@@ -173,6 +212,7 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
       .limit(20),
     ex.all<{ total: number | null }>(sql`SELECT SUM(amount) AS total FROM savings_adjustments`),
     loadLentOutNet(ex, today),
+    totalHeld(ex),
   ]);
   const emergencies = await loadEmergencies(ex);
   const books = bookRows.map((r) => savingsBookVM(r, today));
@@ -189,11 +229,12 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
     openBooksPrincipal,
     closedBooksGain,
     lentOut,
+    goalsHeld,
   });
   return {
     today,
     available,
-    totalWithBooks: yen(available + openBooksValue),
+    totalWithBooks: yen(available + openBooksValue + goalsHeld),
     hasBudget: firstStart !== null,
     breakdown: {
       fromPastPeriods: yen(fromPastPeriods),
@@ -203,6 +244,7 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
       openBooksValue: yen(openBooksValue),
       closedBooksGain: yen(closedBooksGain),
       lentOut: yen(lentOut),
+      goalsHeld: yen(goalsHeld),
     },
     books: open,
     closedBooks: closed,

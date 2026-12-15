@@ -595,6 +595,7 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
         currentPeriod: pool.breakdown.currentPeriod,
         fromPastPeriods: pool.breakdown.fromPastPeriods,
         lentOut: pool.breakdown.lentOut,
+        goalsHeld: pool.breakdown.goalsHeld,
         books: pool.books.map((b) => ({
           name: b.name,
           principal: b.principal,

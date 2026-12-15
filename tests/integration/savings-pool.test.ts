@@ -112,7 +112,8 @@ describe("Tổng tiết kiệm", () => {
         vm.breakdown.adjustments -
         vm.breakdown.openBooksPrincipal +
         vm.breakdown.closedBooksGain -
-        vm.breakdown.lentOut,
+        vm.breakdown.lentOut -
+        vm.breakdown.goalsHeld,
     );
     await setPool(500_000);
     const more = await adjustSavings({

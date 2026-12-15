@@ -136,6 +136,8 @@ export interface SavingsPoolParts {
   closedBooksGain: number;
   /** Tiền đang cho vay lấy từ Tổng tiết kiệm (đã trừ phần được trả). */
   lentOut: number;
+  /** D39: tiền đang giữ trong quỹ mục tiêu (đã dành riêng nên không còn "tự do"). */
+  goalsHeld?: number;
 }
 
 export function savingsPoolAvailable(p: SavingsPoolParts): Yen {
@@ -145,6 +147,30 @@ export function savingsPoolAvailable(p: SavingsPoolParts): Yen {
       p.adjustments -
       p.openBooksPrincipal +
       p.closedBooksGain -
-      p.lentOut,
+      p.lentOut -
+      (p.goalsHeld ?? 0),
   );
+}
+
+/**
+ * D39: Tiết kiệm tự do sau khi đổi hạn mức một danh mục của kỳ hiện tại (sửa hạn mức cơ bản hoặc
+ * điều chỉnh): hạn mức tăng thì lấy từ Tiết kiệm tự do, giảm thì trả về. Tính đúng theo công thức
+ * `committedSpending` + `currentPeriodContribution` (danh mục đã chi quá hạn mức mới thì phần chi
+ * vẫn tính như cũ).
+ */
+export function poolAfterLimitChange(p: {
+  available: number;
+  income: number;
+  committed: number;
+  spent: number;
+  emergencyReserved: number;
+  contribution: number;
+  line: { adjustedLimit: number; spent: number };
+  delta: number;
+}): number {
+  const before = Math.max(p.line.adjustedLimit, p.line.spent, 0);
+  const after = Math.max(p.line.adjustedLimit + p.delta, p.line.spent, 0);
+  const committed = p.committed - before + after;
+  const contribution = currentPeriodContribution(p.income, committed, p.spent, p.emergencyReserved);
+  return p.available - p.contribution + contribution;
 }
