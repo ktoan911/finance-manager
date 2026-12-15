@@ -276,7 +276,19 @@ export async function computePaydayPlan(
   );
   const stats = new Map(assessment?.categories.map((c) => [c.categoryId, c]) ?? []);
   const adj = new Map(a.adjustments.map((x) => [x.categoryId, x.direction]));
-  return { data, plan, vm: paydayPlanVM(target, plan, desiredSavings, stats, adj) };
+  // D40: phần tháng trước đã ứng của kỳ đích ("tháng này tiêu, tháng sau nhịn").
+  const advancedOut = new Map<string, number>();
+  if (data.target.row) {
+    const comp = await computePeriodBudget(ex, data.target.row);
+    for (const l of comp.lines) {
+      if (l.categoryId && l.advanceOut > 0) advancedOut.set(l.categoryId, l.advanceOut);
+    }
+  }
+  return {
+    data,
+    plan,
+    vm: paydayPlanVM(target, plan, desiredSavings, stats, adj, advancedOut),
+  };
 }
 
 function paydayPlanVM(
@@ -285,6 +297,7 @@ function paydayPlanVM(
   desiredSavings: Yen,
   stats: Map<string, { last: Yen; median: Yen }>,
   adj: Map<string, "tighten" | "loosen">,
+  advancedOut: Map<string, number>,
 ): PaydayPlanVM {
   const categories = plan.categories.map((c) => ({
     categoryId: c.categoryId,
@@ -296,6 +309,7 @@ function paydayPlanVM(
     special: c.special,
     adjustment: adj.get(c.categoryId) ?? null,
     reason: c.reason,
+    advancedOut: yen(advancedOut.get(c.categoryId) ?? 0),
   }));
   const goals = plan.goals
     .filter((g) => g.proposed > 0 || g.neededPerPeriod > 0)

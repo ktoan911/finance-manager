@@ -19,6 +19,7 @@ import { formatMoney, yen, type Currency, type Yen } from "@/domain/money";
 import {
   committedSpending,
   currentPeriodContribution,
+  advanceFunded,
   emergencyReserved,
   poolAfterLimitChange,
   savingsBookProjections,
@@ -108,7 +109,12 @@ export function savingsBookVM(row: sv.SavingsBookRow, today: LocalDate): Savings
 export async function savingsEffectOfLimitChange(
   ex: Executor,
   today: LocalDate,
-  input: { periodStart: LocalDate; categoryId: string; delta: number },
+  input: {
+    periodStart: LocalDate;
+    categoryId: string;
+    delta: number;
+    source?: "savings" | "next_period";
+  },
 ): Promise<SavingsEffectVM> {
   const vm = await buildSavingsPoolVM(ex, today);
   const cur = vm.breakdown.currentPeriod;
@@ -130,8 +136,13 @@ export async function savingsEffectOfLimitChange(
     spent: cur.spent,
     emergencyReserved: cur.emergencyReserved,
     contribution: cur.contribution,
-    line: { adjustedLimit: line?.adjustedLimit ?? 0, spent: line?.spent ?? 0 },
+    line: {
+      adjustedLimit: line?.adjustedLimit ?? 0,
+      spent: line?.spent ?? 0,
+      advanceIn: line?.advanceIn ?? 0,
+    },
     delta: input.delta,
+    source: input.source ?? "savings",
   });
   return { affects: true, before: vm.available, after: yen(after) };
 }
@@ -157,12 +168,14 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
       const start = current.start as LocalDate;
       const now = await incomeAndSpending(ex, start, tomorrow);
       const computation = computeBudget(ds, period);
-      const committed = committedSpending(
-        computation.lines
-          .filter((l) => l.categoryId !== null)
-          .map((l) => ({ adjustedLimit: l.adjustedLimit, spent: l.spent })),
-        now.spent,
-      );
+      const catLines = computation.lines.filter((l) => l.categoryId !== null);
+      // D40: phần lấy từ kỳ sau (ứng kỳ sau) không trừ Tiết kiệm tự do kỳ này.
+      const advanced = advanceFunded(catLines);
+      const committed =
+        committedSpending(
+          catLines.map((l) => ({ adjustedLimit: l.adjustedLimit, spent: l.spent })),
+          now.spent,
+        ) - advanced;
       const emergencyByCategory = new Map<string, number>();
       for (const m of ds.movementRows) {
         if (
@@ -194,6 +207,7 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
         committed: yen(committed),
         spent: yen(now.spent),
         emergencyReserved: yen(reserved),
+        advancedFromNext: yen(advanced),
         contribution: yen(currentPeriodContribution(now.income, committed, now.spent, reserved)),
       };
     }

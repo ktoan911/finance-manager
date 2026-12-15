@@ -28,7 +28,11 @@ export function paydaySummary(p: PaydayPlanVM, currency: Currency): string {
             : c.adjustment === "loosen"
               ? " | muốn nới"
               : ""
-        }${c.special > 0 ? ` | gồm khoản lớn ${m(c.special)}` : ""}`,
+        }${c.special > 0 ? ` | gồm khoản lớn ${m(c.special)}` : ""}${
+          c.advancedOut > 0
+            ? ` | tháng trước đã ứng ${m(c.advancedOut)}, còn dùng ${m(c.proposed - c.advancedOut)}`
+            : ""
+        }`,
     ),
     ...(p.uncategorizedSpecial > 0
       ? [`Khoản lớn không gắn danh mục: ${m(p.uncategorizedSpecial)}.`]
@@ -58,6 +62,11 @@ export function rulesExplanation(p: PaydayPlanVM, currency: Currency): PaydayExp
   if (over.length > 0)
     tips.push(
       `${over.map((c) => c.name).join(", ")} kỳ trước chi nhiều hơn hạn mức mới: cần chi ít lại.`,
+    );
+  const advanced = p.categories.filter((c) => c.advancedOut > 0);
+  if (advanced.length > 0)
+    tips.push(
+      `Tháng trước đã ứng ${advanced.map((c) => `${c.name} ${m(c.advancedOut)}`).join(", ")}: tháng này nhịn phần đó.`,
     );
   if (!p.feasible)
     tips.push("Muốn để dành đủ thì cần giảm thêm các khoản linh hoạt hoặc hạ mục tiêu.");

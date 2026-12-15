@@ -176,6 +176,8 @@ export interface SavingsPoolCurrentPeriodVM {
   spent: Yen;
   /** D35: phần rút khẩn cấp chưa tiêu (đã trừ trong `contribution`). */
   emergencyReserved: Yen;
+  /** D40: phần đã dành để tiêu lấy từ kỳ sau (ứng kỳ sau), không trừ Tiết kiệm tự do. */
+  advancedFromNext: Yen;
   contribution: Yen;
 }
 
@@ -226,6 +228,8 @@ export const previewSavingsEffectInputSchema = z.object({
   categoryId: idSchema,
   /** Hạn mức (sau điều chỉnh) tăng thêm bao nhiêu; âm = giảm. */
   delta: z.number().int().min(-1_000_000_000_000).max(1_000_000_000_000),
+  /** D40: tiền thêm lấy từ đâu (mặc định Tiết kiệm tự do; `next_period` = ứng kỳ sau). */
+  source: z.enum(["savings", "next_period"]).default("savings"),
 });
 export type PreviewSavingsEffectInput = z.input<typeof previewSavingsEffectInputSchema>;
 

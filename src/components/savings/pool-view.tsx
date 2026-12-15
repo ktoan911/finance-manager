@@ -88,7 +88,11 @@ export function SavingsPoolView({
           {
             label: `Kỳ này (${fmtRange({ start: cur.start, endExclusive: cur.endExclusive }, vm.today)})`,
             value: cur.contribution,
-            hint: `Thu nhập ${money.format(cur.income)} − đã dành để tiêu ${money.format(cur.committed)}`,
+            hint: `Thu nhập ${money.format(cur.income)} − đã dành để tiêu ${money.format(cur.committed)}${
+              cur.advancedFromNext > 0
+                ? ` (không tính ${money.format(cur.advancedFromNext)} lấy từ tháng sau)`
+                : ""
+            }`,
           },
         ]
       : []),

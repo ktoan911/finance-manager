@@ -122,6 +122,8 @@ export interface PaydayPlanLineVM {
   special: Yen;
   adjustment: "tighten" | "loosen" | null;
   reason: string | null;
+  /** D40: tháng trước đã "ứng" của danh mục này ở kỳ đích (tháng này nhịn): trừ vào hạn mức. */
+  advancedOut: Yen;
 }
 
 export interface PaydayPlanVM {
