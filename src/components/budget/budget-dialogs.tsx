@@ -144,15 +144,16 @@ function useSavingsEffect(
   periodStart: LocalDate,
   categoryId: string | null,
   delta: number,
+  source: "savings" | "next_period" = "savings",
 ) {
   const [effect, setEffect] = useState<{ key: string; before: number; after: number } | null>(null);
-  const key = `${periodStart}|${categoryId}|${delta}`;
+  const key = `${periodStart}|${categoryId}|${delta}|${source}`;
   const preview = actions.previewSavingsEffect;
   useEffect(() => {
     if (!preview || !categoryId || delta === 0) return;
     let cancelled = false;
     const t = setTimeout(() => {
-      void preview({ periodStart, categoryId, delta }).then((r) => {
+      void preview({ periodStart, categoryId, delta, source }).then((r) => {
         if (cancelled) return;
         if (r.ok && r.data.affects) setEffect({ key, before: r.data.before, after: r.data.after });
       });
@@ -161,11 +162,17 @@ function useSavingsEffect(
       cancelled = true;
       clearTimeout(t);
     };
-  }, [preview, periodStart, categoryId, delta, key]);
+  }, [preview, periodStart, categoryId, delta, source, key]);
   return effect && effect.key === key && delta !== 0 ? effect : null;
 }
 
-function SavingsEffectLine({ effect }: { effect: { before: number; after: number } | null }) {
+function SavingsEffectLine({
+  effect,
+  note,
+}: {
+  effect: { before: number; after: number } | null;
+  note?: string;
+}) {
   if (!effect) return null;
   return (
     <BeforeAfter
@@ -173,13 +180,250 @@ function SavingsEffectLine({ effect }: { effect: { before: number; after: number
       before={effect.before}
       after={effect.after}
       note={
-        effect.after < effect.before
+        note ??
+        (effect.after < effect.before
           ? effect.after < 0
             ? "Không đủ tiết kiệm tự do: số này sẽ âm."
             : "Phần tăng thêm lấy từ Tiết kiệm tự do."
-          : "Phần giảm trả về Tiết kiệm tự do."
+          : effect.after > effect.before
+            ? "Phần giảm trả về Tiết kiệm tự do."
+            : "Khoản chi lố đã được trừ vào Tiết kiệm tự do lúc chi; bù để danh mục hết âm.")
       }
     />
+  );
+}
+
+// ---------------------------------------------------------------------------
+// D40: Bù chi lố — rút từ Tiết kiệm tự do hoặc trừ vào tháng sau (tháng này tiêu, tháng sau nhịn)
+// ---------------------------------------------------------------------------
+
+export const COVER_FROM_SAVINGS_REASON = "Bù chi lố từ Tiết kiệm tự do";
+export const COVER_FROM_NEXT_REASON = "Tháng này tiêu, tháng sau nhịn";
+
+/** Xem trước "còn lại" của danh mục tháng sau khi ứng (advanceBudget `dryRun`, giãn 300 ms). */
+function useAdvancePreview(
+  ctx: BudgetContext,
+  form: ReturnType<typeof useActionForm>,
+  categoryId: string,
+  fromPeriodStart: LocalDate,
+  amount: number,
+) {
+  const [state, setState] = useState<{ key: string; eff: BudgetEffectVM } | null>(null);
+  const key = `${fromPeriodStart}|${categoryId}|${amount}`;
+  const { actions, vm } = ctx;
+  const { idempotencyKey, moneyEpoch } = form;
+  const toPeriodStart = vm.period.start;
+  useEffect(() => {
+    if (amount <= 0) return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      void actions
+        .advanceBudget({
+          idempotencyKey,
+          moneyEpoch,
+          toPeriodStart,
+          toCategoryId: categoryId,
+          fromPeriodStart,
+          fromCategoryId: categoryId,
+          amount,
+          reason: COVER_FROM_NEXT_REASON,
+          dryRun: true,
+        })
+        .then((r) => {
+          if (cancelled || !r.ok) return;
+          const eff =
+            r.data.effects.find((e) => e.periodStart === fromPeriodStart) ?? r.data.effects[0];
+          if (eff) setState({ key, eff });
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [
+    actions,
+    toPeriodStart,
+    categoryId,
+    fromPeriodStart,
+    amount,
+    idempotencyKey,
+    moneyEpoch,
+    key,
+  ]);
+  return state && state.key === key && amount > 0 ? state.eff : null;
+}
+
+export function CoverOverspendDialog({
+  ctx,
+  open,
+  onOpenChange,
+  categoryId,
+}: {
+  ctx: BudgetContext;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  categoryId: string;
+}) {
+  const money = useMoney();
+  const { vm, actions } = ctx;
+  const refresh = useRefreshAfter();
+  const form = useActionForm();
+  const line = vm.lines.find((l) => l.category.id === categoryId);
+  const over = line ? Math.max(0, -line.remaining) : 0;
+  const [amount, setAmount] = useState(over > 0 ? String(over) : "");
+  const [source, setSource] = useState<"savings" | "next">("savings");
+  const [error, setError] = useState<string>();
+  const value = money.read(amount) ?? 0;
+  const nextStart = vm.nextPeriod.start;
+  const savings = useSavingsEffect(
+    actions,
+    vm.period.start,
+    categoryId,
+    value,
+    source === "next" ? "next_period" : "savings",
+  );
+  const next = useAdvancePreview(ctx, form, categoryId, nextStart, source === "next" ? value : 0);
+  if (!line) return null;
+  const name = line.category.name;
+
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Bù cho ${name}`}
+      description={
+        over > 0
+          ? `Đã chi lố ${money.format(over)}. Chọn lấy tiền bù từ đâu.`
+          : "Hạn mức đã dùng hết. Thêm tiền cho danh mục này từ đâu?"
+      }
+    >
+      <form
+        noValidate
+        className="flex flex-col gap-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const m = money.error(amount);
+          if (m) {
+            setError(m);
+            return;
+          }
+          setError(undefined);
+          const r =
+            source === "savings"
+              ? await form.run((key, submitMoney) =>
+                  submitMoney(actions.adjustBudget, {
+                    idempotencyKey: key,
+                    periodStart: vm.period.start,
+                    categoryId,
+                    delta: value,
+                    reason: COVER_FROM_SAVINGS_REASON,
+                  }),
+                )
+              : await form.run((key, submitMoney) =>
+                  submitMoney(actions.advanceBudget, {
+                    idempotencyKey: key,
+                    toPeriodStart: vm.period.start,
+                    toCategoryId: categoryId,
+                    fromPeriodStart: nextStart,
+                    fromCategoryId: categoryId,
+                    amount: value,
+                    reason: COVER_FROM_NEXT_REASON,
+                    dryRun: false,
+                  }),
+                );
+          if (r?.ok) {
+            toast.success(
+              source === "savings"
+                ? `Đã bù ${money.format(value)} từ Tiết kiệm tự do.`
+                : `Đã lấy ${money.format(value)} từ ${name} tháng sau.`,
+            );
+            onOpenChange(false);
+            refresh();
+          }
+        }}
+      >
+        <Field
+          label={money.label("Số tiền bù")}
+          error={error ?? firstError(form.fieldErrors, "amount")}
+        >
+          {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
+        </Field>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-medium">Lấy tiền từ</legend>
+          {(
+            [
+              [
+                "savings",
+                "Rút từ Tiết kiệm tự do",
+                "Bù ngay bằng tiền tiết kiệm; tháng sau không bị trừ.",
+              ],
+              [
+                "next",
+                `Trừ vào ${name} tháng sau`,
+                "Tháng này tiêu, tháng sau nhịn: hạn mức tháng sau (sau khi chia lương) giảm đúng số này.",
+              ],
+            ] as const
+          ).map(([v, label, hint]) => (
+            <label
+              key={v}
+              className={cn(
+                "flex cursor-pointer items-start gap-3 rounded-lg border p-3",
+                source === v ? "border-primary bg-accent" : "border-input bg-card",
+              )}
+            >
+              <input
+                type="radio"
+                name="cover-source"
+                checked={source === v}
+                onChange={() => setSource(v)}
+                className="mt-0.5 size-4 accent-[var(--primary)]"
+              />
+              <span className="flex flex-col">
+                <span className="text-sm font-semibold">{label}</span>
+                <span className="text-xs text-muted-foreground">{hint}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {value > 0 ? (
+          <div className="grid gap-2 sm:grid-cols-2" aria-live="polite">
+            <BeforeAfter
+              label={`Còn lại ${name} kỳ này`}
+              before={line.remaining}
+              after={line.remaining + value}
+            />
+            {source === "next" && next ? (
+              <BeforeAfter
+                label={`Còn lại ${name} tháng sau`}
+                before={next.remainingBefore}
+                after={next.remainingAfter}
+                note={
+                  next.remainingAfter < 0
+                    ? "Tháng sau sẽ thiếu: cân nhắc số nhỏ hơn."
+                    : next.projectedFromDefaults
+                      ? "Dự kiến theo hạn mức mặc định; khi chia lương sẽ trừ vào số mới."
+                      : undefined
+                }
+              />
+            ) : null}
+            <SavingsEffectLine
+              effect={savings}
+              note={
+                source === "next" && savings && savings.after >= savings.before
+                  ? "Không đụng Tiết kiệm tự do: tháng sau bù lại."
+                  : undefined
+              }
+            />
+          </div>
+        ) : null}
+        <FormError message={form.formError} />
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          submitLabel={source === "savings" ? "Bù từ tiết kiệm" : "Trừ vào tháng sau"}
+          pending={form.pending}
+        />
+      </form>
+    </ResponsiveDialog>
   );
 }
 

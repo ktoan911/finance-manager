@@ -36,11 +36,12 @@ vi.mock("@/server/auth/require-owner", () => {
 });
 
 import type { PaydayAnswers } from "@/contracts/payday";
-import { setBaseAllocations } from "@/server/actions/budget";
+import { adjustBudget, advanceBudget, setBaseAllocations } from "@/server/actions/budget";
 import { applyPayday, explainPaydayPlan, paydaySweep, planPayday } from "@/server/actions/payday";
 import { previewSavingsEffect } from "@/server/actions/savings-pool";
 import { getPayday, getPaydayStatus } from "@/server/queries/payday";
 import { getSavingsPool } from "@/server/queries/savings-pool";
+import { computePeriodBudget } from "@/server/repo/budget";
 import { insertGoalMovement } from "@/server/repo/goals";
 
 const TODAY = asLocalDate("2026-12-26");
@@ -264,5 +265,65 @@ describe("D39: hạn mức kỳ hiện tại ⇄ Tiết kiệm tự do", () => {
       delta: 5_000,
     });
     expect(other).toMatchObject({ ok: true, data: { affects: false } });
+  });
+});
+
+describe("D40: bù chi lố — từ Tiết kiệm tự do hoặc trừ vào tháng sau", () => {
+  it("lố rồi ứng tháng sau: Tiết kiệm tự do được trả lại phần lố; bù từ tiết kiệm: khớp xem trước", async () => {
+    const pA = await periodId(A);
+    const g = FX.categories.groceries;
+    const line = (await computePeriodBudget(t.db, pA)).lines.find((l) => l.categoryId === g)!;
+    const spend = Math.max(0, line.remaining) + 6_000;
+    const txId = "tx_payday_overspend";
+    await t.db.insert(s.transactions).values({
+      id: txId,
+      type: "expense",
+      date: TODAY,
+      amount: spend,
+      accountId: FX.accounts.card,
+      merchant: "Siêu thị lớn",
+    });
+    await t.db
+      .insert(s.transactionSplits)
+      .values({ transactionId: txId, categoryId: g, amount: spend });
+    const over = (await computePeriodBudget(t.db, pA)).lines.find((l) => l.categoryId === g)!;
+    expect(over.remaining).toBe(-6_000);
+
+    const pv = await previewSavingsEffect({
+      periodStart: A,
+      categoryId: g,
+      delta: 6_000,
+      source: "next_period",
+    });
+    if (!pv.ok) throw new Error("preview");
+    expect(pv.data.after).toBeGreaterThanOrEqual(pv.data.before);
+    const adv = await advanceBudget({
+      moneyEpoch: 0,
+      idempotencyKey: key(),
+      toPeriodStart: A,
+      toCategoryId: g,
+      fromPeriodStart: asLocalDate("2027-01-25"),
+      fromCategoryId: g,
+      amount: 6_000,
+      reason: "Tháng này tiêu, tháng sau nhịn",
+    });
+    expect(adv.ok).toBe(true);
+    expect(await pool()).toBe(pv.data.after);
+    expect(
+      (await getSavingsPool()).breakdown.currentPeriod?.advancedFromNext,
+    ).toBeGreaterThanOrEqual(6_000);
+
+    const pv2 = await previewSavingsEffect({ periodStart: A, categoryId: g, delta: 1_000 });
+    if (!pv2.ok) throw new Error("preview2");
+    const adj = await adjustBudget({
+      moneyEpoch: 0,
+      idempotencyKey: key(),
+      periodStart: A,
+      categoryId: g,
+      delta: 1_000,
+      reason: "Bù chi lố từ Tiết kiệm tự do",
+    });
+    expect(adj.ok).toBe(true);
+    expect(await pool()).toBe(pv2.data.after);
   });
 });

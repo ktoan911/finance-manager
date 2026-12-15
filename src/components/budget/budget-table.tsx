@@ -18,7 +18,7 @@ import { BudgetBar } from "@/components/charts/budget-bars";
 import { budgetStatusText } from "@/lib/ui/budget-status";
 import { cn } from "@/lib/utils";
 
-export type BudgetRowAction = "base" | "adjust" | "transfer" | "advance";
+export type BudgetRowAction = "base" | "adjust" | "transfer" | "advance" | "cover";
 
 function Pair({ a, b }: { a: number; b: number }) {
   const money = useMoney();
@@ -80,6 +80,11 @@ function RowMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
+        {!closed ? (
+          <DropdownMenuItem className="min-h-11" onSelect={() => onAction("cover")}>
+            Bù chi lố / thêm tiền
+          </DropdownMenuItem>
+        ) : null}
         {!closed ? (
           <DropdownMenuItem className="min-h-11" onSelect={() => onAction("base")}>
             Sửa hạn mức cơ bản

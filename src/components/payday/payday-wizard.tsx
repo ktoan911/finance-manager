@@ -703,6 +703,11 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
                               ? " · nới"
                               : ""}
                           {c.special > 0 ? ` · gồm khoản lớn ${money.format(c.special)}` : ""}
+                          {c.advancedOut > 0
+                            ? ` · tháng trước đã ứng ${money.format(c.advancedOut)}, còn dùng ${money.format(
+                                valueOf(key, c.proposed) - c.advancedOut,
+                              )}`
+                            : ""}
                         </span>
                       </td>
                       <td className="num px-2 py-2 text-right text-muted-foreground">

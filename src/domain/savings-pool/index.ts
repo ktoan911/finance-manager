@@ -153,10 +153,28 @@ export function savingsPoolAvailable(p: SavingsPoolParts): Yen {
 }
 
 /**
- * D39: Tiết kiệm tự do sau khi đổi hạn mức một danh mục của kỳ hiện tại (sửa hạn mức cơ bản hoặc
- * điều chỉnh): hạn mức tăng thì lấy từ Tiết kiệm tự do, giảm thì trả về. Tính đúng theo công thức
- * `committedSpending` + `currentPeriodContribution` (danh mục đã chi quá hạn mức mới thì phần chi
- * vẫn tính như cũ).
+ * D40: phần đã dành để tiêu của một danh mục mà tiền đến từ kỳ sau ("Ứng kỳ sau": tháng này
+ * tiêu, tháng sau nhịn) thì không trừ vào Tiết kiệm tự do kỳ này: trừ `min(ứng nhận, max(hạn mức,
+ * đã chi, 0))` khỏi phần đã dành. Kỳ sau hạn mức giảm đúng số đó nên tổng các kỳ vẫn khớp.
+ */
+export function advanceFunded(
+  lines: readonly { adjustedLimit: number; spent: number; advanceIn: number }[],
+): number {
+  let total = 0;
+  for (const l of lines) {
+    total += Math.min(Math.max(0, l.advanceIn), Math.max(l.adjustedLimit, l.spent, 0));
+  }
+  return total;
+}
+
+const lineCommitted = (l: { adjustedLimit: number; spent: number; advanceIn: number }) =>
+  Math.max(l.adjustedLimit, l.spent, 0) - advanceFunded([l]);
+
+/**
+ * D39/D40: Tiết kiệm tự do sau khi thêm `delta` vào hạn mức một danh mục của kỳ hiện tại.
+ * `source = "savings"` (sửa hạn mức cơ bản, điều chỉnh, "rút từ Tiết kiệm tự do bù vào"): tăng thì
+ * lấy từ Tiết kiệm tự do, giảm thì trả về. `source = "next_period"` (ứng kỳ sau): phần bù chi lố
+ * không trừ Tiết kiệm tự do (kỳ sau nhịn). Danh mục đã chi quá hạn mức mới thì phần chi vẫn tính.
  */
 export function poolAfterLimitChange(p: {
   available: number;
@@ -165,12 +183,17 @@ export function poolAfterLimitChange(p: {
   spent: number;
   emergencyReserved: number;
   contribution: number;
-  line: { adjustedLimit: number; spent: number };
+  line: { adjustedLimit: number; spent: number; advanceIn?: number };
   delta: number;
+  source?: "savings" | "next_period";
 }): number {
-  const before = Math.max(p.line.adjustedLimit, p.line.spent, 0);
-  const after = Math.max(p.line.adjustedLimit + p.delta, p.line.spent, 0);
-  const committed = p.committed - before + after;
+  const before = { ...p.line, advanceIn: p.line.advanceIn ?? 0 };
+  const after = {
+    adjustedLimit: before.adjustedLimit + p.delta,
+    spent: before.spent,
+    advanceIn: before.advanceIn + (p.source === "next_period" ? Math.max(0, p.delta) : 0),
+  };
+  const committed = p.committed - lineCommitted(before) + lineCommitted(after);
   const contribution = currentPeriodContribution(p.income, committed, p.spent, p.emergencyReserved);
   return p.available - p.contribution + contribution;
 }

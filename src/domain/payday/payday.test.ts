@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PaydayPlanVM } from "@/contracts/payday";
 import { asLocalDate as d } from "@/domain/dates";
 import { yen } from "@/domain/money";
-import { poolAfterLimitChange } from "@/domain/savings-pool";
+import { advanceFunded, poolAfterLimitChange } from "@/domain/savings-pool";
 import { parsePaydayExplanation, paydaySummary, rulesExplanation } from "./index";
 
 const plan: PaydayPlanVM = {
@@ -20,6 +20,7 @@ const plan: PaydayPlanVM = {
       special: yen(0),
       adjustment: "tighten",
       reason: null,
+      advancedOut: yen(4_000),
     },
   ],
   goals: [{ goalId: "g1", name: "Du lịch", proposed: yen(10_000), neededPerPeriod: yen(10_000) }],
@@ -42,6 +43,8 @@ describe("D39: Nhận lương — phần thuần", () => {
     expect(r.source).toBe("rules");
     expect(r.summary).toContain("¥211.500 vào Tiết kiệm tự do");
     expect(r.tips.join(" ")).toContain("Đã siết Ăn ngoài");
+    expect(r.tips.join(" ")).toContain("Tháng trước đã ứng Ăn ngoài ¥4.000");
+    expect(s).toContain("tháng trước đã ứng ¥4.000, còn dùng ¥21.500");
   });
 
   it("đọc JSON của AI, bỏ câu có số bịa, thiếu thì null", () => {
@@ -96,5 +99,39 @@ describe("D39: Nhận lương — phần thuần", () => {
         delta: -5_000,
       }),
     ).toBe(102_000);
+  });
+});
+
+describe("D40: ứng tháng sau không trừ Tiết kiệm tự do", () => {
+  const base = {
+    available: 100_000,
+    income: 277_000,
+    committed: 181_000,
+    spent: 50_000,
+    emergencyReserved: 0,
+    contribution: 96_000,
+  };
+  it("bù chi lố bằng ứng tháng sau: Tiết kiệm tự do cộng lại phần lố; bằng tiết kiệm: giữ nguyên", () => {
+    // Danh mục hạn mức 30.000, đã chi 36.000 (lố 6.000, đã trừ vào tiết kiệm lúc chi).
+    const line = { adjustedLimit: 30_000, spent: 36_000, advanceIn: 0 };
+    expect(poolAfterLimitChange({ ...base, line, delta: 6_000, source: "savings" })).toBe(100_000);
+    expect(poolAfterLimitChange({ ...base, line, delta: 6_000, source: "next_period" })).toBe(
+      106_000,
+    );
+  });
+  it("ứng thêm để tiêu tiếp: tiết kiệm không đổi; lấy từ tiết kiệm: giảm", () => {
+    const line = { adjustedLimit: 30_000, spent: 30_000, advanceIn: 0 };
+    expect(poolAfterLimitChange({ ...base, line, delta: 5_000, source: "next_period" })).toBe(
+      100_000,
+    );
+    expect(poolAfterLimitChange({ ...base, line, delta: 5_000, source: "savings" })).toBe(95_000);
+  });
+  it("phần lấy từ kỳ sau", () => {
+    expect(
+      advanceFunded([
+        { adjustedLimit: 36_000, spent: 36_000, advanceIn: 4_000 },
+        { adjustedLimit: 10_000, spent: 0, advanceIn: 0 },
+      ]),
+    ).toBe(4_000);
   });
 });

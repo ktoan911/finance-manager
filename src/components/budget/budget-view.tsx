@@ -26,6 +26,7 @@ import {
   AdjustBudgetDialog,
   AdvanceBudgetDialog,
   BaseLimitDialog,
+  CoverOverspendDialog,
   TransferBudgetDialog,
   type BudgetContext,
 } from "./budget-dialogs";
@@ -54,6 +55,7 @@ type OpenDialog =
   | ({ kind: "transfer"; from?: string | null; to?: string | null } & AiFill)
   | ({ kind: "advance"; categoryId: string | null } & AiFill)
   | { kind: "base"; categoryId: string }
+  | { kind: "cover"; categoryId: string }
   | ({ kind: "adjust"; categoryId?: string | null; flagIds?: string[] } & AiFill)
   | { kind: "history" }
   | { kind: "close" }
@@ -87,6 +89,7 @@ export function BudgetView({
   const ctx: BudgetContext = { vm, payDay, actions };
   const closed = vm.period.status === "closed";
   const notCreated = vm.period.status === "not_created";
+  const overspent = vm.lines.filter((l) => l.remaining < 0 || (l.remaining === 0 && l.spent > 0));
   const back = `${pathname}?${searchParams.toString()}`;
   const periodTime = {
     kind: "custom" as const,
@@ -124,6 +127,7 @@ export function BudgetView({
 
   const onRowAction = (action: BudgetRowAction, categoryId: string | null) => {
     if (action === "base" && categoryId) open({ kind: "base", categoryId });
+    else if (action === "cover" && categoryId) open({ kind: "cover", categoryId });
     else if (action === "adjust") open({ kind: "adjust", categoryId });
     else if (action === "transfer") open({ kind: "transfer", to: categoryId });
     else if (action === "advance") open({ kind: "advance", categoryId });
@@ -255,6 +259,39 @@ export function BudgetView({
         <h2 className="type-block font-[650] lg:type-block-lg">Số liệu sau thay đổi</h2>
       ) : null}
       <BudgetSummary vm={vm} totals={vm.totals} />
+      {/* D40: danh mục chi lố / đã hết ⇒ chọn bù từ Tiết kiệm tự do hoặc trừ vào tháng sau. */}
+      {!closed && !notCreated && overspent.length > 0 ? (
+        <section
+          aria-label="Danh mục chi lố"
+          data-testid="overspent-banner"
+          className="flex flex-col gap-2 rounded-xl border border-warning/50 bg-warning-surface p-4"
+        >
+          <p className="text-sm font-semibold text-warning">
+            {overspent.some((l) => l.remaining < 0)
+              ? "Có danh mục đã chi lố. Bù bằng Tiết kiệm tự do hoặc trừ vào tháng sau?"
+              : "Có danh mục đã dùng hết hạn mức."}
+          </p>
+          <ul className="flex flex-wrap gap-2">
+            {overspent.map((l) => (
+              <li key={l.category.id}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="bg-card"
+                  onClick={() => open({ kind: "cover", categoryId: l.category.id })}
+                >
+                  {l.category.name}
+                  <span className="num font-semibold">
+                    {l.remaining < 0 ? `lố ${money.format(-l.remaining)}` : "hết"}
+                  </span>
+                  · Bù
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <BudgetTable
         lines={vm.lines}
         unassigned={vm.unassigned}
@@ -360,6 +397,15 @@ export function BudgetView({
           initialCategoryId={dialog.categoryId}
           initialAmount={positive(dialog.amount)}
           initialReason={dialog.reason}
+        />
+      ) : null}
+      {dialog?.kind === "cover" ? (
+        <CoverOverspendDialog
+          key={dialogKey}
+          ctx={ctx}
+          open
+          onOpenChange={close}
+          categoryId={dialog.categoryId}
         />
       ) : null}
       {dialog?.kind === "base" ? (
