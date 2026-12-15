@@ -271,11 +271,11 @@ describe("D24b: client Cloudflare Workers AI", () => {
 
 describe("D24b: thông báo lỗi trung lập theo nhà cung cấp", () => {
   const tooLarge = "quá dài";
-  it("hết lượt miễn phí trong ngày: reset 9:00 sáng giờ Tokyo, số theo luật vẫn dùng được", () => {
+  it("hết lượt miễn phí: trả lại dần trong 24 giờ, số theo luật vẫn dùng được", () => {
     const quota = new AiProviderError("x", 429, null, { provider: "cloudflare", dailyQuota: true });
     const text = providerErrorMessage(quota, tooLarge);
-    expect(text).toContain("hết lượt AI miễn phí hôm nay");
-    expect(text).toContain("9:00 sáng giờ Tokyo");
+    expect(text).toContain("hết lượt AI miễn phí (Cloudflare Workers AI)");
+    expect(text).toContain("24 giờ");
     expect(text).toContain("theo luật");
     expect(providerFallbackReason(quota)).toContain("hết lượt AI miễn phí");
   });

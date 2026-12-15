@@ -1,8 +1,8 @@
 import "server-only";
 
 /**
- * Kiểu và tiện ích chung cho lời gọi model chat (API tương thích OpenAI). D24b đợt 2: app chỉ dùng
- * Cloudflare Workers AI (`cloudflare.ts`); lớp Groq đã bỏ.
+ * Kiểu và tiện ích chung cho lời gọi model chat (API tương thích OpenAI). D24e: DeepInfra
+ * (`deepinfra.ts`) là nhà cung cấp chính khi có key, Cloudflare Workers AI (`cloudflare.ts`) dự phòng.
  */
 export const DEFAULT_MAX_COMPLETION_TOKENS = 900;
 /**
@@ -57,9 +57,9 @@ export interface ChatCompletionResult {
 /** Hàm gọi model; tách ra để test bơm bản giả. */
 export type ChatCompletionFn = (request: ChatCompletionRequest) => Promise<ChatCompletionResult>;
 
-export type AiProviderName = "cloudflare";
+export type AiProviderName = "cloudflare" | "deepinfra";
 
-/** Lỗi từ nhà cung cấp AI (Cloudflare Workers AI, D24b). */
+/** Lỗi từ nhà cung cấp AI (DeepInfra D24e, Cloudflare Workers AI D24b). */
 export class AiProviderError extends Error {
   constructor(
     message: string,

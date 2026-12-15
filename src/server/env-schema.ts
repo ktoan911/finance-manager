@@ -16,6 +16,7 @@ export const DEFAULT_AI_MAX_WAIT_SECONDS = 60;
 export const AI_REASONING_EFFORTS = ["none", "low", "medium", "high", "default"] as const;
 export const DEFAULT_AI_REASONING_EFFORT = "low";
 export const DEFAULT_CLOUDFLARE_AI_MODEL = "@cf/qwen/qwen3.8-27b";
+export const DEFAULT_DEEPINFRA_MODEL = "Qwen/Qwen4-35B-A3B";
 
 const emptyToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 const optionalString = z.preprocess(emptyToUndefined, z.string().optional());
@@ -70,6 +71,9 @@ export const serverEnvSchema = databaseEnvSchema
      * Bị cấm ở production.
      */
     APP_FIXED_NOW: z.preprocess(emptyToUndefined, z.iso.datetime({ offset: true }).optional()),
+    /** D24e: API key DeepInfra. Có thì DeepInfra là nhà cung cấp chính, Cloudflare làm dự phòng. */
+    DEEPINFRA_API_KEY: optionalString,
+    DEEPINFRA_MODEL: z.preprocess(emptyToUndefined, z.string().default(DEFAULT_DEEPINFRA_MODEL)),
     /** D24b: Account ID Cloudflare (Workers AI). */
     CLOUDFLARE_ACCOUNT_ID: optionalString,
     /** D24b: API token Workers AI (quyền Workers AI Read + Edit). Chỉ ở server. */

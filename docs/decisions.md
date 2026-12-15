@@ -169,6 +169,14 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
 - Instance server nhớ "hôm nay đã hết free" tới 00:00 UTC kế tiếp để các câu sau đi thẳng credit (khỏi tốn một request bị từ chối); khởi động lại thì chỉ tốn thêm một lần thử. Sang ngày UTC mới thì quay lại dùng free trước.
 - Credit cũng không trả được (gateway chưa đặt Unified billing, hết số dư: 402 hoặc thông báo có credit/balance/billing, hay vẫn 3036) → không lặp, báo "Đã hết lượt AI miễn phí hôm nay và chưa trừ được credit nạp trước… kiểm tra số dư credit và gateway đặt Unified billing". Log usage có thêm `billing: "free" | "credits"`.
 
+## D24e. DeepInfra là nhà cung cấp AI chính, Cloudflare dự phòng (2026-12-15)
+
+- Lý do: gói free Cloudflare (10.000 neurons) hết sau khoảng 40 câu; đo thật thì Cloudflare chặn khi tổng neurons của 24 giờ gần nhất vượt 10.000 chứ không reset đúng 00:00 UTC (lượt dùng 23:25 và 01:20 giờ Tokyo, 10:05 dùng 966 neurons thì 10:16 bị chặn mã 4006 dù "hôm nay" mới 966). Thông báo hết lượt bỏ câu "lượt mới lúc 9:00", thay bằng "được trả lại dần khi lượt dùng cũ quá 24 giờ".
+- `DEEPINFRA_API_KEY` có thì `resolveAiProvider` chọn DeepInfra (`DEEPINFRA_MODEL`, mặc định `Qwen/Qwen4-35B-A3B`: MoE 35B/3B, nhận ảnh, gọi hàm, JSON, ngữ cảnh 1M; $0,06/M vào, $0,36/M ra, đọc deepinfra.com 2026-12-15). Một request điển hình 2.800 vào + 250 ra ≈ $0,00026. Không có key thì như D24b.
+- Client `deepinfra.ts`: `POST https://api.deepinfra.com/v1/openai/chat/completions`, `Authorization: Bearer`; `tools` + `tool_choice: auto`, `reasoning_effort` (`none | low | medium | high`, "default" → `low`), `max_tokens`, `response_format`. 429 chờ 2 rồi 5 giây (theo `retry-after` nếu dài hơn) trong trần chờ; 402 = hết số dư, báo "Tài khoản DeepInfra đã hết số dư". Log usage có `estimated_cost`.
+- Dự phòng (`withFallback`): DeepInfra lỗi bất kỳ (`AiProviderError`, trừ 413 để nơi gọi tự cắt) thì gửi lại đúng request sang Cloudflare nếu có cấu hình. Cả hai lỗi thì báo lỗi của Cloudflare.
+- Chưa kiểm bằng request thật (môi trường dev không ra mạng): tên trường suy nghĩ của Qwen4 trên DeepInfra, định dạng lỗi 402, ảnh data URL. Nếu DeepInfra từ chối tham số thì dự phòng Cloudflare vẫn trả lời và log `[ai] fallback` cho biết.
+
 ## D24c. Trợ lý: hiển thị, sửa thẻ, parity với người dùng (UX audit 2026-12-14)
 
 - Câu trả lời hiển thị một tập Markdown an toàn (`src/components/assistant/markdown.tsx`): đoạn, tiêu đề (dòng đậm), danh sách, bảng đơn giản, đậm, nghiêng, mã, liên kết chỉ khi trỏ vào trang trong app. Chỉ dựng phần tử React, không HTML thô, hợp CSP nonce (UX #9).
