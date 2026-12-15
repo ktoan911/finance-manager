@@ -448,7 +448,7 @@ export function AccountsView({ vm, actions }: { vm: AccountsVM; actions: Account
       <Sheet open={detail !== null} onOpenChange={(o) => !o && setDetail(null)}>
         <SheetContent
           side="right"
-          className="w-full data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]"
+          className="w-full overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]"
         >
           {detail ? (
             <>

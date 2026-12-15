@@ -154,10 +154,8 @@ test("Mobile: nút + tròn không chồng nút Trợ lý, cuối trang cuộn l�
   const ai = (await page.getByTestId("nav-assistant").boundingBox())!;
   const separate = f.x >= ai.x + ai.width || f.x + f.width <= ai.x || f.y + f.height <= ai.y;
   expect(separate, "nút + chồng nút Trợ lý").toBe(true);
-  await page.evaluate(() => {
-    const root = document.querySelector("[data-scroll-root]")!;
-    root.scrollTop = root.scrollHeight;
-  });
+  // D42: trang cuộn bằng tài liệu (không còn vùng cuộn lồng).
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const last = (await page.locator("main#noi-dung > *").last().boundingBox())!;
   expect(last.y + last.height, "nội dung cuối bị nút + che").toBeLessThanOrEqual(f.y);
   await fab.click();

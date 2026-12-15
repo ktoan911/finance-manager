@@ -16,6 +16,8 @@ export const metadata: Metadata = {
   title: { default: "Sổ Tiền", template: "%s · Sổ Tiền" },
   description: "Quản lý tài chính cá nhân",
   robots: { index: false, follow: false },
+  // D42: mở từ màn hình chính iPhone như ứng dụng, thanh trạng thái đặc (nội dung không chui dưới).
+  appleWebApp: { capable: true, title: "Sổ Tiền", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

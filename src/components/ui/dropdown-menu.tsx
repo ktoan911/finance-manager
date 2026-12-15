@@ -5,8 +5,16 @@ import { cn } from "cn";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 
-function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
+/**
+ * D42: mặc định `modal={false}`. Menu modal của Radix khóa cuộn + đặt `pointer-events: none` lên
+ * `<body>`; mở hộp thoại từ một mục menu (Sửa hạn mức, Bù chi lố…) có lúc để lại khóa đó sau khi
+ * đóng ⇒ cả trang "đơ", không chạm/vuốt được (hay gặp trên iPhone).
+ */
+function DropdownMenu({
+  modal = false,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" modal={modal} {...props} />;
 }
 
 function DropdownMenuPortal({
