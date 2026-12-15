@@ -4,7 +4,10 @@ import { getDb } from "@/db/client";
 import { insightsDueOn } from "@/domain/insights/periods";
 import { getClock, getToday } from "@/server/clock";
 import { getServerEnv } from "@/server/env";
+import { buildDailyDigest } from "@/server/digest";
+import { refreshFx } from "@/server/fx";
 import { generateInsights } from "@/server/insights";
+import { broadcast, vapidSubject } from "@/server/push/store";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -34,8 +37,32 @@ export async function GET(request: NextRequest) {
     );
   }
   const today = getToday();
-  const results = await generateInsights(await getDb(), insightsDueOn(today), today, {
-    replaceCreatedBefore: getClock().now().getTime() - STALE_MS,
-  });
-  return NextResponse.json({ today, results }, { headers: { "Cache-Control": "no-store" } });
+  const db = await getDb();
+  // Nhận xét AI và tỷ giá chạy song song (vừa thời gian hàm); lỗi phần nào không chặn phần khác.
+  const [insights, fx] = await Promise.allSettled([
+    generateInsights(db, insightsDueOn(today), today, {
+      replaceCreatedBefore: getClock().now().getTime() - STALE_MS,
+    }),
+    refreshFx(db, { force: true }),
+  ]);
+  let push: { sent: number; gone: number; failed: number } | { error: string } | null = null;
+  try {
+    const message = await buildDailyDigest(db, today);
+    if (message) {
+      push = await broadcast(db, message, {
+        subject: vapidSubject(getServerEnv().BETTER_AUTH_URL),
+      });
+    }
+  } catch (error) {
+    push = { error: error instanceof Error ? error.message : "lỗi" };
+  }
+  return NextResponse.json(
+    {
+      today,
+      results: insights.status === "fulfilled" ? insights.value : [],
+      fx: fx.status === "fulfilled" ? fx.value.updated : false,
+      push,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

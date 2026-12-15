@@ -20,6 +20,9 @@ const state = vi.hoisted(() => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDb: vi.fn(async () => state.db) }));
 vi.mock("@/server/env", () => ({ getServerEnv: () => state.env }));
+vi.mock("@/server/fx", () => ({
+  refreshFx: vi.fn(async () => ({ updated: false, latest: null })),
+}));
 vi.mock("@/server/auth/require-owner", () => {
   const session = { userId: "u1", email: "owner@example.com", name: "Chủ" };
   return {
@@ -37,11 +40,7 @@ vi.mock("@/server/auth/require-owner", () => {
 });
 
 import { GET as cronGET } from "@/app/api/cron/insights/route";
-import {
-  catchUpInsights,
-  generateInsightNow,
-  markInsightsRead,
-} from "@/server/actions/insights";
+import { catchUpInsights, generateInsightNow, markInsightsRead } from "@/server/actions/insights";
 import { analyzeInsight } from "@/server/ai/insights";
 import { getInsights, getUnreadInsightCount } from "@/server/queries/insights";
 import { buildInsightStats } from "@/server/repo/insights";

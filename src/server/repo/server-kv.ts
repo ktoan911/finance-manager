@@ -1,0 +1,53 @@
+/**
+ * D38: dữ liệu do server quản lý, lưu trong `app_preferences` với khóa tiền tố `server:` (không cần
+ * migration). `readPreferences` chỉ trả các khóa trong `PREFERENCE_KEYS` nên các khóa này không bao
+ * giờ tới trình duyệt, và `setPreference` của client không ghi được chúng.
+ */
+import { eq } from "drizzle-orm";
+import { appPreferences } from "@/db/preferences-schema";
+import type { Executor } from "./executor";
+
+export const SERVER_KEYS = {
+  /** Cặp khóa VAPID của Web Push (JWK P-256, gồm khóa bí mật). */
+  vapid: "server:vapid",
+  /** Các thiết bị đã bật báo về điện thoại. */
+  pushSubscriptions: "server:push-subs",
+  /** Tin đẩy gần nhất (service worker đọc lại nếu tin đến không có nội dung). */
+  pushLast: "server:push-last",
+  /** Lịch sử tỷ giá JPY→VND theo ngày. */
+  fxJpyVnd: "server:fx-jpy-vnd",
+  /** Cài đặt gửi tiền về nhà: danh mục, ngưỡng báo tỷ giá. */
+  remittance: "server:remittance",
+  /** Khoản định kỳ (サブスク) người dùng đánh dấu "không phải". */
+  subscriptionsDismissed: "server:subs-dismissed",
+  /** Thử thách không chi tiêu. */
+  challenges: "server:challenges",
+} as const;
+export type ServerKey = (typeof SERVER_KEYS)[keyof typeof SERVER_KEYS];
+
+export async function readServerValue<T>(ex: Executor, key: ServerKey): Promise<T | null> {
+  const row = await ex.select().from(appPreferences).where(eq(appPreferences.key, key)).get();
+  if (!row) return null;
+  try {
+    return JSON.parse(row.value) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeServerValue(
+  ex: Executor,
+  key: ServerKey,
+  value: unknown,
+): Promise<void> {
+  if (value === null || value === undefined) {
+    await ex.delete(appPreferences).where(eq(appPreferences.key, key));
+    return;
+  }
+  const json = JSON.stringify(value);
+  const now = Date.now();
+  await ex
+    .insert(appPreferences)
+    .values({ key, value: json, updatedAt: now })
+    .onConflictDoUpdate({ target: appPreferences.key, set: { value: json, updatedAt: now } });
+}

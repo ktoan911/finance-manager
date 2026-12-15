@@ -6,7 +6,7 @@ import { BookOpen, Sparkles } from "lucide-react";
 import { useAssistant } from "@/components/assistant/assistant-panel";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { isActive, MANAGE_NAV, PRIMARY_NAV, type NavItem } from "@/lib/ui/nav";
+import { isActive, MANAGE_NAV, PRIMARY_NAV, TOOLS_NAV, type NavItem } from "@/lib/ui/nav";
 import { UnreadDot, useNavBadge } from "./nav-badges";
 
 function SidebarLink({ item, pathname }: { item: NavItem; pathname: string }) {
@@ -80,6 +80,12 @@ export function AppSidebar() {
         <nav aria-label="Điều hướng chính" className="flex flex-1 flex-col">
           <ul className="flex flex-col gap-1">
             {PRIMARY_NAV.map((item) => (
+              <SidebarLink key={item.href} item={item} pathname={pathname} />
+            ))}
+          </ul>
+          <p className="mt-4 px-3 pb-1 type-caption font-medium text-muted-foreground">Công cụ</p>
+          <ul className="flex flex-col gap-1">
+            {TOOLS_NAV.map((item) => (
               <SidebarLink key={item.href} item={item} pathname={pathname} />
             ))}
           </ul>

@@ -1,0 +1,174 @@
+"use server";
+/** D38: サブスク, gửi tiền về nhà + tỷ giá, thử thách không chi tiêu. */
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { err, ok, type Result } from "@/contracts";
+import {
+  challengeIdInputSchema,
+  createChallengeInputSchema,
+  dismissSubscriptionInputSchema,
+  updateRemittanceSettingsInputSchema,
+  type ChallengeIdInput,
+  type CreateChallengeInput,
+  type DismissSubscriptionInput,
+  type UpdateRemittanceSettingsInput,
+} from "@/contracts/tools";
+import { getDb } from "@/db/client";
+import type { Challenge } from "@/domain/challenges";
+import { addDays } from "@/domain/dates";
+import { parseInput, toErr } from "@/server/action-utils";
+import { requireOwnerForAction } from "@/server/auth/require-owner";
+import { getToday } from "@/server/clock";
+import { refreshFx } from "@/server/fx";
+import {
+  computeBaseline,
+  readChallenges,
+  setSubscriptionDismissed,
+  writeChallenges,
+  writeRemittanceSettings,
+} from "@/server/repo/tools";
+
+export async function dismissSubscription(
+  input: DismissSubscriptionInput,
+): Promise<Result<{ saved: true }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(dismissSubscriptionInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    await setSubscriptionDismissed(await getDb(), parsed.data.key, parsed.data.dismissed);
+    revalidatePath("/goi-dinh-ky");
+    return ok({ saved: true as const });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+export async function updateRemittanceSettings(
+  input: UpdateRemittanceSettingsInput,
+): Promise<Result<{ saved: true }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(updateRemittanceSettingsInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const patch: {
+      categoryIds?: string[] | null;
+      alertRate?: number | null;
+      lastAlertDate?: null;
+    } = {};
+    if (parsed.data.categoryIds !== undefined) patch.categoryIds = parsed.data.categoryIds;
+    if (parsed.data.alertRate !== undefined) {
+      patch.alertRate = parsed.data.alertRate;
+      patch.lastAlertDate = null;
+    }
+    await writeRemittanceSettings(await getDb(), patch);
+    revalidatePath("/gui-ve-nha");
+    return ok({ saved: true as const });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Lấy tỷ giá mới (khi mở trang và số cũ đã quá 6 giờ, hoặc bấm "Cập nhật"). */
+export async function refreshFxRate(
+  input: { force?: boolean } = {},
+): Promise<Result<{ updated: boolean }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  try {
+    const out = await refreshFx(await getDb(), { force: input.force === true });
+    if (out.updated) revalidatePath("/gui-ve-nha");
+    else if (input.force === true && !out.latest) {
+      return err("CONFLICT", "Chưa lấy được tỷ giá. Thử lại sau ít phút.");
+    }
+    return ok({ updated: out.updated });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+const KIND_NAME = { no_spend: "không chi tiêu", categories: "không chi" } as const;
+
+export async function createChallenge(
+  input: CreateChallengeInput,
+): Promise<Result<{ id: string }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(createChallengeInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const db = await getDb();
+    const today = getToday();
+    const start = parsed.data.start ?? today;
+    if (start < addDays(today, -30) || start > addDays(today, 30)) {
+      return err("VALIDATION", "Ngày bắt đầu phải trong khoảng 30 ngày quanh hôm nay.", {
+        start: ["Chọn ngày gần hôm nay hơn."],
+      });
+    }
+    const kind = parsed.data.kind;
+    const categoryIds = kind === "categories" ? parsed.data.categoryIds : [];
+    const list = await readChallenges(db);
+    const challenge: Challenge = {
+      id: randomUUID(),
+      name: parsed.data.name || `${parsed.data.days} ngày ${KIND_NAME[kind]}`,
+      kind,
+      categoryIds,
+      start,
+      days: parsed.data.days,
+      baselinePerDay: await computeBaseline(db, { kind, categoryIds }, start),
+      endedOn: null,
+      createdAt: Date.now(),
+    };
+    await writeChallenges(db, [...list, challenge]);
+    revalidatePath("/thu-thach");
+    return ok({ id: challenge.id });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** Dừng sớm (bỏ cuộc): giữ lại kết quả tới hôm nay. */
+export async function endChallenge(input: ChallengeIdInput): Promise<Result<{ ended: true }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(challengeIdInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const db = await getDb();
+    const list = await readChallenges(db);
+    const c = list.find((x) => x.id === parsed.data.id);
+    if (!c) return err("NOT_FOUND", "Không tìm thấy thử thách.");
+    const today = getToday();
+    await writeChallenges(
+      db,
+      list.map((x) => (x.id === c.id ? { ...x, endedOn: x.endedOn ?? today } : x)),
+    );
+    revalidatePath("/thu-thach");
+    return ok({ ended: true as const });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+export async function deleteChallenge(input: ChallengeIdInput): Promise<Result<{ deleted: true }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(challengeIdInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const db = await getDb();
+    const list = await readChallenges(db);
+    if (!list.some((x) => x.id === parsed.data.id)) {
+      return err("NOT_FOUND", "Không tìm thấy thử thách.");
+    }
+    await writeChallenges(
+      db,
+      list.filter((x) => x.id !== parsed.data.id),
+    );
+    revalidatePath("/thu-thach");
+    return ok({ deleted: true as const });
+  } catch (error) {
+    return toErr(error);
+  }
+}
