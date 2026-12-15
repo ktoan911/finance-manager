@@ -69,20 +69,21 @@ export function AppShell({
           <AssistantInertFrame>
             <SkipLink />
             {/*
-        UI-3/D26: dưới 1024 px khung là một cột cao đúng màn hình; chỉ vùng nội dung cuộn, thanh
-        dưới nằm trong luồng ở đáy. Nút tròn "Thêm giao dịch" nổi phía trên thanh, nên nội dung có
-        đệm đáy 6 rem để phần cuối trang cuộn lên trên nút. Từ 1024 px cuộn cả trang, có sidebar.
+        UI-3/D26: dưới 1024 px khung là một cột cao đúng màn hình; chỉ vùng nội dung cuộn. Thanh
+        dưới CỐ ĐỊNH ở đáy màn hình (fixed, không trôi theo trang kể cả khi trình duyệt điện thoại
+        kéo cả trang/nảy), nên nội dung có đệm đáy = thanh 4 rem + vùng an toàn + nút tròn "Thêm
+        giao dịch" nổi phía trên thanh. Từ 1024 px cuộn cả trang, có sidebar.
       */}
             <div className="flex h-dvh flex-col lg:h-auto lg:min-h-dvh lg:flex-row">
               <AppSidebar />
               <div
                 data-scroll-root
-                className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto scroll-pt-4 scroll-pb-24 lg:overflow-visible lg:scroll-pb-4"
+                className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain scroll-pt-4 scroll-pb-40 lg:overflow-visible lg:overscroll-auto lg:scroll-pb-4"
               >
                 <main
                   id="noi-dung"
                   tabIndex={-1}
-                  className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-4 pb-24 outline-none md:px-6 lg:pt-8 lg:pb-12 desk:px-8"
+                  className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-4 pb-[calc(10rem+env(safe-area-inset-bottom))] outline-none md:px-6 lg:pt-8 lg:pb-12 desk:px-8"
                 >
                   {children}
                 </main>
