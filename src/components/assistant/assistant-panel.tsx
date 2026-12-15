@@ -286,9 +286,6 @@ function AssistantPanel({
         hidden={!open}
         onKeyDown={onKeyDown}
         data-testid="assistant-panel"
-        style={
-          viewport ? { top: viewport.top, height: viewport.height, bottom: "auto" } : undefined
-        }
         className={cn(
           // Điện thoại: trong luồng trang (cuộn bằng tài liệu); desktop: cột phải cố định 28 rem.
           "flex min-h-dvh flex-col bg-background pt-[env(safe-area-inset-top)]",
