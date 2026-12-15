@@ -167,4 +167,9 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
     via: "excluded",
     reason: "Mật khẩu đăng nhập (D8): AI không bao giờ đặt hay đổi",
   },
+  "reset.resetAllData": {
+    via: "excluded",
+    reason:
+      "Xóa toàn bộ dữ liệu, không hoàn tác được (D32): chỉ người dùng tự làm ở Cài đặt, AI chỉ dẫn tới đó",
+  },
 };
