@@ -40,6 +40,27 @@ export const CLOUDFLARE_SESSION_AFFINITY = "so-tien-assistant";
  */
 export const QWEN38_NEURONS_PER_M = { input: 40_909, cachedInput: 4_545, output: 290_909 };
 
+/**
+ * D24d: header chọn AI Gateway. Gateway đặt "Workers AI billing = Unified billing" thì request đi qua
+ * nó trừ vào credit nạp trước (developers.cloudflare.com/ai-gateway/features/unified-billing/).
+ */
+export const CF_GATEWAY_HEADER = "cf-aig-gateway-id";
+
+/** 00:00 UTC kế tiếp: lúc Cloudflare cấp lại 10.000 neurons miễn phí. */
+export function nextUtcMidnight(nowMs: number): number {
+  const d = new Date(nowMs);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+}
+
+/**
+ * D24d: nhớ (trong instance server) là hôm nay đã hết lượt free, để các câu sau đi thẳng vào credit
+ * thay vì tốn một request bị từ chối. Mất khi instance khởi động lại: lúc đó chỉ tốn thêm một lần thử.
+ */
+let freeExhaustedUntil = 0;
+export function resetFreeQuotaMemoForTests(): void {
+  freeExhaustedUntil = 0;
+}
+
 export function cloudflareChatUrl(accountId: string): string {
   return `${CLOUDFLARE_API_BASE}/${encodeURIComponent(accountId)}/ai/v1/chat/completions`;
 }
@@ -85,6 +106,8 @@ export interface CloudflareUsage {
   cachedTokens: number | null;
   /** Neurons Cloudflare tính cho request (`usage.neurons` hoặc header `cf-ai-neurons`). */
   neurons: number | null;
+  /** D24d: request này dùng lượt miễn phí hay trừ credit nạp trước qua AI Gateway. */
+  billing?: "free" | "credits";
 }
 
 function numberOrNull(v: unknown): number | null {
@@ -148,6 +171,11 @@ export interface CloudflareChatOptions {
   sessionAffinity?: string;
   /** Báo usage/neurons của mỗi request thành công (mặc định ghi log server). */
   onUsage?: (usage: CloudflareUsage) => void;
+  /**
+   * D24d: id AI Gateway trả bằng credit (Unified billing). Có thì: dùng lượt free trước; Cloudflare
+   * báo hết lượt free trong ngày (3036) mới gửi lại cùng request qua gateway này để trừ credit.
+   */
+  creditsGatewayId?: string;
 }
 
 const CAPACITY_RETRY_MS = [2_000, 5_000];
@@ -181,6 +209,8 @@ export function createCloudflareChat(options: CloudflareChatOptions): ChatComple
       ...(request.responseFormat ? { response_format: { type: request.responseFormat } } : {}),
     });
 
+    const gatewayId = options.creditsGatewayId;
+    let useCredits = gatewayId !== undefined && now() < freeExhaustedUntil;
     for (let attempt = 0; ; attempt++) {
       const remainingTime =
         options.deadline === undefined ? timeoutMs : Math.max(1_000, options.deadline - now());
@@ -192,6 +222,13 @@ export function createCloudflareChat(options: CloudflareChatOptions): ChatComple
             authorization: `Bearer ${options.apiToken}`,
             "content-type": "application/json",
             "x-session-affinity": options.sessionAffinity ?? CLOUDFLARE_SESSION_AFFINITY,
+            // Unified billing cần gateway có xác thực: gửi cùng token (quyền AI Gateway Run).
+            ...(useCredits && gatewayId
+              ? {
+                  [CF_GATEWAY_HEADER]: gatewayId,
+                  "cf-aig-authorization": `Bearer ${options.apiToken}`,
+                }
+              : {}),
           },
           body,
           signal: AbortSignal.timeout(Math.min(timeoutMs, remainingTime)),
@@ -210,10 +247,26 @@ export function createCloudflareChat(options: CloudflareChatOptions): ChatComple
         const info = await readError(res);
         const detail = `Workers AI trả lỗi ${res.status}${info.code ? ` (${info.code})` : ""}${info.message ? `: ${info.message}` : ""}`;
         if (res.status === 429 && isDailyQuota(info)) {
+          if (gatewayId && !useCredits) {
+            // Hết lượt free hôm nay: gửi lại đúng request này, trừ vào credit nạp trước.
+            freeExhaustedUntil = nextUtcMidnight(now());
+            useCredits = true;
+            attempt--;
+            continue;
+          }
           throw new AiProviderError(detail, 429, null, {
             provider: "cloudflare",
             code: info.code ?? CF_ERROR_DAILY_QUOTA,
             dailyQuota: true,
+            creditsTried: useCredits,
+          });
+        }
+        if (useCredits && (res.status === 402 || /credit|balance|billing/i.test(info.message))) {
+          throw new AiProviderError(detail, res.status, null, {
+            provider: "cloudflare",
+            code: info.code,
+            dailyQuota: true,
+            creditsTried: true,
           });
         }
         if (res.status === 429 && attempt < CAPACITY_RETRY_MS.length) {
@@ -251,6 +304,7 @@ export function createCloudflareChat(options: CloudflareChatOptions): ChatComple
         completionTokens: numberOrNull(usage?.completion_tokens),
         cachedTokens: numberOrNull(usage?.prompt_tokens_details?.cached_tokens),
         neurons: numberOrNull(usage?.neurons) ?? numberOrNull(res.headers.get("cf-ai-neurons")),
+        billing: useCredits ? "credits" : "free",
       };
       (options.onUsage ?? ((u) => console.info("[ai] workers-ai usage", JSON.stringify(u))))(
         report,

@@ -78,6 +78,18 @@ export const serverEnvSchema = databaseEnvSchema
       emptyToUndefined,
       z.string().default(DEFAULT_CLOUDFLARE_AI_MODEL),
     ),
+    /**
+     * D24d: id AI Gateway đặt "Workers AI billing = Unified billing". Có thì hết lượt free trong
+     * ngày mới trừ credit nạp trước; bỏ trống = chỉ dùng lượt free.
+     */
+    CLOUDFLARE_AI_GATEWAY_ID: z.preprocess(
+      emptyToUndefined,
+      z
+        .string()
+        .regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/, "Id gateway chỉ gồm chữ thường, số, - và _")
+        .max(64)
+        .optional(),
+    ),
     /** D24a/D24b: trần token đầu vào ước tính của MỘT request; vượt thì cắt lịch sử/kết quả cũ. */
     AI_INPUT_TOKEN_BUDGET: intWithDefault(2_000, 1_000_000, DEFAULT_AI_INPUT_TOKEN_BUDGET),
     /** `max_completion_tokens` mỗi request (token ra tính neurons đắt gấp ~7 token vào). */

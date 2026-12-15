@@ -60,6 +60,7 @@ turso db tokens create so-tien-prod --read-only --expiration 30d
 | `CLOUDFLARE_ACCOUNT_ID`                     | Account ID Cloudflare (D24b)                       | tuỳ chọn                       | tuỳ chọn                                   |
 | `CLOUDFLARE_AI_API_TOKEN`                   | API token Workers AI (Secret, D24b)                | tuỳ chọn                       | tuỳ chọn                                   |
 | `CLOUDFLARE_AI_MODEL`                       | bỏ trống = `@cf/qwen/qwen3.8-27b`                  | bỏ trống                       | bỏ trống                                   |
+| `CLOUDFLARE_AI_GATEWAY_ID`                  | tùy chọn: gateway Unified billing (D24d)           | bỏ trống                       | bỏ trống                                   |
 | `AI_INPUT_TOKEN_BUDGET`                     | bỏ trống = `6000` (D24a)                           | bỏ trống                       | bỏ trống                                   |
 | `AI_MAX_COMPLETION_TOKENS`                  | bỏ trống = `900` (D24a)                            | bỏ trống                       | bỏ trống                                   |
 | `AI_MAX_WAIT_SECONDS`                       | bỏ trống = `60` (0–90)                             | bỏ trống                       | bỏ trống                                   |
