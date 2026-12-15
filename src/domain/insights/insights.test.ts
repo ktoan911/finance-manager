@@ -127,7 +127,10 @@ describe("D36: phân tích", () => {
     expect(text).toContain("≈ ¥3.000/ngày");
     expect(text).toContain("Tiền nhà chi ¥65.000");
     expect(text).not.toContain("tạm tính");
-    expect(buildInsightSummary(stats({ asOf: d("2026-12-10") }))).toContain("tạm tính đến 2026-12-10");
+    expect(buildInsightSummary(stats({ asOf: d("2026-12-10") }))).toContain(
+      "tạm tính đến 10/12/2026",
+    );
+    expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 
   it("nhận xét theo luật", () => {

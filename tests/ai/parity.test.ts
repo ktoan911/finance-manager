@@ -51,7 +51,7 @@ describe("UX #14: AI làm được mọi việc người dùng làm (parity)", (
     for (const kind of PROPOSAL_KINDS) expect(writeKinds.has(kind), kind).toBe(true);
   });
 
-  it("chỉ loại trừ đúng các nhóm đã thống nhất (sao lưu, khôi phục, mật khẩu, đổi đơn vị, đặt lại dữ liệu, việc tự động nội bộ, máy tính lãi đã bỏ, tùy chọn giao diện, thông báo AI định kỳ)", () => {
+  it("chỉ loại trừ đúng các nhóm đã thống nhất (sao lưu, khôi phục, mật khẩu, đổi đơn vị, đặt lại dữ liệu, việc tự động nội bộ, máy tính lãi đã bỏ, tùy chọn giao diện, thông báo AI định kỳ, báo về điện thoại, công cụ)", () => {
     const excluded = Object.entries(ACTION_COVERAGE)
       .filter(([, c]) => c.via === "excluded")
       .map(([a]) => a)
@@ -66,6 +66,9 @@ describe("UX #14: AI làm được mọi việc người dùng làm (parity)", (
       "insights.markInsightsRead",
       "password.setOwnerPassword",
       "preferences.setPreference",
+      "push.sendTestPush",
+      "push.subscribePush",
+      "push.unsubscribePush",
       "reset.resetAllData",
       "savings.calculateSavings",
       "savings.createSavingsReminder",
@@ -77,6 +80,12 @@ describe("UX #14: AI làm được mọi việc người dùng làm (parity)", (
       "savings.upsertSavingsRateTable",
       "settings.changeCurrency",
       "settings.completeOnboarding",
+      "tools.createChallenge",
+      "tools.deleteChallenge",
+      "tools.dismissSubscription",
+      "tools.endChallenge",
+      "tools.refreshFxRate",
+      "tools.updateRemittanceSettings",
     ]);
   });
 });

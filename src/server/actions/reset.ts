@@ -12,7 +12,9 @@ import { revalidateFinancialPages } from "@/server/action-support";
 import { parseInput, toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { withWriteTransaction } from "@/server/repo/executor";
+import { insightReports } from "@/db/insights-schema";
 import { writePreference } from "@/server/repo/preferences";
+import { SERVER_KEYS, writeServerValue } from "@/server/repo/server-kv";
 import { deleteBusinessData } from "@/server/repo/reset";
 
 /**
@@ -31,6 +33,12 @@ export async function resetAllData(input: ResetAllDataInput): Promise<Result<Res
       // D34: lịch sử chat và lựa chọn thêm nhanh nói về dữ liệu cũ; tùy chọn hiển thị giữ nguyên.
       await writePreference(tx, "assistant-chat", null);
       await writePreference(tx, "quick-add", null);
+      // D36/D38: nhận xét, thử thách và cài đặt gắn với danh mục cũ cũng bỏ; giữ thiết bị nhận
+      // báo về điện thoại và lịch sử tỷ giá.
+      await tx.delete(insightReports);
+      await writeServerValue(tx, SERVER_KEYS.challenges, null);
+      await writeServerValue(tx, SERVER_KEYS.subscriptionsDismissed, null);
+      await writeServerValue(tx, SERVER_KEYS.remittance, null);
     });
     revalidateFinancialPages();
     return ok({ redirectTo: "/chao-mung" });

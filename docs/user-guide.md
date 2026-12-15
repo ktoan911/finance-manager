@@ -174,6 +174,15 @@ Mở **Thông báo** (trên điện thoại nằm trong **Thêm**). Chấm đỏ
 - Bấm **Phân tích … ngay** để AI phân tích kỳ đang chạy (bản tạm tính đến hôm nay). Tối đó bản đầy đủ sẽ thay bản tạm tính.
 - AI chỉ chép số có sẵn trong dữ liệu, không tự bịa số. Nếu AI không trả lời được, bạn nhận bản **Nhận xét theo luật** do app tự tính.
 - Nếu tối nào app không chạy được, lần mở trang Thông báo sau đó sẽ tự tạo bù bản còn thiếu.
+- **Báo về điện thoại**: ở đầu trang Thông báo, bấm **Bật trên máy này** rồi cho phép thông báo. Mỗi tối 21:00 máy nhận một tin tóm tắt: câu nhận xét hôm nay, khoản phải chi hôm nay/ngày mai, サブスク sắp gia hạn, tỷ giá chạm mức bạn đặt, tiến độ thử thách. Trên iPhone, trước hết bấm **Chia sẻ → Thêm vào MH chính**, mở Sổ Tiền từ biểu tượng đó rồi mới bật được. Bấm **Gửi thử** để kiểm tra, **Tắt** để thôi nhận trên máy đó.
+
+## 11. Công cụ: サブスク, gửi tiền về nhà, thử thách
+
+Nhóm **Công cụ** trên thanh bên (trên điện thoại nằm trong **Thêm**).
+
+- **サブスク**: app tự tìm khoản trả định kỳ trong 13 tháng giao dịch: cùng tên cửa hàng (hoặc ghi chú), số tiền gần như nhau, trả đều mỗi tuần, tháng hoặc năm (hằng tháng cần ít nhất 3 lần). Trang cho biết tổng mỗi tháng/năm, ngày gia hạn tới và nhắc trước 3 ngày. Khoản nào không phải thì bấm **Không phải** để ẩn. Muốn app nhận ra, hãy ghi tên cửa hàng giống nhau mỗi lần (ví dụ “Netflix”).
+- **Gửi về nhà**: tổng tiền đã gửi năm nay, 12 tháng gần nhất và trung bình mỗi tháng, tính từ danh mục gửi tiền (app tự nhận danh mục tên kiểu “Gửi tiền về nhà” hoặc 仕送り; bấm để chọn danh mục khác). Ghi mỗi lần gửi là một khoản chi trong danh mục đó. Tỷ giá yên → đồng cập nhật mỗi ngày, so với trung bình 30 ngày, có ô quy đổi nhanh. Đặt **Báo khi 1 ¥ ≥ … ₫** để nhận tin lúc 21:00 khi tỷ giá đạt mức đó. Đây là tỷ giá tham khảo; ngân hàng và dịch vụ chuyển tiền có phí và tỷ giá riêng.
+- **Thử thách**: chọn mẫu (“7 ngày không ăn ngoài”, “3 ngày không chi gì”, “30 ngày không mua sắm”) hoặc **Tự tạo** (chọn danh mục và số ngày, tối đa 90). Mỗi ngày không có khoản chi trong phạm vi là một ngày giữ được; “Không chi gì” không tính hóa đơn cố định như tiền nhà. Trang hiện chuỗi ngày, số ngày giữ được và tiền tiết kiệm ước tính (mức chi trung bình mỗi ngày của 30 ngày trước × số ngày giữ được, trừ phần đã lỡ chi).
 
 ## Câu hỏi thường gặp
 

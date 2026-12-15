@@ -7,7 +7,8 @@ const isProd = process.env.NODE_ENV === "production";
 
 function isPublicPath(pathname: string): boolean {
   // D36: /api/cron do Vercel Cron gọi (không cookie); route tự kiểm CRON_SECRET.
-  return /^\/(login|dang-ky|api\/auth|api\/cron)(\/|$)/.test(pathname);
+  // D38: /sw.js (service worker nhận báo về điện thoại) là file tĩnh công khai.
+  return pathname === "/sw.js" || /^\/(login|dang-ky|api\/auth|api\/cron)(\/|$)/.test(pathname);
 }
 
 /**

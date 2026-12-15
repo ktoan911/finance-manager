@@ -199,6 +199,44 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
     via: "excluded",
     reason: "Trạng thái đã đọc của thông báo (D36), app tự đánh dấu khi mở trang",
   },
+  // D38: báo về điện thoại là thiết lập của thiết bị (trình duyệt phải tự đăng ký).
+  "push.subscribePush": {
+    via: "excluded",
+    reason: "Đăng ký báo về điện thoại phải làm trên chính trình duyệt của máy đó (D38)",
+  },
+  "push.unsubscribePush": {
+    via: "excluded",
+    reason: "Hủy báo về điện thoại phải làm trên chính trình duyệt của máy đó (D38)",
+  },
+  "push.sendTestPush": {
+    via: "excluded",
+    reason: "Gửi tin thử tới máy vừa bật báo về điện thoại (D38)",
+  },
+  // D38: công cụ — tính từ giao dịch; người dùng chỉnh trên trang tương ứng.
+  "tools.dismissSubscription": {
+    via: "excluded",
+    reason: "Đánh dấu một khoản không phải サブスク, chỉ ảnh hưởng hiển thị (D38)",
+  },
+  "tools.updateRemittanceSettings": {
+    via: "excluded",
+    reason: "Cài đặt trang Gửi về nhà (danh mục, ngưỡng báo tỷ giá) (D38)",
+  },
+  "tools.refreshFxRate": {
+    via: "excluded",
+    reason: "Việc tự động nội bộ: lấy tỷ giá khi mở trang Gửi về nhà (D38)",
+  },
+  "tools.createChallenge": {
+    via: "excluded",
+    reason: "Thử thách không chi tiêu là việc người dùng tự cam kết trên trang Thử thách (D38)",
+  },
+  "tools.endChallenge": {
+    via: "excluded",
+    reason: "Dừng thử thách không chi tiêu trên trang Thử thách (D38)",
+  },
+  "tools.deleteChallenge": {
+    via: "excluded",
+    reason: "Xóa thử thách không chi tiêu trên trang Thử thách (D38)",
+  },
   "reset.resetAllData": {
     via: "excluded",
     reason:

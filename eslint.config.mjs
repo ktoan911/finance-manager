@@ -59,5 +59,7 @@ export default defineConfig([
     "next-env.d.ts",
     "drizzle/**",
     ".data/**",
+    // D38: service worker thuần JS chạy trong ngữ cảnh worker (không qua bundler).
+    "public/sw.js",
   ]),
 ]);

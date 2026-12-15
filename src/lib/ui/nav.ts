@@ -1,5 +1,8 @@
 import {
   Bell,
+  Flame,
+  Repeat,
+  Send,
   ChartColumn,
   ChartNoAxesCombined,
   HandCoins,
@@ -48,6 +51,13 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   NOTIFICATIONS,
 ];
 
+/** D38: công cụ (サブスク, gửi tiền về nhà, thử thách). */
+export const TOOLS_NAV: readonly NavItem[] = [
+  { href: "/goi-dinh-ky", label: "サブスク", icon: Repeat },
+  { href: "/gui-ve-nha", label: "Gửi về nhà", icon: Send },
+  { href: "/thu-thach", label: "Thử thách", icon: Flame },
+];
+
 /** Nhóm quản lý dưới đường phân cách. */
 export const MANAGE_NAV: readonly NavItem[] = [
   { href: "/tai-khoan", label: "Tài khoản", icon: WalletCards },
@@ -70,6 +80,7 @@ export const MORE_NAV: readonly NavItem[] = [
   GOALS,
   SAVINGS,
   REPORTS,
+  ...TOOLS_NAV,
   ...MANAGE_NAV,
 ];
 

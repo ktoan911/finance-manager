@@ -145,7 +145,16 @@ function ReportCard({ report, isNew }: { report: InsightReportVM; isNew: boolean
   );
 }
 
-export function InsightsView({ vm, actions }: { vm: InsightsVM; actions: InsightsActions }) {
+export function InsightsView({
+  vm,
+  actions,
+  pushCard,
+}: {
+  vm: InsightsVM;
+  actions: InsightsActions;
+  /** D38: thẻ bật báo về điện thoại. */
+  pushCard?: React.ReactNode;
+}) {
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>("all");
   const [pending, startTransition] = useTransition();
@@ -232,6 +241,8 @@ export function InsightsView({ vm, actions }: { vm: InsightsVM; actions: Insight
           ]}
         />
       </section>
+
+      {pushCard}
 
       {catchingUp ? (
         <Notice title="Đang phân tích kỳ bị lỡ…">
