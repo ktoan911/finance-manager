@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AlertsBanner } from "@/components/alerts/alerts-banner";
 import { BudgetAdviceHint } from "@/components/advisor/page-hints";
 import { BudgetView } from "@/components/budget/budget-view";
+import { PaydayCard } from "@/components/payday/payday-card";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
 import { getPageContext, resolvePageFilter, type PageSearchParams } from "@/lib/ui/page-context";
 import {
@@ -16,8 +17,10 @@ import {
 } from "@/server/actions/budget";
 import { getAdvisorHint } from "@/server/queries/advisor";
 import { listJars, transferBetweenJars, undoJarTransfer } from "@/server/actions/jars";
+import { previewSavingsEffect } from "@/server/actions/savings-pool";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getBudgetPeriod } from "@/server/queries/budget";
+import { getPaydayStatus } from "@/server/queries/payday";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Ngân sách" };
@@ -27,9 +30,10 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
   const [params, ctx] = await Promise.all([searchParams, getPageContext()]);
   // Trang Ngân sách thao tác trên đúng một kỳ ngân sách: chỉ dùng đơn vị theo chế độ ngân sách.
   const { filter, range } = resolvePageFilter(params, ctx, [ctx.defaultKind]);
-  const [vm, hint] = await Promise.all([
+  const [vm, hint, payday] = await Promise.all([
     getBudgetPeriod({ anchor: filter.kind === "custom" ? filter.start : filter.anchor }),
     getAdvisorHint(),
+    getPaydayStatus(),
   ]);
   // D25b #4: gợi ý tính trực tiếp từ số hiện tại (phương án mặc định), kèm trạng thái đã áp dụng.
   const advice = hint.plan;
@@ -49,6 +53,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
         reverseMovement,
         closePeriod,
         resolveReviewFlag,
+        previewSavingsEffect,
       }}
       filter={
         <>
@@ -62,6 +67,11 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
             key={range.start}
           />
           <AlertsBanner context="budget" />
+          <PaydayCard
+            due={payday.due}
+            done={payday.done}
+            className={payday.due ? "" : "self-start"}
+          />
           {advice ? <BudgetAdviceHint plan={advice} applied={hint.applied} /> : null}
         </>
       }

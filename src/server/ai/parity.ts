@@ -237,6 +237,27 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
     via: "excluded",
     reason: "Xóa thử thách không chi tiêu trên trang Thử thách (D38)",
   },
+  // D39: trang Nhận lương (trình hỏi đáp nhiều bước); trong chat trợ lý lập phương án qua get_advice.
+  "payday.paydaySweep": {
+    via: "excluded",
+    reason: "Bước dồn tiền của trang Nhận lương, người dùng xem trước rồi bấm (D39)",
+  },
+  "payday.planPayday": {
+    via: "excluded",
+    reason: "Tính phương án của trang Nhận lương (chỉ đọc); trợ lý dùng get_advice (D39)",
+  },
+  "payday.explainPaydayPlan": {
+    via: "excluded",
+    reason: "AI giải thích phương án ngay trên trang Nhận lương (D39)",
+  },
+  "payday.applyPayday": {
+    via: "excluded",
+    reason: "Áp dụng phương án Nhận lương sau khi người dùng sửa số trong bảng (D39)",
+  },
+  "savings-pool.previewSavingsEffect": {
+    via: "excluded",
+    reason: "Xem trước Tiết kiệm tự do trong hộp thoại sửa hạn mức, chỉ đọc (D39)",
+  },
   "reset.resetAllData": {
     via: "excluded",
     reason:

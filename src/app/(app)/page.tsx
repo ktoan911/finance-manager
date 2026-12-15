@@ -11,6 +11,7 @@ import { HomeNumbers } from "@/components/home/home-numbers";
 import { HomeReminders } from "@/components/home/home-reminders";
 import { StartChecklist } from "@/components/home/start-checklist";
 import { JarTransferButton } from "@/components/jars/jar-transfer-dialog";
+import { PaydayCard } from "@/components/payday/payday-card";
 import { UpcomingList } from "@/components/overview/upcoming-list";
 import { PageHeader } from "@/components/shell/page-header";
 import { hasTimeFilterParams, pageHref } from "@/lib/ui/drilldown";
@@ -35,6 +36,7 @@ import { getFormOptions } from "@/server/queries/reference";
 import { getLoanReminders } from "@/server/queries/loans";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getOverview } from "@/server/queries/overview";
+import { getPaydayStatus } from "@/server/queries/payday";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Trang chủ" };
@@ -62,15 +64,17 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
   // D31: Tổng quan đã gộp vào Trang chủ; URL cũ có bộ lọc thời gian chuyển về trang chủ (307).
   if (hasTimeFilterParams(query)) redirect("/");
 
-  const [ctx, vm, review, periodPlan, autoActions, options, loanReminders] = await Promise.all([
-    getPageContext(),
-    getOverview(),
-    getLatestMonthlyReview(),
-    getPeriodPlan(),
-    listAdvisorActions({ limit: 5 }),
-    getFormOptions(),
-    getLoanReminders(),
-  ]);
+  const [ctx, vm, review, periodPlan, autoActions, options, loanReminders, payday] =
+    await Promise.all([
+      getPageContext(),
+      getOverview(),
+      getLatestMonthlyReview(),
+      getPeriodPlan(),
+      listAdvisorActions({ limit: 5 }),
+      getFormOptions(),
+      getLoanReminders(),
+      getPaydayStatus(),
+    ]);
   const currency = ctx.settings.settings.currency;
   const today = vm.today;
   const budget = vm.budget;
@@ -99,6 +103,10 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
         <div className="contents lg:col-span-8 lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
           {vm.isEmpty ? <StartChecklist className="order-first lg:order-none" /> : null}
+          {/* D39: ngày lương ⇒ thẻ "Nhận lương" nổi bật ở đầu trang. */}
+          {payday.due ? (
+            <PaydayCard due done={false} className="order-first lg:order-none" />
+          ) : null}
           {periodPlan ? (
             <PeriodPlanCard
               plan={periodPlan}
@@ -151,6 +159,9 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
             <HomeReminders currency={currency} loans={loanReminders.items} loansHref="/vay-no" />
             <AlertsBanner context="overview" />
           </div>
+          {!payday.due ? (
+            <PaydayCard due={false} done={payday.done} className="order-2 w-full lg:order-none" />
+          ) : null}
           {/* D29: chuyển giữa hạn mức danh mục, tiết kiệm và quỹ mục tiêu ngay từ trang chủ. */}
           <JarTransferButton
             actions={{ listJars, transferBetweenJars, undoJarTransfer }}

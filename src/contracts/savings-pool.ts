@@ -174,6 +174,8 @@ export interface SavingsPoolCurrentPeriodVM {
   /** Số đã dành để tiêu: Σ max(hạn mức, đã chi) + chi ngoài hạn mức. */
   committed: Yen;
   spent: Yen;
+  /** D35: phần rút khẩn cấp chưa tiêu (đã trừ trong `contribution`). */
+  emergencyReserved: Yen;
   contribution: Yen;
 }
 
@@ -193,6 +195,8 @@ export interface SavingsPoolVM {
     openBooksValue: Yen;
     closedBooksGain: Yen;
     lentOut: Yen;
+    /** D39: đang giữ trong quỹ mục tiêu (trừ khỏi Tiết kiệm tự do). */
+    goalsHeld: Yen;
   };
   books: SavingsBookVM[];
   closedBooks: SavingsBookVM[];
@@ -211,4 +215,23 @@ export interface SavingsBookResult {
 export interface SavingsAdjustmentResult {
   adjustment: SavingsAdjustmentVM;
   available: Yen;
+}
+
+// ---------------------------------------------------------------------------
+// D39: đổi hạn mức danh mục ⇄ Tiết kiệm tự do
+// ---------------------------------------------------------------------------
+
+export const previewSavingsEffectInputSchema = z.object({
+  periodStart: localDateSchema,
+  categoryId: idSchema,
+  /** Hạn mức (sau điều chỉnh) tăng thêm bao nhiêu; âm = giảm. */
+  delta: z.number().int().min(-1_000_000_000_000).max(1_000_000_000_000),
+});
+export type PreviewSavingsEffectInput = z.input<typeof previewSavingsEffectInputSchema>;
+
+export interface SavingsEffectVM {
+  /** Kỳ đang chọn là kỳ hiện tại (chỉ kỳ hiện tại mới đổi Tiết kiệm tự do ngay). */
+  affects: boolean;
+  before: Yen;
+  after: Yen;
 }

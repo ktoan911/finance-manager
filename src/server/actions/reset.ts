@@ -39,6 +39,7 @@ export async function resetAllData(input: ResetAllDataInput): Promise<Result<Res
       await writeServerValue(tx, SERVER_KEYS.challenges, null);
       await writeServerValue(tx, SERVER_KEYS.subscriptionsDismissed, null);
       await writeServerValue(tx, SERVER_KEYS.remittance, null);
+      await writeServerValue(tx, SERVER_KEYS.payday, null);
     });
     revalidateFinancialPages();
     return ok({ redirectTo: "/chao-mung" });

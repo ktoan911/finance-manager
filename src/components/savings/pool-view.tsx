@@ -95,6 +95,18 @@ export function SavingsPoolView({
     ...(b.adjustments !== 0 ? [{ label: "Bổ sung tay", value: b.adjustments }] : []),
     ...(b.openBooksPrincipal !== 0 ? [{ label: "Đang gửi sổ", value: -b.openBooksPrincipal }] : []),
     ...(b.closedBooksGain !== 0 ? [{ label: "Lãi từ sổ đã rút", value: b.closedBooksGain }] : []),
+    ...(b.goalsHeld !== 0
+      ? [
+          {
+            label: (
+              <Link href="/quy-muc-tieu" className="underline underline-offset-2">
+                Đang giữ trong quỹ mục tiêu
+              </Link>
+            ),
+            value: -b.goalsHeld,
+          },
+        ]
+      : []),
     ...(b.lentOut !== 0
       ? [
           {

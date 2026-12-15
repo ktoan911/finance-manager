@@ -14,6 +14,7 @@ import type {
   SetupBudgetPeriodResult,
   TransferBudgetInput,
 } from "@/contracts";
+import type { PreviewSavingsEffectInput, SavingsEffectVM } from "@/contracts/savings-pool";
 
 /** Server action ngân sách, truyền từ page (server) xuống client qua props. */
 export interface BudgetActions {
@@ -25,4 +26,6 @@ export interface BudgetActions {
   reverseMovement: (input: ReverseMovementInput) => Promise<Result<BudgetMovementResult>>;
   closePeriod: (input: ClosePeriodInput) => Promise<Result<ClosePeriodResult>>;
   resolveReviewFlag: (input: ResolveReviewFlagInput) => Promise<Result<ResolveReviewFlagResult>>;
+  /** D39: xem trước Tiết kiệm tự do khi đổi hạn mức (thiếu = không hiện dòng này). */
+  previewSavingsEffect?: (input: PreviewSavingsEffectInput) => Promise<Result<SavingsEffectVM>>;
 }

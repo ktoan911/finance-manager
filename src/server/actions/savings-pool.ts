@@ -19,6 +19,9 @@ import {
   type OpenSavingsBookInput,
   type SavingsAdjustmentResult,
   type SavingsBookResult,
+  previewSavingsEffectInputSchema,
+  type PreviewSavingsEffectInput,
+  type SavingsEffectVM,
 } from "@/contracts/savings-pool";
 import { getDb } from "@/db/client";
 import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
@@ -179,6 +182,24 @@ export async function emergencyWithdraw(
     );
     if (!out.replayed) revalidateFinancialPages();
     return ok(out.result, { replayed: out.replayed });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/**
+ * D39: xem trước Tiết kiệm tự do khi đổi hạn mức một danh mục (hộp thoại sửa hạn mức cơ bản /
+ * điều chỉnh). Chỉ đọc.
+ */
+export async function previewSavingsEffect(
+  input: PreviewSavingsEffectInput,
+): Promise<Result<SavingsEffectVM>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(previewSavingsEffectInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    return ok(await pool.savingsEffectOfLimitChange(await getDb(), getToday(), parsed.data));
   } catch (error) {
     return toErr(error);
   }

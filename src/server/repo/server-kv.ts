@@ -22,6 +22,8 @@ export const SERVER_KEYS = {
   subscriptionsDismissed: "server:subs-dismissed",
   /** Thử thách không chi tiêu. */
   challenges: "server:challenges",
+  /** D39: Nhận lương theo kỳ (đã dồn, đã áp dụng, số để dành lần trước). */
+  payday: "server:payday",
 } as const;
 export type ServerKey = (typeof SERVER_KEYS)[keyof typeof SERVER_KEYS];
 

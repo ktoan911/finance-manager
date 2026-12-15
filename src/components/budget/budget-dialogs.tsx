@@ -3,7 +3,7 @@
 import { useMoney } from "@/components/providers/currency-provider";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowRight, TriangleAlert } from "lucide-react";
 import {
@@ -132,6 +132,54 @@ function BeforeAfter({
       </span>
       {note ? <span className="type-caption font-medium text-muted-foreground">{note}</span> : null}
     </div>
+  );
+}
+
+/**
+ * D39: hạn mức kỳ hiện tại tăng thì lấy từ Tiết kiệm tự do, giảm thì trả về. Hỏi server số chính
+ * xác (giãn 300 ms khi gõ); kỳ khác hoặc chưa đổi thì không hiện.
+ */
+function useSavingsEffect(
+  actions: BudgetActions,
+  periodStart: LocalDate,
+  categoryId: string | null,
+  delta: number,
+) {
+  const [effect, setEffect] = useState<{ key: string; before: number; after: number } | null>(null);
+  const key = `${periodStart}|${categoryId}|${delta}`;
+  const preview = actions.previewSavingsEffect;
+  useEffect(() => {
+    if (!preview || !categoryId || delta === 0) return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      void preview({ periodStart, categoryId, delta }).then((r) => {
+        if (cancelled) return;
+        if (r.ok && r.data.affects) setEffect({ key, before: r.data.before, after: r.data.after });
+      });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [preview, periodStart, categoryId, delta, key]);
+  return effect && effect.key === key && delta !== 0 ? effect : null;
+}
+
+function SavingsEffectLine({ effect }: { effect: { before: number; after: number } | null }) {
+  if (!effect) return null;
+  return (
+    <BeforeAfter
+      label="Tiết kiệm tự do"
+      before={effect.before}
+      after={effect.after}
+      note={
+        effect.after < effect.before
+          ? effect.after < 0
+            ? "Không đủ tiết kiệm tự do: số này sẽ âm."
+            : "Phần tăng thêm lấy từ Tiết kiệm tự do."
+          : "Phần giảm trả về Tiết kiệm tự do."
+      }
+    />
   );
 }
 
@@ -754,9 +802,10 @@ export function BaseLimitDialog({
   const line = vm.lines.find((l) => l.category.id === categoryId);
   const [amount, setAmount] = useState(line ? String(line.base) : "");
   const [error, setError] = useState<string>();
-  if (!line) return null;
   const value = money.read(amount);
-  const delta = value === null ? 0 : value - line.base;
+  const delta = value === null || !line ? 0 : value - line.base;
+  const savings = useSavingsEffect(actions, vm.period.start, categoryId, delta);
+  if (!line) return null;
 
   return (
     <ResponsiveDialog
@@ -803,6 +852,7 @@ export function BaseLimitDialog({
             after={line.adjustedLimit + delta}
           />
           <BeforeAfter label="Còn lại" before={line.remaining} after={line.remaining + delta} />
+          <SavingsEffectLine effect={savings} />
         </div>
         <FormError message={form.formError} />
         <DialogButtons
@@ -850,6 +900,7 @@ export function AdjustBudgetDialog({
   const value = money.read(amount) ?? 0;
   const delta = direction === "up" ? value : -value;
   const closed = vm.period.status === "closed";
+  const savings = useSavingsEffect(actions, vm.period.start, cat ? decode(cat) : null, delta);
 
   return (
     <ResponsiveDialog
@@ -948,6 +999,7 @@ export function AdjustBudgetDialog({
               after={line.adjustedLimit + delta}
             />
             <BeforeAfter label="Còn lại" before={line.remaining} after={line.remaining + delta} />
+            <SavingsEffectLine effect={savings} />
           </div>
         ) : null}
         <FormError message={form.formError} />
