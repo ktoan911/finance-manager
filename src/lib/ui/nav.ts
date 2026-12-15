@@ -26,7 +26,7 @@ const TRANSACTIONS: NavItem = { href: "/giao-dich", label: "Giao dịch", icon: 
 const BUDGET: NavItem = { href: "/ngan-sach", label: "Ngân sách", icon: Layers };
 const CASHFLOW: NavItem = { href: "/dong-tien", label: "Dòng tiền", icon: ChartNoAxesCombined };
 const GOALS: NavItem = { href: "/quy-muc-tieu", label: "Quỹ mục tiêu", icon: Target };
-const SAVINGS: NavItem = { href: "/tiet-kiem", label: "Tiết kiệm", icon: PiggyBank };
+const SAVINGS: NavItem = { href: "/tiet-kiem/tong", label: "Tiết kiệm", icon: PiggyBank };
 const REPORTS: NavItem = { href: "/bao-cao", label: "Báo cáo", icon: ChartColumn };
 
 /**
@@ -70,5 +70,7 @@ export const MORE_NAV: readonly NavItem[] = [
 
 export function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
+  // Mục trỏ vào trang con (Tiết kiệm → /tiet-kiem/tong) vẫn sáng ở mọi trang của mục.
+  const root = `/${href.split("/")[1] ?? ""}`;
+  return pathname === root || pathname.startsWith(`${root}/`);
 }

@@ -144,6 +144,11 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "savings.deleteSavingsScenario": F("scenario"),
   "savings.createSavingsReminder": F("reminder"),
   "savings.deleteSavingsReminder": F("reminder"),
+  // D33: Tổng tiết kiệm và sổ gửi (trích trong app).
+  "savings-pool.openSavingsBook": F("savings_book"),
+  "savings-pool.closeSavingsBook": F("savings_book"),
+  "savings-pool.deleteSavingsBook": F("savings_book"),
+  "savings-pool.adjustSavings": F("savings_book"),
   // Cài đặt
   "settings.updateSettings": P("updateSettings"),
   "settings.completeOnboarding": {

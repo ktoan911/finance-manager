@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { cn } from "@/lib/utils";
 
 export const SAVINGS_TABS = [
+  { href: "/tiet-kiem/tong", label: "Tổng & sổ gửi", row: "main" },
   { href: "/tiet-kiem", label: "Máy tính", row: "main" },
   { href: "/tiet-kiem/so-sanh", label: "So sánh", row: "main" },
   { href: "/tiet-kiem/tinh-nguoc", label: "Tính ngược", row: "main" },
@@ -52,7 +53,11 @@ export function SavingsShell({ children }: { children: React.ReactNode }) {
     <div className="flex flex-col gap-4">
       <PageHeader
         title={`Tiết kiệm · ${label}`}
-        description="Bản tính thử: không thay đổi giao dịch hoặc số dư."
+        description={
+          current === "/tiet-kiem/tong"
+            ? "Tổng tiết kiệm tự cộng phần thu nhập chưa dành để tiêu; sổ gửi chỉ trích trong app."
+            : "Bản tính thử: không thay đổi giao dịch hoặc số dư."
+        }
         showAdd={false}
       />
       <nav aria-label="Tiết kiệm" className="flex flex-col gap-1 lg:flex-row lg:gap-1">

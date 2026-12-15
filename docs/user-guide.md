@@ -109,7 +109,18 @@ Cách chia chính là phân bổ đề xuất của trợ lý ở Trang chủ. N
 
 Chọn **Xem trước thay đổi** trước khi **Áp dụng**. Bạn có thể dùng nhiều mẫu trên cùng một ngân sách. Nếu hai mẫu đề xuất mức khác cho cùng danh mục hoặc quỹ, hãy chọn số muốn dùng ở bản xem trước.
 
-## 6. Tính lãi tiết kiệm
+## 6. Tổng tiết kiệm và sổ gửi
+
+Mở **Tiết kiệm → Tổng & sổ gửi**. **Tổng tiết kiệm đang có** tự tính, không cần bấm gì:
+
+- Đặt ngân sách kỳ này xong, phần thu nhập chưa dành để tiêu (thu nhập − tổng hạn mức) vào ngay.
+- Hết kỳ, phần ngân sách không tiêu hết tự cộng dồn vào, không cần chốt kỳ.
+- Cho vay bị trừ khỏi Tổng (không cho vay quá số đang có); được trả lại bao nhiêu cộng lại bấy nhiêu.
+- **Thêm / rút tiền** để thêm số tiết kiệm có sẵn trước khi dùng app, hoặc lấy ra khi tiêu.
+
+Bấm **Mở sổ tiết kiệm**, nhập tên, số tiền muốn trích từ Tổng, lãi suất năm (ví dụ 0,3), cách nhập lãi và ngày mở. Sổ chỉ trích trong app, số dư tài khoản không đổi. Lãi được cộng vào gốc trong sổ: mỗi sổ hiện giá trị hôm nay và số tiền nhận được nếu giữ thêm 3 tháng, 6 tháng, 1–5 năm, hoặc số tháng bạn nhập. **Rút sổ** đưa gốc + lãi sau thuế ngày rút về Tổng; **Xóa** dùng khi nhập nhầm.
+
+## 6b. Tính lãi tiết kiệm (bản tính thử)
 
 Mở **Quỹ mục tiêu → Tính lãi tiết kiệm**. Nếu đã có quỹ, mở quỹ và chọn **Tính theo quỹ này** để lấy mục tiêu và hạn.
 

@@ -3,7 +3,7 @@
  * Vay & nợ (D27). Mỗi action: `requireOwnerForAction` trước tiên, Zod, một transaction ghi có
  * `moneyEpoch` (D23), idempotent theo `idempotencyKey`. Input phẳng, công cụ AI gọi lại được.
  */
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { ok, type Result, type Warning } from "@/contracts";
 import {
   archiveLoanInputSchema,
@@ -25,6 +25,7 @@ import {
   type UpdateLoanInput,
 } from "@/contracts/loans";
 import { getDb } from "@/db/client";
+import * as l from "@/db/loans-schema";
 import * as s from "@/db/schema";
 import type { LocalDate } from "@/domain/dates";
 import {
@@ -38,6 +39,7 @@ import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import { withWriteTransaction, type Executor } from "@/server/repo/executor";
 import * as loansRepo from "@/server/repo/loans";
+import { assertSavingsAvailable } from "@/server/repo/savings-pool";
 import { readSettings } from "@/server/repo/settings";
 
 async function finish(
@@ -72,8 +74,29 @@ export async function createLoan(input: CreateLoanInput): Promise<Result<LoanRes
   if (!parsed.ok) return parsed;
   try {
     const today = getToday();
-    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) =>
-      finish(tx, await loansRepo.createLoan(tx, parsed.data), today),
+    const out = await withMoneyWriteTransaction(
+      await getDb(),
+      parsed.data,
+      async (tx, currency) => {
+        // D33: tiền cho vay lấy từ Tổng tiết kiệm, không cho vượt số đang có (gửi lại thì bỏ qua).
+        if (parsed.data.direction === "lent" && parsed.data.recordDisbursement) {
+          const replay = await tx
+            .select({ id: l.loans.id })
+            .from(l.loans)
+            .where(eq(l.loans.idempotencyKey, parsed.data.idempotencyKey))
+            .get();
+          if (!replay)
+            await assertSavingsAvailable(
+              tx,
+              today,
+              parsed.data.amount,
+              currency,
+              "amount",
+              "cho vay",
+            );
+        }
+        return finish(tx, await loansRepo.createLoan(tx, parsed.data), today);
+      },
     );
     if (!out.replayed) revalidateFinancialPages();
     return ok(out.result, {

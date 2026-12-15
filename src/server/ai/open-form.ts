@@ -40,6 +40,7 @@ export const OPEN_FORMS = {
   rate_table: { route: "/tiet-kiem/lai-suat", label: "Bảng lãi suất" },
   scenario: { route: "/tiet-kiem/da-luu", label: "Kịch bản tiết kiệm" },
   reminder: { route: "/tiet-kiem/dao-han", label: "Nhắc đáo hạn" },
+  savings_book: { route: "/tiet-kiem/tong", label: "Tổng tiết kiệm và sổ gửi" },
   review: { route: "/", label: "Đánh giá tháng" },
   settings: { route: "/cai-dat", label: "Cài đặt" },
   backup: { route: "/cai-dat/sao-luu", label: "Sao lưu và khôi phục" },
