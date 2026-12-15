@@ -88,7 +88,7 @@ export function MobileNav() {
     <>
       <nav
         aria-label="Điều hướng chính"
-        className="shrink-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <ul className="mx-auto flex min-h-16 max-w-xl items-stretch gap-0.5 px-1">
           {BOTTOM_NAV_START.map((item) => (
