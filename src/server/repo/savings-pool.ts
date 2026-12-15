@@ -2,9 +2,16 @@
  * D33: Tổng tiết kiệm và sổ gửi. Đọc tính khi đọc (D19), ghi chỉ chạm hai bảng `savings_books`,
  * `savings_adjustments` (không giao dịch, không số dư tài khoản, không sổ cái ngân sách).
  */
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import type { SavingsAdjustmentVM, SavingsBookVM, SavingsPoolVM } from "@/contracts/savings-pool";
+import { and, desc, eq, isNull, like, sql } from "drizzle-orm";
+import {
+  EMERGENCY_REASON_PREFIX,
+  type EmergencyWithdrawalVM,
+  type SavingsAdjustmentVM,
+  type SavingsBookVM,
+  type SavingsPoolVM,
+} from "@/contracts/savings-pool";
 import * as sv from "@/db/savings-schema";
+import * as s from "@/db/schema";
 import { addDays, type LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { formatMoney, yen, type Currency, type Yen } from "@/domain/money";
