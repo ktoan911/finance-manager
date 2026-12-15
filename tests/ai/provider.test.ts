@@ -183,8 +183,20 @@ describe("D24b: client Cloudflare Workers AI", () => {
     );
     await chatWith(headerOnly, { onUsage: (u: unknown) => seen.push(u) })({ messages: [] });
     expect(seen).toEqual([
-      { promptTokens: 1_239, completionTokens: 300, cachedTokens: 0, neurons: 137.9 },
-      { promptTokens: null, completionTokens: null, cachedTokens: null, neurons: 2.7 },
+      {
+        promptTokens: 1_239,
+        completionTokens: 300,
+        cachedTokens: 0,
+        neurons: 137.9,
+        billing: "free",
+      },
+      {
+        promptTokens: null,
+        completionTokens: null,
+        cachedTokens: null,
+        neurons: 2.7,
+        billing: "free",
+      },
     ]);
   });
 
@@ -323,7 +335,10 @@ describe("D24d: hết lượt free mới trừ credit nạp trước (AI Gateway
 
   it("3036 → gửi lại đúng request qua gateway (credit); các câu sau trong ngày đi thẳng credit", async () => {
     const usages: unknown[] = [];
-    const fetchImpl = vi.fn().mockResolvedValueOnce(json(QUOTA, 429)).mockResolvedValue(json(OK));
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(json(QUOTA, 429))
+      .mockImplementation(async () => json(OK));
     const chat = chatWith(fetchImpl, { onUsage: (u: unknown) => usages.push(u) });
     const res = await chat({ messages: [{ role: "user", content: "hi" }] });
     expect(res.content).toBe("Xin chào");
@@ -377,7 +392,10 @@ describe("D24d: hết lượt free mới trừ credit nạp trước (AI Gateway
     const config = resolveAiProvider({ ...CF, CLOUDFLARE_AI_GATEWAY_ID: "so-tien" });
     expect(config).toMatchObject({ creditsGatewayId: "so-tien" });
     expect(resolveAiProvider(CF)).not.toHaveProperty("creditsGatewayId");
-    const fetchImpl = vi.fn().mockResolvedValueOnce(json(QUOTA, 429)).mockResolvedValue(json(OK));
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(json(QUOTA, 429))
+      .mockImplementation(async () => json(OK));
     await createProviderChat(config!, { fetchImpl: fetchImpl as unknown as typeof fetch })({
       messages: [],
     });
