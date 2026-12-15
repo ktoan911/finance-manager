@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 export const metadata: Metadata = { title: "Trợ lý AI" };
 
-/** D24: trợ lý AI (Cloudflare Workers AI, D24b): hỏi đáp, đọc hóa đơn, đề xuất thao tác chờ xác nhận. */
+/** D24: trợ lý AI (DeepInfra D24e, dự phòng Cloudflare Workers AI D24b): hỏi đáp, đọc hóa đơn, đề xuất thao tác chờ xác nhận. */
 export default async function AssistantPage() {
   await requireOwner();
   const enabled = isAiEnabled(getServerEnv());

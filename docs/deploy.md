@@ -57,6 +57,8 @@ turso db tokens create so-tien-prod --read-only --expiration 30d
 | `OWNER_EMAIL`                               | email Google của chủ sở hữu                        | cùng email                     | cùng email                                 |
 | `AUTH_DEV_LOGIN`                            | **không đặt** (hoặc `0`)                           | không đặt                      | `1` nếu cần                                |
 | `APP_FIXED_NOW`                             | **không đặt** (bị cấm ở production)                | không đặt                      | tuỳ ý                                      |
+| `DEEPINFRA_API_KEY`                         | API key DeepInfra (Secret, D24e): AI chính         | tuỳ chọn                       | tuỳ chọn                                   |
+| `DEEPINFRA_MODEL`                           | bỏ trống = `Qwen/Qwen4-35B-A3B`                    | bỏ trống                       | bỏ trống                                   |
 | `CLOUDFLARE_ACCOUNT_ID`                     | Account ID Cloudflare (D24b)                       | tuỳ chọn                       | tuỳ chọn                                   |
 | `CLOUDFLARE_AI_API_TOKEN`                   | API token Workers AI (Secret, D24b)                | tuỳ chọn                       | tuỳ chọn                                   |
 | `CLOUDFLARE_AI_MODEL`                       | bỏ trống = `@cf/qwen/qwen3.8-27b`                  | bỏ trống                       | bỏ trống                                   |

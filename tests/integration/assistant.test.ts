@@ -839,7 +839,7 @@ describe("D24b: nhà cung cấp AI", () => {
     });
   });
 
-  it("hết 10.000 neurons trong ngày (3036) → báo hết lượt, reset 9:00 giờ Tokyo", async () => {
+  it("hết 10.000 neurons (3036) → báo hết lượt, trả lại dần trong 24 giờ", async () => {
     state.script = [
       new AiProviderError("Workers AI trả lỗi 429 (3036)", 429, null, {
         provider: "cloudflare",
@@ -850,9 +850,9 @@ describe("D24b: nhà cung cấp AI", () => {
     const res = await ask("chào");
     expect(res).toMatchObject({
       ok: false,
-      error: { message: expect.stringContaining("hết lượt AI miễn phí hôm nay") },
+      error: { message: expect.stringContaining("hết lượt AI miễn phí") },
     });
-    expect(!res.ok && res.error.message).toContain("9:00 sáng giờ Tokyo");
+    expect(!res.ok && res.error.message).toContain("24 giờ");
     expect(!res.ok && res.error.message).toContain("Cloudflare Workers AI");
   });
 
