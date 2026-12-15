@@ -24,6 +24,11 @@ export const SERVER_KEYS = {
   challenges: "server:challenges",
   /** D39: Nhận lương theo kỳ (đã dồn, đã áp dụng, số để dành lần trước). */
   payday: "server:payday",
+  /**
+   * D41: `true` = bật "AI tự bù chi lố" ngay trong kỳ (D25b §4). Mặc định tắt: trong kỳ cứ để âm,
+   * tới Nhận lương mới chọn bù từ Tiết kiệm tự do hay trừ vào tháng mới.
+   */
+  autoRebalance: "server:auto-rebalance",
 } as const;
 export type ServerKey = (typeof SERVER_KEYS)[keyof typeof SERVER_KEYS];
 

@@ -59,10 +59,14 @@ Nếu kỳ sau có hạn mức gốc ¥30.000 và chưa chi gì, phần còn dù
 
 ### Chi lố hoặc tiêu hết: bù từ đâu
 
-Danh mục nào chi lố hoặc đã dùng hết hạn mức sẽ hiện trong dải vàng dưới dòng tổng của **Ngân sách** (ví dụ **Ăn ngoài lố ¥6.000 · Bù**). Bấm vào đó, hoặc chọn **Bù chi lố / thêm tiền** trong menu của danh mục, nhập số tiền rồi chọn một trong hai cách:
+Trong kỳ, danh mục chi lố **cứ để âm**: app không tự lấy tiền từ danh mục khác. Danh mục chi lố hoặc đã dùng hết hiện trong dải vàng dưới dòng tổng của **Ngân sách** để bạn biết.
 
-1. **Rút từ Tiết kiệm tự do**: bù ngay bằng tiền tiết kiệm, tháng sau không bị trừ. Phần đã chi lố vốn đã được trừ vào Tiết kiệm tự do lúc chi, nên bù phần lố chỉ làm danh mục hết âm; thêm tiền để tiêu tiếp thì Tiết kiệm tự do giảm đúng số đó.
-2. **Trừ vào tháng sau** (tháng này tiêu, tháng sau nhịn): hạn mức của chính danh mục đó tháng sau giảm đúng số tiền, tính trên số sau khi chia lương. Tiết kiệm tự do không bị đụng (phần lố được trả lại ngay). Hộp thoại hiện danh mục đó tháng sau còn bao nhiêu; ở bước chia tiền của **Nhận lương** tháng sau, dòng danh mục ghi "tháng trước đã ứng ¥X, còn dùng ¥Y".
+Tới ngày lương, bước 1 của **Nhận lương** liệt kê các danh mục chi lố của kỳ vừa hết, mỗi danh mục chọn một cách:
+
+1. **Từ Tiết kiệm tự do**: phần lố đã trừ vào Tiết kiệm tự do lúc chi, tháng mới giữ đủ hạn mức.
+2. **Trừ vào tháng này** (tháng trước tiêu, tháng này nhịn): khi **Áp dụng**, hạn mức tháng mới của danh mục đó giảm đúng phần lố (tính trên số vừa chia), Tiết kiệm tự do được trả lại phần đó. Bảng chia tiền ghi "trừ chi lố tháng trước ¥X". Áp dụng lại không trừ lần nữa.
+
+Muốn bù ngay giữa kỳ thì vẫn được: bấm danh mục trong dải vàng (hoặc **Bù chi lố / thêm tiền** trong menu của danh mục) và chọn **Rút từ Tiết kiệm tự do** hoặc **Trừ vào tháng sau** (tháng sau hạn mức danh mục đó giảm đúng số tiền; ở bước chia tiền tháng sau, dòng danh mục ghi "tháng trước đã ứng ¥X, còn dùng ¥Y").
 
 ### Nhận lương
 

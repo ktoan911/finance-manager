@@ -20,7 +20,7 @@ import { assessmentOf, loadAdvisorData, planOf, type AdvisorData } from "./advis
 import { applyPlanCore } from "./advisor-apply";
 import { recordCloseCarryover } from "./advisor-auto";
 import { markAutoApplied, writePeriodPlan } from "./advisor-store";
-import { closePeriod, computePeriodBudget } from "./budget";
+import { closePeriod, computePeriodBudget, createBudgetAdjustment } from "./budget";
 import type { Executor } from "./executor";
 import { insertGoalMovement, listGoals, loadGoalMovements, loadGoalSpendings } from "./goals";
 import { ensurePeriodContaining, findPeriodContainingDate, findPreviousPeriod } from "./periods";
@@ -35,6 +35,10 @@ interface PaydayRecord {
   sweptAt: number | null;
   appliedAt: number | null;
   savings: number | null;
+  /** D41: chi lố kỳ trước chọn "trừ vào tháng này". */
+  deductions?: { categoryId: string; name: string; amount: number }[];
+  /** D41: đã ghi điều chỉnh trừ (một lần mỗi kỳ). */
+  deductionsAppliedAt?: number | null;
 }
 type PaydayStore = Record<string, PaydayRecord>;
 
@@ -89,17 +93,26 @@ async function previousInfo(ex: Executor, today: LocalDate, targetStart: LocalDa
   const closed = prev.status === "closed";
   const canClose = !closed && today >= (prev.endExclusive as LocalDate);
   let leftovers: { categoryId: string; name: string; amount: Yen }[] = [];
+  const comp = await computePeriodBudget(ex, prev);
+  const core = await loadCore(ex, today);
+  const nameOf = (id: string) => core.categoryById.get(id)?.name ?? "Danh mục";
   if (!closed) {
-    const comp = await computePeriodBudget(ex, prev);
-    const core = await loadCore(ex, today);
     leftovers = comp.lines
       .filter((l) => l.categoryId !== null && l.remaining > 0)
       .map((l) => ({
         categoryId: l.categoryId!,
-        name: core.categoryById.get(l.categoryId!)?.name ?? "Danh mục",
+        name: nameOf(l.categoryId!),
         amount: yen(l.remaining),
       }));
   }
+  // D41: trong kỳ để âm; tới kỳ lương mới hỏi bù từ đâu.
+  const overspent = comp.lines
+    .filter((l) => l.categoryId !== null && l.remaining < 0)
+    .map((l) => ({
+      categoryId: l.categoryId!,
+      name: nameOf(l.categoryId!),
+      amount: yen(-l.remaining),
+    }));
   return {
     row: prev,
     vm: {
@@ -109,6 +122,7 @@ async function previousInfo(ex: Executor, today: LocalDate, targetStart: LocalDa
       canClose,
       leftovers,
       leftoverTotal: yen(leftovers.reduce((t, l) => t + l.amount, 0)),
+      overspent,
     },
   };
 }
@@ -142,6 +156,7 @@ export async function buildPaydayVM(
       goalsTotal: yen(goalsTotal),
       poolNow,
       poolAfter: yen(poolNow + goalsTotal),
+      deductions: (rec?.deductions ?? []).map((d) => ({ ...d, amount: yen(d.amount) })),
     },
     prefill: {
       income,
@@ -180,7 +195,11 @@ export async function buildPaydayVM(
 export async function sweepToSavings(
   ex: Executor,
   today: LocalDate,
-  input: { targetPeriodStart: LocalDate; includeGoals: boolean },
+  input: {
+    targetPeriodStart: LocalDate;
+    includeGoals: boolean;
+    overspent?: { categoryId: string; mode: "savings" | "next" }[];
+  },
 ): Promise<Omit<PaydaySweepResult, "poolBefore" | "poolAfter">> {
   const target = await paydayTarget(ex, today);
   if (target.start !== input.targetPeriodStart)
@@ -200,7 +219,17 @@ export async function sweepToSavings(
   }
 
   const store = await readStore(ex);
-  const n = (store[target.start]?.sweeps ?? 0) + 1;
+  const rec = store[target.start];
+  const n = (rec?.sweeps ?? 0) + 1;
+  // D41: chi lố kỳ trước chọn "trừ vào tháng này" — lưu lại, trừ khi Áp dụng (sau khi chia).
+  const wantNext = new Set(
+    (input.overspent ?? []).filter((o) => o.mode === "next").map((o) => o.categoryId),
+  );
+  const deductions = rec?.deductionsAppliedAt
+    ? (rec.deductions ?? [])
+    : (prev?.vm.overspent ?? [])
+        .filter((o) => wantNext.has(o.categoryId))
+        .map((o) => ({ categoryId: o.categoryId, name: o.name, amount: o.amount as number }));
   const goalsReleased: PaydaySweepResult["goalsReleased"] = [];
   if (input.includeGoals) {
     for (const g of await goalHoldings(ex)) {
@@ -216,9 +245,10 @@ export async function sweepToSavings(
       goalsReleased.push({ goalId: g.goalId, name: g.name, amount: g.held });
     }
   }
-  await patchRecord(ex, target.start, { sweeps: n, sweptAt: Date.now() });
+  await patchRecord(ex, target.start, { sweeps: n, sweptAt: Date.now(), deductions });
   return {
     closedPrevious,
+    deductions: deductions.map((d) => ({ ...d, amount: yen(d.amount) })),
     leftoverTotal: prev?.vm.leftoverTotal ?? yen(0),
     goalsReleased,
   };
@@ -284,11 +314,19 @@ export async function computePaydayPlan(
       if (l.categoryId && l.advanceOut > 0) advancedOut.set(l.categoryId, l.advanceOut);
     }
   }
-  return {
-    data,
-    plan,
-    vm: paydayPlanVM(target, plan, desiredSavings, stats, adj, advancedOut),
-  };
+  const deductions = new Map(
+    ((await readStore(ex))[target.start]?.deductions ?? []).map((d) => [d.categoryId, d.amount]),
+  );
+  const vm = paydayPlanVM(target, plan, desiredSavings, stats, adj, advancedOut, deductions);
+  const missing = [...deductions.keys()].filter(
+    (id) => !plan.categories.some((c) => c.categoryId === id),
+  );
+  if (missing.length > 0) {
+    vm.notes.push(
+      `Chi lố tháng trước của ${missing.length} danh mục không có hạn mức tháng này vẫn sẽ được trừ (danh mục sẽ âm).`,
+    );
+  }
+  return { data, plan, vm };
 }
 
 function paydayPlanVM(
@@ -298,6 +336,7 @@ function paydayPlanVM(
   stats: Map<string, { last: Yen; median: Yen }>,
   adj: Map<string, "tighten" | "loosen">,
   advancedOut: Map<string, number>,
+  deductions: Map<string, number>,
 ): PaydayPlanVM {
   const categories = plan.categories.map((c) => ({
     categoryId: c.categoryId,
@@ -310,6 +349,7 @@ function paydayPlanVM(
     adjustment: adj.get(c.categoryId) ?? null,
     reason: c.reason,
     advancedOut: yen(advancedOut.get(c.categoryId) ?? 0),
+    overspendDeduct: yen(deductions.get(c.categoryId) ?? 0),
   }));
   const goals = plan.goals
     .filter((g) => g.proposed > 0 || g.neededPerPeriod > 0)
@@ -328,7 +368,7 @@ function paydayPlanVM(
     uncategorizedSpecial: plan.uncategorizedSpecial,
     debtTotal: plan.debtTotal,
     feasible: plan.feasible,
-    notes: plan.notes,
+    notes: [...plan.notes],
   });
 }
 
@@ -391,6 +431,23 @@ export async function applyPaydayPlan(
     a.specialItems.map((x) => ({ name: x.name, maxAmount: x.amount, categoryId: x.categoryId })),
   );
   await markAutoApplied(ex, out.periodStart, Date.now());
+  // D41: trừ chi lố tháng trước vào hạn mức tháng này (một lần mỗi kỳ; áp dụng lại không trừ lặp).
+  const rec = (await readStore(ex))[out.periodStart];
+  let overspendDeducted = 0;
+  if (rec?.deductions?.length && !rec.deductionsAppliedAt) {
+    for (const d of rec.deductions) {
+      if (d.amount <= 0) continue;
+      await createBudgetAdjustment(ex, {
+        periodId: out.periodId,
+        categoryId: d.categoryId,
+        amount: -d.amount,
+        reason: "Trừ chi lố tháng trước (tháng này nhịn)",
+        idempotencyKey: `payday:${out.periodStart}:deduct:${d.categoryId}`,
+      });
+      overspendDeducted += d.amount;
+    }
+    await patchRecord(ex, out.periodStart, { deductionsAppliedAt: Date.now() });
+  }
   const final = finishPlanVM({
     ...vm,
     categories: vm.categories.map((c) =>
@@ -407,6 +464,7 @@ export async function applyPaydayPlan(
   });
   return {
     periodStart: out.periodStart,
+    overspendDeducted: yen(overspendDeducted),
     allocationsChanged: out.allocationsChanged,
     goalsHeld: yen(out.goalHolds.reduce((t, g) => t + g.amount, 0)),
     goalsPending: yen((out.goalPending ?? []).reduce((t, g) => t + g.amount, 0)),

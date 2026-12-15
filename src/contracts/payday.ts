@@ -46,7 +46,11 @@ export interface PaydayVM {
       canClose: boolean;
       leftovers: { categoryId: string; name: string; amount: Yen }[];
       leftoverTotal: Yen;
+      /** D41: danh mục kỳ trước còn âm (chi lố, để âm tới kỳ lương). `amount` > 0. */
+      overspent: { categoryId: string; name: string; amount: Yen }[];
     } | null;
+    /** D41: lựa chọn đã lưu ở lần dồn trước (trừ vào tháng này). */
+    deductions: { categoryId: string; name: string; amount: Yen }[];
     goals: { goalId: string; name: string; held: Yen }[];
     goalsTotal: Yen;
     poolNow: Yen;
@@ -79,11 +83,21 @@ export const paydaySweepInputSchema = z.object({
   targetPeriodStart: localDateSchema,
   /** Nhả cả tiền đang giữ trong quỹ mục tiêu (mặc định có). */
   includeGoals: z.boolean().default(true),
+  /**
+   * D41: danh mục kỳ trước chi lố — `savings` = coi như rút Tiết kiệm tự do bù (không ghi gì vì
+   * phần lố đã trừ lúc chi), `next` = trừ vào hạn mức danh mục đó ở tháng này (sau khi chia).
+   */
+  overspent: z
+    .array(z.object({ categoryId: idSchema, mode: z.enum(["savings", "next"]) }))
+    .max(100)
+    .default([]),
 });
 export type PaydaySweepInput = z.input<typeof paydaySweepInputSchema>;
 
 export interface PaydaySweepResult {
   closedPrevious: boolean;
+  /** D41: phần chi lố sẽ trừ vào tháng này (ghi khi Áp dụng). */
+  deductions: { categoryId: string; name: string; amount: Yen }[];
   leftoverTotal: Yen;
   goalsReleased: { goalId: string; name: string; amount: Yen }[];
   poolBefore: Yen;
@@ -124,6 +138,8 @@ export interface PaydayPlanLineVM {
   reason: string | null;
   /** D40: tháng trước đã "ứng" của danh mục này ở kỳ đích (tháng này nhịn): trừ vào hạn mức. */
   advancedOut: Yen;
+  /** D41: chi lố tháng trước chọn "trừ vào tháng này" (trừ khi Áp dụng). */
+  overspendDeduct: Yen;
 }
 
 export interface PaydayPlanVM {
@@ -166,6 +182,8 @@ export type ApplyPaydayInput = z.input<typeof applyPaydayInputSchema>;
 
 export interface ApplyPaydayResult {
   periodStart: LocalDate;
+  /** D41: tổng chi lố tháng trước đã trừ vào hạn mức tháng này. */
+  overspendDeducted: Yen;
   allocationsChanged: number;
   goalsHeld: Yen;
   /** Quỹ chưa nạp đủ vì "Chưa phân bổ" chưa có tiền; nạp dần khi có. */
