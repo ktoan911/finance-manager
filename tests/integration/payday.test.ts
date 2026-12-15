@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { Db } from "@/db/create-client";
 import * as a from "@/db/advisor-schema";
 import * as s from "@/db/schema";
-import { asLocalDate } from "@/domain/dates";
+import { asLocalDate, type LocalDate } from "@/domain/dates";
 import { buildFixture, FX } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { createTestDb, type TestDb } from "../support/test-db";
@@ -66,7 +66,7 @@ beforeEach(async () => {
 });
 afterEach(() => t?.cleanup());
 
-async function periodId(start: string) {
+async function periodId(start: LocalDate) {
   const row = await t.db
     .select()
     .from(s.budgetPeriods)
