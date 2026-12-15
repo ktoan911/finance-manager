@@ -72,6 +72,8 @@ export class AiProviderError extends Error {
       code?: number | null;
       /** Hết hạn mức miễn phí trong ngày (Cloudflare 3036): không chờ, báo người dùng. */
       dailyQuota?: boolean;
+      /** D24d: đã thử trả bằng credit nạp trước (AI Gateway) mà vẫn không được. */
+      creditsTried?: boolean;
     } = {},
   ) {
     super(message);
@@ -82,6 +84,9 @@ export class AiProviderError extends Error {
   }
   get dailyQuota(): boolean {
     return this.details.dailyQuota === true;
+  }
+  get creditsTried(): boolean {
+    return this.details.creditsTried === true;
   }
 }
 export function parseToolCalls(raw: unknown): ChatToolCall[] {

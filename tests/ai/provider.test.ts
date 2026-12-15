@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  CF_GATEWAY_HEADER,
   CLOUDFLARE_SESSION_AFFINITY,
   cloudflareChatUrl,
   createCloudflareChat,
   estimateNeurons,
+  nextUtcMidnight,
+  resetFreeQuotaMemoForTests,
 } from "@/server/ai/cloudflare";
 import { AiProviderError, stripThinking } from "@/server/ai/chat";
 import {
@@ -275,6 +278,118 @@ describe("D24b: thông báo lỗi trung lập theo nhà cung cấp", () => {
     expect(providerErrorMessage(new AiProviderError("x", 413), tooLarge)).toBe(tooLarge);
     expect(providerFallbackReason(new Error("x"))).toBe(
       "Trợ lý AI đang lỗi; đây là nhận xét theo luật.",
+    );
+  });
+});
+
+describe("D24d: hết lượt free mới trừ credit nạp trước (AI Gateway Unified billing)", () => {
+  const QUOTA = {
+    success: false,
+    errors: [
+      { code: 3036, message: "You have used up your daily free allocation of 10,000 neurons." },
+    ],
+  };
+  const headersOf = (fetchImpl: ReturnType<typeof vi.fn>, call: number) => {
+    const [, init] = fetchImpl.mock.calls[call] as unknown as [string, RequestInit];
+    return new Headers(init.headers);
+  };
+  let clock = Date.UTC(2026, 11, 15, 1, 0, 0);
+  const chatWith = (fetchImpl: ReturnType<typeof vi.fn>, extra: Record<string, unknown> = {}) =>
+    createCloudflareChat({
+      accountId: "acc123",
+      apiToken: "cf-secret",
+      model: "@cf/qwen/qwen3.8-27b",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      sleep: async () => {},
+      now: () => clock,
+      onUsage: () => {},
+      creditsGatewayId: "so-tien",
+      ...extra,
+    });
+
+  beforeEach(() => {
+    resetFreeQuotaMemoForTests();
+    clock = Date.UTC(2026, 11, 15, 1, 0, 0);
+  });
+
+  it("còn lượt free: không gửi header gateway, ghi billing free", async () => {
+    const usages: unknown[] = [];
+    const fetchImpl = vi.fn(async () => json(OK));
+    await chatWith(fetchImpl, { onUsage: (u: unknown) => usages.push(u) })({ messages: [] });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(headersOf(fetchImpl, 0).get(CF_GATEWAY_HEADER)).toBeNull();
+    expect(usages[0]).toMatchObject({ billing: "free" });
+  });
+
+  it("3036 → gửi lại đúng request qua gateway (credit); các câu sau trong ngày đi thẳng credit", async () => {
+    const usages: unknown[] = [];
+    const fetchImpl = vi.fn().mockResolvedValueOnce(json(QUOTA, 429)).mockResolvedValue(json(OK));
+    const chat = chatWith(fetchImpl, { onUsage: (u: unknown) => usages.push(u) });
+    const res = await chat({ messages: [{ role: "user", content: "hi" }] });
+    expect(res.content).toBe("Xin chào");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(headersOf(fetchImpl, 0).get(CF_GATEWAY_HEADER)).toBeNull();
+    expect(headersOf(fetchImpl, 1).get(CF_GATEWAY_HEADER)).toBe("so-tien");
+    expect(bodyOf(fetchImpl, 1)).toEqual(bodyOf(fetchImpl, 0));
+    expect(usages).toEqual([expect.objectContaining({ billing: "credits" })]);
+
+    // Câu hỏi sau, cùng ngày UTC: không tốn request bị từ chối nữa.
+    await chatWith(fetchImpl)({ messages: [] });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(headersOf(fetchImpl, 2).get(CF_GATEWAY_HEADER)).toBe("so-tien");
+
+    // Sang ngày UTC mới (9:00 Tokyo): quay lại dùng lượt free trước.
+    clock = nextUtcMidnight(clock) + 1;
+    await chatWith(fetchImpl)({ messages: [] });
+    expect(headersOf(fetchImpl, 3).get(CF_GATEWAY_HEADER)).toBeNull();
+  });
+
+  it("không cấu hình gateway: hết free thì báo hết lượt như cũ, không thử credit", async () => {
+    const fetchImpl = vi.fn(async () => json(QUOTA, 429));
+    const error = await chatWith(fetchImpl, { creditsGatewayId: undefined })({
+      messages: [],
+    }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ dailyQuota: true, creditsTried: false });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("credit cũng không trả được (gateway chưa Unified billing / hết số dư) → báo rõ, không lặp", async () => {
+    for (const second of [
+      json(QUOTA, 429),
+      json({ error: { message: "Insufficient credit balance" } }, 402),
+    ]) {
+      resetFreeQuotaMemoForTests();
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(json(QUOTA, 429))
+        .mockResolvedValueOnce(second);
+      const error = await chatWith(fetchImpl)({ messages: [] }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(AiProviderError);
+      expect(error).toMatchObject({ dailyQuota: true, creditsTried: true });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      const text = providerErrorMessage(error as AiProviderError, "x");
+      expect(text).toContain("credit nạp trước");
+      expect(text).toContain("Unified billing");
+    }
+  });
+
+  it("env: CLOUDFLARE_AI_GATEWAY_ID truyền xuống client", async () => {
+    const config = resolveAiProvider({ ...CF, CLOUDFLARE_AI_GATEWAY_ID: "so-tien" });
+    expect(config).toMatchObject({ creditsGatewayId: "so-tien" });
+    expect(resolveAiProvider(CF)).not.toHaveProperty("creditsGatewayId");
+    const fetchImpl = vi.fn().mockResolvedValueOnce(json(QUOTA, 429)).mockResolvedValue(json(OK));
+    await createProviderChat(config!, { fetchImpl: fetchImpl as unknown as typeof fetch })({
+      messages: [],
+    });
+    expect(headersOf(fetchImpl, 1).get(CF_GATEWAY_HEADER)).toBe("so-tien");
+  });
+
+  it("nextUtcMidnight: 00:00 UTC hôm sau (= 9:00 Tokyo)", () => {
+    expect(new Date(nextUtcMidnight(Date.UTC(2026, 11, 15, 23, 59))).toISOString()).toBe(
+      "2026-12-16T00:00:00.000Z",
+    );
+    expect(new Date(nextUtcMidnight(Date.UTC(2026, 11, 31, 0, 0))).toISOString()).toBe(
+      "2027-01-01T00:00:00.000Z",
     );
   });
 });

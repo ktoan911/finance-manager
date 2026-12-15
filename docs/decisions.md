@@ -161,6 +161,14 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
 - Điều phối đã kiểm bằng request thật (2026-12-14): endpoint /v1 theo đúng khuôn OpenAI; `chat_template_kwargs.enable_thinking=false` có tác dụng; `tool_calls` chuẩn, có thể kèm câu dẫn trong `content`; ảnh data URL chạy được (hóa đơn 960×1280 ≈ 1.239 prompt tokens); `response_format: json_object` được chấp nhận; lỗi theo khuôn Cloudflare `{ errors: [{ message, code }], success: false }`, hết lượt ngày là HTTP 429 mã 3036; `usage.neurons` (số thực) và header `cf-ai-neurons` cho số neurons thật, app ghi log mỗi request và test sống in ra; `cached_tokens` có trường nhưng các lần thử đều 0. Độ trễ 9–15 giây mỗi request nên timeout mỗi request 60 giây, `maxDuration` giữ 120.
 - Còn chưa rõ: header giới hạn/`retry-after` khi 429 mã 3040; prefix cache có thật sự trúng khi phần đầu prompt đủ dài không (cần theo dõi `cached_tokens`); giá neurons của token đã cache.
 
+## D24d. Hết lượt free thì trừ credit nạp trước (AI Gateway Unified billing)
+
+- Mục tiêu: nạp sẵn một khoản credit làm dự phòng; còn lượt free trong ngày (10.000 neurons) thì không đụng tới, chỉ khi hết mới trừ. Không dùng thì credit nằm yên.
+- Cách làm: Cloudflare AI Gateway có Unified billing (credit nạp trước, phí nạp 5 %). Gateway đặt "Workers AI billing = Unified billing"; request Workers AI REST gửi kèm header `cf-aig-gateway-id: <gateway>` thì tính vào credit (developers.cloudflare.com/ai-gateway/features/unified-billing/, đọc 2026-12-15). Tài liệu không nói gateway này có ăn lượt free trước hay không, nên app tự quyết: request đầu luôn KHÔNG gửi header (dùng free); gặp HTTP 429 mã 3036 mới gửi lại đúng request đó kèm header.
+- Bật bằng biến tùy chọn `CLOUDFLARE_AI_GATEWAY_ID` (chỉ server). Bỏ trống thì hành vi như D24b: hết free là báo hết lượt.
+- Instance server nhớ "hôm nay đã hết free" tới 00:00 UTC kế tiếp để các câu sau đi thẳng credit (khỏi tốn một request bị từ chối); khởi động lại thì chỉ tốn thêm một lần thử. Sang ngày UTC mới thì quay lại dùng free trước.
+- Credit cũng không trả được (gateway chưa đặt Unified billing, hết số dư: 402 hoặc thông báo có credit/balance/billing, hay vẫn 3036) → không lặp, báo "Đã hết lượt AI miễn phí hôm nay và chưa trừ được credit nạp trước… kiểm tra số dư credit và gateway đặt Unified billing". Log usage có thêm `billing: "free" | "credits"`.
+
 ## D24c. Trợ lý: hiển thị, sửa thẻ, parity với người dùng (UX audit 2026-12-14)
 
 - Câu trả lời hiển thị một tập Markdown an toàn (`src/components/assistant/markdown.tsx`): đoạn, tiêu đề (dòng đậm), danh sách, bảng đơn giản, đậm, nghiêng, mã, liên kết chỉ khi trỏ vào trang trong app. Chỉ dựng phần tử React, không HTML thô, hợp CSP nonce (UX #9).
