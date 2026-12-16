@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db/create-client";
-import * as sv from "@/db/savings-schema";
+import * as schema from "@/db/schema";
 import type { LocalDate } from "@/domain/dates";
 import { buildFixture, FX } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
@@ -131,10 +131,17 @@ beforeEach(async () => {
   state.budget = 6_000;
   state.created = [];
   await insertFixture(t.db, buildFixture(TODAY));
-  // D33: cho vay chỉ được tối đa Tổng tiết kiệm; cấp sẵn một khoản để các ca cho vay không bị chặn.
-  await t.db
-    .insert(sv.savingsAdjustments)
-    .values({ date: TODAY as LocalDate, amount: 10_000_000, note: "Vốn test" });
+  // D33/D44: cho vay chỉ được tối đa Tiết kiệm tự do (theo số dư tài khoản); thêm một tài khoản
+  // vốn riêng (không tính vào dòng tiền) để các ca cho vay không bị chặn.
+  await t.db.insert(schema.accounts).values({
+    id: "acc_test_capital",
+    name: "Vốn test",
+    type: "bank",
+    openingBalance: 10_000_000,
+    openingDate: "2026-01-01" as LocalDate,
+    includeInCashflow: false,
+    sortOrder: 99,
+  });
 });
 afterEach(() => t?.cleanup());
 

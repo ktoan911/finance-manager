@@ -287,7 +287,9 @@ async function runSavingPlan(args: Record<string, unknown>, ctx: AssistantContex
   const free = Math.max(0, pool.available);
   const startArg = intArg(args.start, "start");
   const start = startArg ?? free;
-  const surplus = pool.breakdown.currentPeriod?.contribution ?? null;
+  // Phần lương kỳ này chưa dành cho hạn mức nào (đã thành Tiết kiệm tự do).
+  const cur = pool.breakdown.currentPeriod;
+  const surplus = cur && cur.income > 0 ? Math.max(0, cur.income - cur.limits) : null;
   const monthlyArg = intArg(args.monthly, "monthly");
   const base: SavingsPlanBase = {
     today: pool.today,

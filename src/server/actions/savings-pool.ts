@@ -41,20 +41,16 @@ export async function openSavingsBook(
   if (!parsed.ok) return parsed;
   try {
     const today = getToday();
-    const out = await withMoneyWriteTransaction(
-      await getDb(),
-      parsed.data,
-      async (tx, currency) => {
-        const { row, replayed } = await pool.openSavingsBook(tx, parsed.data, today, currency);
-        return {
-          replayed,
-          result: {
-            book: pool.savingsBookVM(row, today),
-            available: await pool.savingsAvailable(tx, today),
-          },
-        };
-      },
-    );
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
+      const { row, replayed } = await pool.openSavingsBook(tx, parsed.data);
+      return {
+        replayed,
+        result: {
+          book: pool.savingsBookVM(row, today),
+          available: await pool.savingsAvailable(tx, today),
+        },
+      };
+    });
     if (!out.replayed) revalidateFinancialPages();
     return ok(out.result, { replayed: out.replayed });
   } catch (error) {

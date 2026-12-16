@@ -63,7 +63,7 @@ Trong kỳ, danh mục chi lố **cứ để âm**: app không tự lấy tiền
 
 Tới ngày lương, bước 1 của **Nhận lương** liệt kê các danh mục chi lố của kỳ vừa hết, mỗi danh mục chọn một cách:
 
-1. **Từ Tiết kiệm tự do**: phần lố đã trừ vào Tiết kiệm tự do lúc chi, tháng mới giữ đủ hạn mức.
+1. **Từ Tiết kiệm tự do**: kỳ cũ hết thì phần lố trừ vào Tiết kiệm tự do, tháng mới giữ đủ hạn mức.
 2. **Trừ vào tháng này** (tháng trước tiêu, tháng này nhịn): khi **Áp dụng**, hạn mức tháng mới của danh mục đó giảm đúng phần lố (tính trên số vừa chia), Tiết kiệm tự do được trả lại phần đó. Bảng chia tiền ghi "trừ chi lố tháng trước ¥X". Áp dụng lại không trừ lần nữa.
 
 Muốn bù ngay giữa kỳ thì vẫn được: bấm danh mục trong dải vàng (hoặc **Bù chi lố / thêm tiền** trong menu của danh mục) và chọn **Rút từ Tiết kiệm tự do** hoặc **Trừ vào tháng sau** (tháng sau hạn mức danh mục đó giảm đúng số tiền; ở bước chia tiền tháng sau, dòng danh mục ghi "tháng trước đã ứng ¥X, còn dùng ¥Y").
@@ -76,7 +76,9 @@ Ngày lương về, bấm **Nhận lương** (thẻ nổi bật ở **Trang ch�
 2. **Vài câu hỏi**: lương thực nhận (điền sẵn theo giao dịch lương), tháng này có khoản lớn nào (tên, số tiền, gắn danh mục hoặc để riêng), muốn để dành bao nhiêu (số tiền hoặc % lương, gồm cả nạp quỹ) và danh mục muốn **siết** (−15 %) hay **nới** (+15 %) so với mức chi thường.
 3. **Chia tiền**: bộ tính của app đề xuất hạn mức từng danh mục và số nạp từng quỹ; AI giải thích vì sao và đưa vài lời khuyên. Sửa số trong bảng nếu muốn (các ô tổng cập nhật ngay), rồi bấm **Áp dụng**. Phần lương chưa chia hết nằm lại **Tiết kiệm tự do**. Sau đó app không tự đổi hạn mức của kỳ này nữa.
 
-**Sửa hạn mức cơ bản** hoặc **Điều chỉnh hạn mức** của kỳ hiện tại cũng đổi Tiết kiệm tự do: tăng hạn mức thì lấy từ Tiết kiệm tự do, giảm thì trả về (hộp thoại hiện Tiết kiệm tự do trước → sau). Danh mục đã chi quá mức mới thì phần đã chi vẫn được tính.
+Nhớ ghi khoản thu lương vào tài khoản nhận lương: Tiết kiệm tự do tính theo số dư tài khoản, lương chưa ghi thì chưa được tính.
+
+**Sửa hạn mức cơ bản** hoặc **Điều chỉnh hạn mức** của kỳ hiện tại cũng đổi Tiết kiệm tự do: tăng hạn mức thì lấy từ Tiết kiệm tự do, giảm thì trả về (hộp thoại hiện Tiết kiệm tự do trước → sau).
 
 ### Chuyển giữa các hũ
 
@@ -130,18 +132,20 @@ Cách chia chính là phân bổ đề xuất của trợ lý ở Trang chủ. N
 
 Chọn **Xem trước thay đổi** trước khi **Áp dụng**. Bạn có thể dùng nhiều mẫu trên cùng một ngân sách. Nếu hai mẫu đề xuất mức khác cho cùng danh mục hoặc quỹ, hãy chọn số muốn dùng ở bản xem trước.
 
-## 6. Tổng tiết kiệm và sổ gửi
+## 6. Tiết kiệm tự do và sổ gửi
 
-Mở **Tiết kiệm → Tổng & sổ gửi**. **Tổng tiết kiệm đang có** tự tính, không cần bấm gì:
+Mở **Tiết kiệm → Tổng & sổ gửi**. **Tiết kiệm tự do** tự tính, không cần bấm gì, và luôn khớp với tiền thật:
 
-- Đặt ngân sách kỳ này xong, phần thu nhập chưa dành để tiêu (thu nhập − tổng hạn mức) vào ngay.
-- Hết kỳ, phần ngân sách không tiêu hết tự cộng dồn vào, không cần chốt kỳ.
-- Cho vay bị trừ khỏi Tổng (không cho vay quá số đang có); được trả lại bao nhiêu cộng lại bấy nhiêu.
-- Tiền đang giữ trong **Quỹ mục tiêu** đã dành riêng nên không tính là tự do: nạp quỹ làm Tiết kiệm tự do giảm, rút quỹ thì cộng lại.
-- **+ Bổ sung tiết kiệm** cộng thẳng vào Tiết kiệm tự do, ví dụ số tiết kiệm có sẵn trước khi dùng app hay tiền thưởng.
+**Tổng số dư tài khoản = Tiết kiệm tự do + ngân sách kỳ này còn lại + tiền đang giữ trong quỹ mục tiêu**
+
+- **Tổng số dư tài khoản** là số **Tổng số dư** ở trang **Tài khoản** (tiền mặt, ngân hàng, ví, trừ dư nợ thẻ; không gồm vay/nợ).
+- **Ngân sách kỳ này còn lại** = hạn mức − đã chi của các danh mục. Danh mục chi lố thì còn lại âm và cứ để âm tới ngày lương, nên chi tiêu trong kỳ không làm đổi Tiết kiệm tự do. Phần ứng từ tháng sau không tính (tháng sau đã giảm hạn mức đúng số đó). Hết kỳ, phần ngân sách chưa tiêu tự về Tiết kiệm tự do.
+- Ghi khoản thu (lương, thưởng) vào tài khoản thì Tiết kiệm tự do tăng; tăng hạn mức hoặc nạp quỹ thì giảm; cho vay (tiền rời tài khoản) thì giảm, được trả thì tăng lại.
+- **+ Bổ sung tiết kiệm** chọn tài khoản nhận tiền và ghi một giao dịch điều chỉnh số dư vào tài khoản đó, nên số dư và Tiết kiệm tự do cùng tăng. Lương, thưởng đã ghi là khoản thu thì không cần bổ sung nữa.
 - **Rút khẩn cấp** lấy tiền ra khi thật sự cần, bắt buộc ghi lý do. Số tiền được cộng vào hạn mức một danh mục chi kỳ này (mặc định **Khẩn cấp**); ghi khoản chi vào danh mục đó, tiêu không hết thì cuối kỳ tự về lại tiết kiệm. Các lần rút hiện ở **Rút khẩn cấp gần đây** kèm lý do.
+- Tiết kiệm tự do âm nghĩa là ngân sách kỳ này và quỹ đang nhiều hơn tiền trong tài khoản: ghi khoản thu lương nếu lương đã về, hoặc giảm bớt hạn mức.
 
-Bấm **Mở sổ tiết kiệm**, nhập tên, số tiền muốn trích từ Tổng, lãi suất năm (ví dụ 0,3), cách nhập lãi và ngày mở. Sổ chỉ trích trong app, số dư tài khoản không đổi. Lãi được cộng vào gốc trong sổ: mỗi sổ hiện giá trị hôm nay và số tiền nhận được nếu giữ thêm 3 tháng, 6 tháng, 1–5 năm, hoặc số tháng bạn nhập. **Rút sổ** đưa gốc + lãi sau thuế ngày rút về Tổng; **Xóa** dùng khi nhập nhầm.
+**Sổ gửi ngân hàng là khoản riêng**, không tính vào Tiết kiệm tự do và không đổi số dư tài khoản. Bấm **Mở sổ tiết kiệm**, nhập tên, số tiền gửi, lãi suất năm (ví dụ 0,3), cách nhập lãi và ngày mở. Lãi được cộng vào gốc trong sổ: mỗi sổ hiện giá trị hôm nay và số tiền nhận được nếu giữ thêm 3 tháng, 6 tháng, 1–5 năm, hoặc số tháng bạn nhập. **Rút sổ** ghi nhận gốc + lãi sau thuế ngày rút; **Xóa** dùng khi nhập nhầm. Ô **Tự do + quỹ mục tiêu + sổ gửi** cho biết tổng tài sản tiết kiệm.
 
 Hỏi trợ lý để lập kế hoạch gửi, ví dụ "Muốn có ¥1.000.000 sau 24 tháng, lãi 0,3 % thì mỗi tháng gửi bao nhiêu, mở mấy sổ?" hoặc "Mỗi tháng gửi ¥30.000 thì lãi tối thiểu bao nhiêu để sau 2 năm có ¥800.000?". Trợ lý tính bằng đúng bộ tính của sổ gửi (lãi nhập gốc, thuế) và so với Tiết kiệm tự do và phần dư kỳ này.
 
@@ -218,7 +222,7 @@ Nhóm **Công cụ** trên thanh bên (trên điện thoại nằm trong **Thêm
 
 **Tại sao ứng kỳ sau không làm tài khoản có thêm tiền?** **Ngân sách → Ứng kỳ sau** đổi hạn mức được dùng giữa hai kỳ. Để xem tiền đã thật sự vào hay ra, mở **Giao dịch** hoặc **Dòng tiền**.
 
-**Tôi không thấy nút Nhập CSV hoặc sổ tiết kiệm.** **Nhập CSV** nằm trong **Giao dịch**. Sổ tiết kiệm và Tổng tiết kiệm nằm trong **Tiết kiệm**. Trên điện thoại, các mục này ở **Thêm**.
+**Tôi không thấy nút Nhập CSV hoặc sổ tiết kiệm.** **Nhập CSV** nằm trong **Giao dịch**. Sổ tiết kiệm và Tiết kiệm tự do nằm trong **Tiết kiệm**. Trên điện thoại, các mục này ở **Thêm**.
 
 **Tôi xóa nhầm giao dịch.** Bấm **Hoàn tác** trên thông báo ngay sau khi xóa. Nếu thông báo đã tắt, ghi lại giao dịch đó. Với giao dịch đã khớp kế hoạch, Sổ Tiền không có nút Hoàn tác vì kế hoạch đã trở lại trạng thái dự kiến; hãy ghi lại giao dịch rồi khớp lại.
 
