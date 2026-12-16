@@ -464,6 +464,12 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
                     ? "Điền sẵn theo lương dự kiến; sửa nếu số về tài khoản khác."
                     : "Nhập số tiền thực về tài khoản.")}
             </p>
+            {vm.prefill.incomeSource !== "actual" ? (
+              <p className="rounded-lg bg-warning-surface px-3 py-2 text-xs">
+                Lương kỳ này chưa ghi vào tài khoản nào. Tiết kiệm tự do tính theo số dư tài khoản,
+                nên hãy ghi khoản thu lương (Giao dịch → Thêm) để số dư và Tiết kiệm tự do khớp.
+              </p>
+            ) : null}
           </div>
 
           <fieldset className="flex flex-col gap-2">

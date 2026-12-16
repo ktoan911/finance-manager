@@ -1,7 +1,8 @@
 /**
- * D33: Tổng tiết kiệm và sổ gửi trên DB thật đã migrate + fixture. Kiểm: cổng chủ sở hữu, điều
- * chỉnh tay, mở sổ trừ Tổng (không quá số có, idempotent), rút sổ/xóa sổ trả về Tổng, cho vay bị
- * chặn khi vượt Tổng và được trả thì cộng lại, không đụng giao dịch/số dư, sao lưu.
+ * D33/D44: Tiết kiệm tự do và sổ gửi trên DB thật đã migrate + fixture. Kiểm: cổng chủ sở hữu,
+ * tổng số dư tài khoản = tự do + ngân sách kỳ này còn lại + quỹ mục tiêu, bổ sung qua tài khoản,
+ * sổ gửi là khoản riêng (không đổi tự do, không ghi giao dịch), cho vay bị chặn khi vượt tự do và
+ * được trả thì cộng lại, rút khẩn cấp, sao lưu.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db/create-client";
@@ -66,7 +67,7 @@ afterEach(() => t?.cleanup());
 
 const available = async () => (await getSavingsPool()).available;
 
-/** Đưa Tổng tiết kiệm về đúng `target` bằng một lần điều chỉnh tay (fixture có sẵn thu/chi). */
+/** Đưa Tiết kiệm tự do về đúng `target` bằng một lần bổ sung/lấy ra qua tài khoản ngân hàng. */
 async function setPool(target: number) {
   const now = await available();
   if (now === target) return;
@@ -74,6 +75,7 @@ async function setPool(target: number) {
     moneyEpoch: 0,
     idempotencyKey: key(),
     amount: target - now,
+    accountId: FX.accounts.bank,
     date: TODAY,
     note: "Đặt số test",
   });
@@ -102,27 +104,64 @@ describe("cổng chủ sở hữu", () => {
   });
 });
 
-describe("Tổng tiết kiệm", () => {
-  it("có cách tính từ kỳ ngân sách và cộng dồn điều chỉnh tay", async () => {
+describe("D44: Tiết kiệm tự do theo số dư tài khoản", () => {
+  it("tổng số dư tài khoản = tự do + ngân sách kỳ này còn lại + quỹ mục tiêu", async () => {
     const vm = await getSavingsPool();
     expect(vm.today).toBe(TODAY);
-    expect(vm.available).toBe(
-      vm.breakdown.fromPastPeriods +
-        (vm.breakdown.currentPeriod?.contribution ?? 0) +
-        vm.breakdown.adjustments -
-        vm.breakdown.openBooksPrincipal +
-        vm.breakdown.closedBooksGain -
-        vm.breakdown.lentOut -
-        vm.breakdown.goalsHeld,
-    );
+    const accounts = await getAccounts();
+    expect(vm.breakdown.accountsTotal).toBe(accounts.totals.net);
+    expect(
+      vm.available + (vm.breakdown.currentPeriod?.remaining ?? 0) + vm.breakdown.goalsHeld,
+    ).toBe(accounts.totals.net);
+  });
+
+  it("bổ sung ghi điều chỉnh số dư vào tài khoản, tự do tăng đúng số đó", async () => {
     await setPool(500_000);
-    const more = await adjustSavings({
+    const bankBefore = (await getAccounts()).accounts.find((a) => a.id === FX.accounts.bank)!;
+    const k = key();
+    const input = {
+      moneyEpoch: 0,
+      idempotencyKey: k,
+      amount: "¥20.000",
+      accountId: FX.accounts.bank,
+      date: TODAY,
+      note: "thưởng",
+    };
+    expect(await adjustSavings(input)).toMatchObject({ ok: true, data: { available: 520_000 } });
+    expect(await adjustSavings(input)).toMatchObject({ ok: true, replayed: true });
+    const bankAfter = (await getAccounts()).accounts.find((a) => a.id === FX.accounts.bank)!;
+    expect(bankAfter.balance).toBe(bankBefore.balance + 20_000);
+    const tx = await t.db.select().from(s.transactions);
+    expect(tx.filter((r) => r.idempotencyKey === k)).toMatchObject([
+      { type: "adjustment", amount: 20_000, note: "Bổ sung Tiết kiệm tự do: thưởng" },
+    ]);
+    expect(await available()).toBe(520_000);
+  });
+
+  it("ghi khoản thu thì tự do tăng; chi trong hạn mức thì không đổi", async () => {
+    await setPool(100_000);
+    const income = await createTransaction({
       moneyEpoch: 0,
       idempotencyKey: key(),
-      amount: "¥20.000",
+      type: "income",
       date: TODAY,
+      amount: 30_000,
+      accountId: FX.accounts.bank,
+      splits: [{ categoryId: FX.categories.income, amount: 30_000 }],
     });
-    expect(more).toMatchObject({ ok: true, data: { available: 520_000 } });
+    expect(income.ok).toBe(true);
+    expect(await available()).toBe(130_000);
+    const spent = await createTransaction({
+      moneyEpoch: 0,
+      idempotencyKey: key(),
+      type: "expense",
+      date: TODAY,
+      amount: 1_000,
+      accountId: FX.accounts.bank,
+      splits: [{ categoryId: FX.categories.groceries, amount: 1_000 }],
+    });
+    expect(spent.ok).toBe(true);
+    expect(await available()).toBe(130_000);
   });
 
   it("lấy ra quá số đang có bị chặn", async () => {
@@ -131,6 +170,7 @@ describe("Tổng tiết kiệm", () => {
       moneyEpoch: 0,
       idempotencyKey: key(),
       amount: -20_000,
+      accountId: FX.accounts.bank,
       date: TODAY,
     });
     expect(res).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
@@ -138,14 +178,13 @@ describe("Tổng tiết kiệm", () => {
   });
 });
 
-describe("sổ gửi", () => {
-  it("mở sổ trích từ Tổng, không đổi số dư tài khoản, gửi lại không trừ hai lần", async () => {
+describe("sổ gửi là khoản riêng", () => {
+  it("mở sổ không đổi tự do, không đổi số dư tài khoản, gửi lại không tạo hai sổ", async () => {
     await setPool(300_000);
     const balancesBefore = (await getAccounts()).accounts.map((a) => a.balance);
-    const k = key();
     const input = {
       moneyEpoch: 0,
-      idempotencyKey: k,
+      idempotencyKey: key(),
       name: "Sổ SMBC",
       amount: 100_000,
       ratePercent: "0,3",
@@ -156,7 +195,7 @@ describe("sổ gửi", () => {
     const res = await openSavingsBook(input);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.data.available).toBe(200_000);
+    expect(res.data.available).toBe(300_000);
     expect(res.data.book).toMatchObject({
       name: "Sổ SMBC",
       principal: 100_000,
@@ -166,64 +205,55 @@ describe("sổ gửi", () => {
     });
     expect(res.data.book.projections.map((p) => p.months)).toEqual([3, 6, 12, 24, 36, 60]);
     expect(res.data.book.projections.at(-1)!.value).toBeGreaterThan(100_000);
-    const again = await openSavingsBook(input);
-    expect(again).toMatchObject({ ok: true, replayed: true });
-    expect(await available()).toBe(200_000);
+    expect(await openSavingsBook(input)).toMatchObject({ ok: true, replayed: true });
+    expect(await available()).toBe(300_000);
     expect((await getAccounts()).accounts.map((a) => a.balance)).toEqual(balancesBefore);
 
     const vm = await getSavingsPool();
     expect(vm.books).toHaveLength(1);
-    expect(vm.breakdown.openBooksPrincipal).toBe(100_000);
-    expect(vm.totalWithBooks).toBe(300_000);
+    expect(vm.breakdown.openBooksValue).toBe(100_000);
+    expect(vm.totalWithBooks).toBe(300_000 + vm.breakdown.goalsHeld + 100_000);
   });
 
-  it("không trích quá Tổng đang có", async () => {
+  it("mở sổ lớn hơn tự do vẫn được (không lấy từ tự do)", async () => {
     await setPool(50_000);
-    const res = await open(60_000);
-    expect(res).toMatchObject({
-      ok: false,
-      error: { code: "VALIDATION", fieldErrors: { amount: [expect.stringContaining("Tối đa")] } },
-    });
-    expect((await getSavingsPool()).books).toHaveLength(0);
+    expect(await open(60_000)).toMatchObject({ ok: true });
+    expect(await available()).toBe(50_000);
   });
 
   it("lãi suất sai định dạng → VALIDATION ở ratePercent", async () => {
-    await setPool(50_000);
     const res = await open(10_000, { ratePercent: "abc" });
     expect(res).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
   });
 
-  it("rút sổ: giá trị ngày rút (gốc + lãi sau thuế) về Tổng; xóa sổ: như chưa mở", async () => {
-    await setPool(1_000_000);
+  it("rút sổ: giá trị ngày rút (gốc + lãi sau thuế); tự do không đổi; xóa sổ: như chưa mở", async () => {
+    await setPool(1_000);
     const a = await open(1_000_000, { compounding: "annual", openDate: "2025-12-15" });
     expect(a.ok).toBe(true);
     if (!a.ok) return;
     // Mở từ một năm trước (365 ngày, 0,3 %): lãi 3.000, thuế 20,315 % → ròng 2.391.
     expect(a.data.book.valueToday).toBe(1_002_391);
-    expect(await available()).toBe(0);
     const closed = await closeSavingsBook({ moneyEpoch: 0, id: a.data.book.id, closeDate: TODAY });
     expect(closed).toMatchObject({
       ok: true,
-      data: { book: { closedDate: TODAY, payout: 1_002_391 }, available: 1_002_391 },
+      data: { book: { closedDate: TODAY, payout: 1_002_391 }, available: 1_000 },
     });
     const vm = await getSavingsPool();
     expect(vm.books).toHaveLength(0);
     expect(vm.closedBooks).toHaveLength(1);
-    expect(vm.breakdown.closedBooksGain).toBe(2_391);
 
     const b = await open(400_000);
     expect(b.ok).toBe(true);
     if (!b.ok) return;
-    expect(await available()).toBe(602_391);
     const del = await deleteSavingsBook({ id: b.data.book.id });
-    expect(del).toMatchObject({ ok: true, data: { available: 1_002_391 } });
+    expect(del).toMatchObject({ ok: true, data: { available: 1_000 } });
     expect(await deleteSavingsBook({ id: b.data.book.id })).toMatchObject({
       ok: false,
       error: { code: "NOT_FOUND" },
     });
   });
 
-  it("sao lưu có sổ và điều chỉnh", async () => {
+  it("sao lưu có sổ và lịch sử bổ sung", async () => {
     await setPool(80_000);
     await open(30_000);
     const data = await exportBackupData(t.db);
@@ -232,7 +262,7 @@ describe("sổ gửi", () => {
   });
 });
 
-describe("cho vay lấy từ Tổng tiết kiệm", () => {
+describe("cho vay lấy từ Tiết kiệm tự do", () => {
   const lend = (amount: number) =>
     createLoan({
       moneyEpoch: 0,
@@ -245,7 +275,7 @@ describe("cho vay lấy từ Tổng tiết kiệm", () => {
       accountId: FX.accounts.bank,
     });
 
-  it("vượt Tổng thì chặn; trong Tổng thì trừ; được trả thì cộng lại", async () => {
+  it("vượt tự do thì chặn; tiền ra khỏi tài khoản nên tự do giảm; được trả thì cộng lại", async () => {
     await setPool(30_000);
     expect(await lend(50_000)).toMatchObject({
       ok: false,
@@ -268,7 +298,7 @@ describe("cho vay lấy từ Tổng tiết kiệm", () => {
     expect(await available()).toBe(15_000);
   });
 
-  it("khoản cho vay có từ trước không trừ Tổng", async () => {
+  it("khoản cho vay có từ trước không đổi tự do", async () => {
     await setPool(0);
     const res = await createLoan({
       moneyEpoch: 0,
@@ -286,9 +316,8 @@ describe("cho vay lấy từ Tổng tiết kiệm", () => {
   });
 });
 
-describe("không đụng sổ cái", () => {
+describe("sổ gửi không đụng sổ cái", () => {
   it("mở/rút sổ không tạo giao dịch", async () => {
-    await setPool(100_000);
     const before = (await t.db.select().from(s.transactions)).length;
     const a = await open(50_000);
     if (a.ok) await closeSavingsBook({ moneyEpoch: 0, id: a.data.book.id, closeDate: TODAY });

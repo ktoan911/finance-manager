@@ -1,6 +1,7 @@
 /**
- * D33: Tổng tiết kiệm và sổ gửi. Đọc tính khi đọc (D19), ghi chỉ chạm hai bảng `savings_books`,
- * `savings_adjustments` (không giao dịch, không số dư tài khoản, không sổ cái ngân sách).
+ * D33/D44: Tiết kiệm tự do và sổ gửi. Tính khi đọc (D19) từ số dư tài khoản, ngân sách kỳ hiện tại
+ * và quỹ mục tiêu. Sổ gửi chỉ chạm `savings_books`; bổ sung/lấy ra ghi giao dịch điều chỉnh số dư
+ * vào tài khoản (kèm một dòng `savings_adjustments` để xem lịch sử).
  */
 import { and, desc, eq, isNull, like, sql } from "drizzle-orm";
 import {
@@ -16,11 +17,9 @@ import * as s from "@/db/schema";
 import { addDays, type LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { formatMoney, yen, type Currency, type Yen } from "@/domain/money";
+import { isLoanAccountType } from "@/contracts/enums";
 import {
-  committedSpending,
-  currentPeriodContribution,
-  advanceFunded,
-  emergencyReserved,
+  budgetRemaining,
   poolAfterLimitChange,
   savingsBookProjections,
   savingsBookValue,
@@ -29,10 +28,11 @@ import {
 } from "@/domain/savings-pool";
 import type { RatePpm } from "@/domain/savings";
 import type { Executor } from "./executor";
-import { computePeriodBudget, createBudgetAdjustment } from "./budget";
+import { createBudgetAdjustment } from "./budget";
 import { totalHeld } from "./goals";
 import { loadLentOutNet, namedCategoryId } from "./loans";
 import { findPeriodContainingDate } from "./periods";
+import { createTransaction, sumEffectsBefore } from "./transactions";
 import { computeBudget, loadDataSet, resolvePeriod } from "./views";
 
 // ---------------------------------------------------------------------------
@@ -99,12 +99,12 @@ export function savingsBookVM(row: sv.SavingsBookRow, today: LocalDate): Savings
 }
 
 // ---------------------------------------------------------------------------
-// Tổng tiết kiệm
+// Tiết kiệm tự do
 // ---------------------------------------------------------------------------
 
 /**
- * D39: Tiết kiệm tự do trước/sau khi hạn mức (sau điều chỉnh) của một danh mục đổi `delta`. Chỉ kỳ
- * hiện tại ảnh hưởng ngay; kỳ khác trả `affects: false`.
+ * D39/D44: Tiết kiệm tự do trước/sau khi hạn mức (sau điều chỉnh) của một danh mục đổi `delta`. Chỉ
+ * kỳ hiện tại ảnh hưởng ngay; kỳ khác trả `affects: false`.
  */
 export async function savingsEffectOfLimitChange(
   ex: Executor,
@@ -118,33 +118,39 @@ export async function savingsEffectOfLimitChange(
 ): Promise<SavingsEffectVM> {
   const vm = await buildSavingsPoolVM(ex, today);
   const cur = vm.breakdown.currentPeriod;
-  if (!cur || cur.start !== input.periodStart || input.delta === 0) {
-    return {
-      affects: Boolean(cur && cur.start === input.periodStart),
-      before: vm.available,
-      after: vm.available,
-    };
+  const affects = Boolean(cur && cur.start === input.periodStart);
+  if (!affects || input.delta === 0) {
+    return { affects, before: vm.available, after: vm.available };
   }
-  const period = await findPeriodContainingDate(ex, cur.start);
-  if (!period) return { affects: false, before: vm.available, after: vm.available };
-  const comp = await computePeriodBudget(ex, period);
-  const line = comp.lines.find((l) => l.categoryId === input.categoryId);
   const after = poolAfterLimitChange({
     available: vm.available,
-    income: cur.income,
-    committed: cur.committed,
-    spent: cur.spent,
-    emergencyReserved: cur.emergencyReserved,
-    contribution: cur.contribution,
-    line: {
-      adjustedLimit: line?.adjustedLimit ?? 0,
-      spent: line?.spent ?? 0,
-      advanceIn: line?.advanceIn ?? 0,
-    },
     delta: input.delta,
     source: input.source ?? "savings",
   });
   return { affects: true, before: vm.available, after: yen(after) };
+}
+
+/** D44: số dư hôm nay của các tài khoản đang dùng, như trang Tài khoản (không gồm vay/nợ). */
+async function liveAccountBalances(
+  ex: Executor,
+  today: LocalDate,
+): Promise<{ id: string; name: string; type: s.AccountRow["type"]; balance: Yen }[]> {
+  const [rows, effects] = await Promise.all([
+    ex
+      .select()
+      .from(s.accounts)
+      .where(isNull(s.accounts.archivedAt))
+      .orderBy(s.accounts.sortOrder, s.accounts.name),
+    sumEffectsBefore(ex, addDays(today, 1)),
+  ]);
+  return rows
+    .filter((a) => !isLoanAccountType(a.type))
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+      type: a.type,
+      balance: yen(a.openingBalance + (effects.get(a.id) ?? 0)),
+    }));
 }
 
 export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promise<SavingsPoolVM> {
@@ -152,68 +158,42 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
     const p = resolvePeriod(c, today);
     return { start: p.shape.start, endExclusive: p.shape.endExclusive };
   });
-  const tomorrow = addDays(today, 1);
-  const pastStarts = ds.periods.map((p) => p.start as LocalDate).filter((d) => d <= today);
-  const firstStart = pastStarts.length > 0 ? pastStarts.reduce((a, b) => (a <= b ? a : b)) : null;
   const period = resolvePeriod(ds, today);
-  const current = period.row;
+  const tomorrow = addDays(today, 1);
 
-  let fromPastPeriods = 0;
+  // Kỳ hiện tại: kỳ đã lưu (chưa chốt) hoặc kỳ dự kiến theo hạn mức mặc định, như trang Ngân sách.
   let currentPeriod: SavingsPoolVM["breakdown"]["currentPeriod"] = null;
-  if (firstStart !== null) {
-    const pastEnd = current ? (current.start as LocalDate) : tomorrow;
-    const past = await incomeAndSpending(ex, firstStart, pastEnd);
-    fromPastPeriods = past.income - past.spent;
-    if (current) {
-      const start = current.start as LocalDate;
+  if (period.row?.status !== "closed") {
+    const computation = computeBudget(ds, period);
+    const lines = computation.lines.filter((l) => l.categoryId !== null);
+    if (period.row || lines.some((l) => l.adjustedLimit !== 0 || l.spent !== 0)) {
+      const start = period.shape.start;
       const now = await incomeAndSpending(ex, start, tomorrow);
-      const computation = computeBudget(ds, period);
-      const catLines = computation.lines.filter((l) => l.categoryId !== null);
-      // D40: phần lấy từ kỳ sau (ứng kỳ sau) không trừ Tiết kiệm tự do kỳ này.
-      const advanced = advanceFunded(catLines);
-      const committed =
-        committedSpending(
-          catLines.map((l) => ({ adjustedLimit: l.adjustedLimit, spent: l.spent })),
-          now.spent,
-        ) - advanced;
-      const emergencyByCategory = new Map<string, number>();
-      for (const m of ds.movementRows) {
-        if (
-          m.kind === "adjustment" &&
-          m.toPeriodId === current.id &&
-          m.toCategoryId !== null &&
-          m.reason.startsWith(EMERGENCY_REASON_PREFIX) &&
-          !ds.movementRows.some((r) => r.reversesMovementId === m.id)
-        ) {
-          emergencyByCategory.set(
-            m.toCategoryId,
-            (emergencyByCategory.get(m.toCategoryId) ?? 0) + m.amount,
-          );
-        }
+      let limits = 0;
+      let spent = 0;
+      let advanced = 0;
+      let overspent = 0;
+      for (const l of lines) {
+        limits += l.adjustedLimit;
+        spent += l.spent;
+        advanced += Math.max(0, l.advanceIn);
+        overspent += Math.max(0, l.spent - l.adjustedLimit);
       }
-      const reserved = emergencyReserved(
-        computation.lines
-          .filter((l) => l.categoryId !== null)
-          .map((l) => ({
-            emergency: emergencyByCategory.get(l.categoryId!) ?? 0,
-            adjustedLimit: l.adjustedLimit,
-            spent: l.spent,
-          })),
-      );
       currentPeriod = {
         start,
-        endExclusive: current.endExclusive as LocalDate,
+        endExclusive: period.shape.endExclusive,
         income: yen(now.income),
-        committed: yen(committed),
-        spent: yen(now.spent),
-        emergencyReserved: yen(reserved),
+        limits: yen(limits),
+        spent: yen(spent),
         advancedFromNext: yen(advanced),
-        contribution: yen(currentPeriodContribution(now.income, committed, now.spent, reserved)),
+        remaining: yen(budgetRemaining(lines)),
+        overspent: yen(overspent),
       };
     }
   }
 
-  const [bookRows, adjustmentRows, adjustmentSum, lentOut, goalsHeld] = await Promise.all([
+  const [accounts, bookRows, adjustmentRows, lentOut, goalsHeld] = await Promise.all([
+    liveAccountBalances(ex, today),
     ex
       .select()
       .from(sv.savingsBooks)
@@ -224,7 +204,6 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
       .from(sv.savingsAdjustments)
       .orderBy(desc(sv.savingsAdjustments.date), desc(sv.savingsAdjustments.createdAt))
       .limit(20),
-    ex.all<{ total: number | null }>(sql`SELECT SUM(amount) AS total FROM savings_adjustments`),
     loadLentOutNet(ex, today),
     totalHeld(ex),
   ]);
@@ -232,33 +211,25 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
   const books = bookRows.map((r) => savingsBookVM(r, today));
   const open = books.filter((b) => b.closedDate === null);
   const closed = books.filter((b) => b.closedDate !== null).reverse();
-  const openBooksPrincipal = open.reduce((t, b) => t + b.principal, 0);
   const openBooksValue = open.reduce((t, b) => t + b.valueToday, 0);
-  const closedBooksGain = closed.reduce((t, b) => t + (b.payout ?? 0) - b.principal, 0);
-  const adjustments = Number(adjustmentSum[0]?.total ?? 0);
+  const accountsTotal = accounts.reduce((t, a) => t + a.balance, 0);
   const available = savingsPoolAvailable({
-    fromPastPeriods,
-    currentPeriod: currentPeriod?.contribution ?? 0,
-    adjustments,
-    openBooksPrincipal,
-    closedBooksGain,
-    lentOut,
+    accountsTotal,
+    budgetRemaining: currentPeriod?.remaining ?? 0,
     goalsHeld,
   });
   return {
     today,
     available,
-    totalWithBooks: yen(available + openBooksValue + goalsHeld),
-    hasBudget: firstStart !== null,
+    totalWithBooks: yen(available + goalsHeld + openBooksValue),
+    hasBudget: currentPeriod !== null,
     breakdown: {
-      fromPastPeriods: yen(fromPastPeriods),
+      accountsTotal: yen(accountsTotal),
+      accounts,
       currentPeriod,
-      adjustments: yen(adjustments),
-      openBooksPrincipal: yen(openBooksPrincipal),
-      openBooksValue: yen(openBooksValue),
-      closedBooksGain: yen(closedBooksGain),
-      lentOut: yen(lentOut),
       goalsHeld: yen(goalsHeld),
+      openBooksValue: yen(openBooksValue),
+      lentOut: yen(lentOut),
     },
     books: open,
     closedBooks: closed,
@@ -372,7 +343,7 @@ export async function savingsAvailable(ex: Executor, today: LocalDate): Promise<
 }
 
 /**
- * Chặn lấy quá Tổng tiết kiệm đang có (mở sổ, cho vay, rút ra dùng). Lỗi VALIDATION tiếng Việt kèm
+ * Chặn lấy quá Tiết kiệm tự do đang có (cho vay, rút khẩn cấp, lấy ra). Lỗi VALIDATION tiếng Việt kèm
  * số còn, như hũ D29.
  */
 export async function assertSavingsAvailable(
@@ -389,8 +360,8 @@ export async function assertSavingsAvailable(
   throw new DomainError(
     "VALIDATION",
     available > 0
-      ? `Tổng tiết kiệm chỉ còn ${money(available)}, không ${what} ${money(amount)} được.`
-      : `Tổng tiết kiệm đang hết (${money(available)}), chưa ${what} được.`,
+      ? `Tiết kiệm tự do chỉ còn ${money(available)}, không ${what} ${money(amount)} được.`
+      : `Tiết kiệm tự do đang hết (${money(available)}), chưa ${what} được.`,
     { [field]: [`Tối đa ${money(Math.max(0, available))}`] },
     { available },
   );
@@ -414,8 +385,6 @@ export interface OpenBookData {
 export async function openSavingsBook(
   ex: Executor,
   d: OpenBookData,
-  today: LocalDate,
-  currency: Currency,
 ): Promise<{ row: sv.SavingsBookRow; replayed: boolean }> {
   const original = await ex
     .select()
@@ -423,7 +392,7 @@ export async function openSavingsBook(
     .where(eq(sv.savingsBooks.idempotencyKey, d.idempotencyKey))
     .get();
   if (original) return { row: original, replayed: true };
-  await assertSavingsAvailable(ex, today, d.amount, currency, "amount", "trích");
+  // D44: sổ gửi là khoản riêng, không lấy từ Tiết kiệm tự do.
   const [row] = await ex
     .insert(sv.savingsBooks)
     .values({
@@ -450,7 +419,7 @@ async function liveBook(ex: Executor, id: string): Promise<sv.SavingsBookRow> {
   return row;
 }
 
-/** Rút sổ: giá trị sổ vào ngày rút (gốc + lãi sau thuế đã nhập) về Tổng tiết kiệm. */
+/** Rút sổ: giá trị sổ vào ngày rút (gốc + lãi sau thuế đã nhập) (sổ là khoản riêng, D44). */
 export async function closeSavingsBook(
   ex: Executor,
   id: string,
@@ -486,9 +455,18 @@ export interface AdjustData {
   idempotencyKey: string;
   amount: number;
   date: LocalDate;
+  accountId: string;
   note?: string | null | undefined;
 }
 
+/** Ghi chú mặc định của giao dịch điều chỉnh khi bổ sung / lấy ra Tiết kiệm tự do. */
+export const SAVINGS_ADJUST_NOTE_IN = "Bổ sung Tiết kiệm tự do";
+export const SAVINGS_ADJUST_NOTE_OUT = "Lấy ra từ Tiết kiệm tự do";
+
+/**
+ * D44: bổ sung (+) hoặc lấy ra (−) Tiết kiệm tự do = ghi giao dịch điều chỉnh số dư vào tài khoản
+ * đã chọn (số dư tài khoản đổi đúng số đó nên Tiết kiệm tự do đổi theo), kèm một dòng lịch sử.
+ */
 export async function adjustSavings(
   ex: Executor,
   d: AdjustData,
@@ -503,6 +481,18 @@ export async function adjustSavings(
   if (original) return { row: original, replayed: true };
   if (d.amount < 0)
     await assertSavingsAvailable(ex, today, -d.amount, currency, "amount", "lấy ra");
+  const base = d.amount > 0 ? SAVINGS_ADJUST_NOTE_IN : SAVINGS_ADJUST_NOTE_OUT;
+  const note = d.note?.trim() ? `${base}: ${d.note.trim()}` : base;
+  await createTransaction(ex, {
+    type: "adjustment",
+    date: d.date,
+    amount: d.amount,
+    accountId: d.accountId,
+    merchant: null,
+    note: note.slice(0, 200),
+    splits: [],
+    idempotencyKey: d.idempotencyKey,
+  });
   const [row] = await ex
     .insert(sv.savingsAdjustments)
     .values({

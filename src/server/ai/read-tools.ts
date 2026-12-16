@@ -587,15 +587,16 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
     case "alerts":
       return orNone(slim(await getAlerts()));
     case "savings": {
-      // D33: Tổng tiết kiệm (đang có, cách tính, sổ gửi, tiền đang cho vay).
+      // D44: Tiết kiệm tự do = tổng số dư tài khoản − ngân sách kỳ này còn lại − quỹ mục tiêu.
       const pool = await getSavingsPool();
       return slim({
         available: pool.available,
+        formula: "Tiết kiệm tự do = accountsTotal − currentPeriod.remaining − goalsHeld",
         totalWithBooks: pool.totalWithBooks,
+        accountsTotal: pool.breakdown.accountsTotal,
         currentPeriod: pool.breakdown.currentPeriod,
-        fromPastPeriods: pool.breakdown.fromPastPeriods,
-        lentOut: pool.breakdown.lentOut,
         goalsHeld: pool.breakdown.goalsHeld,
+        lentOut: pool.breakdown.lentOut,
         books: pool.books.map((b) => ({
           name: b.name,
           principal: b.principal,

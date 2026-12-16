@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * D33: Tiết kiệm → Tổng & sổ gửi. Tổng tiết kiệm đang có (tự cộng phần thu nhập không dành để tiêu
- * và phần ngân sách không tiêu hết), cách tính, sổ gửi ngân hàng (lãi nhập gốc, giá trị tương lai)
- * và điều chỉnh tay. Số liệu do server tính; phần xem trước trong form dùng cùng hàm thuần.
+ * D33/D44: Tiết kiệm → Tổng & sổ gửi. Tiết kiệm tự do = tổng số dư tài khoản − ngân sách kỳ này
+ * còn lại − quỹ mục tiêu (cách tính hiện từng dòng), sổ gửi ngân hàng (khoản riêng, lãi nhập gốc,
+ * giá trị tương lai) và bổ sung/lấy ra qua tài khoản. Số liệu do server tính.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -79,26 +79,40 @@ export function SavingsPoolView({
 
   const rows: { label: React.ReactNode; value: number; hint?: string }[] = [
     {
-      label: "Từ các kỳ trước",
-      value: b.fromPastPeriods,
-      hint: "Thu nhập − chi tiêu, gồm phần ngân sách không tiêu hết",
+      label: (
+        <Link href="/tai-khoan" className="underline underline-offset-2">
+          Tổng số dư tài khoản
+        </Link>
+      ),
+      value: b.accountsTotal,
+      hint:
+        b.accounts.length > 0
+          ? b.accounts.map((a) => `${a.name} ${money.format(a.balance)}`).join(" · ")
+          : "Chưa có tài khoản nào",
     },
     ...(cur
       ? [
           {
-            label: `Kỳ này (${fmtRange({ start: cur.start, endExclusive: cur.endExclusive }, vm.today)})`,
-            value: cur.contribution,
-            hint: `Thu nhập ${money.format(cur.income)} − đã dành để tiêu ${money.format(cur.committed)}${
+            label: (
+              <Link href="/ngan-sach" className="underline underline-offset-2">
+                {`Ngân sách kỳ này còn lại (${fmtRange({ start: cur.start, endExclusive: cur.endExclusive }, vm.today)})`}
+              </Link>
+            ),
+            value: -cur.remaining,
+            hint: [
+              `Hạn mức ${money.format(cur.limits)} − đã chi ${money.format(cur.spent)}`,
               cur.advancedFromNext > 0
-                ? ` (không tính ${money.format(cur.advancedFromNext)} lấy từ tháng sau)`
-                : ""
-            }`,
+                ? `không tính ${money.format(cur.advancedFromNext)} ứng từ tháng sau`
+                : null,
+              cur.overspent > 0
+                ? `gồm ${money.format(cur.overspent)} chi lố đang để âm tới ngày lương`
+                : null,
+            ]
+              .filter(Boolean)
+              .join("; "),
           },
         ]
       : []),
-    ...(b.adjustments !== 0 ? [{ label: "Bổ sung tay", value: b.adjustments }] : []),
-    ...(b.openBooksPrincipal !== 0 ? [{ label: "Đang gửi sổ", value: -b.openBooksPrincipal }] : []),
-    ...(b.closedBooksGain !== 0 ? [{ label: "Lãi từ sổ đã rút", value: b.closedBooksGain }] : []),
     ...(b.goalsHeld !== 0
       ? [
           {
@@ -108,18 +122,6 @@ export function SavingsPoolView({
               </Link>
             ),
             value: -b.goalsHeld,
-          },
-        ]
-      : []),
-    ...(b.lentOut !== 0
-      ? [
-          {
-            label: (
-              <Link href="/vay-no" className="underline underline-offset-2">
-                Đang cho vay
-              </Link>
-            ),
-            value: -b.lentOut,
           },
         ]
       : []),
@@ -147,11 +149,13 @@ export function SavingsPoolView({
                 {money.format(vm.available)}
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
-                Chưa gửi sổ, chưa cho vay: dùng được ngay để mở sổ hoặc cho vay.
+                Tiền trong tài khoản chưa dành cho ngân sách kỳ này hay quỹ mục tiêu.
               </p>
             </div>
             <div className="text-left sm:text-right" data-testid="savings-pool-total">
-              <p className="text-xs font-medium text-muted-foreground">Tổng cả sổ gửi</p>
+              <p className="text-xs font-medium text-muted-foreground">
+                Tự do + quỹ mục tiêu + sổ gửi
+              </p>
               <p className="num text-2xl font-semibold">{money.format(vm.totalWithBooks)}</p>
             </div>
           </div>
@@ -210,11 +214,7 @@ export function SavingsPoolView({
             <Button onClick={() => setAdjust(true)} data-testid="savings-topup">
               + Bổ sung tiết kiệm
             </Button>
-            <Button
-              variant="outline"
-              onClick={() => setOpenBook(true)}
-              disabled={vm.available <= 0}
-            >
+            <Button variant="outline" onClick={() => setOpenBook(true)}>
               Mở sổ tiết kiệm
             </Button>
             <Button
@@ -232,11 +232,18 @@ export function SavingsPoolView({
 
       {!vm.hasBudget ? (
         <Notice tone="info">
-          Chưa có kỳ ngân sách nào. Đặt ngân sách ở trang{" "}
+          Kỳ này chưa có ngân sách nên Tiết kiệm tự do bằng tổng số dư tài khoản (trừ quỹ mục tiêu).
+          Đặt ngân sách ở trang{" "}
           <Link href="/ngan-sach" className="underline underline-offset-2">
             Ngân sách
           </Link>{" "}
-          để phần thu nhập chưa dành để tiêu tự vào Tổng tiết kiệm.
+          để tách phần tiền dành tiêu kỳ này.
+        </Notice>
+      ) : null}
+      {vm.available < 0 ? (
+        <Notice tone="warning">
+          Ngân sách kỳ này và quỹ mục tiêu đang nhiều hơn số tiền trong tài khoản. Nếu lương đã về,
+          hãy ghi khoản thu lương vào tài khoản; nếu không, giảm bớt hạn mức.
         </Notice>
       ) : null}
 
@@ -263,10 +270,14 @@ export function SavingsPoolView({
             </div>
           ))}
           <div className="flex items-center justify-between gap-3 py-2">
-            <dt className="text-sm font-semibold">Đang có</dt>
+            <dt className="text-sm font-semibold">Tiết kiệm tự do</dt>
             <dd className="num text-sm font-bold">{money.format(vm.available)}</dd>
           </div>
         </dl>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Tổng số dư tài khoản = Tiết kiệm tự do + ngân sách kỳ này còn lại + quỹ mục tiêu. Sổ gửi
+          ngân hàng là khoản riêng, không tính vào đây.
+        </p>
       </section>
 
       {vm.books.length > 0 ? (
@@ -364,7 +375,6 @@ export function SavingsPoolView({
         <OpenBookPanel
           open={openBook}
           onOpenChange={setOpenBook}
-          available={vm.available}
           today={vm.today}
           defaultTax={defaultTax}
           action={actions.openSavingsBook}
@@ -375,6 +385,7 @@ export function SavingsPoolView({
           open={adjust}
           onOpenChange={setAdjust}
           today={vm.today}
+          accounts={vm.breakdown.accounts}
           action={actions.adjustSavings}
         />
       ) : null}
@@ -507,14 +518,12 @@ function BookCard({
 function OpenBookPanel({
   open,
   onOpenChange,
-  available,
   today,
   defaultTax,
   action,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  available: number;
   today: LocalDate;
   defaultTax: SavingsBookTaxProfileKey;
   action: SavingsPoolActions["openSavingsBook"];
@@ -524,7 +533,7 @@ function OpenBookPanel({
   const form = useActionForm();
   const ref = useRef<HTMLFormElement>(null);
   const [name, setName] = useState("");
-  const [amount, setAmount] = useState(available > 0 ? String(available) : "");
+  const [amount, setAmount] = useState("");
   const [rate, setRate] = useState("");
   const [compounding, setCompounding] = useState<Compounding>("monthly");
   const [tax, setTax] = useState<SavingsBookTaxProfileKey>(defaultTax);
@@ -551,7 +560,7 @@ function OpenBookPanel({
     const amountError = money.error(amount, { required: true });
     const principal = money.read(amount) ?? 0;
     if (amountError) v.amount = [amountError];
-    else if (principal > available) v.amount = [`Tối đa ${money.format(Math.max(0, available))}.`];
+    else if (principal <= 0) v.amount = ["Nhập số tiền gửi."];
     if (!parseRatePercentInput(rate).ok) v.ratePercent = ["Nhập lãi suất năm, ví dụ 0,3."];
     if (!isLocalDate(openDate)) v.openDate = ["Chọn ngày mở sổ."];
     setErrors(v);
@@ -569,7 +578,7 @@ function OpenBookPanel({
       }),
     );
     if (r?.ok) {
-      toast.success(`Đã mở sổ. Tổng tiết kiệm còn ${money.format(r.data.available)}.`);
+      toast.success("Đã mở sổ.");
       onOpenChange(false);
       router.refresh();
     } else focusFirstInvalid(ref.current);
@@ -580,7 +589,7 @@ function OpenBookPanel({
       open={open}
       onOpenChange={onOpenChange}
       title="Mở sổ tiết kiệm"
-      description={`Trích từ Tổng tiết kiệm đang có ${money.format(available)}.`}
+      description="Sổ gửi là khoản riêng: không lấy từ Tiết kiệm tự do, không đổi số dư tài khoản."
       testId="savings-book-form"
     >
       <form ref={ref} noValidate onSubmit={submit} className="flex flex-col gap-4">
@@ -595,11 +604,7 @@ function OpenBookPanel({
             />
           )}
         </Field>
-        <Field
-          label={money.label("Trích bao nhiêu")}
-          hint={`Tối đa ${money.format(Math.max(0, available))}.`}
-          error={firstError(all, "amount")}
-        >
+        <Field label={money.label("Số tiền gửi")} error={firstError(all, "amount")}>
           {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
         </Field>
         <Field
@@ -667,7 +672,7 @@ function OpenBookPanel({
           </div>
         ) : null}
         <Notice tone="info">
-          Sổ chỉ trích trong app: số dư tài khoản không đổi. Lãi được cộng vào gốc trong sổ.
+          Sổ chỉ ghi trong app, không tính vào Tiết kiệm tự do. Lãi được cộng vào gốc trong sổ.
         </Notice>
         <FormError message={form.formError} />
         <div className="sticky bottom-0 flex gap-2 border-t border-border bg-popover pt-3">
@@ -687,11 +692,13 @@ function AdjustPanel({
   open,
   onOpenChange,
   today,
+  accounts,
   action,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   today: LocalDate;
+  accounts: SavingsPoolVM["breakdown"]["accounts"];
   action: SavingsPoolActions["adjustSavings"];
 }) {
   const money = useMoney();
@@ -701,6 +708,11 @@ function AdjustPanel({
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState<string>(today);
   const [note, setNote] = useState("");
+  // D44: tiền bổ sung phải nằm trong một tài khoản để số dư luôn khớp (ưu tiên ngân hàng).
+  const usable = accounts.filter((a) => a.type !== "credit_card");
+  const [accountId, setAccountId] = useState(
+    (usable.find((a) => a.type === "bank") ?? usable[0])?.id ?? "",
+  );
   const [errors, setErrors] = useState<FieldErrors>({});
   const all = { ...form.fieldErrors, ...errors };
 
@@ -710,6 +722,7 @@ function AdjustPanel({
     const amountError = money.error(amount, { required: true });
     const value = money.read(amount) ?? 0;
     if (amountError) v.amount = [amountError];
+    if (!accountId) v.accountId = ["Chọn tài khoản nhận tiền."];
     if (!isLocalDate(date)) v.date = ["Chọn ngày."];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
@@ -717,6 +730,7 @@ function AdjustPanel({
       submitMoney(action, {
         idempotencyKey: key,
         amount: value,
+        accountId,
         date: date as LocalDate,
         note: note.trim() || null,
       }),
@@ -733,12 +747,24 @@ function AdjustPanel({
       open={open}
       onOpenChange={onOpenChange}
       title="Bổ sung tiết kiệm tự do"
-      description="Cộng thẳng vào Tiết kiệm tự do, ví dụ số tiết kiệm có sẵn trước khi dùng app, tiền thưởng, quà."
+      description="Tiền vào một tài khoản (ghi điều chỉnh số dư) nên Tiết kiệm tự do tăng đúng số đó. Lương, thưởng đã ghi là khoản thu thì không cần bổ sung nữa."
       testId="savings-adjust-form"
     >
       <form ref={ref} noValidate onSubmit={submit} className="flex flex-col gap-4">
         <Field label={money.label("Số tiền bổ sung")} error={firstError(all, "amount")}>
           {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
+        </Field>
+        <Field label="Vào tài khoản" error={firstError(all, "accountId")}>
+          {(p) => (
+            <NativeSelect {...p} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              {usable.length === 0 ? <option value="">Chưa có tài khoản</option> : null}
+              {usable.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} ({money.format(a.balance)})
+                </option>
+              ))}
+            </NativeSelect>
+          )}
         </Field>
         <Field label="Ngày" error={firstError(all, "date")}>
           {(p) => <DateInput {...p} className="num" value={date} onValueChange={setDate} />}
@@ -792,7 +818,7 @@ function CloseBookDialog({
       submitMoney(action, { id: book.id, closeDate: date as LocalDate }),
     );
     if (r?.ok) {
-      toast.success(`Đã rút sổ, ${money.format(r.data.book.payout ?? 0)} về Tổng tiết kiệm.`);
+      toast.success(`Đã rút sổ, nhận ${money.format(r.data.book.payout ?? 0)}.`);
       onOpenChange(false);
       router.refresh();
     }
@@ -815,8 +841,7 @@ function CloseBookDialog({
         <p>
           {payout !== null ? (
             <>
-              Nhận về Tổng tiết kiệm{" "}
-              <span className="num font-semibold">{money.format(payout)}</span> (gốc{" "}
+              Nhận về <span className="num font-semibold">{money.format(payout)}</span> (gốc{" "}
               {money.format(book.principal)} + lãi sau thuế {money.format(payout - book.principal)}
               ).
             </>
@@ -847,7 +872,7 @@ function DeleteBookDialog({
     const r = await action({ id: book.id });
     setPending(false);
     if (r.ok) {
-      toast.success(`Đã xóa sổ, ${money.format(book.principal)} về Tổng tiết kiệm.`);
+      toast.success("Đã xóa sổ.");
       onOpenChange(false);
       router.refresh();
     } else setError(r.error.message);
@@ -865,8 +890,8 @@ function DeleteBookDialog({
       error={error}
     >
       <p className="text-sm">
-        Dùng khi nhập nhầm: sổ biến mất như chưa từng mở, gốc {money.format(book.principal)} về Tổng
-        tiết kiệm, không tính lãi. Muốn nhận cả lãi thì chọn Rút sổ.
+        Dùng khi nhập nhầm: sổ biến mất như chưa từng mở (gốc {money.format(book.principal)}, không
+        tính lãi). Muốn ghi nhận cả lãi thì chọn Rút sổ.
       </p>
     </ConfirmDialog>
   );

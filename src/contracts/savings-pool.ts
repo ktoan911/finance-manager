@@ -1,12 +1,11 @@
 /**
- * D33: Tổng tiết kiệm và sổ gửi ngân hàng (trang Tiết kiệm → Tổng & sổ gửi).
+ * D33/D44: Tiết kiệm tự do và sổ gửi ngân hàng (trang Tiết kiệm → Tổng & sổ gửi).
  *
- * - Tổng tiết kiệm tính khi đọc (D19): phần thu nhập không dành để tiêu của mọi kỳ, cộng dồn qua
- *   các kỳ, cộng điều chỉnh tay, trừ tiền đang gửi sổ và tiền đang cho vay. Công thức ở
- *   `src/domain/savings-pool`.
- * - Sổ gửi chỉ "trích trong app": mở sổ trừ Tổng tiết kiệm, không ghi giao dịch, không đổi số dư
- *   tài khoản. Lãi nhập gốc nên giá trị sổ tăng theo thời gian; rút sổ trả giá trị lúc rút về Tổng.
- * - Cho vay (D27) chỉ được tối đa số Tổng tiết kiệm đang có.
+ * - D44: Tiết kiệm tự do tính khi đọc (D19) = tổng số dư tài khoản − ngân sách kỳ này còn lại −
+ *   tiền đang giữ trong quỹ mục tiêu. Công thức ở `src/domain/savings-pool`.
+ * - Sổ gửi là khoản riêng: mở/rút sổ không đổi Tiết kiệm tự do, không ghi giao dịch.
+ * - Bổ sung / lấy ra Tiết kiệm tự do ghi giao dịch điều chỉnh số dư vào một tài khoản.
+ * - Cho vay (D27) chỉ được tối đa số Tiết kiệm tự do đang có.
  *
  * Query: `getSavingsPool(): Promise<SavingsPoolVM>` (`src/server/queries/savings-pool.ts`).
  * Action (`src/server/actions/savings-pool.ts`, `Result<T>`, `moneyEpoch`, idempotent):
@@ -15,6 +14,7 @@
  *   của kỳ này nên Tổng giảm đúng một lần, khoản chi ghi sau không trừ lần hai).
  */
 import { z } from "zod";
+import type { AccountType } from "./enums";
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
 import { parseRatePercentInput, type Compounding, type RatePpm } from "@/domain/savings";
@@ -94,7 +94,9 @@ export type DeleteSavingsBookInput = z.input<typeof deleteSavingsBookInputSchema
 
 export const adjustSavingsInputSchema = moneyWriteBase.extend({
   idempotencyKey: idempotencyKeySchema,
-  amount: nonZeroYenSchema.describe("Dương = thêm vào Tổng tiết kiệm, âm = lấy ra dùng"),
+  amount: nonZeroYenSchema.describe("Dương = thêm vào Tiết kiệm tự do, âm = lấy ra dùng"),
+  /** D44: tiền vào/ra tài khoản này (ghi giao dịch điều chỉnh số dư) để số dư luôn khớp. */
+  accountId: idSchema,
   date: localDateSchema,
   note: optionalTextSchema(200),
 });
@@ -170,35 +172,49 @@ export interface SavingsAdjustmentVM {
 export interface SavingsPoolCurrentPeriodVM {
   start: LocalDate;
   endExclusive: LocalDate;
+  /** Thu nhập đã ghi trong kỳ (tham khảo cho trợ lý). */
   income: Yen;
-  /** Số đã dành để tiêu: Σ max(hạn mức, đã chi) + chi ngoài hạn mức. */
-  committed: Yen;
+  /** Σ hạn mức (sau điều chỉnh) các danh mục chi. */
+  limits: Yen;
+  /** Σ đã chi của các danh mục có dòng hạn mức. */
   spent: Yen;
-  /** D35: phần rút khẩn cấp chưa tiêu (đã trừ trong `contribution`). */
-  emergencyReserved: Yen;
-  /** D40: phần đã dành để tiêu lấy từ kỳ sau (ứng kỳ sau), không trừ Tiết kiệm tự do. */
+  /** D40: phần kỳ này ứng từ kỳ sau (không tính vào số còn lại). */
   advancedFromNext: Yen;
-  contribution: Yen;
+  /** D44: số còn lại = hạn mức − đã chi − phần ứng kỳ sau (âm khi chi lố). */
+  remaining: Yen;
+  /** Danh mục đang âm (chi lố) và tổng phần âm, để giải thích. */
+  overspent: Yen;
+}
+
+export interface SavingsPoolAccountVM {
+  id: string;
+  name: string;
+  type: AccountType;
+  balance: Yen;
 }
 
 export interface SavingsPoolVM {
   today: LocalDate;
-  /** Tổng tiết kiệm đang có (dùng được để mở sổ, cho vay). */
+  /**
+   * D44: Tiết kiệm tự do = tổng số dư tài khoản − ngân sách kỳ này còn lại − quỹ mục tiêu.
+   * Dùng được để rút khẩn cấp, cho vay.
+   */
   available: Yen;
-  /** Tổng tài sản tiết kiệm = đang có + giá trị hôm nay của các sổ đang gửi. */
+  /** Tự do + quỹ mục tiêu + giá trị hôm nay của các sổ đang gửi. */
   totalWithBooks: Yen;
-  /** Chưa có kỳ ngân sách nào: Tổng chỉ gồm điều chỉnh tay. */
+  /** Đã có kỳ ngân sách (thật hoặc dự kiến theo hạn mức mặc định). */
   hasBudget: boolean;
   breakdown: {
-    fromPastPeriods: Yen;
+    /** Tổng số dư như trang Tài khoản (gồm dư nợ thẻ, không gồm vay/nợ). */
+    accountsTotal: Yen;
+    accounts: SavingsPoolAccountVM[];
     currentPeriod: SavingsPoolCurrentPeriodVM | null;
-    adjustments: Yen;
-    openBooksPrincipal: Yen;
-    openBooksValue: Yen;
-    closedBooksGain: Yen;
-    lentOut: Yen;
     /** D39: đang giữ trong quỹ mục tiêu (trừ khỏi Tiết kiệm tự do). */
     goalsHeld: Yen;
+    /** Sổ gửi: khoản riêng, không tính vào Tiết kiệm tự do. */
+    openBooksValue: Yen;
+    /** Tham khảo: tiền đang cho vay (đã ra khỏi tài khoản nên không trừ thêm). */
+    lentOut: Yen;
   };
   books: SavingsBookVM[];
   closedBooks: SavingsBookVM[];

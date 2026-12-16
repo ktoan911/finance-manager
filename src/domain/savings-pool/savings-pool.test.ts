@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { LocalDate } from "@/domain/dates";
 import {
-  committedSpending,
-  currentPeriodContribution,
+  budgetRemaining,
+  poolAfterLimitChange,
   savingsBookProjections,
   savingsBookValue,
   savingsPoolAvailable,
@@ -11,48 +11,51 @@ import {
 
 const d = (s: string) => s as LocalDate;
 
-describe("D33: phần dư kỳ hiện tại", () => {
-  it("số đã dành để tiêu = Σ max(hạn mức, đã chi) + chi ngoài hạn mức", () => {
+describe("D44: Tiết kiệm tự do = tổng số dư tài khoản − ngân sách còn lại − quỹ", () => {
+  it("ngân sách còn lại: chi lố góp số âm, phần ứng kỳ sau không tính", () => {
     expect(
-      committedSpending(
-        [
-          { adjustedLimit: 30_000, spent: 10_000 },
-          { adjustedLimit: 20_000, spent: 25_000 },
-          { adjustedLimit: 0, spent: 0 },
-        ],
-        40_000,
-      ),
-    ).toBe(30_000 + 25_000 + 5_000);
-    // Hoàn tiền làm chi ngoài dòng âm thì không trừ ngược.
-    expect(committedSpending([{ adjustedLimit: 10_000, spent: 3_000 }], 2_000)).toBe(10_000);
+      budgetRemaining([
+        { adjustedLimit: 30_000, spent: 10_000 },
+        { adjustedLimit: 20_000, spent: 25_000 },
+        { adjustedLimit: 0, spent: 0 },
+      ]),
+    ).toBe(20_000 - 5_000);
+    // Hạn mức 10.000 + ứng kỳ sau 4.000, đã chi 12.000: như chưa ứng (còn −2.000).
+    expect(budgetRemaining([{ adjustedLimit: 14_000, spent: 12_000, advanceIn: 4_000 }])).toBe(
+      -2_000,
+    );
   });
 
-  it("đặt ngân sách xong: tiền thừa = thu nhập − số dành để tiêu", () => {
-    expect(currentPeriodContribution(200_000, 150_000, 20_000)).toBe(50_000);
+  it("tài khoản = tự do + ngân sách còn lại + quỹ mục tiêu", () => {
+    const parts = { accountsTotal: 500_000, budgetRemaining: 120_000, goalsHeld: 80_000 };
+    const free = savingsPoolAvailable(parts);
+    expect(free).toBe(300_000);
+    expect(free + parts.budgetRemaining + parts.goalsHeld).toBe(parts.accountsTotal);
   });
 
-  it("chưa ghi lương: không trừ trước hạn mức, chỉ trừ phần chi thật", () => {
-    expect(currentPeriodContribution(0, 150_000, 5_000)).toBe(-5_000);
-    expect(currentPeriodContribution(0, 150_000, 0)).toBe(0);
+  it("chi trong hạn mức không đổi Tiết kiệm tự do; chi lố cũng không (cứ để âm)", () => {
+    const before = savingsPoolAvailable({
+      accountsTotal: 500_000,
+      budgetRemaining: budgetRemaining([{ adjustedLimit: 30_000, spent: 0 }]),
+      goalsHeld: 0,
+    });
+    const after = savingsPoolAvailable({
+      accountsTotal: 500_000 - 36_000,
+      budgetRemaining: budgetRemaining([{ adjustedLimit: 30_000, spent: 36_000 }]),
+      goalsHeld: 0,
+    });
+    expect(after).toBe(before);
   });
 
-  it("chi vượt hạn mức vẫn trừ đúng", () => {
-    expect(currentPeriodContribution(200_000, 180_000, 180_000)).toBe(20_000);
-  });
-});
-
-describe("D33: Tổng tiết kiệm", () => {
-  it("cộng kỳ trước + kỳ này + điều chỉnh, trừ sổ đang gửi, cộng lãi sổ đã rút, trừ tiền cho vay", () => {
-    expect(
-      savingsPoolAvailable({
-        fromPastPeriods: 120_000,
-        currentPeriod: 50_000,
-        adjustments: 30_000,
-        openBooksPrincipal: 100_000,
-        closedBooksGain: 2_391,
-        lentOut: 20_000,
-      }),
-    ).toBe(120_000 + 50_000 + 30_000 - 100_000 + 2_391 - 20_000);
+  it("đổi hạn mức kỳ hiện tại ⇄ Tiết kiệm tự do; ứng kỳ sau thì không đổi", () => {
+    expect(poolAfterLimitChange({ available: 100_000, delta: 5_000 })).toBe(95_000);
+    expect(poolAfterLimitChange({ available: 100_000, delta: -5_000 })).toBe(105_000);
+    expect(poolAfterLimitChange({ available: 100_000, delta: 6_000, source: "savings" })).toBe(
+      94_000,
+    );
+    expect(poolAfterLimitChange({ available: 100_000, delta: 6_000, source: "next_period" })).toBe(
+      100_000,
+    );
   });
 });
 

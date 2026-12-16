@@ -187,7 +187,7 @@ function SavingsEffectLine({
             : "Phần tăng thêm lấy từ Tiết kiệm tự do."
           : effect.after > effect.before
             ? "Phần giảm trả về Tiết kiệm tự do."
-            : "Khoản chi lố đã được trừ vào Tiết kiệm tự do lúc chi; bù để danh mục hết âm.")
+            : "Tiết kiệm tự do không đổi.")
       }
     />
   );
