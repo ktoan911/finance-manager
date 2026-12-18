@@ -122,7 +122,7 @@ function FilterFields({
             onChange={(e) => setDraft({ ...draft, type: e.target.value })}
           >
             <option value="">Tất cả giao dịch</option>
-            {TRANSACTION_TYPE_ORDER.map((t) => (
+            {TRANSACTION_TYPE_ORDER.filter((t) => t !== "refund").map((t) => (
               <option key={t} value={t}>
                 {TRANSACTION_TYPE_UI[t].label}
               </option>

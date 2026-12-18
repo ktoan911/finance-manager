@@ -144,8 +144,9 @@ function transactionEditOptions(
 /* ------------------------------------------------------------- giao dịch */
 
 export const proposeCreateTransaction: ProposeFn = async (args, ctx) => {
-  const type = (["expense", "income", "refund"] as const).find((t) => t === args.type);
-  if (!type) throw new ToolArgumentError("type phải là expense, income hoặc refund");
+  // D45: app không ghi hoàn tiền nữa (tiền hoàn về: ghi khoản thu).
+  const type = (["expense", "income"] as const).find((t) => t === args.type);
+  if (!type) throw new ToolArgumentError("type phải là expense hoặc income");
   const acc = account(ctx, args.accountId);
   const splits = splitsFrom(ctx, args, args.amount);
   const lines = splitLines(ctx, splits);
@@ -612,14 +613,14 @@ export const WRITE_TOOLS: WriteTool[] = [
     kind: "write",
     name: "propose_transaction",
     description:
-      "Thêm/sửa/xóa giao dịch thu, chi, hoàn tiền. Hóa đơn nhiều loại món: splits theo danh mục. " +
+      "Thêm/sửa/xóa giao dịch thu, chi (không có hoàn tiền). Hóa đơn nhiều loại món: splits theo danh mục. " +
       "update: chỉ trường cần đổi.",
     parameters: {
       type: "object",
       properties: {
         action: action(["create", "update", "delete"]),
         id: { type: "string", description: "update/delete" },
-        type: { type: "string", enum: ["expense", "income", "refund"] },
+        type: { type: "string", enum: ["expense", "income"] },
         date: S,
         accountId: S,
         amount: I,
