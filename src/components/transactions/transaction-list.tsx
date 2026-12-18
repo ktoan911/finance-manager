@@ -492,12 +492,10 @@ export function TransactionList({
                 ) : null}
               </dl>
               <div className="flex flex-wrap justify-end gap-2">
-                {viewing.type === "expense" || viewing.type === "refund" ? (
+                {viewing.type === "expense" ? (
                   <Button variant="outline" asChild>
                     <Link href={`/nguoi?giao-dich=${encodeURIComponent(viewing.id)}`}>
-                      {viewing.type === "refund"
-                        ? "Liên kết giao dịch gốc"
-                        : "Hoàn tiền, chi hộ, chia tiền"}
+                      Chi hộ, chia tiền
                     </Link>
                   </Button>
                 ) : null}

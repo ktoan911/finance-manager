@@ -162,7 +162,7 @@ Hỏi trợ lý để lập kế hoạch gửi, ví dụ "Muốn có ¥1.000.000
 
 ### Chia tiền và ghi khoản nhận lại
 
-Mở khoản chi trong **Giao dịch**, chọn **Chia tiền** hoặc **Chi hộ**. Nhập phần của mình và phần từng người, rồi kiểm tra tổng trước khi lưu. Khi nhận tiền, quay lại khoản gốc và chọn **Liên kết khoản nhận lại**. Bạn có thể chọn khoản thu đã ghi hoặc ghi khoản mới tại đây. Nếu cửa hàng trả lại tiền, dùng **Ghi hoàn tiền** và chọn dòng chi gốc.
+Mở khoản chi trong **Giao dịch**, chọn **Chia tiền** hoặc **Chi hộ**. Nhập phần của mình và phần từng người, rồi kiểm tra tổng trước khi lưu. Khi nhận tiền, quay lại khoản gốc và chọn **Liên kết khoản nhận lại**. Bạn có thể chọn khoản thu đã ghi hoặc ghi khoản mới tại đây. Nếu cửa hàng trả lại tiền, sửa số tiền của khoản chi gốc (trả lại toàn bộ thì xóa khoản chi), hoặc ghi một khoản thu vào tài khoản nhận tiền.
 
 Ví dụ, bạn trả cả bàn ¥6.000, trong đó phần mình là ¥3.000. Khi bạn bè trả lại ¥2.000, bạn còn chờ nhận ¥1.000. Khoản đã nhận làm thay đổi tiền trong ví, còn phần mình chịu vẫn là ¥3.000. Mở **Báo cáo** và đổi giữa **Biến động trong ví** và **Phần tôi thực sự chịu** để xem hai số theo từng góc nhìn.
 

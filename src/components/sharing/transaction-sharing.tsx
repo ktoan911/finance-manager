@@ -49,18 +49,20 @@ export interface TransactionSharingActions {
 
 const AI_SHARE_FORMS = ["share"] as const;
 
-type Dialog = null | "split" | "paid_for_others" | "refund" | "reimburse";
+type Dialog = null | "split" | "paid_for_others" | "reimburse";
 
 const describe = (t: TransactionRowVM) => t.merchant ?? t.note ?? "Giao dịch";
 
-/** Chi tiết một khoản chi: hoàn tiền, chi hộ, chia tiền và khoản nhận lại (wave3-spec §4). */
+/**
+ * Chi tiết một khoản chi: chi hộ, chia tiền và khoản nhận lại (wave3-spec §4). D45: bỏ ghi hoàn
+ * tiền; các khoản hoàn tiền cũ (nếu có) chỉ còn hiện để xem.
+ */
 export function TransactionSharing({
   tx,
   share,
   refund,
   people,
   incomes,
-  accounts,
   today,
   actions,
 }: {
@@ -69,7 +71,8 @@ export function TransactionSharing({
   refund: RefundStatusVM;
   people: PersonRef[];
   incomes: TransactionRowVM[];
-  accounts: AccountRef[];
+  /** Không còn dùng (D45 bỏ ghi hoàn tiền); giữ để trang gọi không phải đổi. */
+  accounts?: AccountRef[];
   today: LocalDate;
   actions: TransactionSharingActions;
 }) {
@@ -95,16 +98,9 @@ export function TransactionSharing({
         {fmtDate(tx.date, today)} · {money.format(tx.amount)} · {tx.account.name}
       </p>
       {!isExpense ? (
-        <Notice>
-          {tx.type === "refund" && refund.unlinked
-            ? "Chưa liên kết giao dịch gốc. Mở khoản chi gốc rồi chọn Ghi hoàn tiền để liên kết."
-            : "Chi hộ và chia tiền chỉ áp dụng cho khoản chi."}
-        </Notice>
+        <Notice>Chi hộ và chia tiền chỉ áp dụng cho khoản chi.</Notice>
       ) : (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Thao tác với khoản chi">
-          <Button type="button" variant="outline" onClick={() => open("refund")}>
-            Ghi hoàn tiền
-          </Button>
           <Button type="button" variant="outline" onClick={() => open("paid_for_others")}>
             Chi hộ
           </Button>
@@ -226,7 +222,7 @@ export function TransactionSharing({
         </section>
       ) : null}
 
-      {isExpense ? (
+      {isExpense && refund.refunds.length > 0 ? (
         <section aria-labelledby="refund-heading" className="flex flex-col gap-2">
           <h2 id="refund-heading" className="text-block font-[650] lg:text-block-lg">
             Hoàn tiền
@@ -275,26 +271,6 @@ export function TransactionSharing({
             tx={tx}
             share={share}
             people={people}
-            actions={actions}
-            onDone={() => setDialog(null)}
-          />
-        ) : null}
-      </ResponsiveDialog>
-
-      <ResponsiveDialog
-        open={dialog === "refund"}
-        onOpenChange={(o) => !o && setDialog(null)}
-        title="Ghi hoàn tiền"
-        description={`Giao dịch gốc · ${describe(tx)} · ${money.format(tx.amount)}`}
-        testId="refund-dialog"
-      >
-        {dialog === "refund" ? (
-          <RefundForm
-            key={formKey}
-            tx={tx}
-            refund={refund}
-            accounts={accounts}
-            today={today}
             actions={actions}
             onDone={() => setDialog(null)}
           />
@@ -619,157 +595,6 @@ function CostShareForm({
           type="button"
           onClick={() => {
             const e = validate();
-            setError(e);
-            if (!e) setPreviewing(true);
-          }}
-        >
-          Xem trước
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function RefundForm({
-  tx,
-  refund,
-  accounts,
-  today,
-  actions,
-  onDone,
-}: {
-  tx: TransactionRowVM;
-  refund: RefundStatusVM;
-  accounts: AccountRef[];
-  today: LocalDate;
-  actions: TransactionSharingActions;
-  onDone: () => void;
-}) {
-  const money = useMoney();
-  const router = useRouter();
-  const form = useActionForm();
-  const lines = refund.lines.filter((l) => l.refundable > 0);
-  const [lineId, setLineId] = useState(lines[0]?.splitId ?? "");
-  const [date, setDate] = useState<string>(today);
-  const [accountId, setAccountId] = useState(tx.account.id);
-  const [amount, setAmount] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [previewing, setPreviewing] = useState(false);
-  const line = lines.find((l) => l.splitId === lineId) ?? lines[0];
-  const value = money.read(amount) ?? 0;
-
-  if (!line) return <Notice>Dòng này đã được hoàn đủ.</Notice>;
-
-  const save = async () => {
-    const r = await form.run(async (idempotencyKey, submitMoney) => {
-      const created = await submitMoney(actions.createTransaction, {
-        type: "refund",
-        idempotencyKey,
-        date: date as LocalDate,
-        accountId,
-        amount: value,
-        splits: [{ categoryId: line.category?.id ?? tx.splits[0]!.category.id, amount: value }],
-        merchant: tx.merchant ?? undefined,
-        note: `Hoàn tiền: ${describe(tx)}`,
-      });
-      if (!created.ok) return created;
-      return submitMoney(actions.linkRefund, {
-        refundTransactionId: created.data.transaction.id,
-        originalTransactionId: tx.id,
-        originalSplitId: line.splitId,
-        amount: value,
-      });
-    });
-    if (r?.ok) {
-      toast.success("Đã ghi khoản hoàn.");
-      onDone();
-      router.refresh();
-    }
-  };
-
-  if (previewing) {
-    return (
-      <div className="flex flex-col gap-3">
-        <p className="font-semibold">
-          Ghi hoàn {money.format(value)} cho {describe(tx)}?
-        </p>
-        <p className="num text-sm">
-          {fmtDateFull(date as LocalDate)} · {accounts.find((a) => a.id === accountId)?.name} ·{" "}
-          {line.category?.name}
-        </p>
-        <FormError message={form.formError ? `Chưa lưu được thay đổi. ${form.formError}` : null} />
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => setPreviewing(false)}>
-            Quay lại
-          </Button>
-          <Button type="button" disabled={form.pending} onClick={save}>
-            {form.pending ? "Đang lưu…" : "Xác nhận"}
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      {lines.length > 1 ? (
-        <Field label="Dòng chi được hoàn">
-          {(p) => (
-            <NativeSelect {...p} value={lineId} onChange={(e) => setLineId(e.target.value)}>
-              {lines.map((l) => (
-                <option key={l.splitId} value={l.splitId ?? ""}>
-                  {l.category?.name} · còn {money.format(l.refundable)}
-                </option>
-              ))}
-            </NativeSelect>
-          )}
-        </Field>
-      ) : null}
-      <p className="num text-sm text-muted-foreground">
-        Đã hoàn {money.format(line.refunded)} · Còn có thể hoàn {money.format(line.refundable)} ·{" "}
-        {line.category?.name}
-      </p>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Ngày nhận">
-          {(p) => (
-            <Input
-              {...p}
-              type="date"
-              className="num"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Tài khoản nhận">
-          {(p) => (
-            <NativeSelect {...p} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              {accounts
-                .filter((a) => !a.archived)
-                .map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-            </NativeSelect>
-          )}
-        </Field>
-      </div>
-      <Field label={money.label("Số tiền hoàn")} error={error ?? undefined}>
-        {(p) => <MoneyInput {...p} value={amount} onValueChange={setAmount} />}
-      </Field>
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          onClick={() => {
-            const e =
-              value <= 0
-                ? `Nhập số nguyên ${money.unitWord} lớn hơn 0.`
-                : value > line.refundable
-                  ? `Dòng này còn có thể hoàn ${money.format(line.refundable)}.`
-                  : !date
-                    ? "Chọn ngày nhận."
-                    : null;
             setError(e);
             if (!e) setPreviewing(true);
           }}

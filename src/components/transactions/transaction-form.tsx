@@ -81,7 +81,7 @@ function withPrefill<T extends ReturnType<typeof baseState>>(
   prefill: TransactionPrefill | undefined,
 ): T {
   if (!prefill) return state;
-  const type = TRANSACTION_TYPE_ORDER.find((t) => t === prefill.type);
+  const type = TRANSACTION_TYPE_ORDER.find((t) => t === prefill.type && t !== "refund");
   const amount =
     prefill.amount && /^-?\d+$/.test(prefill.amount)
       ? String(Math.abs(Number(prefill.amount)))
@@ -160,7 +160,8 @@ function baseState(
     fee: initial.fee ? String(initial.fee.amount) : "",
     feeCategoryId: initial.fee?.category.id ?? "",
     direction: (initial.type === "adjustment" && initial.amount < 0 ? "decrease" : "increase") as
-      "increase" | "decrease",
+      | "increase"
+      | "decrease",
   };
 }
 
@@ -207,6 +208,10 @@ export function TransactionForm({
         ),
   }));
   const [state, setState] = useState(() => initialState(initial, today, defaults, prefill));
+  // D45: bỏ loại "Hoàn tiền" khi thêm giao dịch; chỉ còn hiện khi sửa một khoản hoàn tiền cũ.
+  const typeOptions = TRANSACTION_TYPE_ORDER.filter(
+    (t) => t !== "refund" || initial?.type === "refund",
+  );
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
   const nextKey = useRef(state.splits.length);
   const formRef = useRef<HTMLFormElement>(null);
@@ -480,7 +485,7 @@ export function TransactionForm({
         <fieldset className="hidden sm:block">
           <legend className="mb-1.5 text-sm font-medium">Loại giao dịch</legend>
           <div role="radiogroup" aria-label="Loại giao dịch" className="flex flex-wrap gap-1.5">
-            {TRANSACTION_TYPE_ORDER.map((t) => {
+            {typeOptions.map((t) => {
               const Icon = TRANSACTION_TYPE_UI[t].icon;
               const selected = state.type === t;
               return (
@@ -512,7 +517,7 @@ export function TransactionForm({
               value={state.type}
               onChange={(e) => changeType(e.target.value as TransactionType)}
             >
-              {TRANSACTION_TYPE_ORDER.map((t) => (
+              {typeOptions.map((t) => (
                 <option key={t} value={t} disabled={typeLocked(t)}>
                   {TRANSACTION_TYPE_UI[t].label}
                 </option>
