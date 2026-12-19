@@ -29,7 +29,9 @@ const newAccount = (name: string) =>
     accountsRepo.createAccount(tx, { name, type: "cash", openingBalance: 0, openingDate: TODAY }),
   );
 const newCategory = (name: string) =>
-  withWriteTransaction(t.db, (tx) => categoriesRepo.createCategory(tx, { name, kind: "expense" }));
+  withWriteTransaction(t.db, (tx) =>
+    categoriesRepo.createCategory(tx, { name, kind: "expense", spendingGroup: "essential" }),
+  );
 
 describe("D46: xóa cứng tự kiểm tham chiếu", () => {
   it("đọc được khóa ngoại từ schema (cả CASCADE lẫn RESTRICT)", async () => {
