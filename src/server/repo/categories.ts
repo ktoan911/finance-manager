@@ -1,9 +1,10 @@
 /** Danh mục (D5, D6, D6a): tạo/sửa, lưu trữ thay vì xóa khi đã có lịch sử. */
-import { asc, count, eq, isNull, or } from "drizzle-orm";
+import { asc, count, eq, isNull, or, getTableName } from "drizzle-orm";
 import * as s from "@/db/schema";
 import type { CategoryKind, RolloverPolicy, SpendingGroup } from "@/contracts/enums";
 import { DomainError, FieldErrorCollector } from "@/domain/errors";
 import { isYen } from "@/domain/money";
+import { deleteRowCheckingReferences } from "./references";
 import type { Executor } from "./executor";
 import { isForeignKeyViolation } from "./executor";
 
@@ -172,7 +173,13 @@ export async function deleteCategory(ex: Executor, id: string): Promise<void> {
       "Danh mục đã có lịch sử nên không thể xóa. Hãy lưu trữ danh mục.",
     );
   try {
-    await ex.delete(s.categories).where(eq(s.categories.id, id));
+    // D46: tự kiểm tham chiếu, không trông vào PRAGMA foreign_keys của kết nối (Turso).
+    await deleteRowCheckingReferences(
+      ex,
+      getTableName(s.categories),
+      id,
+      "Danh mục đã có lịch sử nên không thể xóa. Hãy lưu trữ danh mục.",
+    );
   } catch (error) {
     if (isForeignKeyViolation(error))
       throw new DomainError(

@@ -41,11 +41,39 @@ function build(y: number, m: number, d: number): DateParseResult {
   return { ok: true, value: makeLocalDate(y, m, d) };
 }
 
+/** `2026-12-13T20:30:00Z` / `…+05:00` → ngày ở Tokyo (UTC+9, không có giờ mùa hè). */
+function tokyoDateOfZoned(s: string): DateParseResult | null {
+  const m =
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|([+-])(\d{2}):?(\d{2}))$/.exec(
+      s,
+    );
+  if (!m) return null;
+  const local = build(Number(m[1]), Number(m[2]), Number(m[3]));
+  if (!local.ok) return local;
+  const offsetMin =
+    m[7] === "Z" ? 0 : (m[8] === "-" ? -1 : 1) * (Number(m[9]) * 60 + Number(m[10]));
+  const utc =
+    Date.UTC(
+      Number(m[1]),
+      Number(m[2]) - 1,
+      Number(m[3]),
+      Number(m[4]),
+      Number(m[5]),
+      Number(m[6] ?? 0),
+    ) -
+    offsetMin * 60_000;
+  const tokyo = new Date(utc + 9 * 3_600_000);
+  return build(tokyo.getUTCFullYear(), tokyo.getUTCMonth() + 1, tokyo.getUTCDate());
+}
+
 const expandYear = (y: string): number => (y.length <= 2 ? 2000 + Number(y) : Number(y));
 
 export function parseDateCell(input: string, order: DateOrder = "auto"): DateParseResult {
   let s = normalizeWidth(input).trim();
   if (s === "") return { ok: false, error: "empty" };
+  // D46: dấu thời gian ISO có múi giờ (Z, +hh:mm) ⇒ quy về ngày giờ Tokyo, không cắt ngày UTC.
+  const zoned = tokyoDateOfZoned(s);
+  if (zoned) return zoned;
   // Bỏ phần giờ: "2026/12/13 10:30", "2026-12-13T10:30:00".
   s = s.replace(/[T ]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/, "").trim();
 

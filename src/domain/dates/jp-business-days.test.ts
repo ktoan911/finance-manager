@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   JP_HOLIDAYS,
+  computeJpHolidays,
   isJpBankHoliday,
   isoWeekday,
   previousJpBusinessDay,
@@ -42,13 +43,34 @@ describe("JP business days (#33)", () => {
     expect(previousJpBusinessDay(d("2027-01-03"))).toBe("2026-12-30");
   });
 
-  it("outside 2026–2028 only weekends and year-end closures apply", () => {
-    expect(previousJpBusinessDay(d("2029-01-08"))).toBe("2029-01-08"); // thứ Hai, không có bảng lễ
+  it("D46: outside 2026–2028 holidays are computed by law (no longer weekends only)", () => {
+    // 2029-01-08 là 成人の日 (thứ Hai thứ hai của tháng 1) ⇒ lùi về thứ Sáu 05/01 (03/01 là ngày nghỉ NH).
+    expect(previousJpBusinessDay(d("2029-01-08"))).toBe("2029-01-05");
     expect(previousJpBusinessDay(d("2029-03-25"))).toBe("2029-03-23");
   });
 
   it("salaryArrivalDate is identity when the setting is off", () => {
     expect(salaryArrivalDate(d("2026-10-25"), false)).toBe("2026-10-25");
     expect(salaryArrivalDate(d("2026-10-25"), true)).toBe("2026-10-23");
+  });
+});
+
+describe("D46: ngày lễ tính theo luật cho năm ngoài bảng", () => {
+  it("khớp đúng bảng chính thức 2026–2028", () => {
+    for (const y of [2026, 2027, 2028]) {
+      const official = [...JP_HOLIDAYS.keys()].filter((k) => k.startsWith(String(y))).sort();
+      expect([...computeJpHolidays(y).keys()].sort()).toEqual(official);
+    }
+  });
+
+  it("năm 2029–2030: Happy Monday, xuân/thu phân, 振替休日, 国民の休日", () => {
+    const h29 = computeJpHolidays(2029);
+    expect(h29.get(d("2029-09-23"))).toBe("秋分の日"); // Chủ nhật
+    expect(h29.get(d("2029-09-24"))).toBe("休日"); // nghỉ bù
+    expect(h29.get(d("2029-01-08"))).toBe("成人の日");
+    const h30 = computeJpHolidays(2030);
+    expect(h30.get(d("2030-05-06"))).toBe("休日"); // 05-05 Chủ nhật
+    expect(isJpBankHoliday(d("2030-03-20"))).toBe(true);
+    expect(isJpBankHoliday(d("2030-03-19"))).toBe(false);
   });
 });

@@ -543,7 +543,16 @@ export function TransactionForm({
               />
             )}
           </Field>
-          <Field label="Ngày giao dịch" error={err("date")}>
+          <Field
+            label="Ngày giao dịch"
+            error={err("date")}
+            hint={
+              // D46: ghi trước cho ngày sau thì số dư (và Tiết kiệm tự do) chỉ đổi khi tới ngày đó.
+              !err("date") && state.date > today
+                ? "Ngày sau hôm nay: số dư tài khoản chỉ đổi khi tới ngày này."
+                : undefined
+            }
+          >
             {(p) => (
               <DateInput
                 {...p}

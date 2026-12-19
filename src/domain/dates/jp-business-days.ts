@@ -9,8 +9,10 @@
  *   văn quốc gia (国立天文台 暦要項); chính phủ công bố chính thức vào tháng 2/2027. Cần kiểm lại khi có.
  * Ngày nghỉ ngân hàng ngoài ngày lễ: 31/12, 02/01, 03/01 (銀行法施行令 第5条).
  *
- * Ngoài 2026–2028 bảng không có ngày lễ: chỉ xét thứ Bảy, Chủ nhật và ngày nghỉ ngân hàng cuối/đầu năm.
- * Thêm năm mới thì cập nhật bảng và `JP_HOLIDAY_YEARS`.
+ * D46: ngoài 2026–2028, ngày lễ được TÍNH theo Luật ngày lễ quốc gia hiện hành (`computeJpHolidays`):
+ * ngày cố định, Happy Monday, xuân/thu phân theo công thức gần đúng của Đài thiên văn (đúng cho
+ * 1980–2099), 振替休日 và 国民の休日. Test đối chiếu công thức với bảng 2026–2028. Năm đã có lịch
+ * chính thức thì có thể thêm vào bảng (bảng luôn được ưu tiên).
  */
 import { addDays, isoWeekday, type LocalDate } from "./local-date";
 
@@ -78,11 +80,80 @@ export const JP_HOLIDAYS: ReadonlyMap<LocalDate, string> = new Map(
   ).map(([d, name]) => [d as LocalDate, name]),
 );
 
-/** Ngân hàng Nhật nghỉ: thứ Bảy, Chủ nhật, ngày lễ trong bảng, 31/12, 02/01, 03/01. */
+const pad = (n: number) => String(n).padStart(2, "0");
+const ymd = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}` as LocalDate;
+
+/** Thứ Hai thứ `n` của tháng `m` năm `y`. */
+function nthMonday(y: number, m: number, n: number): LocalDate {
+  const first = ymd(y, m, 1);
+  const offset = (8 - isoWeekday(first)) % 7; // số ngày tới thứ Hai đầu tiên
+  return addDays(first, offset + (n - 1) * 7);
+}
+
+/** Ngày xuân phân / thu phân (công thức Đài thiên văn quốc gia, 1980–2099). */
+function equinoxDay(y: number, base: number): number {
+  return Math.floor(base + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4));
+}
+
+/**
+ * Ngày lễ quốc gia Nhật năm `y` tính theo luật hiện hành (国民の祝日に関する法律, sau 2020): gồm
+ * 振替休日 (lễ rơi Chủ nhật ⇒ ngày thường kế tiếp không phải lễ) và 国民の休日 (ngày thường kẹp giữa
+ * hai ngày lễ). Dùng cho năm ngoài bảng `JP_HOLIDAYS`.
+ */
+export function computeJpHolidays(y: number): Map<LocalDate, string> {
+  const base: [LocalDate, string][] = [
+    [ymd(y, 1, 1), "元日"],
+    [nthMonday(y, 1, 2), "成人の日"],
+    [ymd(y, 2, 11), "建国記念の日"],
+    [ymd(y, 2, 23), "天皇誕生日"],
+    [ymd(y, 3, equinoxDay(y, 20.8431)), "春分の日"],
+    [ymd(y, 4, 29), "昭和の日"],
+    [ymd(y, 5, 3), "憲法記念日"],
+    [ymd(y, 5, 4), "みどりの日"],
+    [ymd(y, 5, 5), "こどもの日"],
+    [nthMonday(y, 7, 3), "海の日"],
+    [ymd(y, 8, 11), "山の日"],
+    [nthMonday(y, 9, 3), "敬老の日"],
+    [ymd(y, 9, equinoxDay(y, 23.2488)), "秋分の日"],
+    [nthMonday(y, 10, 2), "スポーツの日"],
+    [ymd(y, 11, 3), "文化の日"],
+    [ymd(y, 11, 23), "勤労感謝の日"],
+  ];
+  const out = new Map<LocalDate, string>(base);
+  // 国民の休日: ngày (không phải Chủ nhật) nằm giữa hai ngày lễ.
+  for (const [d] of base) {
+    const mid = addDays(d, 1);
+    if (!out.has(mid) && out.has(addDays(d, 2)) && isoWeekday(mid) !== 7) out.set(mid, "休日");
+  }
+  // 振替休日: lễ rơi Chủ nhật ⇒ ngày gần nhất sau đó không phải lễ.
+  for (const [d] of base) {
+    if (isoWeekday(d) !== 7) continue;
+    let sub = addDays(d, 1);
+    while (out.has(sub)) sub = addDays(sub, 1);
+    out.set(sub, "休日");
+  }
+  return out;
+}
+
+const computedCache = new Map<number, Map<LocalDate, string>>();
+
+/** Ngày lễ quốc gia: bảng chính thức trong `JP_HOLIDAY_YEARS`, ngoài đó tính theo luật. */
+export function isJpNationalHoliday(date: LocalDate): boolean {
+  const y = Number(date.slice(0, 4));
+  if (y >= JP_HOLIDAY_YEARS.from && y <= JP_HOLIDAY_YEARS.to) return JP_HOLIDAYS.has(date);
+  let table = computedCache.get(y);
+  if (!table) {
+    table = computeJpHolidays(y);
+    computedCache.set(y, table);
+  }
+  return table.has(date);
+}
+
+/** Ngân hàng Nhật nghỉ: thứ Bảy, Chủ nhật, ngày lễ quốc gia, 31/12, 02/01, 03/01. */
 export function isJpBankHoliday(date: LocalDate): boolean {
   const wd = isoWeekday(date);
   if (wd === 6 || wd === 7) return true;
-  if (JP_HOLIDAYS.has(date)) return true;
+  if (isJpNationalHoliday(date)) return true;
   const md = date.slice(5);
   return md === "12-31" || md === "01-02" || md === "01-03";
 }

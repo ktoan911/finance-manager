@@ -102,6 +102,16 @@ export const adjustSavingsInputSchema = moneyWriteBase.extend({
 });
 export type AdjustSavingsInput = z.input<typeof adjustSavingsInputSchema>;
 
+/**
+ * D46: ghi một khoản bổ sung/lấy ra cũ (trước D44, chưa gắn tài khoản) vào một tài khoản, để số đó
+ * lại được tính vào Tiết kiệm tự do. Gọi lại không ghi hai lần.
+ */
+export const linkSavingsAdjustmentInputSchema = moneyWriteBase.extend({
+  id: idSchema,
+  accountId: idSchema,
+});
+export type LinkSavingsAdjustmentInput = z.input<typeof linkSavingsAdjustmentInputSchema>;
+
 /** Tiền tố lý do của movement rút khẩn cấp (để liệt kê lại ở trang Tiết kiệm). */
 export const EMERGENCY_REASON_PREFIX = "Rút khẩn cấp: ";
 
@@ -167,6 +177,11 @@ export interface SavingsAdjustmentVM {
   date: LocalDate;
   amount: Yen;
   note: string | null;
+  /**
+   * D46: đã có giao dịch điều chỉnh số dư tương ứng trong một tài khoản. Khoản ghi trước D44 thì
+   * false: không còn cộng vào Tiết kiệm tự do cho tới khi được ghi vào một tài khoản.
+   */
+  linked: boolean;
 }
 
 export interface SavingsPoolCurrentPeriodVM {
@@ -176,11 +191,13 @@ export interface SavingsPoolCurrentPeriodVM {
   income: Yen;
   /** Σ hạn mức (sau điều chỉnh) các danh mục chi. */
   limits: Yen;
-  /** Σ đã chi của các danh mục có dòng hạn mức. */
+  /** Σ đã chi ĐẾN HÔM NAY của các danh mục có dòng hạn mức (D46). */
   spent: Yen;
+  /** D46: chi đã ghi cho ngày sau hôm nay trong kỳ (tiền chưa rời tài khoản, vẫn tính là đã dành). */
+  scheduledSpent: Yen;
   /** D40: phần kỳ này ứng từ kỳ sau (không tính vào số còn lại). */
   advancedFromNext: Yen;
-  /** D44: số còn lại = hạn mức − đã chi − phần ứng kỳ sau (âm khi chi lố). */
+  /** D44/D46: số còn lại = hạn mức − đã chi đến hôm nay − phần ứng kỳ sau (âm khi chi lố). */
   remaining: Yen;
   /** Danh mục đang âm (chi lố) và tổng phần âm, để giải thích. */
   overspent: Yen;

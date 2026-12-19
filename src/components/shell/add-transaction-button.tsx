@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useQuickAdd } from "./quick-add-context";
 
@@ -27,9 +28,12 @@ export function AddTransactionButton({
  * Nút nổi trên mobile (D26): tròn 56 px, chỉ có biểu tượng +, neo phải 16 px và cách mép trên thanh
  * dưới 12 px, nên không chồng lên nút Trợ lý ở giữa thanh. Vùng nội dung có đệm đáy (AppShell) đủ
  * để phần cuối trang cuộn lên trên nút, không bị che.
+ * D46 (kiểm thử BUG-02): ẩn ở trang Trợ lý, nơi ô nhập dính đáy chiếm góc phải (nút Gửi).
  */
 export function AddTransactionFab() {
   const { openQuickAdd } = useQuickAdd();
+  const pathname = usePathname() ?? "";
+  if (pathname === "/tro-ly" || pathname.startsWith("/tro-ly/")) return null;
   return (
     <Button
       type="button"

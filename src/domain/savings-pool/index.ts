@@ -5,7 +5,8 @@
  * + tiền đang giữ trong quỹ mục tiêu. Nên
  *
  *     Tiết kiệm tự do = Tổng số dư tài khoản (như trang Tài khoản, gồm dư nợ thẻ, không gồm vay/nợ)
- *                     − Σ (hạn mức − đã chi) các danh mục kỳ hiện tại (chi lố ⇒ âm, cứ để âm)
+ *                     − Σ (hạn mức − đã chi đến hôm nay) các danh mục kỳ hiện tại (chi lố ⇒ âm,
+ *                       cứ để âm; D46: chi ghi trước cho ngày sau chưa tính vì tiền chưa rời tài khoản)
  *                     + phần kỳ này ứng từ kỳ sau (kỳ sau đã giảm đúng số đó)
  *                     − tiền đang giữ trong quỹ mục tiêu
  *
@@ -36,6 +37,24 @@ export const SAVINGS_BOOK_TAX: Record<SavingsBookTaxProfile, TaxProfile> = {
  * chi lố góp số âm (cứ để âm tới ngày lương). Phần ứng (`advanceIn`) không tính vì kỳ sau đã
  * giảm hạn mức đúng số đó: ứng tháng sau không làm đổi Tiết kiệm tự do.
  */
+/**
+ * D46 (kiểm thử BUG-01): số còn lại tính theo số đã chi ĐẾN HÔM NAY. Khoản chi ghi trước cho ngày
+ * sau hôm nay vẫn còn trong tài khoản, nên vẫn nằm trong phần ngân sách đã dành, không thành Tiết
+ * kiệm tự do. `spentToDate` theo danh mục; danh mục vắng = 0.
+ */
+export function budgetRemainingAsOf(
+  lines: readonly { categoryId: string; adjustedLimit: number; advanceIn?: number }[],
+  spentToDate: ReadonlyMap<string, number>,
+): number {
+  return budgetRemaining(
+    lines.map((l) => ({
+      adjustedLimit: l.adjustedLimit,
+      spent: spentToDate.get(l.categoryId) ?? 0,
+      advanceIn: l.advanceIn ?? 0,
+    })),
+  );
+}
+
 export function budgetRemaining(
   lines: readonly { adjustedLimit: number; spent: number; advanceIn?: number }[],
 ): number {
@@ -54,7 +73,8 @@ export interface SavingsBookInput {
 
 /**
  * Giá trị sổ vào ngày `on`: gốc + lãi sau thuế, lãi nhập gốc theo `compounding` (tính theo ngày
- * thực tế/365, làm tròn xuống tới yên ở mỗi lần nhập lãi, thuế tính từng lần như D15).
+ * thực tế/365, làm tròn xuống tới yên ở mỗi lần nhập lãi; lãi nhập gốc trước thuế và thuế tính một
+ * lần trên tổng lãi khi rút, như engine D15a-D `compound_gross`).
  * `none`: lãi đơn, chỉ cộng khi rút.
  */
 export function savingsBookValue(

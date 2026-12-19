@@ -17,7 +17,7 @@ export function paydaySummary(p: PaydayPlanVM, currency: Currency): string {
   const m = (n: number) => formatMoney(n, currency);
   const lines = [
     `Lương thực nhận ${m(p.income)}; muốn để dành ${m(p.desiredSavings)}.`,
-    `Tổng hạn mức ${m(p.limitsTotal)}; nạp quỹ ${m(p.goalsTotal)}; trả nợ ${m(p.debtTotal)}; còn lại vào Tiết kiệm tự do ${m(p.toFreeSavings)}.`,
+    `Tổng hạn mức ${m(p.limitsTotal)}; nạp quỹ ${m(p.goalsTotal)}; trả nợ ${m(p.debtTotal)}; phần lương không chia vào hạn mức hay quỹ (nằm lại Tiết kiệm tự do khi lương đã ghi vào tài khoản) ${m(p.toFreeSavings)}.`,
     p.feasible ? "Đạt mục tiêu để dành." : "Không đạt đủ mục tiêu để dành.",
     "Hạn mức [danh mục | nhóm | kỳ trước | trung vị | đề xuất | ghi chú]:",
     ...p.categories.map(

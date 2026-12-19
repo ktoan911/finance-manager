@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { timeFilterParamError } from "@/contracts/time-filter";
 import { getDb } from "@/db/client";
 import { requireOwnerForRoute } from "@/server/auth/require-owner";
 import { privateJson, privateNoStoreHeaders } from "@/server/auth/http";
@@ -38,6 +39,9 @@ function streamCsv(text: string, linesPerChunk = 2_000): ReadableStream<Uint8Arr
 export async function GET(request: NextRequest) {
   const auth = await requireOwnerForRoute();
   if (!auth.ok) return auth.response;
+  const rangeError = timeFilterParamError(request.nextUrl.searchParams);
+  if (rangeError)
+    return privateJson({ error: { code: "VALIDATION", message: rangeError } }, { status: 400 });
   try {
     const today = getToday();
     const input = exportInputFromSearchParams(request.nextUrl.searchParams, today);

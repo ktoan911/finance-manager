@@ -37,8 +37,10 @@ import {
   closeSavingsBook,
   deleteSavingsBook,
   emergencyWithdraw,
+  linkSavingsAdjustment,
   openSavingsBook,
 } from "@/server/actions/savings-pool";
+import * as sv from "@/db/savings-schema";
 import { createTransaction } from "@/server/actions/transactions";
 import { getAccounts } from "@/server/queries/accounts";
 import { getSavingsPool } from "@/server/queries/savings-pool";
@@ -362,5 +364,54 @@ describe("D35: rút khẩn cấp", () => {
     });
     expect(spent.ok).toBe(true);
     expect(await available()).toBe(30_000);
+  });
+});
+
+describe("D46: các lỗi từ đợt kiểm thử", () => {
+  it("BUG-01: chi ghi trước cho ngày sau không làm Tiết kiệm tự do tăng; bất biến vẫn đúng", async () => {
+    await setPool(200_000);
+    const cur = (await getSavingsPool()).breakdown.currentPeriod!;
+    const later = "2026-12-20" < cur.endExclusive ? "2026-12-20" : TODAY;
+    expect(later > TODAY).toBe(true);
+    const res = await createTransaction({
+      moneyEpoch: 0,
+      idempotencyKey: key(),
+      type: "expense",
+      date: later,
+      amount: 80_000,
+      accountId: FX.accounts.bank,
+      splits: [{ categoryId: FX.categories.groceries, amount: 80_000 }],
+    });
+    expect(res.ok).toBe(true);
+    const vm = await getSavingsPool();
+    expect(vm.available).toBe(200_000);
+    expect(vm.breakdown.currentPeriod!.scheduledSpent).toBe(80_000);
+    const accounts = await getAccounts();
+    expect(vm.available + vm.breakdown.currentPeriod!.remaining + vm.breakdown.goalsHeld).toBe(
+      accounts.totals.net,
+    );
+  });
+
+  it("POT-03: khoản bổ sung cũ chưa gắn tài khoản không được cộng; ghi vào tài khoản thì được cộng, một lần", async () => {
+    await setPool(50_000);
+    const [legacy] = await t.db
+      .insert(sv.savingsAdjustments)
+      .values({ date: TODAY, amount: 7_000, note: "Tiền từ nhà", idempotencyKey: key() })
+      .returning();
+    let vm = await getSavingsPool();
+    expect(vm.available).toBe(50_000);
+    expect(vm.adjustments.find((a) => a.id === legacy!.id)?.linked).toBe(false);
+
+    const input = { moneyEpoch: 0, id: legacy!.id, accountId: FX.accounts.bank };
+    expect(await linkSavingsAdjustment(input)).toMatchObject({
+      ok: true,
+      data: { available: 57_000 },
+    });
+    expect(await linkSavingsAdjustment(input)).toMatchObject({ ok: true, replayed: true });
+    vm = await getSavingsPool();
+    expect(vm.available).toBe(57_000);
+    expect(vm.adjustments.find((a) => a.id === legacy!.id)?.linked).toBe(true);
+    // Khoản bổ sung mới (qua tài khoản) luôn đã gắn.
+    expect(vm.adjustments.filter((a) => a.id !== legacy!.id).every((a) => a.linked)).toBe(true);
   });
 });

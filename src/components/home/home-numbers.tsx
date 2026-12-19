@@ -138,8 +138,12 @@ export function HomeNumbers({
           tiêu trong kỳ mà chưa tiêu.{" "}
           <strong className="font-semibold text-foreground">Tiền khả dụng</strong> là tiền thật
           trong các tài khoản sau khi trừ các khoản phải trả tới kỳ lương, gồm cả phần để dành, nên
-          thường lớn hơn. Phần ngân sách chưa tiêu đến cuối kỳ được tính là tiết kiệm của kỳ sau,
-          không thành tiền tiêu thêm.
+          thường lớn hơn. Phần ngân sách chưa tiêu đến cuối kỳ về{" "}
+          <TextLink href="/tiet-kiem">Tiết kiệm tự do</TextLink>, không thành tiền tiêu thêm.
+        </p>
+        <p className="mt-2 text-muted-foreground">
+          Luôn có: tổng số dư tài khoản = Tiết kiệm tự do + ngân sách kỳ này còn lại + tiền đang giữ
+          trong quỹ mục tiêu.
         </p>
       </details>
 

@@ -665,6 +665,22 @@ describe("GET /api/export/transactions.csv", () => {
     expect(state.getDbCalls).toBe(0);
   });
 
+  it("D46: khoảng thời gian sai → 400, không lặng lẽ xuất kỳ mặc định", async () => {
+    for (const qs of [
+      "?range=bogus",
+      "?range=custom&from=2026-13-01&to=2026-12-31",
+      "?range=custom&from=2026-12-31&to=2026-12-01",
+      "?range=month&anchor=abc",
+    ]) {
+      const res = await csvRoute(csvUrl(qs));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: { code: "VALIDATION" } });
+    }
+    expect((await csvRoute(csvUrl("?range=custom&from=2026-12-01&to=2026-12-31"))).status).toBe(
+      200,
+    );
+  });
+
   it("đặt đơn vị của sổ vào hai cột tiền CSV và giữ giá trị số nguyên", async () => {
     const request = () => csvUrl(`?range=payPeriod&anchor=${TODAY}&enc=utf-8`);
     const jpy = await (await csvRoute(request())).text();

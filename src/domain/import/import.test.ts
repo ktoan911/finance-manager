@@ -226,6 +226,14 @@ describe("parseDateCell", () => {
     expect(ok("2026-12-13T10:30:00")).toBe("2026-12-13");
     expect(ok("2026-12-13T10:30:00+09:00")).toBe("2026-12-13");
   });
+  it("D46: converts zoned ISO timestamps to the Tokyo date", () => {
+    expect(ok("2026-12-13T20:30:00Z")).toBe("2026-12-14");
+    expect(ok("2026-12-13T14:59:59Z")).toBe("2026-12-13");
+    expect(ok("2026-12-13T15:00:00.000Z")).toBe("2026-12-14");
+    expect(ok("2026-12-31T23:30:00-05:00")).toBe("2027-01-01");
+    expect(ok("2026-12-14T08:59:00+0900")).toBe("2026-12-14");
+    expect(ok("2027-02-29T10:00:00Z")).toBe("invalid");
+  });
   it("handles 2-digit years only with an explicit order", () => {
     expect(ok("26/12/13")).toBe("ambiguous");
     expect(ok("26/12/13", "ymd")).toBe("2026-12-13");

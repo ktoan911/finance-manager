@@ -342,8 +342,9 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
             >
               <legend className="text-sm font-medium">Danh mục chi lố kỳ trước: bù từ đâu?</legend>
               <p className="text-xs text-muted-foreground">
-                Phần lố đã trừ vào Tiết kiệm tự do lúc chi. Chọn “Trừ vào tháng này” để tháng này
-                nhịn đúng số đó (hạn mức danh mục giảm sau khi chia), Tiết kiệm tự do được trả lại.
+                Trong kỳ, phần lố được để âm; hết kỳ thì nó trừ vào Tiết kiệm tự do. Chọn “Trừ vào
+                tháng này” để tháng này nhịn đúng số đó (hạn mức danh mục giảm sau khi chia), Tiết
+                kiệm tự do được trả lại.
               </p>
               {vm.sweep.previous.overspent.map((o) => {
                 const mode = overMode[o.categoryId] ?? "savings";

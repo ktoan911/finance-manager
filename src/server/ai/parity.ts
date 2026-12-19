@@ -158,6 +158,7 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "savings-pool.closeSavingsBook": F("savings_book"),
   "savings-pool.deleteSavingsBook": F("savings_book"),
   "savings-pool.adjustSavings": F("savings_book"),
+  "savings-pool.linkSavingsAdjustment": F("savings_book"),
   "savings-pool.emergencyWithdraw": F("savings_book"),
   // Cài đặt
   "settings.updateSettings": P("updateSettings"),
