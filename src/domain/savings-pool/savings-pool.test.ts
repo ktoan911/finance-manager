@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LocalDate } from "@/domain/dates";
 import {
   budgetRemaining,
+  budgetRemainingAsOf,
   poolAfterLimitChange,
   savingsBookProjections,
   savingsBookValue,
@@ -100,5 +101,37 @@ describe("D33: giá trị sổ gửi", () => {
     expect(rows[2]!.value).toBe(1_003_000);
     for (let i = 1; i < rows.length; i++)
       expect(rows[i]!.value).toBeGreaterThanOrEqual(rows[i - 1]!.value);
+  });
+});
+
+describe("D46: chi ghi trước cho ngày sau không làm Tiết kiệm tự do tăng", () => {
+  it("số còn lại tính theo đã chi đến hôm nay", () => {
+    const lines = [{ categoryId: "home", adjustedLimit: 100_000, advanceIn: 0 }];
+    // Hôm nay đã chi 10.000; khoản 80.000 ghi cho ngày 27 chưa tới hạn (số dư chưa giảm).
+    const before = savingsPoolAvailable({
+      accountsTotal: 200_000 - 10_000,
+      budgetRemaining: budgetRemainingAsOf(lines, new Map([["home", 10_000]])),
+      goalsHeld: 0,
+    });
+    expect(before).toBe(100_000);
+    // Tới ngày 27: số dư giảm 80.000, đã chi đến hôm nay tăng 80.000 ⇒ không đổi.
+    const onDate = savingsPoolAvailable({
+      accountsTotal: 200_000 - 90_000,
+      budgetRemaining: budgetRemainingAsOf(lines, new Map([["home", 90_000]])),
+      goalsHeld: 0,
+    });
+    expect(onDate).toBe(100_000);
+  });
+
+  it("danh mục chưa chi coi như 0, trừ phần ứng kỳ sau", () => {
+    expect(
+      budgetRemainingAsOf(
+        [
+          { categoryId: "a", adjustedLimit: 30_000, advanceIn: 5_000 },
+          { categoryId: "b", adjustedLimit: 10_000 },
+        ],
+        new Map([["b", 12_000]]),
+      ),
+    ).toBe(25_000 - 2_000);
   });
 });

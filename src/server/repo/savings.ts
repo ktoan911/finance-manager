@@ -155,6 +155,8 @@ export async function insertScenario(
 
 export async function deleteScenario(tx: Executor, id: string): Promise<number> {
   const reminders = await countReminders(tx, [id]);
+  // D46: xóa nhắc nhở con trực tiếp, không trông vào ON DELETE CASCADE (Turso có thể tắt khóa ngoại).
+  await tx.delete(sv.savingsReminders).where(eq(sv.savingsReminders.scenarioId, id));
   const res = await tx
     .delete(sv.savingsScenarios)
     .where(eq(sv.savingsScenarios.id, id))

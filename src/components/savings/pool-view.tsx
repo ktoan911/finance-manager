@@ -15,6 +15,7 @@ import {
   SAVINGS_BOOK_COMPOUNDINGS,
   SAVINGS_BOOK_TAX_LABELS,
   type AdjustSavingsInput,
+  type LinkSavingsAdjustmentInput,
   type CloseSavingsBookInput,
   type DeleteSavingsBookInput,
   type EmergencyWithdrawInput,
@@ -53,6 +54,9 @@ export interface SavingsPoolActions {
   closeSavingsBook: (i: CloseSavingsBookInput) => Promise<Result<SavingsBookResult>>;
   deleteSavingsBook: (i: DeleteSavingsBookInput) => Promise<Result<SavingsBookResult>>;
   adjustSavings: (i: AdjustSavingsInput) => Promise<Result<SavingsAdjustmentResult>>;
+  linkSavingsAdjustment: (
+    i: LinkSavingsAdjustmentInput,
+  ) => Promise<Result<SavingsAdjustmentResult>>;
   emergencyWithdraw: (i: EmergencyWithdrawInput) => Promise<Result<EmergencyWithdrawResult>>;
 }
 
@@ -71,6 +75,7 @@ export function SavingsPoolView({
   const money = useMoney();
   const [openBook, setOpenBook] = useState(false);
   const [adjust, setAdjust] = useState(false);
+  const [linking, setLinking] = useState<SavingsPoolVM["adjustments"][number] | null>(null);
   const [emergency, setEmergency] = useState(false);
   const [closing, setClosing] = useState<SavingsBookVM | null>(null);
   const [deleting, setDeleting] = useState<SavingsBookVM | null>(null);
@@ -100,7 +105,10 @@ export function SavingsPoolView({
             ),
             value: -cur.remaining,
             hint: [
-              `Hạn mức ${money.format(cur.limits)} − đã chi ${money.format(cur.spent)}`,
+              `Hạn mức ${money.format(cur.limits)} − đã chi đến hôm nay ${money.format(cur.spent)}`,
+              cur.scheduledSpent !== 0
+                ? `${money.format(cur.scheduledSpent)} chi đã ghi cho ngày sau vẫn tính là đã dành (tiền chưa rời tài khoản)`
+                : null,
               cur.advancedFromNext > 0
                 ? `không tính ${money.format(cur.advancedFromNext)} ứng từ tháng sau`
                 : null,
@@ -355,6 +363,21 @@ export function SavingsPoolView({
                 <div className="min-w-0 text-sm">
                   <span className="text-muted-foreground">{fmtDate(a.date, vm.today)}</span>
                   {a.note ? <span> · {a.note}</span> : null}
+                  {!a.linked ? (
+                    // D46: khoản ghi trước D44 không gắn tài khoản nên không còn được cộng.
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <span>Chưa gắn tài khoản · không tính vào Tiết kiệm tự do</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => setLinking(a)}
+                      >
+                        Ghi vào tài khoản
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
                 <div
                   className={cn(
@@ -369,6 +392,17 @@ export function SavingsPoolView({
             ))}
           </ul>
         </section>
+      ) : null}
+
+      {linking ? (
+        <LinkAdjustmentPanel
+          adjustment={linking}
+          accounts={vm.breakdown.accounts}
+          onOpenChange={(o) => {
+            if (!o) setLinking(null);
+          }}
+          action={actions.linkSavingsAdjustment}
+        />
       ) : null}
 
       {openBook ? (
@@ -681,6 +715,83 @@ function OpenBookPanel({
           </Button>
           <Button type="submit" disabled={form.pending} className="flex-1 sm:ml-auto sm:flex-none">
             {form.pending ? "Đang lưu…" : "Mở sổ"}
+          </Button>
+        </div>
+      </form>
+    </SidePanel>
+  );
+}
+
+/** D46: ghi một khoản bổ sung cũ (chưa gắn tài khoản) vào một tài khoản. */
+function LinkAdjustmentPanel({
+  adjustment,
+  accounts,
+  onOpenChange,
+  action,
+}: {
+  adjustment: SavingsPoolVM["adjustments"][number];
+  accounts: SavingsPoolVM["breakdown"]["accounts"];
+  onOpenChange: (o: boolean) => void;
+  action: SavingsPoolActions["linkSavingsAdjustment"];
+}) {
+  const money = useMoney();
+  const router = useRouter();
+  const form = useActionForm();
+  const usable = accounts.filter((a) => a.type !== "credit_card");
+  const [accountId, setAccountId] = useState(
+    (usable.find((a) => a.type === "bank") ?? usable[0])?.id ?? "",
+  );
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accountId) return;
+    const r = await form.run((_key, submitMoney) =>
+      submitMoney(action, { id: adjustment.id, accountId }),
+    );
+    if (r?.ok) {
+      toast.success(
+        `Đã ghi vào tài khoản. Tiết kiệm tự do giờ là ${money.format(r.data.available)}.`,
+      );
+      onOpenChange(false);
+      router.refresh();
+    }
+  };
+  return (
+    <SidePanel
+      open
+      onOpenChange={onOpenChange}
+      title="Ghi khoản bổ sung vào tài khoản"
+      description={`Khoản ${money.format(adjustment.amount)} này ghi trước khi Tiết kiệm tự do tính theo số dư tài khoản. Chỉ ghi nếu số tiền này chưa có trong số dư của tài khoản nào; nếu đã có thì để nguyên.`}
+      testId="savings-link-form"
+    >
+      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <Field label="Tài khoản đang giữ số tiền này">
+          {(p) => (
+            <NativeSelect {...p} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              {usable.length === 0 ? <option value="">Chưa có tài khoản</option> : null}
+              {usable.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} ({money.format(a.balance)})
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        </Field>
+        <Notice tone="info">
+          App ghi một giao dịch điều chỉnh số dư {money.format(adjustment.amount)} vào tài khoản đó,
+          ngày {fmtDate(adjustment.date, adjustment.date)}. Nếu tiền nằm ở nơi chưa có trong app (ví
+          dụ tài khoản ở Việt Nam), hãy tạo tài khoản đó trước.
+        </Notice>
+        <FormError message={form.formError} />
+        <div className="sticky bottom-0 flex gap-2 border-t border-border bg-popover pt-3">
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Hủy
+          </Button>
+          <Button
+            type="submit"
+            disabled={form.pending || !accountId}
+            className="flex-1 sm:ml-auto sm:flex-none"
+          >
+            {form.pending ? "Đang lưu…" : "Ghi vào tài khoản"}
           </Button>
         </div>
       </form>

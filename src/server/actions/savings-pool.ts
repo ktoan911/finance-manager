@@ -7,6 +7,7 @@
 import { ok, type Result } from "@/contracts";
 import {
   adjustSavingsInputSchema,
+  linkSavingsAdjustmentInputSchema,
   closeSavingsBookInputSchema,
   emergencyWithdrawInputSchema,
   type EmergencyWithdrawInput,
@@ -14,6 +15,7 @@ import {
   deleteSavingsBookInputSchema,
   openSavingsBookInputSchema,
   type AdjustSavingsInput,
+  type LinkSavingsAdjustmentInput,
   type CloseSavingsBookInput,
   type DeleteSavingsBookInput,
   type OpenSavingsBookInput,
@@ -113,7 +115,7 @@ export async function deleteSavingsBook(
   }
 }
 
-/** Điều chỉnh tay Tổng tiết kiệm: thêm tiền có sẵn (+) hoặc lấy ra dùng (−, không quá số có). */
+/** D44: bổ sung (+) hoặc lấy ra (−, không quá số có) Tiết kiệm tự do qua một tài khoản. */
 export async function adjustSavings(
   input: AdjustSavingsInput,
 ): Promise<Result<SavingsAdjustmentResult>> {
@@ -132,6 +134,45 @@ export async function adjustSavings(
           replayed,
           result: {
             adjustment: pool.savingsAdjustmentVM(row),
+            available: await pool.savingsAvailable(tx, today),
+          },
+        };
+      },
+    );
+    if (!out.replayed) revalidateFinancialPages();
+    return ok(out.result, { replayed: out.replayed });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/**
+ * D46: ghi một khoản bổ sung cũ (trước D44, chưa gắn tài khoản) vào tài khoản đã chọn, để số đó lại
+ * được tính vào Tiết kiệm tự do.
+ */
+export async function linkSavingsAdjustment(
+  input: LinkSavingsAdjustmentInput,
+): Promise<Result<SavingsAdjustmentResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(linkSavingsAdjustmentInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const out = await withMoneyWriteTransaction(
+      await getDb(),
+      parsed.data,
+      async (tx, currency) => {
+        const { row, replayed } = await pool.linkSavingsAdjustment(
+          tx,
+          parsed.data,
+          today,
+          currency,
+        );
+        return {
+          replayed,
+          result: {
+            adjustment: pool.savingsAdjustmentVM(row, true),
             available: await pool.savingsAvailable(tx, today),
           },
         };

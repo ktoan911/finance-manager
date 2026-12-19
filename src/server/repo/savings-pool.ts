@@ -3,7 +3,7 @@
  * và quỹ mục tiêu. Sổ gửi chỉ chạm `savings_books`; bổ sung/lấy ra ghi giao dịch điều chỉnh số dư
  * vào tài khoản (kèm một dòng `savings_adjustments` để xem lịch sử).
  */
-import { and, desc, eq, isNull, like, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import {
   EMERGENCY_REASON_PREFIX,
   type EmergencyWithdrawalVM,
@@ -18,8 +18,9 @@ import { addDays, type LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { formatMoney, yen, type Currency, type Yen } from "@/domain/money";
 import { isLoanAccountType } from "@/contracts/enums";
+import { spendingByCategory } from "@/domain/spending";
 import {
-  budgetRemaining,
+  budgetRemainingAsOf,
   poolAfterLimitChange,
   savingsBookProjections,
   savingsBookValue,
@@ -169,15 +170,21 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
     if (period.row || lines.some((l) => l.adjustedLimit !== 0 || l.spent !== 0)) {
       const start = period.shape.start;
       const now = await incomeAndSpending(ex, start, tomorrow);
+      // D46: số dư tài khoản tính đến hôm nay ⇒ "đã chi" cũng chỉ tính đến hôm nay.
+      const asOfEnd = tomorrow < period.shape.endExclusive ? tomorrow : period.shape.endExclusive;
+      const spentToDate = spendingByCategory(ds.ledger, { start, endExclusive: asOfEnd });
       let limits = 0;
       let spent = 0;
       let advanced = 0;
       let overspent = 0;
+      let scheduled = 0;
       for (const l of lines) {
+        const sofar = spentToDate.get(l.categoryId!) ?? 0;
         limits += l.adjustedLimit;
-        spent += l.spent;
+        spent += sofar;
+        scheduled += l.spent - sofar;
         advanced += Math.max(0, l.advanceIn);
-        overspent += Math.max(0, l.spent - l.adjustedLimit);
+        overspent += Math.max(0, sofar - l.adjustedLimit);
       }
       currentPeriod = {
         start,
@@ -185,8 +192,14 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
         income: yen(now.income),
         limits: yen(limits),
         spent: yen(spent),
+        scheduledSpent: yen(scheduled),
         advancedFromNext: yen(advanced),
-        remaining: yen(budgetRemaining(lines)),
+        remaining: yen(
+          budgetRemainingAsOf(
+            lines.map((l) => ({ ...l, categoryId: l.categoryId! })),
+            spentToDate,
+          ),
+        ),
         overspent: yen(overspent),
       };
     }
@@ -208,6 +221,7 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
     totalHeld(ex),
   ]);
   const emergencies = await loadEmergencies(ex);
+  const linked = await linkedKeys(ex, adjustmentRows.map(adjustmentLinkKey));
   const books = bookRows.map((r) => savingsBookVM(r, today));
   const open = books.filter((b) => b.closedDate === null);
   const closed = books.filter((b) => b.closedDate !== null).reverse();
@@ -233,7 +247,7 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
     },
     books: open,
     closedBooks: closed,
-    adjustments: adjustmentRows.map(adjustmentVM),
+    adjustments: adjustmentRows.map((r) => adjustmentVM(r, linked.has(adjustmentLinkKey(r)))),
     emergencies,
     expenseCategories: ds.categories
       .filter((c) => c.kind === "expense" && c.archivedAt === null)
@@ -331,12 +345,27 @@ export async function emergencyWithdrawalVM(
   return found;
 }
 
-const adjustmentVM = (r: sv.SavingsAdjustmentRow): SavingsAdjustmentVM => ({
+/** D46: khóa của giao dịch điều chỉnh số dư gắn với một dòng bổ sung (trùng khóa ⇒ đã gắn). */
+export const adjustmentLinkKey = (r: Pick<sv.SavingsAdjustmentRow, "id" | "idempotencyKey">) =>
+  r.idempotencyKey ?? `savings-adjustment:${r.id}`;
+
+const adjustmentVM = (r: sv.SavingsAdjustmentRow, linked = true): SavingsAdjustmentVM => ({
   id: r.id,
   date: r.date,
   amount: yen(r.amount),
   note: r.note,
+  linked,
 });
+
+/** Các khóa (trong `keys`) đã có giao dịch tương ứng. */
+async function linkedKeys(ex: Executor, keys: readonly string[]): Promise<Set<string>> {
+  if (keys.length === 0) return new Set();
+  const rows = await ex
+    .select({ key: s.transactions.idempotencyKey })
+    .from(s.transactions)
+    .where(inArray(s.transactions.idempotencyKey, [...keys]));
+  return new Set(rows.map((r) => r.key).filter((k): k is string => k !== null));
+}
 
 export async function savingsAvailable(ex: Executor, today: LocalDate): Promise<Yen> {
   return (await buildSavingsPoolVM(ex, today)).available;
@@ -503,6 +532,41 @@ export async function adjustSavings(
     })
     .returning();
   return { row: row!, replayed: false };
+}
+
+/**
+ * D46: ghi một dòng bổ sung cũ (chưa gắn tài khoản) vào tài khoản đã chọn bằng giao dịch điều chỉnh
+ * số dư dùng khóa `adjustmentLinkKey`, nên gọi lại không ghi hai lần.
+ */
+export async function linkSavingsAdjustment(
+  ex: Executor,
+  d: { id: string; accountId: string },
+  today: LocalDate,
+  currency: Currency,
+): Promise<{ row: sv.SavingsAdjustmentRow; replayed: boolean }> {
+  const row = await ex
+    .select()
+    .from(sv.savingsAdjustments)
+    .where(eq(sv.savingsAdjustments.id, d.id))
+    .get();
+  if (!row) throw new DomainError("NOT_FOUND", "Không tìm thấy khoản bổ sung");
+  const key = adjustmentLinkKey(row);
+  if ((await linkedKeys(ex, [key])).size > 0) return { row, replayed: true };
+  if (row.amount < 0)
+    await assertSavingsAvailable(ex, today, -row.amount, currency, "id", "lấy ra");
+  const base = row.amount > 0 ? SAVINGS_ADJUST_NOTE_IN : SAVINGS_ADJUST_NOTE_OUT;
+  const note = row.note?.trim() ? `${base}: ${row.note.trim()}` : base;
+  await createTransaction(ex, {
+    type: "adjustment",
+    date: row.date,
+    amount: row.amount,
+    accountId: d.accountId,
+    merchant: null,
+    note: note.slice(0, 200),
+    splits: [],
+    idempotencyKey: key,
+  });
+  return { row, replayed: false };
 }
 
 export { adjustmentVM as savingsAdjustmentVM };

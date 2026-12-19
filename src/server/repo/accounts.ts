@@ -1,10 +1,11 @@
 /** Tài khoản (D5): tạo/sửa, lưu trữ thay vì xóa khi đã có lịch sử. */
-import { and, asc, count, eq, isNull, lt, or } from "drizzle-orm";
+import { and, asc, count, eq, isNull, lt, or, getTableName } from "drizzle-orm";
 import * as s from "@/db/schema";
 import { isLoanAccountType, type AccountType } from "@/contracts/enums";
 import { isLocalDate, type LocalDate } from "@/domain/dates";
 import { DomainError, FieldErrorCollector } from "@/domain/errors";
 import { isYen } from "@/domain/money";
+import { deleteRowCheckingReferences } from "./references";
 import type { Executor } from "./executor";
 import { isForeignKeyViolation } from "./executor";
 
@@ -171,7 +172,13 @@ export async function deleteAccount(ex: Executor, id: string): Promise<void> {
       "Tài khoản đã có lịch sử giao dịch nên không thể xóa. Hãy lưu trữ tài khoản.",
     );
   try {
-    await ex.delete(s.accounts).where(eq(s.accounts.id, id));
+    // D46: tự kiểm tham chiếu, không trông vào PRAGMA foreign_keys của kết nối (Turso).
+    await deleteRowCheckingReferences(
+      ex,
+      getTableName(s.accounts),
+      id,
+      "Tài khoản đã có lịch sử nên không thể xóa. Hãy lưu trữ tài khoản.",
+    );
   } catch (error) {
     if (isForeignKeyViolation(error))
       throw new DomainError(

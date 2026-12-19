@@ -136,6 +136,28 @@ export function timeFilterToSearchParams(
  * Đọc bộ lọc từ URL. `range` thiếu/sai → `fallback`. Thiếu hoặc sai `anchor` → dùng anchor của
  * `fallback` (thường là hôm nay). Khoảng tùy chọn sai → `fallback`.
  */
+/**
+ * D46: lý do tham số khoảng thời gian trên URL không hợp lệ (null = hợp lệ hoặc không có). Trang
+ * vẫn rơi về mặc định; riêng xuất CSV báo lỗi để tệp tải về không lặng lẽ khác khoảng đã chọn.
+ */
+export function timeFilterParamError(params: SearchParamsLike): string | null {
+  const kind = getParam(params, "range");
+  if (!kind) return null;
+  if (!(TIME_FILTER_KINDS as readonly string[]).includes(kind))
+    return "Khoảng thời gian không hợp lệ.";
+  if (kind === "custom") {
+    const from = getParam(params, "from");
+    const to = getParam(params, "to");
+    if (!isBusinessDate(from) || !isBusinessDate(to))
+      return "Ngày bắt đầu hoặc kết thúc không hợp lệ.";
+    if (to < from) return "Ngày kết thúc phải sau ngày bắt đầu.";
+    return null;
+  }
+  const anchor = getParam(params, "anchor");
+  if (anchor && !isBusinessDate(anchor)) return "Ngày mốc không hợp lệ.";
+  return null;
+}
+
 export function timeFilterFromSearchParams(
   params: SearchParamsLike,
   fallback: TimeFilter,

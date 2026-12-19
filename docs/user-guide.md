@@ -139,9 +139,9 @@ Mở **Tiết kiệm → Tổng & sổ gửi**. **Tiết kiệm tự do** tự t
 **Tổng số dư tài khoản = Tiết kiệm tự do + ngân sách kỳ này còn lại + tiền đang giữ trong quỹ mục tiêu**
 
 - **Tổng số dư tài khoản** là số **Tổng số dư** ở trang **Tài khoản** (tiền mặt, ngân hàng, ví, trừ dư nợ thẻ; không gồm vay/nợ).
-- **Ngân sách kỳ này còn lại** = hạn mức − đã chi của các danh mục. Danh mục chi lố thì còn lại âm và cứ để âm tới ngày lương, nên chi tiêu trong kỳ không làm đổi Tiết kiệm tự do. Phần ứng từ tháng sau không tính (tháng sau đã giảm hạn mức đúng số đó). Hết kỳ, phần ngân sách chưa tiêu tự về Tiết kiệm tự do.
+- **Ngân sách kỳ này còn lại** = hạn mức − đã chi đến hôm nay của các danh mục. Khoản chi ghi trước cho một ngày sau hôm nay vẫn tính là tiền đã dành (tiền chưa rời tài khoản), tới đúng ngày mới trừ khỏi số dư. Danh mục chi lố thì còn lại âm và cứ để âm tới ngày lương, nên chi tiêu trong kỳ không làm đổi Tiết kiệm tự do. Phần ứng từ tháng sau không tính (tháng sau đã giảm hạn mức đúng số đó). Hết kỳ, phần ngân sách chưa tiêu tự về Tiết kiệm tự do.
 - Ghi khoản thu (lương, thưởng) vào tài khoản thì Tiết kiệm tự do tăng; tăng hạn mức hoặc nạp quỹ thì giảm; cho vay (tiền rời tài khoản) thì giảm, được trả thì tăng lại.
-- **+ Bổ sung tiết kiệm** chọn tài khoản nhận tiền và ghi một giao dịch điều chỉnh số dư vào tài khoản đó, nên số dư và Tiết kiệm tự do cùng tăng. Lương, thưởng đã ghi là khoản thu thì không cần bổ sung nữa.
+- **+ Bổ sung tiết kiệm** chọn tài khoản nhận tiền và ghi một giao dịch điều chỉnh số dư vào tài khoản đó, nên số dư và Tiết kiệm tự do cùng tăng. Lương, thưởng đã ghi là khoản thu thì không cần bổ sung nữa. Khoản bổ sung ghi từ trước khi Tiết kiệm tự do tính theo số dư hiện dòng **Chưa gắn tài khoản**: nếu số tiền đó chưa có trong số dư tài khoản nào, bấm **Ghi vào tài khoản** để nó được tính lại (mỗi khoản chỉ ghi một lần).
 - **Rút khẩn cấp** lấy tiền ra khi thật sự cần, bắt buộc ghi lý do. Số tiền được cộng vào hạn mức một danh mục chi kỳ này (mặc định **Khẩn cấp**); ghi khoản chi vào danh mục đó, tiêu không hết thì cuối kỳ tự về lại tiết kiệm. Các lần rút hiện ở **Rút khẩn cấp gần đây** kèm lý do.
 - Tiết kiệm tự do âm nghĩa là ngân sách kỳ này và quỹ đang nhiều hơn tiền trong tài khoản: ghi khoản thu lương nếu lương đã về, hoặc giảm bớt hạn mức.
 
@@ -171,6 +171,8 @@ Ví dụ, bạn trả cả bàn ¥6.000, trong đó phần mình là ¥3.000. Kh
 Mở **Cài đặt → Sao lưu và khôi phục**. Chọn **Tải bản sao lưu** để tải tệp JSON. Tệp chứa dữ liệu tài chính của bạn, nên lưu ở nơi bạn kiểm soát quyền truy cập.
 
 Để khôi phục, chọn **Khôi phục từ tệp** và mở tệp JSON. Xem số bản ghi trước và sau, các mục sẽ thay thế và lỗi nếu có. **Khôi phục thay thế toàn bộ dữ liệu tài chính hiện tại bằng dữ liệu trong tệp.** Tải bản sao hiện tại nếu cần giữ lại dữ liệu đang dùng, rồi bấm **Xác nhận khôi phục**. Nếu tệp lỗi hoặc phiên bản chưa được hỗ trợ, chọn bản sao khác có thể đọc được. Sau khi khôi phục, mở **Đối soát tài khoản** để kiểm tra số dư.
+
+Cuối trang, mục **Kiểm tra dữ liệu** tự kiểm (chỉ đọc) xem có dòng nào trỏ tới dữ liệu đã mất, giao dịch nào có tổng các dòng danh mục khác số tiền, hay kỳ ngân sách nào chồng nhau. Nếu có cảnh báo, tải bản sao lưu trước khi sửa.
 
 ## 9. Cho vay và đang nợ
 

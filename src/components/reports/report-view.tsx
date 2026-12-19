@@ -895,7 +895,15 @@ function BreakdownTable({
       </th>
     );
   };
-  const cmpOf = (r: ReportRowVM) => (isAvg ? r.comparison.average : r.comparison.previousSamePoint);
+  // D46 (BUG-05): kỳ so sánh chưa có dữ liệu (trước ngày bắt đầu ghi) ⇒ "—", không coi là 0.
+  const prevMissing = !isAvg && !hasDataIn(vm, vm.totals.previousRange);
+  const avgMissing = isAvg && vm.totals.averagePeriods.length === 0;
+  const cmpOf = (r: ReportRowVM) =>
+    prevMissing || avgMissing
+      ? null
+      : isAvg
+        ? r.comparison.average
+        : r.comparison.previousSamePoint;
   const equalText = isAvg
     ? `Bằng trung bình ${vm.totals.averagePeriods.length} kỳ`
     : "Bằng kỳ trước";
@@ -1049,7 +1057,7 @@ function BreakdownTable({
       )}
       <p className="text-caption font-medium text-muted-foreground">
         Một giao dịch mua được tính một lần trong mỗi hàng phù hợp. Chi trung bình mỗi lần = Tổng
-        chi chia số lần mua. Hoàn tiền mở về giao dịch gốc.
+        chi chia số lần mua. Tiền được trả lại cho một lần mua (nếu có) trừ vào chính lần mua đó.
         {vm.generatedFor ? ` Cập nhật đến ${fmtDate(vm.generatedFor, vm.generatedFor)}.` : ""}
       </p>
     </section>
