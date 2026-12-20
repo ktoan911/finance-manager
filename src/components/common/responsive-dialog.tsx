@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { cn } from "@/lib/utils";
 
@@ -35,11 +36,24 @@ export function ResponsiveDialog({
   initialFocus?: string;
 }) {
   const onCloseAutoFocus = useReturnFocus(open);
+  // Điện thoại: ngăn kéo dính đáy nâng lên trên bàn phím và co lại cho vừa phần còn nhìn thấy.
+  const keyboard = useKeyboardInset(open);
+  const sheetStyle: React.CSSProperties | undefined =
+    keyboard.inset > 0 && keyboard.visibleHeight !== null
+      ? { bottom: keyboard.inset, maxHeight: keyboard.visibleHeight - 8 }
+      : undefined;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         onCloseAutoFocus={onCloseAutoFocus}
         data-testid={testId}
+        style={sheetStyle}
+        onFocusCapture={(e) => {
+          // Ô vừa chạm vào có thể nằm dưới bàn phím: đợi bàn phím mở xong rồi cuộn ô vào giữa.
+          const el = e.target as HTMLElement;
+          if (!el.matches("input, textarea, select")) return;
+          window.setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
+        }}
         onOpenAutoFocus={(e) => {
           if (!initialFocus) return;
           const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(initialFocus);
