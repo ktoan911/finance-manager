@@ -48,9 +48,10 @@ function input(today: LocalDate, todayRate: number, over: Partial<RemitAdvisorIn
     months: months(250_000, 180_000, 50_000),
     availableUntilPayday: 200_000,
     budgetRemaining: 60_000,
+    freeSavings: 1_000_000,
     nextPayday: "2026-12-25" as LocalDate,
     upcoming: [],
-    plan: { ...DEFAULT_REMIT_PLAN, keepMonths: 0, monthlyTargetJpy: 60_000 },
+    plan: { ...DEFAULT_REMIT_PLAN, monthlyTargetJpy: 60_000 },
     alertRate: null,
     ...over,
   } satisfies RemitAdvisorInput;
@@ -110,16 +111,19 @@ describe("adviseRemittance", () => {
     expect(a.suggestedJpy).toBe(60_000);
   });
 
-  it("không đủ tiền dư khi giữ 1 tháng chi tiêu làm quỹ khẩn cấp", () => {
-    const a = adviseRemittance(
-      input("2026-12-20" as LocalDate, 175, {
-        plan: { ...DEFAULT_REMIT_PLAN, keepMonths: 1, monthlyTargetJpy: 60_000 },
-      }),
+  it("quỹ khẩn cấp 20 % Tiết kiệm tự do: chỉ gửi phần dùng tự do; hết tiền thì no_money", () => {
+    const part = adviseRemittance(
+      input("2026-12-20" as LocalDate, 175, { freeSavings: 100_000 }),
       fmt,
     );
-    expect(a.money.keepJpy).toBe(180_000);
-    expect(a.maxSendJpy).toBe(0);
-    expect(a.verdict).toBe("no_money");
+    expect(part.money.keepJpy).toBe(20_000);
+    expect(part.maxSendJpy).toBe(80_000);
+    const none = adviseRemittance(
+      input("2026-12-20" as LocalDate, 175, { freeSavings: -5_000 }),
+      fmt,
+    );
+    expect(none.maxSendJpy).toBe(0);
+    expect(none.verdict).toBe("no_money");
   });
 
   it("lịch sử 6 tháng, năng lực bền vững, gửi quá sức", () => {
@@ -143,7 +147,6 @@ describe("adviseRemittance", () => {
       input("2026-12-20" as LocalDate, 170, {
         plan: {
           ...DEFAULT_REMIT_PLAN,
-          keepMonths: 0,
           monthlyTargetJpy: 60_000,
           events: [{ name: "Đám cưới em", date: "2027-01-05" as LocalDate, amountVnd: 17_000_000 }],
         },
@@ -169,10 +172,7 @@ describe("phí dịch vụ", () => {
     expect(remitFee(plan, 0)).toBe(0);
   });
   it("số gửi tối thiểu để phí ≤ 1 %", () => {
-    const a = adviseRemittance(
-      input("2026-12-20" as LocalDate, 175, { plan: { ...plan, keepMonths: 0 } }),
-      fmt,
-    );
+    const a = adviseRemittance(input("2026-12-20" as LocalDate, 175, { plan: plan }), fmt);
     expect(a.minEfficientJpy).toBe(100_000); // 500 + 0,5 % × 100.000 = 1.000 = 1 %
     expect(a.feeJpy).toBeGreaterThan(0);
   });
@@ -184,7 +184,6 @@ describe("gửi một lần cho đáng (phí cố định)", () => {
       input("2026-12-20" as LocalDate, 175, {
         plan: {
           ...DEFAULT_REMIT_PLAN,
-          keepMonths: 0,
           monthlyTargetJpy: 60_000,
           feeFixedJpy: 2_000,
         },
@@ -208,7 +207,6 @@ describe("gửi một lần cho đáng (phí cố định)", () => {
       input("2026-12-28" as LocalDate, 158, {
         plan: {
           ...DEFAULT_REMIT_PLAN,
-          keepMonths: 0,
           monthlyTargetJpy: 60_000,
           feeFixedJpy: 2_000,
         },

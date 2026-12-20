@@ -258,6 +258,7 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
     alertRate: settings.alertRate,
     plan: settings.plan,
     advice: null,
+    send: null,
   };
 }
 

@@ -10,6 +10,7 @@
  */
 import { addDays, diffDays, parseLocalDate, type LocalDate } from "@/domain/dates";
 import type { FxPoint } from "./index";
+import { EMERGENCY_RESERVE_PCT, emergencyReserve } from "@/domain/savings-pool";
 
 // ---------------------------------------------------------------------------
 // Kiểu
@@ -29,8 +30,6 @@ export interface RemitPlan {
   feeFixedJpy: number;
   /** Chênh tỷ giá/phí theo % của dịch vụ (0,5 = 0,5 %). */
   feePct: number;
-  /** Giữ lại quỹ khẩn cấp bằng bao nhiêu tháng chi tiêu trung bình (0–6). */
-  keepMonths: number;
   /** Phí tối đa chấp nhận cho một lần gửi (% số gửi); quá mức này thì khuyên gom lại gửi một lần. */
   maxFeePct: number;
   /** Dịp cần gửi do người dùng thêm (Tết được tự thêm). */
@@ -41,7 +40,6 @@ export const DEFAULT_REMIT_PLAN: RemitPlan = {
   monthlyTargetJpy: null,
   feeFixedJpy: 0,
   feePct: 0,
-  keepMonths: 1,
   maxFeePct: 1,
   events: [],
 };
@@ -64,6 +62,8 @@ export interface RemitAdvisorInput {
   months: readonly MonthFlow[];
   availableUntilPayday: number;
   budgetRemaining: number;
+  /** D53: Tiết kiệm tự do hiện tại; quỹ khẩn cấp = 20 % số này, không đem gửi. */
+  freeSavings: number;
   nextPayday: LocalDate;
   /** Khoản phải trả từ nay tới hết tầm dự báo (¥ dương). */
   upcoming: readonly { date: LocalDate; label: string; amount: number }[];
@@ -376,10 +376,12 @@ export function adviseRemittance(
     overSending: withData.length >= 3 && history.avgPerMonth6 > Math.max(0, avgSurplus),
   };
 
-  // 4. Tiền hiện có.
-  const keepJpy = Math.round(Math.max(0, plan.keepMonths) * avgExpense);
+  // 4. Tiền hiện có: không quá phần dùng tự do của Tiết kiệm tự do (giữ quỹ khẩn cấp 20 %) và
+  // không quá tiền dư tới kỳ lương sau ngân sách còn phải tiêu.
+  const keepJpy = emergencyReserve(input.freeSavings);
+  const spendable = Math.max(0, input.freeSavings - keepJpy);
   const room = input.availableUntilPayday - Math.max(0, input.budgetRemaining);
-  const maxSendJpy = floorTo(room - keepJpy, 1_000);
+  const maxSendJpy = floorTo(Math.min(room, spendable), 1_000);
   const money: RemitAdvice["money"] = {
     availableUntilPayday: input.availableUntilPayday,
     budgetRemaining: input.budgetRemaining,
@@ -494,8 +496,10 @@ export function adviseRemittance(
     tone: maxSendJpy > 0 ? "good" : "bad",
     text:
       maxSendJpy > 0
-        ? `Gửi tối đa ${fmt(maxSendJpy)} mà vẫn đủ trả các khoản tới ngày lương ${input.nextPayday.slice(8)}/${input.nextPayday.slice(5, 7)}, tiêu theo ngân sách (${fmt(Math.max(0, input.budgetRemaining))}) và giữ quỹ khẩn cấp ${fmt(keepJpy)}.`
-        : `Lúc này chưa dư: tiền khả dụng tới ngày lương ${fmt(input.availableUntilPayday)} chưa đủ cho ngân sách còn lại ${fmt(Math.max(0, input.budgetRemaining))} và quỹ khẩn cấp ${fmt(keepJpy)}.`,
+        ? `Gửi tối đa ${fmt(maxSendJpy)} mà vẫn đủ trả các khoản tới ngày lương ${input.nextPayday.slice(8)}/${input.nextPayday.slice(5, 7)}, tiêu theo ngân sách (${fmt(Math.max(0, input.budgetRemaining))}) và giữ quỹ khẩn cấp ${EMERGENCY_RESERVE_PCT}% Tiết kiệm tự do (${fmt(keepJpy)}).`
+        : input.freeSavings <= 0
+          ? `Lúc này Tiết kiệm tự do đang hết (${fmt(input.freeSavings)}), chưa có tiền dư để gửi.`
+          : `Lúc này chưa dư: tiền khả dụng tới ngày lương ${fmt(input.availableUntilPayday)} chưa đủ cho ngân sách còn lại ${fmt(Math.max(0, input.budgetRemaining))}, hoặc chỉ còn quỹ khẩn cấp ${fmt(keepJpy)}.`,
   });
   if (targetJpy > 0) {
     reasons.push({

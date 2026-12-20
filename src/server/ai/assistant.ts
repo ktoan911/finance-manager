@@ -78,6 +78,8 @@ export interface RunAssistantOptions {
   newId?: () => string;
   /** Ngân sách token đầu vào mỗi request (mặc định cho gói miễn phí). */
   inputTokenBudget?: number;
+  /** D53: lời dặn hệ thống thay thế (chế độ AI cố vấn). */
+  systemPrompt?: string;
 }
 
 /** Gọi model sau khi cắt cho vừa ngân sách; 413 → cắt mạnh hơn và thử lại đúng một lần. */
@@ -178,7 +180,7 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
     return { role: "user", content };
   });
   const messages: ChatMessage[] = [
-    { role: "system", content: buildSystemPrompt(options.ctx) },
+    { role: "system", content: options.systemPrompt ?? buildSystemPrompt(options.ctx) },
     ...history,
   ];
 

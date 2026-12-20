@@ -1,5 +1,6 @@
 "use server";
 
+import { withReserveGuard } from "@/server/repo/savings-pool";
 import { ok, type Result } from "@/contracts";
 import {
   archiveGoalInputSchema,
@@ -164,7 +165,11 @@ async function goalMovement(
 
 async function runMovement(
   kind: "goal_hold" | "goal_release",
-  d: Parameters<typeof goalMovement>[2] & { dryRun: boolean; moneyEpoch: number },
+  d: Parameters<typeof goalMovement>[2] & {
+    dryRun: boolean;
+    moneyEpoch: number;
+    emergencyReason?: string | undefined;
+  },
 ): Promise<Result<GoalMovementResult>> {
   const today = getToday();
   const db = await getDb();
@@ -179,7 +184,14 @@ async function runMovement(
           });
         }),
       )
-    : await withMoneyWriteTransaction(db, d, (tx) => goalMovement(tx, kind, d, today));
+    : await withMoneyWriteTransaction(db, d, (tx, currency) =>
+        // D53: đưa tiền vào quỹ lấn vào quỹ khẩn cấp (20 % Tiết kiệm tự do) thì phải có lý do.
+        kind === "goal_hold"
+          ? withReserveGuard(tx, today, currency, d.emergencyReason, "Đưa vào quỹ mục tiêu", () =>
+              goalMovement(tx, kind, d, today),
+            )
+          : goalMovement(tx, kind, d, today),
+      );
   if (!d.dryRun && !out.replayed) revalidateFinancialPages();
   return ok(out.result, { replayed: out.replayed });
 }

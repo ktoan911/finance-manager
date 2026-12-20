@@ -28,6 +28,8 @@ export type AssistantMessage = z.infer<typeof assistantMessageSchema>;
 export const askAssistantInputSchema = z
   .object({
     messages: z.array(assistantMessageSchema).min(1).max(ASSISTANT_MAX_HISTORY),
+    /** D53: "advisor" = chế độ AI cố vấn tài chính (chỉ đọc, kèm ảnh chụp tài chính). */
+    mode: z.enum(["assistant", "advisor"]).optional(),
     /** Ảnh hóa đơn gửi kèm tin nhắn cuối (data URL JPEG/PNG/WebP). */
     image: z
       .string()

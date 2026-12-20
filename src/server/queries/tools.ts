@@ -1,6 +1,7 @@
 import "server-only";
 /** D38: サブスク, gửi tiền về nhà + tỷ giá, thử thách không chi tiêu. */
 import { buildRemitAdvice } from "@/server/repo/remit-advice";
+import { buildRemitSendOptions } from "@/server/repo/remit-send";
 import type { RemitAdvice } from "@/domain/remittance/advisor";
 import type { ChallengesVM, RemittanceVM, SubscriptionsVM } from "@/contracts/tools";
 import { getDb } from "@/db/client";
@@ -17,15 +18,20 @@ export async function getRemittance(): Promise<RemittanceVM> {
   await requireOwner();
   const db = await getDb();
   const today = getToday();
-  const [vm, advice] = await Promise.all([
+  const [vm, advice, send] = await Promise.all([
     buildRemittanceVM(db, today),
     // D52: gợi ý lỗi thì trang vẫn hiện phần còn lại.
     buildRemitAdvice(db, today).catch((error: unknown) => {
       console.error("[remit] advice failed", error instanceof Error ? error.message : error);
       return null;
     }),
+    // D53: lựa chọn nguồn tiền cho quy trình Gửi tiền về nhà.
+    buildRemitSendOptions(db, today).catch((error: unknown) => {
+      console.error("[remit] send options failed", error instanceof Error ? error.message : error);
+      return null;
+    }),
   ]);
-  return { ...vm, advice };
+  return { ...vm, advice, send };
 }
 
 export async function getChallenges(): Promise<ChallengesVM> {

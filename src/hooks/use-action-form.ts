@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useMoneyEpoch } from "@/components/providers/currency-provider";
+import { useEmergencyReason } from "@/components/providers/emergency-reason-provider";
 import type { AppErrorShape, MoneyWriteBase, Result, Warning } from "@/contracts";
 
 export type FieldErrors = Record<string, string[]>;
@@ -42,6 +43,7 @@ export function useActionForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<Warning[]>([]);
   const inFlight = useRef(false);
+  const askEmergencyReason = useEmergencyReason();
 
   const reset = useCallback(() => {
     setKey(newKey());
@@ -65,9 +67,22 @@ export function useActionForm() {
       setPending(true);
       setFormError(null);
       try {
-        const result = await fn(idempotencyKey, (action, input) =>
-          action({ ...input, moneyEpoch } as unknown as Parameters<typeof action>[0]),
-        );
+        let reason: string | undefined;
+        const submit: SubmitMoney = (action, input) =>
+          action({
+            ...input,
+            moneyEpoch,
+            ...(reason ? { emergencyReason: reason } : {}),
+          } as unknown as Parameters<typeof action>[0]);
+        let result = await fn(idempotencyKey, submit);
+        // D53: thao tác lấn vào quỹ khẩn cấp → hỏi lý do rồi gửi lại (cùng khóa: lần trước chưa ghi).
+        if (!result.ok && result.error.fieldErrors?.emergencyReason && askEmergencyReason) {
+          const given = await askEmergencyReason(result.error.message);
+          if (given) {
+            reason = given;
+            result = await fn(idempotencyKey, submit);
+          }
+        }
         if (result.ok) {
           setFieldErrors({});
           setWarnings(result.warnings ?? []);
@@ -76,7 +91,7 @@ export function useActionForm() {
           showCurrencyChanged(result.error);
           setFieldErrors(result.error.fieldErrors ?? {});
           const hasFieldErrors = Object.keys(result.error.fieldErrors ?? {}).some(
-            (k) => k !== "_form",
+            (k) => k !== "_form" && k !== "emergencyReason",
           );
           setFormError(
             result.error.fieldErrors?._form?.[0] ?? (hasFieldErrors ? null : result.error.message),
@@ -92,7 +107,7 @@ export function useActionForm() {
         setPending(false);
       }
     },
-    [idempotencyKey, moneyEpoch],
+    [idempotencyKey, moneyEpoch, askEmergencyReason],
   );
 
   return {

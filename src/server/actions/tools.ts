@@ -8,10 +8,15 @@ import {
   challengeIdInputSchema,
   createChallengeInputSchema,
   dismissSubscriptionInputSchema,
+  remitSendChoiceSchema,
+  sendRemittanceInputSchema,
   updateRemittanceSettingsInputSchema,
   type ChallengeIdInput,
   type CreateChallengeInput,
   type DismissSubscriptionInput,
+  type RemitSendChoiceInput,
+  type RemitSendEvaluation,
+  type SendRemittanceInput,
   type UpdateRemittanceSettingsInput,
 } from "@/contracts/tools";
 import { getDb } from "@/db/client";
@@ -22,7 +27,11 @@ import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import { backfillFx, refreshFx } from "@/server/fx";
 import { buildRemitAdvice } from "@/server/repo/remit-advice";
-import { explainRemitAdvice } from "@/server/ai/remittance";
+import { executeRemitSend, summarizeRemitSend } from "@/server/repo/remit-send";
+import { explainRemitAdvice, explainRemitSend } from "@/server/ai/remittance";
+import { formatMoney } from "@/domain/money";
+import { readSettings } from "@/server/repo/settings";
+import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import type { PaydayExplanation } from "@/contracts/payday";
 import {
   computeBaseline,
@@ -118,6 +127,49 @@ export async function explainRemittance(): Promise<Result<PaydayExplanation>> {
     if (!advice)
       return err("CONFLICT", "Chưa đủ dữ liệu để phân tích (cần sổ đơn vị yên và tỷ giá).");
     return ok(await explainRemitAdvice(advice));
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D53: tóm tắt + AI đánh giá một lần gửi về nhà (chưa ghi gì). */
+export async function evaluateRemitSend(
+  input: RemitSendChoiceInput,
+): Promise<Result<RemitSendEvaluation>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(remitSendChoiceSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const db = await getDb();
+    const status = await readSettings(db);
+    const currency = status?.currency ?? "JPY";
+    const { summary, advice } = await summarizeRemitSend(db, getToday(), parsed.data, currency);
+    const explanation = await explainRemitSend(summary, advice, (n) => formatMoney(n, currency));
+    return ok({ summary, explanation });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D53: người dùng quyết định gửi: rút sổ/quỹ đã chọn và ghi khoản gửi về nhà. */
+export async function sendRemittance(
+  input: SendRemittanceInput,
+): Promise<Result<{ transactionId: string; receiveVnd: number | null }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(sendRemittanceInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx, currency) =>
+      executeRemitSend(tx, parsed.data, today, currency),
+    );
+    if (!out.replayed) revalidateFinancialPages();
+    return ok(
+      { transactionId: out.transactionId, receiveVnd: out.summary?.receiveVnd ?? null },
+      { replayed: out.replayed },
+    );
   } catch (error) {
     return toErr(error);
   }

@@ -31,6 +31,8 @@ export const SERVER_KEYS = {
   autoRebalance: "server:auto-rebalance",
   /** D51: bật/tắt từng tính năng tự động + ngày đối soát nhanh gần nhất. */
   automation: "server:automation",
+  /** D53: nhật ký các lần lấn vào quỹ khẩn cấp (20 % Tiết kiệm tự do) kèm lý do. */
+  emergencyLog: "server:emergency-log",
 } as const;
 export type ServerKey = (typeof SERVER_KEYS)[keyof typeof SERVER_KEYS];
 

@@ -24,6 +24,9 @@ import {
   previewSavingsEffectInputSchema,
   type PreviewSavingsEffectInput,
   type SavingsEffectVM,
+  setSavingsBookTermsInputSchema,
+  type SetSavingsBookTermsInput,
+  type SavingsBookVM,
 } from "@/contracts/savings-pool";
 import { getDb } from "@/db/client";
 import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
@@ -125,19 +128,25 @@ export async function adjustSavings(
   if (!parsed.ok) return parsed;
   try {
     const today = getToday();
-    const out = await withMoneyWriteTransaction(
-      await getDb(),
-      parsed.data,
-      async (tx, currency) => {
-        const { row, replayed } = await pool.adjustSavings(tx, parsed.data, today, currency);
-        return {
-          replayed,
-          result: {
-            adjustment: pool.savingsAdjustmentVM(row),
-            available: await pool.savingsAvailable(tx, today),
-          },
-        };
-      },
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx, currency) =>
+      // D53: lấy ra lấn vào quỹ khẩn cấp (20 %) thì phải có lý do.
+      pool.withReserveGuard(
+        tx,
+        today,
+        currency,
+        parsed.data.emergencyReason,
+        "Lấy ra từ Tiết kiệm tự do",
+        async () => {
+          const { row, replayed } = await pool.adjustSavings(tx, parsed.data, today, currency);
+          return {
+            replayed,
+            result: {
+              adjustment: pool.savingsAdjustmentVM(row),
+              available: await pool.savingsAvailable(tx, today),
+            },
+          };
+        },
+      ),
     );
     if (!out.replayed) revalidateFinancialPages();
     return ok(out.result, { replayed: out.replayed });
@@ -202,11 +211,14 @@ export async function emergencyWithdraw(
       await getDb(),
       parsed.data,
       async (tx, currency) => {
-        const { movementId, replayed } = await pool.emergencyWithdraw(
+        // D53: rút khẩn cấp đã có lý do; lấn vào quỹ khẩn cấp thì ghi nhật ký với lý do đó.
+        const { movementId, replayed } = await pool.withReserveGuard(
           tx,
-          parsed.data,
           today,
           currency,
+          parsed.data.emergencyReason ?? parsed.data.reason,
+          "Rút khẩn cấp",
+          () => pool.emergencyWithdraw(tx, parsed.data, today, currency),
         );
         return {
           replayed,
@@ -237,6 +249,25 @@ export async function previewSavingsEffect(
   if (!parsed.ok) return parsed;
   try {
     return ok(await pool.savingsEffectOfLimitChange(await getDb(), getToday(), parsed.data));
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D53: nhập kỳ hạn + lãi suất rút trước hạn của sổ (để tính lãi mất khi rút sớm). */
+export async function setSavingsBookTerms(
+  input: SetSavingsBookTermsInput,
+): Promise<Result<{ book: SavingsBookVM }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(setSavingsBookTermsInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const row = await withWriteTransaction(await getDb(), (tx) =>
+      pool.setSavingsBookTerms(tx, parsed.data),
+    );
+    revalidateFinancialPages();
+    return ok({ book: pool.savingsBookVM(row, getToday()) });
   } catch (error) {
     return toErr(error);
   }

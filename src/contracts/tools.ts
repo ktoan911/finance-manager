@@ -12,8 +12,10 @@ import { CHALLENGE_MAX_DAYS } from "@/domain/challenges";
 import type { LocalDate } from "@/domain/dates";
 import type { FxStats } from "@/domain/remittance";
 import type { RemitAdvice, RemitPlan } from "@/domain/remittance/advisor";
+import type { SendSummary } from "@/domain/remittance/send";
 import type { DetectedSubscription } from "@/domain/subscriptions";
-import { idSchema, localDateSchema } from "./primitives";
+import { idempotencyKeySchema, idSchema, localDateSchema, moneyWriteBase } from "./primitives";
+import type { WithdrawQuote } from "@/domain/savings-pool";
 
 // --- サブスク ---------------------------------------------------------------
 
@@ -68,13 +70,14 @@ export interface RemittanceVM {
   plan: RemitPlan;
   /** D52: gợi ý khi nào gửi, gửi bao nhiêu (null khi chưa tính được). */
   advice: RemitAdvice | null;
+  /** D53: lựa chọn nguồn tiền cho quy trình gửi (null khi chưa tính được). */
+  send: RemitSendOptions | null;
 }
 
 export const remitPlanSchema = z.object({
   monthlyTargetJpy: z.number().int().min(0).max(100_000_000).nullable(),
   feeFixedJpy: z.number().int().min(0).max(100_000),
   feePct: z.number().min(0).max(20),
-  keepMonths: z.number().min(0).max(12),
   maxFeePct: z.number().min(0.1).max(20),
   events: z
     .array(
@@ -124,3 +127,50 @@ export type CreateChallengeInput = z.input<typeof createChallengeInputSchema>;
 
 export const challengeIdInputSchema = z.object({ id: z.string().trim().min(1).max(64) });
 export type ChallengeIdInput = z.input<typeof challengeIdInputSchema>;
+
+// D53: quy trình "Gửi tiền về nhà" (chọn nguồn → quy ₫ → AI đánh giá → quyết định).
+export const remitSendChoiceSchema = z.object({
+  fromFree: z.number().int().min(0).max(1_000_000_000),
+  bookIds: z.array(idSchema).max(20),
+  goals: z
+    .array(z.object({ id: idSchema, amount: z.number().int().min(0).max(1_000_000_000) }))
+    .max(20),
+});
+export type RemitSendChoiceInput = z.input<typeof remitSendChoiceSchema>;
+
+export const sendRemittanceInputSchema = remitSendChoiceSchema.extend({
+  ...moneyWriteBase.shape,
+  idempotencyKey: idempotencyKeySchema,
+  accountId: idSchema,
+});
+export type SendRemittanceInput = z.input<typeof sendRemittanceInputSchema>;
+
+export interface RemitSendOptions {
+  today: LocalDate;
+  free: { available: number; reserve: number; spendable: number };
+  books: {
+    id: string;
+    name: string;
+    valueToday: number;
+    maturityDate: LocalDate | null;
+    earlyRatePpm: number | null;
+    quote: WithdrawQuote;
+  }[];
+  goals: {
+    id: string;
+    name: string;
+    held: number;
+    targetAmount: number | null;
+    targetDate: LocalDate | null;
+  }[];
+  accounts: { id: string; name: string; type: string }[];
+  defaultAccountId: string | null;
+  category: { id: string; name: string } | null;
+  /** Ngân sách gửi về nhà còn lại của kỳ hiện tại. */
+  budgetLeft: number;
+}
+
+export interface RemitSendEvaluation {
+  summary: SendSummary;
+  explanation: { summary: string; tips: string[]; source: "ai" | "rules" };
+}

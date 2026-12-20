@@ -9,6 +9,7 @@ import {
   Handshake,
   House,
   Layers,
+  Lightbulb,
   PiggyBank,
   ListOrdered,
   Settings,
@@ -53,6 +54,8 @@ export const PRIMARY_NAV: readonly NavItem[] = [
 
 /** D38: công cụ (サブスク, gửi tiền về nhà, thử thách). */
 export const TOOLS_NAV: readonly NavItem[] = [
+  // D53: chế độ AI cố vấn tài chính riêng (chỉ khuyên, không ghi).
+  { href: "/co-van", label: "AI cố vấn", icon: Lightbulb },
   { href: "/goi-dinh-ky", label: "サブスク", icon: Repeat },
   { href: "/gui-ve-nha", label: "Gửi về nhà", icon: Send },
   { href: "/thu-thach", label: "Thử thách", icon: Flame },

@@ -13,6 +13,7 @@
  *   `emergencyWithdraw` (D35: rút khẩn cấp, bắt buộc nêu lý do; cộng vào hạn mức một danh mục chi
  *   của kỳ này nên Tổng giảm đúng một lần, khoản chi ghi sau không trừ lần hai).
  */
+import type { WithdrawQuote } from "@/domain/savings-pool";
 import { z } from "zod";
 import type { AccountType } from "./enums";
 import type { LocalDate } from "@/domain/dates";
@@ -80,8 +81,20 @@ export const openSavingsBookInputSchema = moneyWriteBase.extend({
   taxProfile: z.enum(SAVINGS_BOOK_TAX_PROFILES).default("japan"),
   openDate: localDateSchema.describe("Ngày mở sổ (bắt đầu tính lãi)"),
   note: optionalTextSchema(200),
+  /** D53: ngày đáo hạn (sổ có kỳ hạn). */
+  maturityDate: localDateSchema.nullish(),
+  /** D53: lãi suất khi rút trước hạn (%), ví dụ "0,02". */
+  earlyRatePercent: ratePercentSchema.nullish(),
 });
 export type OpenSavingsBookInput = z.input<typeof openSavingsBookInputSchema>;
+
+/** D53: nhập/sửa kỳ hạn và lãi suất rút trước hạn của một sổ đang gửi. */
+export const setSavingsBookTermsInputSchema = z.object({
+  id: idSchema,
+  maturityDate: localDateSchema.nullable(),
+  earlyRatePercent: ratePercentSchema.nullable(),
+});
+export type SetSavingsBookTermsInput = z.input<typeof setSavingsBookTermsInputSchema>;
 
 export const closeSavingsBookInputSchema = moneyWriteBase.extend({
   id: idSchema,
@@ -170,6 +183,12 @@ export interface SavingsBookVM {
   interestToday: Yen;
   /** Giá trị dự kiến nếu giữ thêm N tháng kể từ hôm nay (sổ đang gửi). */
   projections: SavingsBookProjectionVM[];
+  /** D53: ngày đáo hạn (null = không kỳ hạn / chưa nhập). */
+  maturityDate: LocalDate | null;
+  /** D53: lãi suất rút trước hạn (ppm). */
+  earlyRatePpm: RatePpm | null;
+  /** D53: nếu rút hôm nay (sổ đang gửi): nhận bao nhiêu, mất bao nhiêu lãi. */
+  withdrawToday: WithdrawQuote | null;
 }
 
 export interface SavingsAdjustmentVM {
@@ -217,6 +236,23 @@ export interface SavingsPoolVM {
    * Dùng được để rút khẩn cấp, cho vay.
    */
   available: Yen;
+  /**
+   * D53: quỹ khẩn cấp luôn = 20 % Tiết kiệm tự do; phần còn lại dùng tự do. Lấy quá phần dùng tự do
+   * phải ghi lý do (nhật ký `log`).
+   */
+  emergency: {
+    pct: number;
+    reserve: Yen;
+    spendable: Yen;
+    log: {
+      date: LocalDate;
+      what: string;
+      amount: number;
+      intoReserve: number;
+      reason: string;
+      at: number;
+    }[];
+  };
   /** Tự do + quỹ mục tiêu + giá trị hôm nay của các sổ đang gửi. */
   totalWithBooks: Yen;
   /** Đã có kỳ ngân sách (thật hoặc dự kiến theo hạn mức mặc định). */

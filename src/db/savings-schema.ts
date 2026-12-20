@@ -203,6 +203,10 @@ export const savingsBooks = sqliteTable(
     deletedAt: integer("deleted_at"),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
+    /** D53: ngày đáo hạn (sổ có kỳ hạn); null = không kỳ hạn / chưa nhập. */
+    maturityDate: date("maturity_date"),
+    /** D53: lãi suất khi rút trước hạn (ppm, 中途解約利率); null = chưa nhập. */
+    earlyRatePpm: integer("early_rate_ppm"),
   },
   (t) => [
     check("savings_books_name", textCheck(t.name, 40)),

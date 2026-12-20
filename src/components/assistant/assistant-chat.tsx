@@ -50,14 +50,16 @@ const SUGGESTIONS = [
 type PrefStore = ReturnType<typeof usePreferenceStore>;
 
 /** D34: lịch sử chat lưu trên Turso (khóa `assistant-chat`), dùng chung mọi thiết bị. */
-function loadTurns(store: PrefStore): Turn[] {
-  const v = store.get("assistant-chat");
+type ChatKey = "assistant-chat" | "advisor-chat";
+
+function loadTurns(store: PrefStore, key: ChatKey): Turn[] {
+  const v = store.get(key);
   return Array.isArray(v) ? (v as Turn[]) : [];
 }
 
 const MAX_SAVED_CHARS = 350_000;
 
-function saveTurns(store: PrefStore, turns: Turn[]) {
+function saveTurns(store: PrefStore, turns: Turn[], key: ChatKey) {
   // Không lưu ảnh; giữ tối đa 60 lượt gần nhất và dưới giới hạn kích thước.
   let slim = turns
     .map((t) => {
@@ -67,7 +69,7 @@ function saveTurns(store: PrefStore, turns: Turn[]) {
     })
     .slice(-60);
   while (slim.length > 0 && JSON.stringify(slim).length > MAX_SAVED_CHARS) slim = slim.slice(1);
-  store.set("assistant-chat", slim);
+  store.set(key, slim);
 }
 
 const STATUS_NOTE: Record<ProposalStatus, string> = {
@@ -163,7 +165,12 @@ export function AssistantChat({
   suggestions = SUGGESTIONS,
   inbox = null,
   layout = "page",
+  mode = "assistant",
+  placeholder,
 }: {
+  /** D53: "advisor" = chế độ AI cố vấn (lịch sử riêng, không ảnh, chỉ đọc). */
+  mode?: "assistant" | "advisor";
+  placeholder?: string;
   ask: AskAssistantAction;
   execute: ExecuteProposalAction;
   enabled: boolean;
@@ -174,6 +181,7 @@ export function AssistantChat({
 }) {
   const router = useRouter();
   const prefs = usePreferenceStore();
+  const chatKey: ChatKey = mode === "advisor" ? "advisor-chat" : "assistant-chat";
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
   const [image, setImage] = useState<string | null>(null);
@@ -189,9 +197,9 @@ export function AssistantChat({
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- khôi phục phiên một lần sau hydrate
-    setTurns(loadTurns(prefs));
+    setTurns(loadTurns(prefs, chatKey));
     setReady(true);
-  }, [prefs]);
+  }, [prefs, chatKey]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [turns, pending, ready]);
@@ -200,9 +208,9 @@ export function AssistantChat({
     // khôi phục vẫn mang `turns = []` và sẽ xóa lịch sử (rõ nhất khi StrictMode chạy effect hai lần).
     if (!ready) return;
     // Gom các thay đổi liên tiếp (đang chờ → trả lời → xác nhận) thành một lần ghi.
-    const timer = setTimeout(() => saveTurns(prefs, turns), 800);
+    const timer = setTimeout(() => saveTurns(prefs, turns, chatKey), 800);
     return () => clearTimeout(timer);
-  }, [turns, ready, prefs]);
+  }, [turns, ready, prefs, chatKey]);
 
   // D26: xử lý tin từ ngoài sau khi đã khôi phục phiên (để không ghi đè lịch sử).
   useEffect(() => {
@@ -250,6 +258,7 @@ export function AssistantChat({
     try {
       const result = await ask({
         messages: toHistory(next),
+        ...(mode === "advisor" ? { mode } : {}),
         ...(sentImage ? { image: sentImage } : {}),
       });
       if (activeRequest.current !== requestId) return;
@@ -450,7 +459,7 @@ export function AssistantChat({
           value={text}
           maxLength={ASSISTANT_MAX_MESSAGE_CHARS}
           // UX #19: nhãn ngắn (không bị cắt trên điện thoại); gợi ý phím chỉ hiện trên desktop.
-          placeholder="Hỏi Sổ Tiền…"
+          placeholder={placeholder ?? "Hỏi Sổ Tiền…"}
           aria-describedby="assistant-input-hint"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -476,17 +485,19 @@ export function AssistantChat({
                 e.target.value = "";
               }}
             />
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => fileRef.current?.click()}
-              disabled={pending}
-            >
-              <ImagePlus aria-hidden="true" />
-              {/* D43: màn hẹp chỉ hiện biểu tượng để nút Gửi không tràn. */}
-              <span className="max-sm:sr-only">Ảnh hóa đơn</span>
-            </Button>
+            {mode === "advisor" ? null : (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => fileRef.current?.click()}
+                disabled={pending}
+              >
+                <ImagePlus aria-hidden="true" />
+                {/* D43: màn hẹp chỉ hiện biểu tượng để nút Gửi không tràn. */}
+                <span className="max-sm:sr-only">Ảnh hóa đơn</span>
+              </Button>
+            )}
             <VoiceInputButton
               disabled={pending}
               onError={setImageError}

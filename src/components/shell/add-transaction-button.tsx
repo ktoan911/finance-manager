@@ -33,7 +33,8 @@ export function AddTransactionButton({
 export function AddTransactionFab() {
   const { openQuickAdd } = useQuickAdd();
   const pathname = usePathname() ?? "";
-  if (pathname === "/tro-ly" || pathname.startsWith("/tro-ly/")) return null;
+  if (pathname === "/tro-ly" || pathname.startsWith("/tro-ly/") || pathname === "/co-van")
+    return null;
   return (
     <Button
       type="button"

@@ -77,6 +77,8 @@ describe("R6-1: dồn phần chênh làm tròn vào phần tử cuối có thể
     okData(
       await budgetActions.setBaseAllocations({
         moneyEpoch,
+        // D53: tăng hạn mức lớn lấn quỹ khẩn cấp 20 % ⇒ cần lý do.
+        emergencyReason: "Test quy đổi tiền",
         periodStart: A,
         items: [
           { categoryId: FX.categories.rent, amount: 2_000_000 },

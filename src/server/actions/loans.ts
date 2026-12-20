@@ -39,7 +39,7 @@ import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import { withWriteTransaction, type Executor } from "@/server/repo/executor";
 import * as loansRepo from "@/server/repo/loans";
-import { assertSavingsAvailable } from "@/server/repo/savings-pool";
+import { assertSavingsAvailable, withReserveGuard } from "@/server/repo/savings-pool";
 import { readSettings } from "@/server/repo/settings";
 
 async function finish(
@@ -95,7 +95,16 @@ export async function createLoan(input: CreateLoanInput): Promise<Result<LoanRes
               "cho vay",
             );
         }
-        return finish(tx, await loansRepo.createLoan(tx, parsed.data), today);
+        // D53: cho vay lấn vào quỹ khẩn cấp (20 % Tiết kiệm tự do) thì phải có lý do.
+        const created = await withReserveGuard(
+          tx,
+          today,
+          currency,
+          parsed.data.emergencyReason,
+          "Cho vay",
+          () => loansRepo.createLoan(tx, parsed.data),
+        );
+        return finish(tx, created, today);
       },
     );
     if (!out.replayed) revalidateFinancialPages();

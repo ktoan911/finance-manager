@@ -35,7 +35,7 @@ describe("D52 buildRemitAdvice", () => {
   it("đủ 6 tháng tỷ giá ⇒ có kết luận, số an toàn, so sánh gửi ngay / gom sau lương", async () => {
     await seedFx(185, 175);
     await writeRemittanceSettings(t.db, {
-      plan: { ...DEFAULT_REMIT_PLAN, keepMonths: 0, feeFixedJpy: 1_000, feePct: 0.5 },
+      plan: { ...DEFAULT_REMIT_PLAN, feeFixedJpy: 1_000, feePct: 0.5 },
     });
     const a = (await buildRemitAdvice(t.db, TODAY))!;
     expect(a.fx?.coverageDays).toBeGreaterThanOrEqual(150);

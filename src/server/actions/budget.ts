@@ -1,5 +1,6 @@
 "use server";
 
+import { withReserveGuard } from "@/server/repo/savings-pool";
 import { and, eq, isNull } from "drizzle-orm";
 import {
   AppError,
@@ -276,19 +277,29 @@ export async function setBaseAllocations(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
-      const period = await storedPeriod(tx, d.periodStart);
-      const items = [];
-      for (const [i, item] of d.items.entries()) {
-        const row = await allocationsRepo.setAllocation(
-          tx,
-          { periodId: period.id, categoryId: item.categoryId, amount: item.amount },
-          `items.${i}.categoryId`,
-        );
-        items.push({ categoryId: row.categoryId, amount: yen(row.amount) });
-      }
-      return { period, items };
-    });
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx, currency) =>
+      // D53: tăng hạn mức kỳ hiện tại lấy từ Tiết kiệm tự do; lấn vào quỹ khẩn cấp thì phải có lý do.
+      withReserveGuard(
+        tx,
+        getToday(),
+        currency,
+        d.emergencyReason,
+        "Tăng hạn mức ngân sách",
+        async () => {
+          const period = await storedPeriod(tx, d.periodStart);
+          const items = [];
+          for (const [i, item] of d.items.entries()) {
+            const row = await allocationsRepo.setAllocation(
+              tx,
+              { periodId: period.id, categoryId: item.categoryId, amount: item.amount },
+              `items.${i}.categoryId`,
+            );
+            items.push({ categoryId: row.categoryId, amount: yen(row.amount) });
+          }
+          return { period, items };
+        },
+      ),
+    );
     revalidateFinancialPages();
     return ok({
       periodStart: out.period.start as LocalDate,
@@ -390,30 +401,41 @@ export async function adjustBudget(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
-      const period = await storedPeriod(tx, d.periodStart);
-      const res = await budgetRepo.createBudgetAdjustment(tx, {
-        periodId: period.id,
-        period,
-        categoryId: d.categoryId,
-        amount: d.delta,
-        reason: d.reason,
-        idempotencyKey: d.idempotencyKey,
-      });
-      if (!res.replayed) {
-        for (const flagId of d.resolvesReviewFlagIds ?? []) {
-          const flag = await tx
-            .select()
-            .from(s.periodReviewFlags)
-            .where(and(eq(s.periodReviewFlags.id, flagId), isNull(s.periodReviewFlags.resolvedAt)))
-            .get();
-          if (flag && flag.periodId === period.id) {
-            await reviewFlagsRepo.resolveReviewFlag(tx, flagId, `Đã điều chỉnh: ${d.reason}`);
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx, currency) =>
+      withReserveGuard(
+        tx,
+        getToday(),
+        currency,
+        d.emergencyReason,
+        "Điều chỉnh hạn mức",
+        async () => {
+          const period = await storedPeriod(tx, d.periodStart);
+          const res = await budgetRepo.createBudgetAdjustment(tx, {
+            periodId: period.id,
+            period,
+            categoryId: d.categoryId,
+            amount: d.delta,
+            reason: d.reason,
+            idempotencyKey: d.idempotencyKey,
+          });
+          if (!res.replayed) {
+            for (const flagId of d.resolvesReviewFlagIds ?? []) {
+              const flag = await tx
+                .select()
+                .from(s.periodReviewFlags)
+                .where(
+                  and(eq(s.periodReviewFlags.id, flagId), isNull(s.periodReviewFlags.resolvedAt)),
+                )
+                .get();
+              if (flag && flag.periodId === period.id) {
+                await reviewFlagsRepo.resolveReviewFlag(tx, flagId, `Đã điều chỉnh: ${d.reason}`);
+              }
+            }
           }
-        }
-      }
-      return outcomeOf(tx, res);
-    });
+          return outcomeOf(tx, res);
+        },
+      ),
+    );
     revalidateFinancialPages();
     return ok(
       { movement: out.movement, effects: out.effects },
