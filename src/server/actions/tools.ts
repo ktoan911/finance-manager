@@ -1,5 +1,6 @@
 "use server";
 /** D38: サブスク, gửi tiền về nhà + tỷ giá, thử thách không chi tiêu. */
+import type { RemitPlan } from "@/domain/remittance/advisor";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { err, ok, type Result } from "@/contracts";
@@ -19,7 +20,10 @@ import { addDays } from "@/domain/dates";
 import { parseInput, toErr } from "@/server/action-utils";
 import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
-import { refreshFx } from "@/server/fx";
+import { backfillFx, refreshFx } from "@/server/fx";
+import { buildRemitAdvice } from "@/server/repo/remit-advice";
+import { explainRemitAdvice } from "@/server/ai/remittance";
+import type { PaydayExplanation } from "@/contracts/payday";
 import {
   computeBaseline,
   readChallenges,
@@ -56,7 +60,9 @@ export async function updateRemittanceSettings(
       categoryIds?: string[] | null;
       alertRate?: number | null;
       lastAlertDate?: null;
+      plan?: RemitPlan;
     } = {};
+    if (parsed.data.plan !== undefined) patch.plan = parsed.data.plan as RemitPlan;
     if (parsed.data.categoryIds !== undefined) patch.categoryIds = parsed.data.categoryIds;
     if (parsed.data.alertRate !== undefined) {
       patch.alertRate = parsed.data.alertRate;
@@ -64,6 +70,8 @@ export async function updateRemittanceSettings(
     }
     await writeRemittanceSettings(await getDb(), patch);
     revalidatePath("/gui-ve-nha");
+    // D52: Trang chủ và bản tin dùng kế hoạch gửi để đưa ra gợi ý.
+    if (patch.plan) revalidatePath("/");
     return ok({ saved: true as const });
   } catch (error) {
     return toErr(error);
@@ -83,6 +91,33 @@ export async function refreshFxRate(
       return err("CONFLICT", "Chưa lấy được tỷ giá. Thử lại sau ít phút.");
     }
     return ok({ updated: out.updated });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D52: tải bù tỷ giá các ngày còn thiếu trong 6 tháng (để đánh giá thời điểm gửi). */
+export async function backfillFxHistory(): Promise<Result<{ added: number; missing: number }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  try {
+    const out = await backfillFx(await getDb(), getToday());
+    if (out.added > 0) revalidatePath("/gui-ve-nha");
+    return ok(out);
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D52: AI giải thích gợi ý gửi về nhà (số do bộ tính đưa; lỗi → theo luật). */
+export async function explainRemittance(): Promise<Result<PaydayExplanation>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  try {
+    const advice = await buildRemitAdvice(await getDb(), getToday());
+    if (!advice)
+      return err("CONFLICT", "Chưa đủ dữ liệu để phân tích (cần sổ đơn vị yên và tỷ giá).");
+    return ok(await explainRemitAdvice(advice));
   } catch (error) {
     return toErr(error);
   }

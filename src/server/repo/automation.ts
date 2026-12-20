@@ -13,27 +13,17 @@ import {
   debtMessage,
   debtReminders,
   feeSummary,
-  isGoodRate,
   quickCheckDue,
-  safeRemittance,
   type OwedItem,
 } from "@/domain/automation";
 import { futureFlows } from "@/domain/cashflow";
 import { addDays, parseLocalDate, type LocalDate } from "@/domain/dates";
 import { formatMoney, type Currency } from "@/domain/money";
-import { fxStats, yenToVnd } from "@/domain/remittance";
 import type { Executor } from "./executor";
 import { readServerValue, SERVER_KEYS, writeServerValue } from "./server-kv";
 import { computeAllShares, loadSharingState } from "./sharing";
-import { readFxStore, readRemittanceSettings } from "./tools";
-import {
-  cashflowCore,
-  cashflowSpan,
-  computeBudget,
-  coverRanges,
-  loadDataSet,
-  resolvePeriod,
-} from "./views";
+import { buildRemitAdvice } from "./remit-advice";
+import { cashflowCore, cashflowSpan, coverRanges, loadDataSet, resolvePeriod } from "./views";
 
 export interface AutomationSettings {
   enabled: Record<AutomationFeature, boolean>;
@@ -195,28 +185,20 @@ export async function buildAutomationVM(ex: Executor, today: LocalDate): Promise
       }
     : null;
 
-  // D5 (chỉ sổ JPY: tỷ giá yên → đồng)
+  // D5 / D52: gợi ý gửi về nhà (chỉ sổ JPY).
   let remittance: AutomationVM["remittance"] = null;
   if (on.remitHint && currency === "JPY") {
-    const [fx, remit] = await Promise.all([readFxStore(ex), readRemittanceSettings(ex)]);
-    const stats = fxStats(fx.points);
-    if (stats) {
-      const budget = computeBudget(ds, resolvePeriod(ds, today));
-      const safeAmount = safeRemittance({
-        availableUntilPayday: core.available.amount,
-        budgetRemaining: budget.totals.remaining,
-        currency,
-      });
+    const advice = await buildRemitAdvice(ex, today);
+    if (advice?.fx) {
       remittance = {
-        rate: stats.latest.rate,
-        avg30: stats.avg30,
-        vsAvg30Pct: stats.vsAvg30Pct,
-        good: isGoodRate(
-          { latestRate: stats.latest.rate, vsAvg30Pct: stats.vsAvg30Pct },
-          remit.alertRate,
-        ),
-        safeAmount,
-        safeVnd: yenToVnd(safeAmount, stats.latest.rate),
+        verdict: advice.verdict,
+        headline: advice.headline,
+        rate: advice.fx.rate,
+        percentile: advice.fx.percentile,
+        suggestedJpy: advice.suggestedJpy,
+        suggestedVnd: advice.suggestedVnd,
+        maxSendJpy: advice.maxSendJpy,
+        good: advice.verdict === "send_now" || advice.verdict === "send_part",
       };
     }
   }

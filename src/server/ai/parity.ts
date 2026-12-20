@@ -238,6 +238,12 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
     via: "excluded",
     reason: "Việc tự động nội bộ: lấy tỷ giá khi mở trang Gửi về nhà (D38)",
   },
+  "tools.backfillFxHistory": {
+    via: "excluded",
+    reason: "Việc tự động nội bộ: tải bù tỷ giá 6 tháng cho gợi ý gửi về nhà (D52)",
+  },
+  // D52: trợ lý đọc cùng bộ tính qua lookup what="remit".
+  "tools.explainRemittance": { via: "read", tool: "lookup" },
   "tools.createChallenge": {
     via: "excluded",
     reason: "Thử thách không chi tiêu là việc người dùng tự cam kết trên trang Thử thách (D38)",

@@ -5,7 +5,7 @@ import { insightsDueOn } from "@/domain/insights/periods";
 import { getClock, getToday } from "@/server/clock";
 import { getServerEnv } from "@/server/env";
 import { buildDailyDigest } from "@/server/digest";
-import { refreshFx } from "@/server/fx";
+import { backfillFx, refreshFx } from "@/server/fx";
 import { generateInsights } from "@/server/insights";
 import { broadcast, vapidSubject } from "@/server/push/store";
 
@@ -43,7 +43,11 @@ export async function GET(request: NextRequest) {
     generateInsights(db, insightsDueOn(today), today, {
       replaceCreatedBefore: getClock().now().getTime() - STALE_MS,
     }),
-    refreshFx(db, { force: true }),
+    // D52: lấy tỷ giá mới rồi tải bù các ngày còn thiếu trong 6 tháng (mỗi đêm tối đa 60 ngày).
+    refreshFx(db, { force: true }).then(async (r) => {
+      await backfillFx(db, today, { maxFetch: 60 }).catch(() => null);
+      return r;
+    }),
   ]);
   let push: { sent: number; gone: number; failed: number } | { error: string } | null = null;
   try {

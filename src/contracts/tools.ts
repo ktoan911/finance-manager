@@ -11,6 +11,7 @@ import type { ChallengeProgress, Challenge } from "@/domain/challenges";
 import { CHALLENGE_MAX_DAYS } from "@/domain/challenges";
 import type { LocalDate } from "@/domain/dates";
 import type { FxStats } from "@/domain/remittance";
+import type { RemitAdvice, RemitPlan } from "@/domain/remittance/advisor";
 import type { DetectedSubscription } from "@/domain/subscriptions";
 import { idSchema, localDateSchema } from "./primitives";
 
@@ -39,6 +40,8 @@ export interface RemittanceSettings {
   /** Báo khi 1 ¥ ≥ số ₫ này. */
   alertRate: number | null;
   lastAlertDate: LocalDate | null;
+  /** D52: kế hoạch gửi (mục tiêu tháng, phí dịch vụ, quỹ khẩn cấp, dịp). */
+  plan: RemitPlan;
 }
 
 export interface RemittanceVM {
@@ -61,11 +64,34 @@ export interface RemittanceVM {
   fx: (FxStats & { history: { date: LocalDate; rate: number }[]; fetchedAt: number }) | null;
   thisYearVnd: number | null;
   alertRate: number | null;
+  /** D52: kế hoạch gửi đã lưu. */
+  plan: RemitPlan;
+  /** D52: gợi ý khi nào gửi, gửi bao nhiêu (null khi chưa tính được). */
+  advice: RemitAdvice | null;
 }
+
+export const remitPlanSchema = z.object({
+  monthlyTargetJpy: z.number().int().min(0).max(100_000_000).nullable(),
+  feeFixedJpy: z.number().int().min(0).max(100_000),
+  feePct: z.number().min(0).max(20),
+  keepMonths: z.number().min(0).max(12),
+  maxFeePct: z.number().min(0.1).max(20),
+  events: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(60),
+        date: localDateSchema,
+        amountVnd: z.number().int().min(0).max(100_000_000_000).nullable(),
+      }),
+    )
+    .max(20),
+});
 
 export const updateRemittanceSettingsInputSchema = z.object({
   categoryIds: z.array(idSchema).max(20).nullable().optional(),
   alertRate: z.number().positive().max(10_000).nullable().optional(),
+  /** D52. */
+  plan: remitPlanSchema.optional(),
 });
 export type UpdateRemittanceSettingsInput = z.input<typeof updateRemittanceSettingsInputSchema>;
 

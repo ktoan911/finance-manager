@@ -88,6 +88,7 @@ describe("UX #14: AI làm được mọi việc người dùng làm (parity)", (
       "savings.upsertSavingsRateTable",
       "settings.changeCurrency",
       "settings.completeOnboarding",
+      "tools.backfillFxHistory",
       "tools.createChallenge",
       "tools.deleteChallenge",
       "tools.dismissSubscription",

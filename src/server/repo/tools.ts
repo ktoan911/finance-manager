@@ -2,6 +2,8 @@
  * D38: đọc dữ liệu cho サブスク, gửi tiền về nhà, thử thách không chi tiêu; lưu cài đặt/thử thách
  * bằng `server-kv`. Không gọi mạng (tỷ giá lấy ở `src/server/fx.ts`).
  */
+import { DEFAULT_REMIT_PLAN, type RemitPlan } from "@/domain/remittance/advisor";
+import { remitPlanSchema } from "@/contracts/tools";
 import { sql } from "drizzle-orm";
 import type {
   ChallengeVM,
@@ -130,6 +132,7 @@ const DEFAULT_REMITTANCE: RemittanceSettings = {
   categoryIds: null,
   alertRate: null,
   lastAlertDate: null,
+  plan: DEFAULT_REMIT_PLAN,
 };
 
 export async function readRemittanceSettings(ex: Executor): Promise<RemittanceSettings> {
@@ -138,6 +141,10 @@ export async function readRemittanceSettings(ex: Executor): Promise<RemittanceSe
     categoryIds: Array.isArray(v?.categoryIds) ? v.categoryIds : null,
     alertRate: typeof v?.alertRate === "number" ? v.alertRate : null,
     lastAlertDate: typeof v?.lastAlertDate === "string" ? (v.lastAlertDate as LocalDate) : null,
+    plan: (() => {
+      const p = remitPlanSchema.safeParse({ ...DEFAULT_REMIT_PLAN, ...(v?.plan ?? {}) });
+      return p.success ? (p.data as RemitPlan) : DEFAULT_REMIT_PLAN;
+    })(),
   } satisfies RemittanceSettings;
 }
 
@@ -150,7 +157,7 @@ export async function writeRemittanceSettings(
   return next;
 }
 
-async function expenseCategories(ex: Executor) {
+export async function expenseCategories(ex: Executor) {
   const rows = await ex.all<{ id: string; name: string; archived: number }>(sql`
     SELECT id, name, (archived_at IS NOT NULL) AS archived FROM categories
     WHERE kind = 'expense' ORDER BY sort_order, name
@@ -242,12 +249,15 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
     fx: stats
       ? {
           ...stats,
-          history: fx.points.slice(-90).map((p) => ({ date: p.date, rate: p.rate })),
+          // D52: đủ 6 tháng cho biểu đồ và gợi ý gửi về nhà.
+          history: fx.points.slice(-190).map((p) => ({ date: p.date, rate: p.rate })),
           fetchedAt: fx.fetchedAt,
         }
       : null,
     thisYearVnd: rate ? yenToVnd(thisYear, rate) : null,
     alertRate: settings.alertRate,
+    plan: settings.plan,
+    advice: null,
   };
 }
 
