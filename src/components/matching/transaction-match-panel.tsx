@@ -211,7 +211,8 @@ export function TransactionMatchPanel({
         ) : candidates.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border p-3 text-sm">
             Chưa có khoản kế hoạch phù hợp trong khoảng {fmtDate(state.vm.searchRange.start, today)}
-            –{fmtDate(state.vm.searchRange.endExclusive, today)}. Thêm kế hoạch ở Dòng tiền nếu cần.
+            –{fmtDate(state.vm.searchRange.endExclusive, today)}. Thêm khoản sắp thu/chi ở Dòng tiền
+            nếu cần.
           </p>
         ) : (
           <fieldset>
