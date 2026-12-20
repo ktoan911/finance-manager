@@ -83,7 +83,14 @@ export const idSchema = z.string().trim().min(1, "Thiếu id").max(64);
 
 /** D5: khóa idempotency là UUID do client tạo (`crypto.randomUUID()`), mỗi lần mở form một khóa. */
 /** D23: phiên bản đơn vị tiền tại thời điểm người dùng nhập số tiền. */
-export const moneyWriteBase = z.object({ moneyEpoch: z.number().int().nonnegative() });
+export const moneyWriteBase = z.object({
+  moneyEpoch: z.number().int().nonnegative(),
+  /**
+   * D53: lý do khi thao tác lấn vào quỹ khẩn cấp (20 % Tiết kiệm tự do). Thiếu mà thao tác lấn vào
+   * quỹ thì máy chủ trả lỗi trường `emergencyReason` để form hỏi lý do rồi gửi lại.
+   */
+  emergencyReason: z.string().trim().max(200).optional(),
+});
 export type MoneyWriteBase = z.input<typeof moneyWriteBase>;
 
 export const idempotencyKeySchema = z.uuid({ error: "idempotencyKey phải là UUID" });

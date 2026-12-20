@@ -159,6 +159,16 @@ export function SavingsPoolView({
               <p className="mt-1 text-sm text-muted-foreground">
                 Tiền trong tài khoản chưa dành cho ngân sách kỳ này hay quỹ mục tiêu.
               </p>
+              <p className="num mt-1 text-sm" data-testid="savings-emergency-reserve">
+                <span className="font-semibold">
+                  Dùng tự do {money.format(vm.emergency.spendable)}
+                </span>
+                <span className="text-muted-foreground">
+                  {" "}
+                  · quỹ khẩn cấp {vm.emergency.pct}% = {money.format(vm.emergency.reserve)} (dùng
+                  tới phải ghi lý do)
+                </span>
+              </p>
             </div>
             <div className="text-left sm:text-right" data-testid="savings-pool-total">
               <p className="text-xs font-medium text-muted-foreground">
@@ -322,6 +332,33 @@ export function SavingsPoolView({
                 </div>
                 <div className="num shrink-0 text-sm font-semibold">
                   {money.format(book.payout ?? 0)}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {vm.emergency.log.length > 0 ? (
+        <section aria-labelledby="pool-emergency-log" className="flex flex-col gap-2">
+          <h2 id="pool-emergency-log" className="text-base font-semibold">
+            Lần dùng tới quỹ khẩn cấp
+          </h2>
+          <ul
+            className="flex flex-col divide-y divide-border rounded-xl border border-warning/40"
+            data-testid="emergency-log"
+          >
+            {vm.emergency.log.map((e) => (
+              <li key={e.at} className="flex items-start justify-between gap-3 px-4 py-2">
+                <div className="min-w-0 text-sm">
+                  <div className="font-medium">{e.reason}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {e.what} · {fmtDate(e.date, vm.today)}
+                  </div>
+                </div>
+                <div className="num shrink-0 text-right text-sm">
+                  <div className="font-semibold">{money.format(e.amount)}</div>
+                  <div className="text-xs text-warning">lấn quỹ {money.format(e.intoReserve)}</div>
                 </div>
               </li>
             ))}

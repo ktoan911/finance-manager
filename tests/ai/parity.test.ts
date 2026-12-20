@@ -93,7 +93,9 @@ describe("UX #14: AI làm được mọi việc người dùng làm (parity)", (
       "tools.deleteChallenge",
       "tools.dismissSubscription",
       "tools.endChallenge",
+      "tools.evaluateRemitSend",
       "tools.refreshFxRate",
+      "tools.sendRemittance",
       "tools.updateRemittanceSettings",
     ]);
   });

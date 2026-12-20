@@ -16,6 +16,8 @@ export const PREFERENCE_KEYS = [
   "quick-add",
   /** Lịch sử trò chuyện với trợ lý (chữ, không ảnh). */
   "assistant-chat",
+  /** D53: lịch sử trò chuyện ở chế độ AI cố vấn tài chính. */
+  "advisor-chat",
 ] as const;
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number];
 

@@ -1,0 +1,264 @@
+/**
+ * D53: quy trình "Gửi tiền về nhà": lựa chọn nguồn tiền (Tiết kiệm tự do, rút sổ, rút quỹ mục tiêu),
+ * tóm tắt + đánh giá trước khi quyết định, và ghi khi người dùng bấm gửi.
+ *
+ * Ghi (một transaction):
+ * 1. Rút từng sổ đã chọn hôm nay (trước hạn thì theo lãi rút trước hạn) và ghi giao dịch điều chỉnh
+ *    +tiền nhận vào tài khoản gửi đi (tiền sổ về tài khoản).
+ * 2. Rút số đã chọn khỏi từng quỹ mục tiêu (movement goal_release).
+ * 3. Phần vượt ngân sách gửi về nhà còn lại của kỳ: điều chỉnh tăng hạn mức danh mục gửi về nhà
+ *    (lấy từ Tiết kiệm tự do), để khoản chi không thành "vượt hạn mức".
+ * 4. Ghi khoản chi gửi về nhà (tổng ¥, ghi chú số ₫ nhận, phí, tỷ giá).
+ * Bọc trong `withReserveGuard`: lấn vào quỹ khẩn cấp 20 % thì phải có lý do.
+ */
+import { randomUUID } from "node:crypto";
+import { and, eq, isNull } from "drizzle-orm";
+import * as sv from "@/db/savings-schema";
+import * as s from "@/db/schema";
+import { lineFor } from "@/domain/budget";
+import type { LocalDate } from "@/domain/dates";
+import { DomainError } from "@/domain/errors";
+import { formatMoney, type Currency } from "@/domain/money";
+import { summarizeSend, type SendSummary } from "@/domain/remittance/send";
+import { quoteWithdrawal } from "@/domain/savings-pool";
+import type { RemitSendOptions } from "@/contracts/tools";
+import { computePeriodBudget, createBudgetAdjustment } from "./budget";
+import type { Executor } from "./executor";
+import { assertCanRelease, heldOf, insertGoalMovement, listGoals } from "./goals";
+import { namedCategoryId } from "./loans";
+import { findPeriodContainingDate } from "./periods";
+import { buildRemitAdvice } from "./remit-advice";
+import {
+  bookInput,
+  bookTerms,
+  buildSavingsPoolVM,
+  closeSavingsBook,
+  withReserveGuard,
+} from "./savings-pool";
+import { expenseCategories, readRemittanceSettings, remittanceCategoryIds } from "./tools";
+import { createTransaction } from "./transactions";
+
+export interface RemitSendChoice {
+  fromFree: number;
+  bookIds: string[];
+  goals: { id: string; amount: number }[];
+}
+
+async function remitCategory(ex: Executor) {
+  const [settings, cats] = await Promise.all([readRemittanceSettings(ex), expenseCategories(ex)]);
+  const id = remittanceCategoryIds(settings, cats)[0] ?? null;
+  return id ? (cats.find((c) => c.id === id) ?? null) : null;
+}
+
+async function budgetLeftFor(ex: Executor, today: LocalDate, categoryId: string | null) {
+  if (!categoryId) return 0;
+  const period = await findPeriodContainingDate(ex, today);
+  if (!period || period.status === "closed") return 0;
+  return Math.max(0, lineFor(await computePeriodBudget(ex, period), categoryId).remaining);
+}
+
+export async function buildRemitSendOptions(
+  ex: Executor,
+  today: LocalDate,
+): Promise<RemitSendOptions> {
+  const [pool, goalRows, accounts, category] = await Promise.all([
+    buildSavingsPoolVM(ex, today),
+    listGoals(ex),
+    ex.select().from(s.accounts).where(isNull(s.accounts.archivedAt)),
+    remitCategory(ex),
+  ]);
+  const goals = [];
+  for (const g of goalRows.filter((x) => x.archivedAt === null)) {
+    const held = await heldOf(ex, g.id);
+    if (held > 0)
+      goals.push({
+        id: g.id,
+        name: g.name,
+        held,
+        targetAmount: g.targetAmount,
+        targetDate: g.targetDate,
+      });
+  }
+  const usable = accounts.filter((a) => ["bank", "ewallet", "cash"].includes(a.type));
+  return {
+    today,
+    free: {
+      available: pool.available,
+      reserve: pool.emergency.reserve,
+      spendable: pool.emergency.spendable,
+    },
+    books: pool.books.map((b) => ({
+      id: b.id,
+      name: b.name,
+      valueToday: b.valueToday,
+      maturityDate: b.maturityDate,
+      earlyRatePpm: b.earlyRatePpm,
+      quote: b.withdrawToday!,
+    })),
+    goals,
+    accounts: usable.map((a) => ({ id: a.id, name: a.name, type: a.type })),
+    defaultAccountId: (usable.find((a) => a.type === "bank") ?? usable[0])?.id ?? null,
+    category: category ? { id: category.id, name: category.name } : null,
+    budgetLeft: await budgetLeftFor(ex, today, category?.id ?? null),
+  };
+}
+
+/** Tóm tắt + đánh giá theo luật cho lựa chọn hiện tại (không ghi gì). */
+export async function summarizeRemitSend(
+  ex: Executor,
+  today: LocalDate,
+  choice: RemitSendChoice,
+  currency: Currency,
+): Promise<{ summary: SendSummary; advice: Awaited<ReturnType<typeof buildRemitAdvice>> }> {
+  const [options, advice, settings] = await Promise.all([
+    buildRemitSendOptions(ex, today),
+    buildRemitAdvice(ex, today),
+    readRemittanceSettings(ex),
+  ]);
+  const books = choice.bookIds.map((id) => {
+    const b = options.books.find((x) => x.id === id);
+    if (!b) throw new DomainError("NOT_FOUND", "Không tìm thấy sổ tiết kiệm đang gửi");
+    return {
+      id: b.id,
+      name: b.name,
+      payout: b.quote.payout,
+      lostVsMaturity: b.quote.lostVsMaturity,
+      lostAccrued: b.quote.lostAccrued,
+      early: b.quote.early,
+      termsKnown: b.quote.termsKnown,
+      maturityDate: b.maturityDate,
+    };
+  });
+  const goals = choice.goals
+    .filter((g) => g.amount > 0)
+    .map((g) => {
+      const goal = options.goals.find((x) => x.id === g.id);
+      if (!goal) throw new DomainError("NOT_FOUND", "Không tìm thấy quỹ đang giữ tiền");
+      if (g.amount > goal.held)
+        throw new DomainError(
+          "VALIDATION",
+          `Quỹ ${goal.name} chỉ đang giữ ${formatMoney(goal.held, currency)}`,
+        );
+      return { ...goal, amount: g.amount };
+    });
+  const summary = summarizeSend({
+    fromFree: choice.fromFree,
+    books,
+    goals,
+    budgetLeft: options.budgetLeft,
+    free: options.free,
+    plan: settings.plan,
+    advice,
+    fmt: (n) => formatMoney(n, currency),
+  });
+  return { summary, advice };
+}
+
+export async function executeRemitSend(
+  ex: Executor,
+  d: RemitSendChoice & {
+    idempotencyKey: string;
+    accountId: string;
+    emergencyReason?: string | undefined;
+  },
+  today: LocalDate,
+  currency: Currency,
+): Promise<{ transactionId: string; replayed: boolean; summary: SendSummary }> {
+  const prior = await ex
+    .select({ id: s.transactions.id })
+    .from(s.transactions)
+    .where(eq(s.transactions.idempotencyKey, d.idempotencyKey))
+    .get();
+  const { summary } = await summarizeRemitSend(ex, today, d, currency);
+  if (prior) return { transactionId: prior.id, replayed: true, summary };
+  if (summary.totalJpy <= 0)
+    throw new DomainError("VALIDATION", "Chọn số tiền hoặc nguồn tiền để gửi", {
+      fromFree: ["Nhập số tiền"],
+    });
+  const period = await findPeriodContainingDate(ex, today);
+  if (!period)
+    throw new DomainError(
+      "VALIDATION",
+      "Kỳ này chưa có ngân sách. Đặt ngân sách ở trang Ngân sách rồi gửi tiền.",
+    );
+  if (period.status === "closed")
+    throw new DomainError("PERIOD_CLOSED", "Kỳ này đã chốt, chưa ghi khoản gửi được.");
+  const account = await ex
+    .select()
+    .from(s.accounts)
+    .where(and(eq(s.accounts.id, d.accountId), isNull(s.accounts.archivedAt)))
+    .get();
+  if (!account || !["bank", "ewallet", "cash"].includes(account.type))
+    throw new DomainError("VALIDATION", "Chọn tài khoản gửi tiền đi", {
+      accountId: ["Tài khoản ngân hàng, ví hoặc tiền mặt"],
+    });
+  const money = (n: number) => formatMoney(n, currency);
+
+  return withReserveGuard(ex, today, currency, d.emergencyReason, "Gửi tiền về nhà", async () => {
+    // 1. Rút sổ → tiền về tài khoản.
+    for (const id of d.bookIds) {
+      const row = await ex.select().from(sv.savingsBooks).where(eq(sv.savingsBooks.id, id)).get();
+      if (!row) throw new DomainError("NOT_FOUND", "Không tìm thấy sổ tiết kiệm");
+      const quote = quoteWithdrawal(bookInput(row), bookTerms(row), today);
+      const closed = await closeSavingsBook(ex, id, today);
+      const payout = closed.row.payout ?? quote.payout;
+      if (closed.replayed || payout <= 0) continue;
+      await createTransaction(ex, {
+        type: "adjustment",
+        date: today,
+        amount: payout,
+        accountId: d.accountId,
+        merchant: null,
+        note: `Rút sổ ${row.name} để gửi về nhà${quote.early ? " (trước hạn)" : ""}`.slice(0, 200),
+        splits: [],
+        idempotencyKey: randomUUID(),
+      });
+    }
+    // 2. Rút quỹ mục tiêu.
+    for (const g of d.goals.filter((x) => x.amount > 0)) {
+      await assertCanRelease(ex, g.id, g.amount);
+      await insertGoalMovement(ex, {
+        kind: "goal_release",
+        goalId: g.id,
+        periodId: period.id,
+        fromCategoryId: null,
+        amount: g.amount,
+        reason: "Rút để gửi tiền về nhà",
+        idempotencyKey: randomUUID(),
+      });
+    }
+    // 3. Phần vượt ngân sách gửi về nhà của kỳ: lấy từ Tiết kiệm tự do (tăng hạn mức).
+    const categoryId =
+      (await remitCategory(ex))?.id ??
+      (await namedCategoryId(ex, "expense", "Gửi tiền về nhà", "fixed"));
+    const left = Math.max(0, lineFor(await computePeriodBudget(ex, period), categoryId).remaining);
+    const extra = summary.totalJpy - left;
+    if (extra > 0) {
+      await createBudgetAdjustment(ex, {
+        periodId: period.id,
+        period,
+        categoryId,
+        amount: extra,
+        reason: "Gửi tiền về nhà: lấy từ Tiết kiệm tự do",
+        idempotencyKey: randomUUID(),
+      });
+    }
+    // 4. Khoản chi gửi về nhà.
+    const rateText = summary.rate ? summary.rate.toFixed(2).replace(".", ",") : null;
+    const vnd = new Intl.NumberFormat("vi-VN").format(summary.receiveVnd);
+    const tx = await createTransaction(ex, {
+      type: "expense",
+      date: today,
+      amount: summary.totalJpy,
+      accountId: d.accountId,
+      merchant: "Gửi tiền về nhà",
+      note: (rateText
+        ? `Nhà nhận ≈ ${vnd} ₫ (tỷ giá ${rateText}, phí ${money(summary.feeJpy)})`
+        : `Phí ${money(summary.feeJpy)}`
+      ).slice(0, 200),
+      splits: [{ categoryId, amount: summary.totalJpy }],
+      idempotencyKey: d.idempotencyKey,
+    });
+    return { transactionId: tx.data.transaction.id, replayed: false, summary };
+  });
+}

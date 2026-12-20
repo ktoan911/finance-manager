@@ -9,6 +9,7 @@ import { addDays, type LocalDate } from "@/domain/dates";
 import { formatMoney } from "@/domain/money";
 import { adviseRemittance, type MonthFlow, type RemitAdvice } from "@/domain/remittance/advisor";
 import type { Executor } from "./executor";
+import { savingsAvailable } from "./savings-pool";
 import {
   expenseCategories,
   readFxStore,
@@ -99,6 +100,7 @@ export async function buildRemitAdvice(
       months,
       availableUntilPayday: core.available.amount,
       budgetRemaining: budget.totals.remaining,
+      freeSavings: await savingsAvailable(ex, today),
       nextPayday: core.nextPayday,
       upcoming,
       plan: settings.plan,

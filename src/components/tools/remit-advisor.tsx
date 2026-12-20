@@ -15,6 +15,7 @@ import {
   Info,
   Loader2,
   Plus,
+  Send,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -30,8 +31,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
+import { RemitSendWizard, type RemitSendActions } from "./remit-send-wizard";
 
-export interface RemitAdvisorActions {
+export interface RemitAdvisorActions extends RemitSendActions {
   updateRemittanceSettings: (i: UpdateRemittanceSettingsInput) => Promise<Result<{ saved: true }>>;
   backfillFxHistory: () => Promise<Result<{ added: number; missing: number }>>;
   explainRemittance: () => Promise<Result<PaydayExplanation>>;
@@ -218,7 +220,6 @@ function PlanForm({
   const [feeFixed, setFeeFixed] = useState(String(plan.feeFixedJpy));
   const [feePct, setFeePct] = useState(String(plan.feePct).replace(".", ","));
   const [maxFee, setMaxFee] = useState(String(plan.maxFeePct).replace(".", ","));
-  const [keep, setKeep] = useState(String(plan.keepMonths).replace(".", ","));
   const [events, setEvents] = useState(plan.events);
   const [evName, setEvName] = useState("");
   const [evDate, setEvDate] = useState("");
@@ -232,7 +233,6 @@ function PlanForm({
       feeFixedJpy: money.read(feeFixed) ?? 0,
       feePct: Number.isFinite(num(feePct)) ? num(feePct) : 0,
       maxFeePct: Number.isFinite(num(maxFee)) && num(maxFee) > 0 ? num(maxFee) : 1,
-      keepMonths: Number.isFinite(num(keep)) ? Math.max(0, Math.min(12, num(keep))) : 1,
       events,
     };
     save(next);
@@ -254,13 +254,12 @@ function PlanForm({
               : "Để trống: app tự lấy 80 % phần dư trung bình 6 tháng."}
           </span>
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Giữ lại quỹ khẩn cấp (số tháng chi tiêu)
-          <Input inputMode="decimal" value={keep} onChange={(e) => setKeep(e.target.value)} />
-          <span className="text-xs font-normal text-muted-foreground">
-            Không gửi phần này để phòng ốm đau, mất việc. Ví dụ 1 = một tháng chi tiêu trung bình.
+        <p className="flex flex-col gap-1 rounded-lg bg-muted p-3 text-sm">
+          <span className="font-medium">Quỹ khẩn cấp</span>
+          <span className="text-xs text-muted-foreground">
+            Luôn giữ 20% Tiết kiệm tự do, không đem gửi. Muốn dùng tới phần này phải ghi lý do.
           </span>
-        </label>
+        </p>
         <label className="flex flex-col gap-1 text-sm font-medium">
           Phí cố định mỗi lần gửi (¥)
           <MoneyInput value={feeFixed} onValueChange={setFeeFixed} />
@@ -381,6 +380,7 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [ai, setAi] = useState<PaydayExplanation | null>(null);
   const [aiPending, setAiPending] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
   const started = useRef(false);
   const a = vm.advice;
   const today = vm.today;
@@ -456,6 +456,17 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
   const fx = a.fx;
   return (
     <div className="flex flex-col gap-5" data-testid="remit-advisor">
+      {vm.send && sendOpen ? (
+        <RemitSendWizard
+          open={sendOpen}
+          onOpenChange={setSendOpen}
+          options={vm.send}
+          plan={vm.plan}
+          advice={a}
+          actions={actions}
+          today={today}
+        />
+      ) : null}
       {/* Kết luận */}
       <section className="flex flex-col gap-4 rounded-2xl border border-primary/30 bg-accent/30 p-5 lg:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -489,7 +500,8 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
             <dt className="text-xs text-muted-foreground">Có thể gửi ngay (an toàn)</dt>
             <dd className="num text-xl font-bold">{money.format(a.maxSendJpy)}</dd>
             <dd className="num text-xs text-muted-foreground">
-              đã chừa ngân sách, khoản phải trả và quỹ khẩn cấp {money.format(a.money.keepJpy)}
+              đã chừa ngân sách, khoản phải trả và quỹ khẩn cấp 20% ({money.format(a.money.keepJpy)}
+              )
             </dd>
           </div>
           <div className="rounded-xl bg-card p-3">
@@ -523,8 +535,14 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
         ) : null}
 
         <div className="flex flex-wrap gap-2">
+          {vm.send ? (
+            <Button type="button" onClick={() => setSendOpen(true)} data-testid="remit-send-open">
+              <Send aria-hidden="true" />
+              Gửi tiền về nhà
+            </Button>
+          ) : null}
           {a.suggestedJpy > 0 ? (
-            <Button asChild>
+            <Button asChild variant="outline">
               <Link href={recordHref(a.suggestedJpy)} data-testid="remit-record">
                 Ghi lần gửi {money.format(a.suggestedJpy)}
               </Link>
@@ -842,7 +860,7 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
       <section className={card} data-testid="remit-plan">
         <details>
           <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
-            Kế hoạch gửi của bạn (mục tiêu, phí dịch vụ, quỹ khẩn cấp, dịp)
+            Kế hoạch gửi của bạn (mục tiêu, phí dịch vụ, dịp)
           </summary>
           <div className="pt-3">
             <PlanForm plan={vm.plan} rate={fx?.rate ?? null} save={savePlan} pending={pending} />

@@ -39,7 +39,11 @@ import {
   emergencyWithdraw,
   linkSavingsAdjustment,
   openSavingsBook,
+  setSavingsBookTerms,
 } from "@/server/actions/savings-pool";
+import { sendRemittance } from "@/server/actions/tools";
+import { getRemittance } from "@/server/queries/tools";
+import { eq } from "drizzle-orm";
 import * as sv from "@/db/savings-schema";
 import { createTransaction } from "@/server/actions/transactions";
 import { getAccounts } from "@/server/queries/accounts";
@@ -80,6 +84,8 @@ async function setPool(target: number) {
     accountId: FX.accounts.bank,
     date: TODAY,
     note: "Đặt số test",
+    // D53: hạ Tiết kiệm tự do nhiều thì lấn quỹ khẩn cấp, phải có lý do.
+    emergencyReason: "Đặt số cho test",
   });
   expect(res.ok).toBe(true);
   expect(await available()).toBe(target);
@@ -413,5 +419,150 @@ describe("D46: các lỗi từ đợt kiểm thử", () => {
     expect(vm.adjustments.find((a) => a.id === legacy!.id)?.linked).toBe(true);
     // Khoản bổ sung mới (qua tài khoản) luôn đã gắn.
     expect(vm.adjustments.filter((a) => a.id !== legacy!.id).every((a) => a.linked)).toBe(true);
+  });
+});
+
+describe("D53: quỹ khẩn cấp 20 % — lấn vào phải ghi lý do", () => {
+  const takeOut = (amount: number, emergencyReason?: string) =>
+    adjustSavings({
+      moneyEpoch: 0,
+      idempotencyKey: key(),
+      amount: -amount,
+      accountId: FX.accounts.bank,
+      date: TODAY,
+      ...(emergencyReason ? { emergencyReason } : {}),
+    });
+
+  it("trong 80 % thì không hỏi; lấn quỹ thì chặn, có lý do thì cho và ghi nhật ký", async () => {
+    await setPool(100_000);
+    let vm = await getSavingsPool();
+    expect(vm.emergency).toMatchObject({ pct: 20, reserve: 20_000, spendable: 80_000 });
+    const logBefore = vm.emergency.log.length;
+
+    expect(await takeOut(30_000)).toMatchObject({ ok: true });
+    expect(await available()).toBe(70_000);
+    // Còn 70.000: quỹ 14.000, dùng tự do 56.000; lấy 60.000 là lấn 4.000.
+    expect(await takeOut(60_000)).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION", fieldErrors: { emergencyReason: [expect.any(String)] } },
+    });
+    expect(await available()).toBe(70_000);
+    expect(await takeOut(60_000, "ok")).toMatchObject({ ok: false });
+    expect(await takeOut(60_000, "Đóng học phí gấp")).toMatchObject({ ok: true });
+    expect(await available()).toBe(10_000);
+    vm = await getSavingsPool();
+    expect(vm.emergency.log.length).toBe(logBefore + 1);
+    expect(vm.emergency.log[0]).toMatchObject({
+      amount: 60_000,
+      intoReserve: 4_000,
+      reason: "Đóng học phí gấp",
+    });
+  });
+});
+
+describe("D53: kỳ hạn sổ và rút trước hạn", () => {
+  it("nhập kỳ hạn; rút trước hạn nhận theo lãi rút trước hạn (ít hơn lãi hợp đồng)", async () => {
+    await setPool(300_000);
+    const res = await open(100_000, { openDate: "2026-06-15", ratePercent: "1" });
+    if (!res.ok) throw new Error(res.error.message);
+    const id = res.data.book.id;
+    expect(
+      await setSavingsBookTerms({ id, maturityDate: "2026-06-01", earlyRatePercent: null }),
+    ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+    const set = await setSavingsBookTerms({
+      id,
+      maturityDate: "2027-06-15",
+      earlyRatePercent: "0,02",
+    });
+    expect(set.ok).toBe(true);
+    const book = (await getSavingsPool()).books.find((b) => b.id === id)!;
+    expect(book.maturityDate).toBe("2027-06-15");
+    const q = book.withdrawToday!;
+    expect(q.early).toBe(true);
+    expect(q.termsKnown).toBe(true);
+    expect(q.payout).toBeLessThan(q.contractValue);
+    expect(q.lostVsMaturity!).toBeGreaterThan(q.lostAccrued);
+    const closed = await closeSavingsBook({ moneyEpoch: 0, id, closeDate: TODAY });
+    expect(closed.ok).toBe(true);
+    const row = await t.db.select().from(sv.savingsBooks).where(eq(sv.savingsBooks.id, id)).get();
+    expect(row?.payout).toBe(q.payout);
+  });
+});
+
+describe("D53: Gửi tiền về nhà từ nhiều nguồn", () => {
+  it("rút sổ về tài khoản, ghi khoản gửi; Tiết kiệm tự do chỉ giảm phần lấy từ nó; gửi lại không trùng", async () => {
+    await setPool(300_000);
+    const res = await open(100_000, { openDate: "2026-06-15", ratePercent: "1" });
+    if (!res.ok) throw new Error(res.error.message);
+    const bookId = res.data.book.id;
+    const opts = (await getRemittance()).send!;
+    expect(opts.free).toMatchObject({ available: 300_000, reserve: 60_000, spendable: 240_000 });
+    const book = opts.books.find((b) => b.id === bookId)!;
+    expect(book.quote.early).toBe(false); // chưa nhập kỳ hạn: như không kỳ hạn
+    const total = 50_000 + book.quote.payout;
+    const fromBudget = Math.min(opts.budgetLeft, total);
+    const txBefore = (await t.db.select().from(s.transactions)).length;
+
+    const input = {
+      moneyEpoch: 0,
+      idempotencyKey: key(),
+      accountId: FX.accounts.bank,
+      fromFree: 50_000,
+      bookIds: [bookId],
+      goals: [],
+    };
+    const sent = await sendRemittance(input);
+    expect(sent).toMatchObject({ ok: true });
+    expect(await available()).toBe(300_000 - Math.max(0, 50_000 - fromBudget));
+    const row = await t.db
+      .select()
+      .from(sv.savingsBooks)
+      .where(eq(sv.savingsBooks.id, bookId))
+      .get();
+    expect(row?.closedDate).toBe(TODAY);
+    const expense = await t.db
+      .select()
+      .from(s.transactions)
+      .where(eq(s.transactions.idempotencyKey, input.idempotencyKey))
+      .get();
+    expect(expense).toMatchObject({ type: "expense", amount: total });
+    // Bất biến D44 vẫn đúng.
+    const vm = await getSavingsPool();
+    const accounts = await getAccounts();
+    expect(
+      vm.available + (vm.breakdown.currentPeriod?.remaining ?? 0) + vm.breakdown.goalsHeld,
+    ).toBe(accounts.totals.net);
+    const txAfter = (await t.db.select().from(s.transactions)).length;
+    expect(await sendRemittance(input)).toMatchObject({ ok: true, replayed: true });
+    expect((await t.db.select().from(s.transactions)).length).toBe(txAfter);
+    expect(txAfter).toBeGreaterThan(txBefore);
+  });
+
+  it("lấn quỹ khẩn cấp thì phải có lý do; thiếu lý do không ghi gì", async () => {
+    await setPool(300_000);
+    const opts = (await getRemittance()).send!;
+    const fromFree = opts.budgetLeft + 250_000; // lấy 250.000 > 240.000 dùng tự do
+    const base = {
+      moneyEpoch: 0,
+      accountId: FX.accounts.bank,
+      fromFree,
+      bookIds: [],
+      goals: [],
+    };
+    const txBefore = (await t.db.select().from(s.transactions)).length;
+    expect(await sendRemittance({ ...base, idempotencyKey: key() })).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION", fieldErrors: { emergencyReason: [expect.any(String)] } },
+    });
+    expect((await t.db.select().from(s.transactions)).length).toBe(txBefore);
+    expect(await available()).toBe(300_000);
+    expect(
+      await sendRemittance({
+        ...base,
+        idempotencyKey: key(),
+        emergencyReason: "Bố mẹ ốm cần tiền",
+      }),
+    ).toMatchObject({ ok: true });
+    expect(await available()).toBe(50_000);
   });
 });

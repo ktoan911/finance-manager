@@ -95,6 +95,75 @@ export function savingsBookValue(
   return { value: yen(book.principal + net), interest: net };
 }
 
+export interface BookTerms {
+  /** Ngày đáo hạn; null = không kỳ hạn hoặc chưa nhập. */
+  maturityDate: LocalDate | null;
+  /** Lãi suất khi rút trước hạn (ppm); null = chưa nhập. */
+  earlyRatePpm: RatePpm | null;
+}
+
+export interface WithdrawQuote {
+  /** Rút vào `on` có phải rút trước hạn không (có kỳ hạn và chưa tới ngày đáo hạn). */
+  early: boolean;
+  /** Đã nhập đủ kỳ hạn + lãi rút trước hạn chưa (sổ có kỳ hạn mà thiếu thì `lost*` là ước tính). */
+  termsKnown: boolean;
+  /** Tiền nhận nếu rút vào `on`. */
+  payout: Yen;
+  /** Lãi (sau thuế) nhận được nếu rút vào `on`. */
+  interest: Yen;
+  /** Giá trị theo lãi suất hợp đồng tới `on` (nếu không bị phạt rút sớm). */
+  contractValue: Yen;
+  /** Lãi mất so với lãi hợp đồng tính tới `on` (do rút trước hạn). */
+  lostAccrued: Yen;
+  /** Giá trị nếu giữ tới đáo hạn (null khi không có kỳ hạn). */
+  maturityValue: Yen | null;
+  /** Mất so với giữ tới đáo hạn = maturityValue − payout (null khi không có kỳ hạn). */
+  lostVsMaturity: Yen | null;
+}
+
+/**
+ * D53: rút sổ vào ngày `on`. Có kỳ hạn mà rút trước ngày đáo hạn thì chỉ được lãi suất rút trước hạn
+ * (中途解約利率, lãi đơn); chưa nhập lãi suất đó thì coi như 0 % (trường hợp xấu nhất) và báo
+ * `termsKnown = false`. Không kỳ hạn hoặc đã tới hạn: giá trị theo lãi hợp đồng.
+ */
+export function quoteWithdrawal(
+  book: SavingsBookInput,
+  terms: BookTerms,
+  on: LocalDate,
+): WithdrawQuote {
+  const contract = savingsBookValue(book, on);
+  const maturity =
+    terms.maturityDate && terms.maturityDate > book.openDate ? terms.maturityDate : null;
+  const maturityValue = maturity ? savingsBookValue(book, maturity).value : null;
+  if (!maturity || on >= maturity) {
+    return {
+      early: false,
+      termsKnown: true,
+      payout: contract.value,
+      interest: contract.interest,
+      contractValue: contract.value,
+      lostAccrued: yen(0),
+      maturityValue,
+      lostVsMaturity:
+        maturityValue === null ? null : yen(Math.max(0, maturityValue - contract.value)),
+    };
+  }
+  const early = savingsBookValue(
+    { ...book, ratePpm: (terms.earlyRatePpm ?? 0) as RatePpm, compounding: "none" },
+    on,
+  );
+  return {
+    early: true,
+    termsKnown: terms.earlyRatePpm !== null,
+    payout: early.value,
+    interest: early.interest,
+    contractValue: contract.value,
+    lostAccrued: yen(Math.max(0, contract.value - early.value)),
+    maturityValue,
+    lostVsMaturity: yen(Math.max(0, (maturityValue ?? 0) - early.value)),
+  };
+}
+
 /** Mốc xem trước giá trị sổ (tháng kể từ hôm nay). */
 export const SAVINGS_BOOK_HORIZONS_MONTHS = [3, 6, 12, 24, 36, 60] as const;
 
@@ -116,6 +185,29 @@ export interface SavingsPoolParts {
   budgetRemaining: number;
   /** Tiền đang giữ trong quỹ mục tiêu. */
   goalsHeld: number;
+}
+
+/** D53: quỹ khẩn cấp luôn bằng 20 % Tiết kiệm tự do (chủ dự án chốt). */
+export const EMERGENCY_RESERVE_PCT = 20;
+
+export function emergencyReserve(available: number): number {
+  return available > 0 ? Math.floor((available * EMERGENCY_RESERVE_PCT) / 100) : 0;
+}
+
+/**
+ * D53: lấy `take` khỏi Tiết kiệm tự do (đang là `available`) có lấn vào quỹ khẩn cấp không. Phần
+ * dùng tự do = available − 20 %; lấy quá phần đó là lấn vào quỹ (`intoReserve` tối đa bằng quỹ; phần
+ * làm Tiết kiệm tự do âm thêm là chi lố, đã cho phép từ trước). Tiết kiệm tự do ≤ 0 thì không còn
+ * quỹ để lấn.
+ */
+export function reserveTouch(
+  available: number,
+  take: number,
+): { reserve: number; spendable: number; intoReserve: number } {
+  const reserve = emergencyReserve(available);
+  const spendable = Math.max(0, available - reserve);
+  const intoReserve = take > 0 ? Math.min(reserve, Math.max(0, take - spendable)) : 0;
+  return { reserve, spendable, intoReserve };
 }
 
 export function savingsPoolAvailable(p: SavingsPoolParts): Yen {

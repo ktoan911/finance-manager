@@ -1,0 +1,536 @@
+"use client";
+
+/**
+ * D53: "Gửi tiền về nhà" từng bước: (1) chọn nguồn tiền — Tiết kiệm tự do, rút sổ (hiện lãi mất nếu
+ * rút trước hạn), rút quỹ mục tiêu; (2) quy ra ₫ sau phí; (3) AI đánh giá có thật sự nên gửi không;
+ * (4) người dùng tự quyết định gửi hay không.
+ */
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { CircleAlert, CircleCheck, Info, Loader2, Sparkles } from "lucide-react";
+import type { Result } from "@/contracts";
+import type { SetSavingsBookTermsInput, SavingsBookVM } from "@/contracts/savings-pool";
+import type {
+  RemitSendChoiceInput,
+  RemitSendEvaluation,
+  RemitSendOptions,
+  SendRemittanceInput,
+} from "@/contracts/tools";
+import type { LocalDate } from "@/domain/dates";
+import {
+  receiveVnd,
+  remitFee,
+  type RemitAdvice,
+  type RemitPlan,
+} from "@/domain/remittance/advisor";
+import { ResponsiveDialog } from "@/components/common/responsive-dialog";
+import { DateInput } from "@/components/forms/date-input";
+import { FormError, NativeSelect } from "@/components/forms/field";
+import { MoneyInput } from "@/components/forms/money-input";
+import { useMoney } from "@/components/providers/currency-provider";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useActionForm } from "@/hooks/use-action-form";
+import { fmtDate } from "@/lib/ui/format";
+import { cn } from "@/lib/utils";
+
+export interface RemitSendActions {
+  evaluateRemitSend: (i: RemitSendChoiceInput) => Promise<Result<RemitSendEvaluation>>;
+  sendRemittance: (
+    i: SendRemittanceInput,
+  ) => Promise<Result<{ transactionId: string; receiveVnd: number }>>;
+  setSavingsBookTerms: (i: SetSavingsBookTermsInput) => Promise<Result<{ book: SavingsBookVM }>>;
+}
+
+const vndText = (n: number) => `${new Intl.NumberFormat("vi-VN").format(n)} ₫`;
+const rateText = (r: number) => r.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+const ppmToPercent = (ppm: number) =>
+  (ppm / 10_000).toLocaleString("vi-VN", { maximumFractionDigits: 3 });
+
+function BookTermsForm({
+  bookId,
+  maturityDate,
+  earlyRatePpm,
+  save,
+}: {
+  bookId: string;
+  maturityDate: LocalDate | null;
+  earlyRatePpm: number | null;
+  save: RemitSendActions["setSavingsBookTerms"];
+}) {
+  const router = useRouter();
+  const [date, setDate] = useState<string>(maturityDate ?? "");
+  const [rate, setRate] = useState(earlyRatePpm === null ? "" : ppmToPercent(earlyRatePpm));
+  const [pending, setPending] = useState(false);
+  return (
+    <div className="mt-2 grid gap-2 rounded-lg bg-muted/60 p-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <label className="flex flex-col gap-1 text-xs font-medium">
+        Ngày đáo hạn (để trống nếu không kỳ hạn)
+        <DateInput value={date} onValueChange={setDate} />
+      </label>
+      <label className="flex flex-col gap-1 text-xs font-medium">
+        Lãi suất khi rút trước hạn (%/năm)
+        <Input
+          inputMode="decimal"
+          value={rate}
+          onChange={(e) => setRate(e.target.value)}
+          placeholder="0,02"
+        />
+      </label>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        onClick={async () => {
+          setPending(true);
+          try {
+            const r = await save({
+              id: bookId,
+              maturityDate: /^\d{4}-\d{2}-\d{2}$/.test(date) ? (date as LocalDate) : null,
+              earlyRatePercent: rate.trim() === "" ? null : rate.trim(),
+            });
+            if (r.ok) {
+              toast.success("Đã lưu kỳ hạn sổ.");
+              router.refresh();
+            } else toast.error(r.error.message);
+          } finally {
+            setPending(false);
+          }
+        }}
+      >
+        Lưu kỳ hạn
+      </Button>
+    </div>
+  );
+}
+
+export function RemitSendWizard({
+  open,
+  onOpenChange,
+  options,
+  plan,
+  advice,
+  actions,
+  today,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  options: RemitSendOptions;
+  plan: RemitPlan;
+  advice: RemitAdvice | null;
+  actions: RemitSendActions;
+  today: LocalDate;
+}) {
+  const money = useMoney();
+  const router = useRouter();
+  const form = useActionForm();
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const suggested = Math.min(advice?.suggestedJpy ?? 0, options.free.spendable);
+  const [freeText, setFreeText] = useState(suggested > 0 ? String(suggested) : "");
+  const [books, setBooks] = useState<Set<string>>(new Set());
+  const [goalText, setGoalText] = useState<Record<string, string>>({});
+  const [accountId, setAccountId] = useState(options.defaultAccountId ?? "");
+  const [evaluating, setEvaluating] = useState(false);
+  const [evaluation, setEvaluation] = useState<RemitSendEvaluation | null>(null);
+  const [sent, setSent] = useState<{ receiveVnd: number } | null>(null);
+  const [editTerms, setEditTerms] = useState<string | null>(null);
+
+  const fromFree = Math.max(0, money.read(freeText) ?? 0);
+  const goals = options.goals
+    .map((g) => ({
+      id: g.id,
+      amount: Math.min(g.held, Math.max(0, money.read(goalText[g.id] ?? "") ?? 0)),
+    }))
+    .filter((g) => g.amount > 0);
+  const chosenBooks = options.books.filter((b) => books.has(b.id));
+  const total =
+    fromFree +
+    chosenBooks.reduce((s, b) => s + b.quote.payout, 0) +
+    goals.reduce((s, g) => s + g.amount, 0);
+  const choice = { fromFree, bookIds: [...books], goals };
+  const rate = advice?.fx?.rate ?? null;
+  const fee = remitFee(plan, total);
+  const receive = rate ? receiveVnd(plan, total, rate) : 0;
+  const intoReserveHint = Math.min(
+    options.free.reserve,
+    Math.max(0, fromFree - Math.min(options.budgetLeft, total) - options.free.spendable),
+  );
+  const lostTotal = chosenBooks.reduce(
+    (s, b) => s + (b.quote.early ? Math.max(b.quote.lostAccrued, b.quote.lostVsMaturity ?? 0) : 0),
+    0,
+  );
+  const stepTitles = ["Chọn nguồn tiền", "Quy ra tiền Việt", "AI đánh giá", "Quyết định"];
+
+  const evaluate = async () => {
+    setEvaluating(true);
+    setEvaluation(null);
+    setStep(3);
+    try {
+      const r = await actions.evaluateRemitSend(choice);
+      if (r.ok) setEvaluation(r.data);
+      else {
+        toast.error(r.error.message);
+        setStep(2);
+      }
+    } finally {
+      setEvaluating(false);
+    }
+  };
+
+  const send = async () => {
+    const r = await form.run((key, submitMoney) =>
+      submitMoney(actions.sendRemittance, { idempotencyKey: key, accountId, ...choice }),
+    );
+    if (r?.ok) {
+      setSent({ receiveVnd: r.data.receiveVnd });
+      setStep(4);
+      router.refresh();
+    }
+  };
+
+  const verdictCls = useMemo(
+    () =>
+      evaluation?.summary.verdict === "nen_gui"
+        ? "bg-positive-surface text-positive"
+        : evaluation?.summary.verdict === "khong_nen"
+          ? "bg-negative-surface text-negative"
+          : "bg-warning-surface text-warning",
+    [evaluation],
+  );
+
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Gửi tiền về nhà"
+      description={`Bước ${step}/4 · ${stepTitles[step - 1]}`}
+      testId="remit-send-wizard"
+      className="sm:max-w-2xl"
+    >
+      {step === 1 ? (
+        <div className="flex flex-col gap-4">
+          <section className="flex flex-col gap-2 rounded-xl border border-border p-3">
+            <h3 className="text-sm font-semibold">Từ Tiết kiệm tự do</h3>
+            <p className="num text-xs text-muted-foreground">
+              Dùng tự do {money.format(options.free.spendable)} · quỹ khẩn cấp 20% ={" "}
+              {money.format(options.free.reserve)}
+              {options.budgetLeft > 0
+                ? ` · ngân sách gửi về nhà kỳ này còn ${money.format(options.budgetLeft)}`
+                : ""}
+            </p>
+            <MoneyInput
+              value={freeText}
+              onValueChange={setFreeText}
+              aria-label="Số lấy từ Tiết kiệm tự do"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {advice && advice.suggestedJpy > 0 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setFreeText(String(advice.suggestedJpy))}
+                >
+                  Số gợi ý {money.format(advice.suggestedJpy)}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setFreeText(String(options.free.spendable + options.budgetLeft))}
+              >
+                Hết phần dùng tự do
+              </Button>
+            </div>
+            {intoReserveHint > 0 ? (
+              <p className="num text-xs font-medium text-warning">
+                Lấn quỹ khẩn cấp khoảng {money.format(intoReserveHint)}: khi gửi app sẽ hỏi lý do.
+              </p>
+            ) : null}
+          </section>
+
+          {options.books.length > 0 ? (
+            <section
+              className="flex flex-col gap-2 rounded-xl border border-border p-3"
+              data-testid="remit-books"
+            >
+              <h3 className="text-sm font-semibold">Rút sổ tiết kiệm</h3>
+              <ul className="flex flex-col gap-2">
+                {options.books.map((b) => {
+                  const q = b.quote;
+                  const lost = Math.max(q.lostAccrued, q.lostVsMaturity ?? 0);
+                  const on = books.has(b.id);
+                  return (
+                    <li
+                      key={b.id}
+                      className={cn(
+                        "rounded-lg border p-2",
+                        on ? "border-primary bg-accent/50" : "border-input",
+                      )}
+                    >
+                      <label className="flex cursor-pointer items-start gap-3">
+                        <input
+                          type="checkbox"
+                          className="mt-1 size-5 accent-primary"
+                          checked={on}
+                          onChange={() =>
+                            setBooks((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(b.id)) next.delete(b.id);
+                              else next.add(b.id);
+                              return next;
+                            })
+                          }
+                        />
+                        <span className="num flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
+                          <span className="font-medium">{b.name}</span>
+                          <span>
+                            Rút hôm nay nhận <strong>{money.format(q.payout)}</strong>
+                          </span>
+                          {q.early ? (
+                            <span className="font-medium text-negative">
+                              Rút trước hạn (đáo hạn{" "}
+                              {b.maturityDate ? fmtDate(b.maturityDate, today) : "?"}): mất khoảng{" "}
+                              {money.format(lost)} lãi
+                              {q.maturityValue !== null
+                                ? ` so với giữ tới hạn (${money.format(q.maturityValue)})`
+                                : ""}
+                              {q.termsKnown ? "" : "; chưa nhập lãi rút trước hạn nên tính như 0 %"}
+                              .
+                            </span>
+                          ) : b.maturityDate ? (
+                            <span className="text-positive">Đã tới hạn: nhận đủ lãi.</span>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              Chưa nhập kỳ hạn: đang tính như sổ không kỳ hạn (nhận đủ lãi tới hôm
+                              nay). Nếu là sổ có kỳ hạn, nhập để biết lãi mất khi rút sớm.
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                      <div className="pl-8">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="min-h-9 px-0 text-primary"
+                          onClick={() => setEditTerms((x) => (x === b.id ? null : b.id))}
+                        >
+                          {b.maturityDate ? "Sửa kỳ hạn" : "Nhập kỳ hạn sổ"}
+                        </Button>
+                        {editTerms === b.id ? (
+                          <BookTermsForm
+                            bookId={b.id}
+                            maturityDate={b.maturityDate}
+                            earlyRatePpm={b.earlyRatePpm}
+                            save={actions.setSavingsBookTerms}
+                          />
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+
+          {options.goals.length > 0 ? (
+            <section className="flex flex-col gap-2 rounded-xl border border-border p-3">
+              <h3 className="text-sm font-semibold">Rút từ quỹ mục tiêu</h3>
+              <ul className="flex flex-col gap-2">
+                {options.goals.map((g) => (
+                  <li key={g.id} className="grid items-center gap-2 sm:grid-cols-[1fr_12rem]">
+                    <span className="num text-sm">
+                      <span className="font-medium">{g.name}</span>{" "}
+                      <span className="text-muted-foreground">
+                        đang giữ {money.format(g.held)}
+                        {g.targetAmount ? ` / ${money.format(g.targetAmount)}` : ""}
+                      </span>
+                    </span>
+                    <MoneyInput
+                      value={goalText[g.id] ?? ""}
+                      onValueChange={(v) => setGoalText((t) => ({ ...t, [g.id]: v }))}
+                      aria-label={`Rút từ quỹ ${g.name}`}
+                      placeholder="0"
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Gửi đi từ tài khoản
+            <NativeSelect value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              {options.accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </NativeSelect>
+            <span className="text-xs font-normal text-muted-foreground">
+              Tiền rút sổ về tài khoản này rồi gửi đi; khoản gửi ghi vào{" "}
+              {options.category?.name ?? "danh mục Gửi tiền về nhà"}.
+            </span>
+          </label>
+
+          <div className="num flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted p-3">
+            <span className="text-sm">
+              Tổng gửi <strong className="text-lg">{money.format(total)}</strong>
+              {lostTotal > 0 ? (
+                <span className="text-negative"> · mất lãi {money.format(lostTotal)}</span>
+              ) : null}
+            </span>
+            <Button type="button" disabled={total <= 0 || !accountId} onClick={() => setStep(2)}>
+              Tiếp: quy ra ₫
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {step === 2 ? (
+        <div className="flex flex-col gap-4">
+          <dl className="num grid gap-2 rounded-xl border border-border p-3 text-sm">
+            <div className="flex justify-between">
+              <dt>Tổng gửi</dt>
+              <dd className="font-semibold">{money.format(total)}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt>Phí ước tính</dt>
+              <dd>{money.format(fee)}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt>Tỷ giá hôm nay</dt>
+              <dd>{rate ? `1 ¥ = ${rateText(rate)} ₫` : "—"}</dd>
+            </div>
+            <div className="flex justify-between border-t border-border pt-2 text-base">
+              <dt className="font-semibold">Nhà nhận khoảng</dt>
+              <dd className="font-bold">{rate ? vndText(receive) : "—"}</dd>
+            </div>
+            {advice?.fx && rate && advice.fx.goodRate > rate ? (
+              <div className="text-xs text-muted-foreground">
+                Nếu chờ tới mức tốt 1 ¥ = {rateText(advice.fx.goodRate)} ₫ thì nhận khoảng{" "}
+                {vndText(receiveVnd(plan, total, advice.fx.goodRate))}.
+              </div>
+            ) : null}
+            {plan.feeFixedJpy === 0 && plan.feePct === 0 ? (
+              <div className="text-xs text-warning">
+                Chưa nhập phí dịch vụ ở Kế hoạch gửi nên phí đang tính là 0.
+              </div>
+            ) : null}
+          </dl>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+            <Button type="button" variant="outline" onClick={() => setStep(1)}>
+              Quay lại
+            </Button>
+            <Button type="button" onClick={evaluate} data-testid="remit-send-evaluate">
+              <Sparkles aria-hidden="true" />
+              Nhờ AI đánh giá
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {step === 3 ? (
+        <div className="flex flex-col gap-4">
+          {evaluating || !evaluation ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              AI đang xem xét tỷ giá, nguồn tiền, lãi mất, quỹ khẩn cấp…
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={cn("rounded-full px-3 py-1 text-sm font-semibold", verdictCls)}
+                  data-testid="remit-send-verdict"
+                >
+                  {evaluation.summary.verdictLabel}
+                </span>
+                <span className="num text-sm">
+                  Gửi {money.format(evaluation.summary.totalJpy)} → nhà nhận ≈{" "}
+                  {vndText(evaluation.summary.receiveVnd)}
+                </span>
+              </div>
+              <div className="rounded-xl border border-border p-3 text-sm">
+                <p className="font-medium">{evaluation.explanation.summary}</p>
+                <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
+                  {evaluation.explanation.tips.map((t, i) => (
+                    <li key={i}>{t}</li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {evaluation.explanation.source === "ai"
+                    ? "AI diễn giải từ số của app, không tự tính số."
+                    : "Đánh giá theo luật (AI chưa trả lời được)."}
+                </p>
+              </div>
+              <ul className="flex flex-col gap-1.5">
+                {evaluation.summary.reasons.map((r, i) => {
+                  const Icon =
+                    r.tone === "good" ? CircleCheck : r.tone === "bad" ? CircleAlert : Info;
+                  return (
+                    <li key={i} className="num flex gap-2 text-sm">
+                      <Icon
+                        aria-hidden="true"
+                        className={cn(
+                          "mt-0.5 size-4 shrink-0",
+                          r.tone === "good"
+                            ? "text-positive"
+                            : r.tone === "bad"
+                              ? "text-negative"
+                              : "text-muted-foreground",
+                        )}
+                      />
+                      {r.text}
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="text-sm font-medium">Bạn đọc kỹ rồi tự quyết định:</p>
+              <FormError message={form.formError} />
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={() => setStep(1)}>
+                    Sửa nguồn tiền
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+                    Không gửi
+                  </Button>
+                </div>
+                <Button
+                  type="button"
+                  disabled={form.pending}
+                  onClick={send}
+                  data-testid="remit-send-confirm"
+                >
+                  {form.pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+                  Gửi về nhà {money.format(evaluation.summary.totalJpy)}
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : null}
+
+      {step === 4 && sent ? (
+        <div className="flex flex-col gap-3">
+          <p className="flex items-center gap-2 text-base font-semibold text-positive">
+            <CircleCheck aria-hidden="true" className="size-5" />
+            Đã ghi khoản gửi về nhà.
+          </p>
+          <p className="num text-sm text-muted-foreground">
+            Nhà nhận khoảng {vndText(sent.receiveVnd)}. Nhớ chuyển tiền thật trên app ngân hàng/dịch
+            vụ của bạn; sổ và quỹ đã chọn đã được rút trong app.
+          </p>
+          <Button type="button" onClick={() => onOpenChange(false)}>
+            Xong
+          </Button>
+        </div>
+      ) : null}
+    </ResponsiveDialog>
+  );
+}

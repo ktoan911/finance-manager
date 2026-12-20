@@ -171,6 +171,8 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "savings-pool.deleteSavingsBook": F("savings_book"),
   "savings-pool.adjustSavings": F("savings_book"),
   "savings-pool.linkSavingsAdjustment": F("savings_book"),
+  // D53: kỳ hạn + lãi rút trước hạn của sổ: form trang Tiết kiệm.
+  "savings-pool.setSavingsBookTerms": F("savings_book"),
   "savings-pool.emergencyWithdraw": F("savings_book"),
   // Cài đặt
   "settings.updateSettings": P("updateSettings"),
@@ -241,6 +243,14 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "tools.backfillFxHistory": {
     via: "excluded",
     reason: "Việc tự động nội bộ: tải bù tỷ giá 6 tháng cho gợi ý gửi về nhà (D52)",
+  },
+  "tools.evaluateRemitSend": {
+    via: "excluded",
+    reason: "Bước đánh giá trong quy trình Gửi tiền về nhà (chỉ đọc + AI diễn giải) (D53)",
+  },
+  "tools.sendRemittance": {
+    via: "excluded",
+    reason: "Quy trình Gửi tiền về nhà nhiều bước, người dùng tự đọc và quyết định cuối (D53)",
   },
   // D52: trợ lý đọc cùng bộ tính qua lookup what="remit".
   "tools.explainRemittance": { via: "read", tool: "lookup" },

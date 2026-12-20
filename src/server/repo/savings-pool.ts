@@ -22,6 +22,11 @@ import { spendingByCategory } from "@/domain/spending";
 import {
   budgetRemainingAsOf,
   poolAfterLimitChange,
+  EMERGENCY_RESERVE_PCT,
+  emergencyReserve,
+  reserveTouch,
+  quoteWithdrawal,
+  type BookTerms,
   savingsBookProjections,
   savingsBookValue,
   savingsPoolAvailable,
@@ -29,6 +34,7 @@ import {
 } from "@/domain/savings-pool";
 import type { RatePpm } from "@/domain/savings";
 import type { Executor } from "./executor";
+import { readServerValue, SERVER_KEYS, writeServerValue } from "./server-kv";
 import { createBudgetAdjustment } from "./budget";
 import { totalHeld } from "./goals";
 import { loadLentOutNet, namedCategoryId } from "./loans";
@@ -69,12 +75,17 @@ export async function incomeAndSpending(
 // Sổ
 // ---------------------------------------------------------------------------
 
-const bookInput = (row: sv.SavingsBookRow): SavingsBookInput => ({
+export const bookInput = (row: sv.SavingsBookRow): SavingsBookInput => ({
   principal: row.principal,
   ratePpm: row.ratePpm as RatePpm,
   compounding: row.compounding,
   taxProfile: row.taxProfile,
   openDate: row.openDate,
+});
+
+export const bookTerms = (row: sv.SavingsBookRow): BookTerms => ({
+  maturityDate: row.maturityDate,
+  earlyRatePpm: row.earlyRatePpm === null ? null : (row.earlyRatePpm as RatePpm),
 });
 
 export function savingsBookVM(row: sv.SavingsBookRow, today: LocalDate): SavingsBookVM {
@@ -96,6 +107,9 @@ export function savingsBookVM(row: sv.SavingsBookRow, today: LocalDate): Savings
     valueToday: now.value,
     interestToday: now.interest,
     projections: closed ? [] : savingsBookProjections(bookInput(row), today),
+    maturityDate: row.maturityDate,
+    earlyRatePpm: row.earlyRatePpm === null ? null : (row.earlyRatePpm as RatePpm),
+    withdrawToday: closed ? null : quoteWithdrawal(bookInput(row), bookTerms(row), today),
   };
 }
 
@@ -232,9 +246,16 @@ export async function buildSavingsPoolVM(ex: Executor, today: LocalDate): Promis
     budgetRemaining: currentPeriod?.remaining ?? 0,
     goalsHeld,
   });
+  const reserve = emergencyReserve(available);
   return {
     today,
     available,
+    emergency: {
+      pct: EMERGENCY_RESERVE_PCT,
+      reserve: yen(reserve),
+      spendable: yen(Math.max(0, available - reserve)),
+      log: (await readEmergencyLog(ex)).slice(0, 10),
+    },
     totalWithBooks: yen(available + goalsHeld + openBooksValue),
     hasBudget: currentPeriod !== null,
     breakdown: {
@@ -405,6 +426,8 @@ export interface OpenBookData {
   name: string;
   amount: number;
   ratePercent: RatePpm;
+  maturityDate?: LocalDate | null | undefined;
+  earlyRatePercent?: RatePpm | null | undefined;
   compounding: sv.SavingsBookRow["compounding"];
   taxProfile: sv.SavingsBookRow["taxProfile"];
   openDate: LocalDate;
@@ -433,9 +456,31 @@ export async function openSavingsBook(
       openDate: d.openDate,
       note: d.note ?? null,
       idempotencyKey: d.idempotencyKey,
+      maturityDate: d.maturityDate ?? null,
+      earlyRatePpm: d.earlyRatePercent ?? null,
     })
     .returning();
   return { row: row!, replayed: false };
+}
+
+/** D53: nhập/sửa kỳ hạn và lãi suất rút trước hạn (sổ đang gửi). */
+export async function setSavingsBookTerms(
+  ex: Executor,
+  d: { id: string; maturityDate: LocalDate | null; earlyRatePercent: RatePpm | null },
+): Promise<sv.SavingsBookRow> {
+  const row = await liveBook(ex, d.id);
+  if (row.closedDate !== null)
+    throw new DomainError("CONFLICT", "Sổ đã rút, không sửa kỳ hạn được");
+  if (d.maturityDate !== null && d.maturityDate <= row.openDate)
+    throw new DomainError("VALIDATION", "Ngày đáo hạn phải sau ngày mở sổ", {
+      maturityDate: ["Sau ngày mở sổ"],
+    });
+  const [updated] = await ex
+    .update(sv.savingsBooks)
+    .set({ maturityDate: d.maturityDate, earlyRatePpm: d.earlyRatePercent })
+    .where(eq(sv.savingsBooks.id, d.id))
+    .returning();
+  return updated!;
 }
 
 async function liveBook(ex: Executor, id: string): Promise<sv.SavingsBookRow> {
@@ -460,7 +505,8 @@ export async function closeSavingsBook(
     throw new DomainError("VALIDATION", "Ngày rút không được trước ngày mở sổ", {
       closeDate: ["Từ ngày mở sổ trở đi"],
     });
-  const { value } = savingsBookValue(bookInput(row), closeDate);
+  // D53: rút trước hạn thì chỉ được lãi suất rút trước hạn.
+  const { payout: value } = quoteWithdrawal(bookInput(row), bookTerms(row), closeDate);
   const [updated] = await ex
     .update(sv.savingsBooks)
     .set({ closedDate: closeDate, payout: value })
@@ -570,3 +616,69 @@ export async function linkSavingsAdjustment(
 }
 
 export { adjustmentVM as savingsAdjustmentVM };
+
+// ---------------------------------------------------------------------------
+// D53: quỹ khẩn cấp = 20 % Tiết kiệm tự do
+// ---------------------------------------------------------------------------
+
+export const EMERGENCY_REASON_MIN = 5;
+const EMERGENCY_LOG_MAX = 60;
+
+export interface EmergencyLogEntry {
+  date: LocalDate;
+  /** Thao tác (Lấy ra, Rút khẩn cấp, Cho vay, Nạp quỹ, Tăng hạn mức, Gửi về nhà…). */
+  what: string;
+  /** Tổng lấy khỏi Tiết kiệm tự do. */
+  amount: number;
+  /** Phần lấn vào quỹ khẩn cấp. */
+  intoReserve: number;
+  reason: string;
+  at: number;
+}
+
+export async function readEmergencyLog(ex: Executor): Promise<EmergencyLogEntry[]> {
+  const v = await readServerValue<EmergencyLogEntry[]>(ex, SERVER_KEYS.emergencyLog);
+  return Array.isArray(v) ? v : [];
+}
+
+/**
+ * D53: chạy `fn` (thao tác có thể làm giảm Tiết kiệm tự do) trong cùng transaction; sau đó nếu phần
+ * lấy ra vượt phần dùng tự do (80 % của Tiết kiệm tự do trước thao tác) thì bắt buộc có lý do —
+ * thiếu thì ném lỗi (transaction hủy, chưa ghi gì) để form hỏi lý do; có thì ghi nhật ký.
+ */
+export async function withReserveGuard<T>(
+  ex: Executor,
+  today: LocalDate,
+  currency: Currency,
+  reason: string | null | undefined,
+  what: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const before = await savingsAvailable(ex, today);
+  const result = await fn();
+  const after = await savingsAvailable(ex, today);
+  const take = before - after;
+  if (take <= 0) return result;
+  const t = reserveTouch(before, take);
+  if (t.intoReserve <= 0) return result;
+  const money = (v: number) => formatMoney(v, currency);
+  const r = reason?.trim() ?? "";
+  if (r.length < EMERGENCY_REASON_MIN) {
+    throw new DomainError(
+      "VALIDATION",
+      `${what} ${money(take)} sẽ lấn vào quỹ khẩn cấp ${money(t.intoReserve)} (quỹ khẩn cấp luôn là ${EMERGENCY_RESERVE_PCT}% Tiết kiệm tự do = ${money(t.reserve)}). Cho biết lý do để tiếp tục.`,
+      { emergencyReason: [`Nhập lý do (ít nhất ${EMERGENCY_REASON_MIN} ký tự)`] },
+      { needsReason: true, reserve: t.reserve, spendable: t.spendable, intoReserve: t.intoReserve },
+    );
+  }
+  const log = await readEmergencyLog(ex);
+  await writeServerValue(
+    ex,
+    SERVER_KEYS.emergencyLog,
+    [
+      { date: today, what, amount: take, intoReserve: t.intoReserve, reason: r, at: Date.now() },
+      ...log,
+    ].slice(0, EMERGENCY_LOG_MAX),
+  );
+  return result;
+}

@@ -1,5 +1,7 @@
 "use server";
 
+import { buildAdvisorPrompt, buildFinancialSnapshot } from "@/server/ai/snapshot";
+import { READ_TOOLS } from "@/server/ai/read-tools";
 import { err, ok, type Result } from "@/contracts";
 import {
   ASSISTANT_MAX_DURATION_SECONDS,
@@ -106,6 +108,16 @@ export async function askAssistant(input: AskAssistantInput): Promise<Result<Ass
     if (!provider) return err("NOT_IMPLEMENTED", NOT_CONFIGURED);
     const settings = aiSettings(env);
     const [status, options] = await Promise.all([getAppStatus(), getFormOptions()]);
+    // D53: chế độ AI cố vấn: chỉ công cụ đọc, lời dặn riêng kèm ảnh chụp tài chính; ngân sách token
+    // đầu vào rộng hơn một chút cho phần ảnh chụp.
+    const advisor = parsed.data.mode === "advisor";
+    const advisorPrompt = advisor
+      ? buildAdvisorPrompt(
+          status.today,
+          status.currency,
+          await buildFinancialSnapshot(status.currency),
+        )
+      : undefined;
     const reply = await runAssistant({
       chat: createProviderChat(provider, {
         maxCompletionTokens: settings.maxCompletionTokens,
@@ -124,8 +136,9 @@ export async function askAssistant(input: AskAssistantInput): Promise<Result<Ass
         goals: options.goals,
       },
       messages: parsed.data.messages,
-      image: parsed.data.image,
-      inputTokenBudget: settings.inputTokenBudget,
+      image: advisor ? undefined : parsed.data.image,
+      inputTokenBudget: advisor ? settings.inputTokenBudget + 2_000 : settings.inputTokenBudget,
+      ...(advisor ? { tools: READ_TOOLS, systemPrompt: advisorPrompt } : {}),
     });
     return ok(reply);
   } catch (error) {
