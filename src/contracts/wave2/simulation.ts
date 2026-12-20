@@ -16,6 +16,7 @@ import {
 } from "../primitives";
 import type { BudgetPeriodRefVM } from "../view-models/budget";
 import type { BalancePointVM } from "../view-models/cashflow";
+import type { PurchaseDateAdvice } from "@/domain/automation";
 import type { CategoryRef } from "../view-models/common";
 
 export const purchaseMethodSchema = z.discriminatedUnion("kind", [
@@ -86,5 +87,10 @@ export interface PurchaseSimulationVM {
   gaps: SimulationGap[];
   seriesBefore: BalancePointVM[];
   seriesAfter: BalancePointVM[];
+  /**
+   * D51 · C4: gợi ý ngày mua (chỉ khi trả bằng tiền mặt/ngân hàng/ví và đang bật). Mức an toàn =
+   * dự phòng trong Cài đặt.
+   */
+  dateAdvice?: PurchaseDateAdvice | null;
   simulationHash: string;
 }

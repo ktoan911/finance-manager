@@ -37,6 +37,10 @@ import { getLoanReminders } from "@/server/queries/loans";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getOverview } from "@/server/queries/overview";
 import { getPaydayStatus } from "@/server/queries/payday";
+import { getAutomation } from "@/server/queries/automation";
+import { markQuickCheckDone } from "@/server/actions/automation";
+import { createTransaction } from "@/server/actions/transactions";
+import { AutomationPanel } from "@/components/home/automation-panel";
 import { getClock } from "@/server/clock";
 
 const updatedAtFormat = new Intl.DateTimeFormat("en-GB", {
@@ -72,7 +76,7 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
   // D31: Tổng quan đã gộp vào Trang chủ; URL cũ có bộ lọc thời gian chuyển về trang chủ (307).
   if (hasTimeFilterParams(query)) redirect("/");
 
-  const [ctx, vm, review, periodPlan, autoActions, options, loanReminders, payday] =
+  const [ctx, vm, review, periodPlan, autoActions, options, loanReminders, payday, automation] =
     await Promise.all([
       getPageContext(),
       getOverview(),
@@ -82,6 +86,11 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
       getFormOptions(),
       getLoanReminders(),
       getPaydayStatus(),
+      // D51: dải tự động lỗi thì ẩn, không làm hỏng Trang chủ.
+      getAutomation().catch((error: unknown) => {
+        if (error && typeof error === "object" && "digest" in error) throw error;
+        return null;
+      }),
     ]);
   const currency = ctx.settings.settings.currency;
   const today = vm.today;
@@ -163,6 +172,12 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
             className="order-1 lg:order-none"
           />
           <div className="order-2 flex flex-col gap-4 empty:hidden lg:order-none">
+            {automation ? (
+              <AutomationPanel
+                vm={automation}
+                actions={{ createTransaction, markQuickCheckDone }}
+              />
+            ) : null}
             <BalanceWarnings warnings={vm.accountWarnings} />
             {/* D30: một dải nhắc duy nhất; gồm cả vay/nợ quá hạn hoặc đến hạn trong 7 ngày (D27). */}
             <HomeReminders currency={currency} loans={loanReminders.items} loansHref="/vay-no" />

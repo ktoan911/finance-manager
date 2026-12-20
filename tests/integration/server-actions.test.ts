@@ -42,6 +42,8 @@ vi.mock("@/server/auth/require-owner", () => {
 });
 
 import * as accountsActions from "@/server/actions/accounts";
+import * as automationActions from "@/server/actions/automation";
+import * as automationQueries from "@/server/queries/automation";
 import * as budgetActions from "@/server/actions/budget";
 import * as categoriesActions from "@/server/actions/categories";
 import * as plannedActions from "@/server/actions/planned";
@@ -88,6 +90,7 @@ afterEach(() => t?.cleanup());
 
 const ACTION_MODULES = {
   accountsActions,
+  automationActions,
   budgetActions,
   categoriesActions,
   plannedActions,
@@ -96,6 +99,7 @@ const ACTION_MODULES = {
 };
 const QUERY_MODULES = {
   accountsQueries,
+  automationQueries,
   budgetQueries,
   cashflowQueries,
   overviewQueries,

@@ -44,6 +44,16 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "categories.archiveCategory": P("archiveCategory"),
   // D48: đổi nhóm nhiều danh mục một lần; với trợ lý là các thẻ sửa danh mục (đổi nhóm chi tiêu).
   "categories.setSpendingGroups": P("updateCategory"),
+  // D51: công tắc tính năng tự động và đánh dấu đã đối soát nhanh là thao tác giao diện, không đổi
+  // số liệu sổ; phần ghi tiền (điều chỉnh số dư) đi qua createTransaction mà trợ lý đã có.
+  "automation.updateAutomationSettings": {
+    via: "excluded",
+    reason: "Công tắc thông báo/nhắc ở Cài đặt → Tự động, không đổi số liệu sổ",
+  },
+  "automation.markQuickCheckDone": {
+    via: "excluded",
+    reason: "Chỉ ẩn thẻ đối soát nhanh 7 ngày; điều chỉnh số dư đi qua createTransaction",
+  },
   // Ngân sách
   "budget.setupBudgetPeriod": F("budget"),
   "budget.setBaseAllocations": P("setBaseAllocations"),

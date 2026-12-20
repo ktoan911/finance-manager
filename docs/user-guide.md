@@ -213,6 +213,18 @@ Nhóm **Công cụ** trên thanh bên (trên điện thoại nằm trong **Thêm
 - **Gửi về nhà**: tổng tiền đã gửi năm nay, 12 tháng gần nhất và trung bình mỗi tháng, tính từ danh mục gửi tiền (app tự nhận danh mục tên kiểu “Gửi tiền về nhà” hoặc 仕送り; bấm để chọn danh mục khác). Ghi mỗi lần gửi là một khoản chi trong danh mục đó. Tỷ giá yên → đồng cập nhật mỗi ngày, so với trung bình 30 ngày, có ô quy đổi nhanh. Đặt **Báo khi 1 ¥ ≥ … ₫** để nhận tin lúc 21:00 khi tỷ giá đạt mức đó. Đây là tỷ giá tham khảo; ngân hàng và dịch vụ chuyển tiền có phí và tỷ giá riêng.
 - **Thử thách**: chọn mẫu (“7 ngày không ăn ngoài”, “3 ngày không chi gì”, “30 ngày không mua sắm”) hoặc **Tự tạo** (chọn danh mục và số ngày, tối đa 90). Mỗi ngày không có khoản chi trong phạm vi là một ngày giữ được; “Không chi gì” không tính hóa đơn cố định như tiền nhà. Trang hiện chuỗi ngày, số ngày giữ được và tiền tiết kiệm ước tính (mức chi trung bình mỗi ngày của 30 ngày trước × số ngày giữ được, trừ phần đã lỡ chi).
 
+## 12. Tự động: cảnh báo, nhắc và bản tin sáng
+
+Bật hoặc tắt từng mục ở **Cài đặt → Tự động** (mặc định bật hết). App chỉ ghi sổ, nhắc và gợi ý; tiền thật vẫn do bạn chuyển.
+
+- **Cảnh báo thiếu tiền trước ngày trừ**: nếu trong 7 ngày tới một tài khoản ngân hàng hoặc ví sẽ âm vì trả thẻ, hóa đơn, khoản định kỳ, Trang chủ và **Dòng tiền** hiện cảnh báo đỏ: thiếu bao nhiêu, ngày nào, khoản nào. Có tài khoản khác đủ tiền thì app gợi ý chuyển từ đó; bấm **Ghi chuyển khoản** để mở sẵn form chuyển tiền.
+- **Gợi ý ngày mua khoản lớn**: trong **Dòng tiền → Nếu mua món này?**, khi trả bằng tiền mặt, ngân hàng hoặc ví, app cho biết ngày đang chọn có ổn không, ngày sớm nhất mua mà vẫn giữ được khoản **dự phòng**, và nếu chưa có ngày nào thì cần để dành thêm bao nhiêu. Bấm **Chọn ngày …** để đổi ngày mua.
+- **Gửi về nhà khi tỷ giá tốt**: khi 1 ¥ đổi được nhiều đồng hơn trung bình 30 ngày, Trang chủ hiện số tiền gửi an toàn tối đa (tiền khả dụng đến kỳ lương trừ phần ngân sách còn phải tiêu). Trang **Gửi về nhà** luôn hiện số này.
+- **Bản tin sáng 8:00**: mỗi sáng điện thoại nhận một tin: hôm nay tiêu được bao nhiêu, khoản trừ hôm nay, cảnh báo thiếu tiền, tỷ giá tốt, tiền chi hộ chưa đòi, đối soát tới hạn. Cần bật **Báo về điện thoại** ở trang **Thông báo**.
+- **Đối soát nhanh mỗi tuần**: 7 ngày một lần, Trang chủ hiện thẻ **Đối soát nhanh**. Nhập số dư thật đang thấy ở ngân hàng, ví, thẻ IC; lệch thì bấm **Ghi điều chỉnh** hoặc **Ghi khoản đã quên**, rồi bấm **Xong** (hoặc **Để tuần sau**).
+- **Phí ATM và phí vặt**: app cộng các khoản chi nhỏ có chữ như 手数料, ATM, phí trong tháng và hiện ở Trang chủ, kèm so với tháng trước; ngày cuối tháng bản tin tối nhắc lại tổng.
+- **Nhắc đòi tiền chi hộ**: ai còn nợ tiền chia quá 7 ngày thì Trang chủ nhắc tên, số tiền và số ngày. Bấm **Chép tin nhắn** để chép một tin lịch sự liệt kê từng khoản, rồi dán vào LINE.
+
 ## Câu hỏi thường gặp
 
 **Tại sao tôi có ¥90.000 nhưng chỉ còn tiêu được ¥30.000?** Mở **Dòng tiền → Tổng quan → Cách tính**. Số còn tiêu được đã trừ các khoản phải trả và tiền dự phòng, đồng thời cộng các khoản thu đã xác nhận trước ngày lương.

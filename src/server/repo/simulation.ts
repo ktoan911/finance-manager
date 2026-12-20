@@ -3,6 +3,8 @@
  * thuần (không ghi gì). `savePlannedPurchase` dùng lại phép tính để kiểm `simulationHash` trước khi
  * ghi khoản mua dự kiến.
  */
+import { purchaseDateAdvice } from "@/domain/automation";
+import { readAutomationSettings } from "./automation";
 import { createHash } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import type { BalancePointVM } from "@/contracts";
@@ -210,6 +212,15 @@ export async function runSimulation(
     gaps: result.gaps,
     seriesBefore,
     seriesAfter,
+    dateAdvice:
+      d.method.kind === "cash" && (await readAutomationSettings(ex)).enabled.purchaseAdvice
+        ? purchaseDateAdvice(
+            core.forecast.points.map((x) => ({ date: x.date, balance: x.balance })),
+            d.amount,
+            ds.settings.reserveAmount,
+            d.date,
+          )
+        : null,
   };
   const simulationHash = createHash("sha256")
     .update(
