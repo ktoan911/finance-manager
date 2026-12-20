@@ -199,6 +199,39 @@ describe("query", () => {
 // Action
 // ---------------------------------------------------------------------------
 
+describe("D48: khoản cố định hàng tháng", () => {
+  it("đổi nhóm nhiều danh mục một lần, chỉ đếm danh mục thật sự đổi; danh mục thu bị từ chối", async () => {
+    const r = await categoriesActions.setSpendingGroups({
+      moneyEpoch: 0,
+      items: [
+        { id: FX.categories.dining, spendingGroup: "fixed" },
+        { id: FX.categories.rent, spendingGroup: "essential" },
+        { id: FX.categories.groceries, spendingGroup: "essential" },
+      ],
+    });
+    expect(r).toMatchObject({ ok: true, data: { updated: 2 } });
+    const rows = await t.db.select().from(s.categories);
+    const group = (id: string) => rows.find((c) => c.id === id)?.spendingGroup;
+    expect(group(FX.categories.dining)).toBe("fixed");
+    expect(group(FX.categories.rent)).toBe("essential");
+
+    const bad = await categoriesActions.setSpendingGroups({
+      moneyEpoch: 0,
+      items: [
+        { id: FX.categories.dining, spendingGroup: "flexible" },
+        { id: FX.categories.income, spendingGroup: "fixed" },
+      ],
+    });
+    expect(bad).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+    // Cả lô hủy: Ăn ngoài vẫn là Cố định.
+    const after = await t.db
+      .select()
+      .from(s.categories)
+      .where(eq(s.categories.id, FX.categories.dining));
+    expect(after[0]!.spendingGroup).toBe("fixed");
+  });
+});
+
 describe("action ngân sách", () => {
   it("ứng: dryRun không ghi; gửi thật; gửi lại và gửi song song chỉ một lần", async () => {
     const input = {

@@ -6,8 +6,11 @@ import {
   archiveCategoryInputSchema,
   createCategoryInputSchema,
   ok,
+  setSpendingGroupsInputSchema,
   updateCategoryInputSchema,
   type ArchiveCategoryInput,
+  type SetSpendingGroupsInput,
+  type SetSpendingGroupsResult,
   type CategoryResult,
   type CreateCategoryInput,
   type Result,
@@ -100,6 +103,41 @@ export async function archiveCategory(
     const result = await withWriteTransaction(await getDb(), async (tx) => {
       await categoriesRepo.setCategoryArchived(tx, d.id, d.archived);
       return categoryResult(tx, d.id);
+    });
+    revalidateFinancialPages();
+    return ok(result);
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/**
+ * D48: đánh dấu khoản cố định hàng tháng (và nhóm của các danh mục bỏ đánh dấu) trong một lần lưu.
+ * Nhóm chi tiêu là thuộc tính của danh mục nên áp dụng cho mọi kỳ; "Cố định" không chia vào
+ * "Hôm nay còn tiêu được" (D47).
+ */
+export async function setSpendingGroups(
+  input: SetSpendingGroupsInput,
+): Promise<Result<SetSpendingGroupsResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(setSpendingGroupsInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const result = await withMoneyWriteTransaction(await getDb(), parsed.data, async (tx) => {
+      let updated = 0;
+      for (const item of parsed.data.items) {
+        const current = await categoriesRepo.getCategory(tx, item.id);
+        if (current.kind !== "expense") {
+          throw new AppError("VALIDATION", "Chỉ danh mục chi mới có nhóm chi tiêu", {
+            items: [`${current.name} là danh mục thu`],
+          });
+        }
+        if (current.spendingGroup === item.spendingGroup) continue;
+        await categoriesRepo.updateCategory(tx, item.id, { spendingGroup: item.spendingGroup });
+        updated += 1;
+      }
+      return { updated };
     });
     revalidateFinancialPages();
     return ok(result);

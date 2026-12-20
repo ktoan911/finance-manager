@@ -42,6 +42,8 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "categories.createCategory": P("createCategory"),
   "categories.updateCategory": P("updateCategory"),
   "categories.archiveCategory": P("archiveCategory"),
+  // D48: đổi nhóm nhiều danh mục một lần; với trợ lý là các thẻ sửa danh mục (đổi nhóm chi tiêu).
+  "categories.setSpendingGroups": P("updateCategory"),
   // Ngân sách
   "budget.setupBudgetPeriod": F("budget"),
   "budget.setBaseAllocations": P("setBaseAllocations"),
