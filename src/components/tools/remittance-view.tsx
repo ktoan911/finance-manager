@@ -118,7 +118,7 @@ export function RemittanceView({ vm, actions }: { vm: RemittanceVM; actions: Rem
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-5">
       <RemitAdvisor vm={vm} actions={actions} />
       <section className="flex flex-col gap-4 rounded-2xl border border-primary/30 bg-linear-to-br from-primary/15 via-accent/30 to-card p-5 lg:p-7">
         <div className="flex flex-wrap items-end justify-between gap-4">

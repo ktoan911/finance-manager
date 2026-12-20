@@ -455,7 +455,7 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
   const v = VERDICT[a.verdict];
   const fx = a.fx;
   return (
-    <div className="flex flex-col gap-5" data-testid="remit-advisor">
+    <div className="flex min-w-0 flex-col gap-5" data-testid="remit-advisor">
       {vm.send && sendOpen ? (
         <RemitSendWizard
           open={sendOpen}
@@ -483,14 +483,14 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
           {a.headline}
         </p>
 
-        <dl className="grid gap-3 sm:grid-cols-3">
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3 [&>*]:min-w-0">
           <div className="rounded-xl bg-card p-3">
             <dt className="text-xs text-muted-foreground">Gửi lần này</dt>
             <dd className="num text-xl font-bold">
               {a.suggestedJpy > 0 ? money.format(a.suggestedJpy) : "—"}
             </dd>
             {a.suggestedJpy > 0 ? (
-              <dd className="num text-xs text-muted-foreground">
+              <dd className="text-xs text-muted-foreground tabular-nums">
                 ≈ {vndText(a.suggestedVnd)}; sau phí {money.format(a.feeJpy)} nhận ≈{" "}
                 {vndText(a.receiveVnd)}
               </dd>
@@ -499,7 +499,7 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
           <div className="rounded-xl bg-card p-3">
             <dt className="text-xs text-muted-foreground">Có thể gửi ngay (an toàn)</dt>
             <dd className="num text-xl font-bold">{money.format(a.maxSendJpy)}</dd>
-            <dd className="num text-xs text-muted-foreground">
+            <dd className="text-xs text-muted-foreground tabular-nums">
               đã chừa ngân sách, khoản phải trả và quỹ khẩn cấp 20% ({money.format(a.money.keepJpy)}
               )
             </dd>
@@ -748,42 +748,44 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
         </section>
       ) : null}
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 [&>*]:min-w-0">
         {/* Lịch sử 6 tháng */}
         <section className={card}>
           <h3 className="font-semibold">Bạn đã gửi 6 tháng qua</h3>
-          <table className="num w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground">
-                <th scope="col" className="py-1.5 font-medium">
-                  Tháng
-                </th>
-                <th scope="col" className="py-1.5 text-right font-medium">
-                  Đã gửi
-                </th>
-                <th scope="col" className="py-1.5 text-right font-medium">
-                  ≈ ₫ khi gửi
-                </th>
-                <th scope="col" className="py-1.5 text-right font-medium">
-                  Tỷ giá TB
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {a.history.months.map((m) => (
-                <tr key={m.month} className="border-b border-border last:border-0">
-                  <th scope="row" className="py-1.5 text-left font-medium">
-                    {m.month.slice(5)}/{m.month.slice(0, 4)}
+          <div className="-mx-1 overflow-x-auto px-1">
+            <table className="num w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-muted-foreground">
+                  <th scope="col" className="py-1.5 font-medium">
+                    Tháng
                   </th>
-                  <td className="py-1.5 text-right">{m.jpy > 0 ? money.format(m.jpy) : "—"}</td>
-                  <td className="py-1.5 text-right">{m.vnd > 0 ? vndText(m.vnd) : "—"}</td>
-                  <td className="py-1.5 text-right">
-                    {m.avgRate !== null ? rateText(m.avgRate) : "—"}
-                  </td>
+                  <th scope="col" className="py-1.5 text-right font-medium">
+                    Đã gửi
+                  </th>
+                  <th scope="col" className="py-1.5 text-right font-medium">
+                    ≈ ₫ khi gửi
+                  </th>
+                  <th scope="col" className="py-1.5 text-right font-medium">
+                    Tỷ giá TB
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {a.history.months.map((m) => (
+                  <tr key={m.month} className="border-b border-border last:border-0">
+                    <th scope="row" className="py-1.5 text-left font-medium">
+                      {m.month.slice(5)}/{m.month.slice(0, 4)}
+                    </th>
+                    <td className="py-1.5 text-right">{m.jpy > 0 ? money.format(m.jpy) : "—"}</td>
+                    <td className="py-1.5 text-right">{m.vnd > 0 ? vndText(m.vnd) : "—"}</td>
+                    <td className="py-1.5 text-right">
+                      {m.avgRate !== null ? rateText(m.avgRate) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="num text-sm text-muted-foreground">
             Trung bình {money.format(a.history.avgPerMonth6)}/tháng, {a.history.sends6} lần
             {a.history.typicalDay !== null
