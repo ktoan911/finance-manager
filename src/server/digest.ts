@@ -10,6 +10,9 @@ import { addDays, parseLocalDate, type LocalDate } from "@/domain/dates";
 import { formatMoney, type Currency } from "@/domain/money";
 import { renewingSoon } from "@/domain/subscriptions";
 import type { PushMessage } from "@/server/push/web-push";
+import { todayAllowance } from "@/lib/ui/daily-allowance";
+import { buildAutomationVM } from "@/server/repo/automation";
+import { buildOverviewVM } from "@/server/repo/views";
 import type { Executor } from "@/server/repo/executor";
 import { findReport, reportVM } from "@/server/repo/insights";
 import { readSettings } from "@/server/repo/settings";
@@ -40,6 +43,26 @@ export async function buildDailyDigest(
 
   const report = await findReport(ex, "day", today);
   if (report) lines.push(clip(reportVM(report).analysis.headline));
+
+  // D51 · C1: tài khoản sắp thiếu tiền khi bị trừ tự động (việc gấp, đứng đầu).
+  try {
+    const auto = await buildAutomationVM(ex, today);
+    for (const w of auto.debitWarnings.slice(0, 2)) {
+      lines.push(
+        clip(
+          `Cảnh báo: ${w.accountName} thiếu ${m(w.shortBy)} ngày ${dm(w.date)} (${w.dueLabel})${w.suggestFrom ? `, chuyển từ ${w.suggestFrom.accountName}` : ""}.`,
+        ),
+      );
+    }
+    // E3: cuối tháng tổng kết phí.
+    if (auto.fees && addDays(today, 1).slice(0, 7) !== today.slice(0, 7)) {
+      lines.push(
+        `Phí ATM, chuyển khoản tháng này: ${m(auto.fees.total)} (${auto.fees.count} lần).`,
+      );
+    }
+  } catch {
+    // Thiếu dòng tự động không chặn bản tin.
+  }
 
   const tomorrow = addDays(today, 1);
   const due = await ex.all<{ date: string; label: string; amount: number }>(sql`
@@ -98,5 +121,78 @@ export async function buildDailyDigest(
     body: lines.slice(0, MAX_LINES).join("\n"),
     url: "/thong-bao",
     tag: `digest-${today}`,
+  };
+}
+
+/**
+ * D51 · E1: bản tin sáng (cron 8:00 giờ Tokyo): còn tiêu được hôm nay, khoản trừ hôm nay/mai,
+ * cảnh báo thiếu tiền, tỷ giá tốt, tiền chi hộ chưa đòi, đối soát nhanh tới hạn. Tắt ở Cài đặt →
+ * Tự động thì không gửi.
+ */
+export async function buildMorningDigest(
+  ex: Executor,
+  today: LocalDate,
+): Promise<PushMessage | null> {
+  const auto = await buildAutomationVM(ex, today);
+  if (!auto.enabled.morningBrief) return null;
+  const settings = await readSettings(ex);
+  const currency: Currency = settings?.currency ?? "JPY";
+  const m = (n: number) => formatMoney(n, currency);
+  const lines: string[] = [];
+
+  const ov = await buildOverviewVM(ex, today);
+  const t = todayAllowance({
+    lines: ov.budget.isPreview ? null : ov.budget.lines,
+    spentToday: new Map(ov.spentToday.map((x) => [x.categoryId, x.amount])),
+    available: ov.headline.availableUntilPayday,
+    today,
+    endExclusive: ov.budget.isPreview ? ov.nextPayday : ov.budget.period.endExclusive,
+    currency,
+  });
+  lines.push(
+    t.todayBudget > 0
+      ? `Hôm nay tiêu được ${m(t.leftToday)}${t.fromTomorrow !== null ? `, còn ${t.days - 1} ngày tới hết kỳ` : ""}.`
+      : "Ngân sách chi hằng ngày kỳ này đã hết, cân nhắc trước khi tiêu.",
+  );
+
+  const todayDue = auto.dueSoon.filter((d) => d.date === today);
+  if (todayDue.length > 0) {
+    lines.push(
+      clip(
+        `Hôm nay trừ: ${todayDue
+          .slice(0, 3)
+          .map((d) => `${d.label} ${m(d.amount)}${d.overdue ? " (quá hạn)" : ""}`)
+          .join(", ")}`,
+      ),
+    );
+  }
+  for (const w of auto.debitWarnings.slice(0, 2)) {
+    lines.push(
+      clip(
+        `Cảnh báo: ${w.accountName} thiếu ${m(w.shortBy)} ngày ${dm(w.date)} (${w.dueLabel})${w.suggestFrom ? `, chuyển từ ${w.suggestFrom.accountName}` : ""}.`,
+      ),
+    );
+  }
+  if (auto.remittance?.good && auto.remittance.safeAmount > 0) {
+    lines.push(
+      `Tỷ giá tốt (1 ¥ = ${auto.remittance.rate.toFixed(2).replace(".", ",")} ₫): gửi về nhà an toàn tối đa ${m(auto.remittance.safeAmount)}.`,
+    );
+  }
+  if (auto.debts.length > 0) {
+    const total = auto.debts.reduce((s, d) => s + d.total, 0);
+    lines.push(
+      clip(
+        `Chưa đòi tiền chi hộ: ${auto.debts.map((d) => d.personName).join(", ")} (tổng ${m(total)}).`,
+      ),
+    );
+  }
+  if (auto.quickCheck?.due)
+    lines.push("Đối soát nhanh tuần này: mở app, nhập số dư thật (1 phút).");
+
+  return {
+    title: `Sổ Tiền · sáng ${dm(today)}`,
+    body: lines.slice(0, MAX_LINES).join("\n"),
+    url: "/",
+    tag: `morning-${today}`,
   };
 }

@@ -29,6 +29,8 @@ export const SERVER_KEYS = {
    * tới Nhận lương mới chọn bù từ Tiết kiệm tự do hay trừ vào tháng mới.
    */
   autoRebalance: "server:auto-rebalance",
+  /** D51: bật/tắt từng tính năng tự động + ngày đối soát nhanh gần nhất. */
+  automation: "server:automation",
 } as const;
 export type ServerKey = (typeof SERVER_KEYS)[keyof typeof SERVER_KEYS];
 

@@ -26,6 +26,7 @@ import { savePlannedPurchase, simulatePurchase } from "@/server/actions/simulati
 import { createTransaction } from "@/server/actions/transactions";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getCashflow } from "@/server/queries/cashflow";
+import { getAutomation } from "@/server/queries/automation";
 import { getRecurringList } from "@/server/queries/recurring";
 import { getFormOptions } from "@/server/queries/reference";
 import { findMatchCandidates, previewSeriesChangeAction } from "./actions";
@@ -44,10 +45,14 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pag
     ? (tabParam as CashflowTab)
     : "du-bao";
   const { filter, range } = resolvePageFilter(params, ctx);
-  const [vm, options, recurring] = await Promise.all([
+  const [vm, options, recurring, automation] = await Promise.all([
     getCashflow({ time: filter }),
     getFormOptions(),
     getRecurringList({ time: filter }),
+    getAutomation().catch((error: unknown) => {
+      if (error && typeof error === "object" && "digest" in error) throw error;
+      return null;
+    }),
   ]);
   const plan = buildPlanContext(vm, recurring);
   // FE-6: khoảng hiển thị lấy từ backend (đầu khoảng lịch sử, cuối = neo kỳ sau) khi có.
@@ -61,6 +66,7 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pag
     <CashflowView
       tab={tab}
       vm={vm}
+      debitWarnings={automation?.debitWarnings ?? []}
       options={options}
       plan={plan}
       recurring={recurring}

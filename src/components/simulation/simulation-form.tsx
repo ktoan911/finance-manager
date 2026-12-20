@@ -604,6 +604,13 @@ export function SimulationForm({
                 </div>
               ) : null}
             </dl>
+            {current.dateAdvice ? (
+              <DateAdviceNote
+                advice={current.dateAdvice}
+                today={today}
+                onPick={(d) => setDate(d)}
+              />
+            ) : null}
             {current.budget?.isPreview ? (
               <p className="-mt-2 type-caption font-medium text-muted-foreground">
                 Dự kiến theo hạn mức mặc định
@@ -700,5 +707,58 @@ export function DiscardSimulationDialog({
       destructive
       onConfirm={onDiscard}
     />
+  );
+}
+
+/** D51 · C4: ngày mua tốt (số dư không xuống dưới mức dự phòng) và số cần để dành thêm. */
+function DateAdviceNote({
+  advice,
+  today,
+  onPick,
+}: {
+  advice: NonNullable<PurchaseSimulationVM["dateAdvice"]>;
+  today: LocalDate;
+  onPick: (d: LocalDate) => void;
+}) {
+  const money = useMoney();
+  const safe = advice.chosen !== null && advice.chosen.lowest >= advice.safety;
+  const pick = (d: LocalDate) => (
+    <Button type="button" variant="outline" size="sm" onClick={() => onPick(d)}>
+      Chọn ngày {fmtDate(d, today)}
+    </Button>
+  );
+  if (safe)
+    return (
+      <p className="num text-sm text-positive" data-testid="sim-date-advice">
+        Ngày này ổn: số dư thấp nhất còn {money.format(advice.chosen!.lowest)}, vẫn giữ được dự
+        phòng {money.format(advice.safety)}.
+      </p>
+    );
+  if (advice.earliestSafe)
+    return (
+      <Notice
+        tone="forecast"
+        title={`Nên mua từ ${fmtDate(advice.earliestSafe.date, today)}.`}
+        action={pick(advice.earliestSafe.date)}
+      >
+        <span className="num" data-testid="sim-date-advice">
+          Mua từ ngày đó thì số dư thấp nhất còn {money.format(advice.earliestSafe.lowest)}, vẫn giữ
+          được dự phòng {money.format(advice.safety)}.
+        </span>
+      </Notice>
+    );
+  const perMonth = Math.ceil(advice.missing / 3 / 100) * 100;
+  return (
+    <Notice
+      tone="warning"
+      title="Trong khoảng dự báo chưa có ngày mua an toàn."
+      action={advice.best.date !== advice.chosen?.date ? pick(advice.best.date) : undefined}
+    >
+      <span className="num" data-testid="sim-date-advice">
+        Ngày đỡ nhất là {fmtDate(advice.best.date, today)} (thấp nhất{" "}
+        {money.format(advice.best.lowest)}). Cần thêm {money.format(advice.missing)} để giữ dự
+        phòng; ví dụ để dành {money.format(perMonth)} mỗi tháng trong 3 tháng.
+      </span>
+    </Notice>
   );
 }

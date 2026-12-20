@@ -35,6 +35,7 @@ import { useAiPrefill, type AiPrefill } from "@/hooks/use-ai-prefill";
 
 const AI_CASHFLOW_FORMS = ["plan_item", "recurring"] as const;
 import { LinkTabs } from "./w2-ui";
+import type { DebitWarning } from "@/domain/automation";
 
 export type CashflowTab = "du-bao" | "ke-hoach" | "dinh-ky";
 
@@ -77,7 +78,10 @@ export function CashflowView({
   initialOccurrenceKey,
   actions,
   filter,
+  debitWarnings = [],
 }: {
+  /** D51 · C1: tài khoản sắp thiếu tiền khi bị trừ tự động. */
+  debitWarnings?: DebitWarning[];
   tab: CashflowTab;
   vm: CashflowVM;
   options: FormOptionsVM;
@@ -262,6 +266,7 @@ export function CashflowView({
 
       {tab === "du-bao" ? (
         <ForecastTab
+          debitWarnings={debitWarnings}
           vm={vm}
           plan={plan}
           initialDay={initialDay}

@@ -22,6 +22,8 @@ import {
 } from "./forecast-chart";
 import { cardHref, occurrenceHref, type PlanContext } from "./plan-sources";
 import { linkClass } from "./w2-ui";
+import type { DebitWarning } from "@/domain/automation";
+import { DebitWarningNotices } from "@/components/home/automation-panel";
 
 type Group = "income" | "expense" | "reserve" | "goal";
 
@@ -62,7 +64,9 @@ export function ForecastTab({
   initialDay,
   onOpenPlanned,
   onAddPlanned,
+  debitWarnings = [],
 }: {
+  debitWarnings?: DebitWarning[];
   vm: CashflowVM;
   plan: PlanContext;
   initialDay: LocalDate | null;
@@ -176,6 +180,8 @@ export function ForecastTab({
           ))}
         </Notice>
       ) : null}
+
+      <DebitWarningNotices warnings={debitWarnings} today={today} />
 
       {/* 1. Câu trả lời */}
       <section
