@@ -155,7 +155,7 @@ export async function evaluateRemitSend(
 /** D53: người dùng quyết định gửi: rút sổ/quỹ đã chọn và ghi khoản gửi về nhà. */
 export async function sendRemittance(
   input: SendRemittanceInput,
-): Promise<Result<{ transactionId: string; receiveVnd: number }>> {
+): Promise<Result<{ transactionId: string; receiveVnd: number | null }>> {
   const auth = await requireOwnerForAction();
   if (!auth.ok) return auth;
   const parsed = parseInput(sendRemittanceInputSchema, input);
@@ -167,7 +167,7 @@ export async function sendRemittance(
     );
     if (!out.replayed) revalidateFinancialPages();
     return ok(
-      { transactionId: out.transactionId, receiveVnd: out.summary.receiveVnd },
+      { transactionId: out.transactionId, receiveVnd: out.summary?.receiveVnd ?? null },
       { replayed: out.replayed },
     );
   } catch (error) {

@@ -163,14 +163,15 @@ export async function executeRemitSend(
   },
   today: LocalDate,
   currency: Currency,
-): Promise<{ transactionId: string; replayed: boolean; summary: SendSummary }> {
+): Promise<{ transactionId: string; replayed: boolean; summary: SendSummary | null }> {
   const prior = await ex
     .select({ id: s.transactions.id })
     .from(s.transactions)
     .where(eq(s.transactions.idempotencyKey, d.idempotencyKey))
     .get();
+  // Gửi lại cùng khóa: sổ đã rút, không tính lại tóm tắt.
+  if (prior) return { transactionId: prior.id, replayed: true, summary: null };
   const { summary } = await summarizeRemitSend(ex, today, d, currency);
-  if (prior) return { transactionId: prior.id, replayed: true, summary };
   if (summary.totalJpy <= 0)
     throw new DomainError("VALIDATION", "Chọn số tiền hoặc nguồn tiền để gửi", {
       fromFree: ["Nhập số tiền"],

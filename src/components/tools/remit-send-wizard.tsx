@@ -39,7 +39,7 @@ export interface RemitSendActions {
   evaluateRemitSend: (i: RemitSendChoiceInput) => Promise<Result<RemitSendEvaluation>>;
   sendRemittance: (
     i: SendRemittanceInput,
-  ) => Promise<Result<{ transactionId: string; receiveVnd: number }>>;
+  ) => Promise<Result<{ transactionId: string; receiveVnd: number | null }>>;
   setSavingsBookTerms: (i: SetSavingsBookTermsInput) => Promise<Result<{ book: SavingsBookVM }>>;
 }
 
@@ -184,7 +184,7 @@ export function RemitSendWizard({
       submitMoney(actions.sendRemittance, { idempotencyKey: key, accountId, ...choice }),
     );
     if (r?.ok) {
-      setSent({ receiveVnd: r.data.receiveVnd });
+      setSent({ receiveVnd: r.data.receiveVnd ?? evaluation?.summary.receiveVnd ?? 0 });
       setStep(4);
       router.refresh();
     }
