@@ -85,6 +85,8 @@ export interface OverviewVM {
   };
   /** "Bù kỳ sau ¥X · Kỳ sau còn ¥Y" của kỳ ngân sách ở `budget.period`; null nếu không có ứng. */
   advanceSummary: AdvanceSummaryVM | null;
+  /** D47: chi tiêu HÔM NAY theo danh mục (chi − hoàn), cho "Hôm nay còn tiêu được". */
+  spentToday: { categoryId: string; amount: Yen }[];
   /** Khoản kế hoạch sắp đến hạn (và quá hạn) trước ngày lương kế, theo ngày. */
   upcoming: PlannedItemRef[];
   /** Chưa có giao dịch nào (để hiển thị trạng thái trống). */

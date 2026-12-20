@@ -37,6 +37,14 @@ import { getLoanReminders } from "@/server/queries/loans";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getOverview } from "@/server/queries/overview";
 import { getPaydayStatus } from "@/server/queries/payday";
+import { getClock } from "@/server/clock";
+
+const updatedAtFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Tokyo",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Trang chủ" };
@@ -151,6 +159,7 @@ export default async function HomePage({ searchParams }: { searchParams: PageSea
             vm={vm}
             currency={currency}
             budgetHref={budgetHref}
+            updatedAt={updatedAtFormat.format(getClock().now())}
             className="order-1 lg:order-none"
           />
           <div className="order-2 flex flex-col gap-4 empty:hidden lg:order-none">
