@@ -632,52 +632,47 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
           {vm.plan.feePct > 0 ? ` và ${pctText(vm.plan.feePct)} số gửi` : ""}. So sánh gửi ngay hết
           số an toàn với gom tới sau ngày lương:
         </p>
-        <div className="overflow-x-auto">
-          <table className="num w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground">
-                <th scope="col" className="py-2 font-medium">
-                  Cách gửi
-                </th>
-                <th scope="col" className="py-2 text-right font-medium">
-                  Số gửi
-                </th>
-                <th scope="col" className="py-2 text-right font-medium">
-                  Phí
-                </th>
-                <th scope="col" className="py-2 text-right font-medium">
-                  Nhận ≈
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-b border-border">
-                <th scope="row" className="py-2 text-left font-medium">
-                  Gửi ngay
-                </th>
-                <td className="py-2 text-right">{money.format(a.batch.nowJpy)}</td>
-                <td className="py-2 text-right">
-                  {money.format(a.batch.nowFeeJpy)}
-                  {a.batch.nowFeePct !== null ? ` (${pctText(a.batch.nowFeePct)})` : ""}
-                </td>
-                <td className="py-2 text-right">{vndText(a.batch.nowReceiveVnd)}</td>
-              </tr>
-              <tr>
-                <th scope="row" className="py-2 text-left font-medium">
-                  Gom tới sau lương {fmtDate(a.money.nextPayday, today)}
-                </th>
-                <td className="py-2 text-right">{money.format(a.batch.afterPaydayJpy)}</td>
-                <td className="py-2 text-right">
-                  {money.format(a.batch.afterPaydayFeeJpy)}
-                  {a.batch.afterPaydayFeePct !== null
-                    ? ` (${pctText(a.batch.afterPaydayFeePct)})`
-                    : ""}
-                </td>
-                <td className="py-2 text-right">{vndText(a.batch.afterPaydayReceiveVnd)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="remit-batch">
+          {[
+            {
+              label: "Gửi ngay",
+              jpy: a.batch.nowJpy,
+              fee: a.batch.nowFeeJpy,
+              pct: a.batch.nowFeePct,
+              vnd: a.batch.nowReceiveVnd,
+            },
+            {
+              label: `Gom tới sau lương ${fmtDate(a.money.nextPayday, today)}`,
+              jpy: a.batch.afterPaydayJpy,
+              fee: a.batch.afterPaydayFeeJpy,
+              pct: a.batch.afterPaydayFeePct,
+              vnd: a.batch.afterPaydayReceiveVnd,
+            },
+          ].map((o) => (
+            <li key={o.label} className="min-w-0 rounded-xl border border-border p-3">
+              <p className="text-sm font-medium">{o.label}</p>
+              <dl className="mt-2 grid grid-cols-3 gap-2 text-sm tabular-nums">
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Số gửi</dt>
+                  <dd className="font-semibold break-words">{money.format(o.jpy)}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Phí</dt>
+                  <dd className="break-words">
+                    {money.format(o.fee)}
+                    {o.pct !== null ? (
+                      <span className="block text-xs text-muted-foreground">{pctText(o.pct)}</span>
+                    ) : null}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Nhà nhận ≈</dt>
+                  <dd className="font-semibold break-words">{vndText(o.vnd)}</dd>
+                </div>
+              </dl>
+            </li>
+          ))}
+        </ul>
         <p className="text-xs text-muted-foreground">
           Số sau lương là ước tính: số an toàn hiện tại + phần dư trung bình một tháng (
           {money.format(Math.max(0, a.capacity.avgSurplus))}), quy theo tỷ giá hôm nay.
