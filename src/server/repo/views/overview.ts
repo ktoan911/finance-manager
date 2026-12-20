@@ -44,6 +44,10 @@ export async function buildOverviewVM(
     ),
   };
   const spentNow = spendingByCategory(ds.ledger, filter.elapsed);
+  const spentToday = spendingByCategory(ds.ledger, {
+    start: today,
+    endExclusive: addDays(today, 1),
+  });
   const spentPrev = spendingByCategory(ds.ledger, prevRange);
   const byCategory: CategorySpendComparisonVM[] = ds.categories
     .filter((c) => c.kind === "expense")
@@ -115,6 +119,7 @@ export async function buildOverviewVM(
       overspentCount: lines.filter((l) => l.status === "over").length,
     },
     advanceSummary: advanceSummary(ds, budgetPeriod, today),
+    spentToday: [...spentToday].map(([categoryId, amount]) => ({ categoryId, amount })),
     upcoming: upcomingPlanned(ds, today, core.nextPayday),
     isEmpty: !ds.hasTransactions,
   };

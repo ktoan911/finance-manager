@@ -23,8 +23,10 @@ test("Trang chủ: ô hỏi, đánh giá tháng, số chính (D31: không còn l
   await expect(page.getByTestId("monthly-review")).toBeVisible();
   await expect(page.getByTestId("kpi-available")).toContainText("Tiền khả dụng đến kỳ lương");
   await expect(page.getByTestId("alerts-banner")).toBeVisible();
-  // UX #5: số chính trả lời "hôm nay còn tiêu được" theo ngày, hai số còn lại có nhãn rõ.
-  await expect(page.getByTestId("daily-allowance")).toContainText("/ngày");
+  // D47: số chính = còn tiêu được hôm nay (mức đầu ngày − đã tiêu), kèm mức từ mai và tự cập nhật.
+  await expect(page.getByTestId("today-left")).toBeVisible();
+  await expect(page.getByTestId("live-refresh")).toContainText("Cập nhật");
+  await expect(page.getByTestId("daily-allowance")).toContainText(/\/ngày|ngày cuối/);
   await expect(page.getByTestId("kpi-budget-left")).toContainText("Ngân sách còn");
   // UX #6: đánh giá thu gọn mặc định, mở bằng nút; D25a: lý do giữ hạn mức hiện một lần mỗi nhóm.
   // Seed có kỳ đã đóng nên đánh giá được tạo lười khi mở trang.

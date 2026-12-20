@@ -512,13 +512,15 @@ function buildCashflow(fx: Fixture, time?: TimeFilter): CashflowVM {
     { date: today, kind: "today", label: "Hôm nay", amount: currentBalance, plannedItemId: null },
     ...planned
       .filter((p) => p.direction === "out" && p.date >= today)
-      .map((p): CashflowMilestoneVM => ({
-        date: p.date,
-        kind: "due",
-        label: p.label,
-        amount: yen(p.amount),
-        plannedItemId: p.id,
-      })),
+      .map(
+        (p): CashflowMilestoneVM => ({
+          date: p.date,
+          kind: "due",
+          label: p.label,
+          amount: yen(p.amount),
+          plannedItemId: p.id,
+        }),
+      ),
     { date: nextPayday, kind: "payday", label: "Ngày lương", amount: null, plannedItemId: null },
     {
       date: lowest.date,
@@ -721,6 +723,9 @@ export function fixtureOverviewVM(fx: Fixture, time?: TimeFilter): OverviewVM {
       overspentCount: lines.filter((l) => l.status === "over").length,
     },
     advanceSummary: advanceSummaryFor(fx, at.row),
+    spentToday: [
+      ...spentByCategory(fx, { start: fx.today, endExclusive: addDays(fx.today, 1) }),
+    ].map(([categoryId, amount]) => ({ categoryId, amount: yen(amount) })),
     upcoming: cashflow.plannedItems.filter((p) => p.date < cashflow.nextPayday),
     isEmpty: fx.transactions.length === 0,
   };
