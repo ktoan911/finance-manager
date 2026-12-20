@@ -24,6 +24,8 @@ import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/ac
 import { categoriesRepo, withWriteTransaction, type Executor } from "@/server/repo";
 import { getToday } from "@/server/clock";
 import { loadCategorySettingsVM } from "@/server/repo/views";
+import { createRule } from "@/server/repo/recurring-ops";
+import { createRecurringRuleInputSchema } from "@/contracts/wave2";
 
 /** Kết quả dựng TRONG transaction ghi (BE-7). */
 async function categoryResult(ex: Executor, id: string): Promise<CategoryResult> {
@@ -137,7 +139,31 @@ export async function setSpendingGroups(
         await categoriesRepo.updateCategory(tx, item.id, { spendingGroup: item.spendingGroup });
         updated += 1;
       }
-      return { updated };
+      // D50: khoản cố định kèm ngày trả ⇒ lịch định kỳ "Hóa đơn" hằng tháng, bắt đầu từ hôm nay.
+      let schedulesCreated = 0;
+      const today = getToday();
+      for (const sch of parsed.data.schedules) {
+        const category = await categoriesRepo.getCategory(tx, sch.categoryId);
+        if (category.kind !== "expense") {
+          throw new AppError("VALIDATION", "Chỉ danh mục chi mới có lịch trả", {
+            schedules: [`${category.name} là danh mục thu`],
+          });
+        }
+        const rule = createRecurringRuleInputSchema.parse({
+          moneyEpoch: parsed.data.moneyEpoch,
+          idempotencyKey: sch.idempotencyKey,
+          kind: "bill",
+          name: category.name,
+          amount: sch.amount,
+          accountId: sch.accountId,
+          categoryId: sch.categoryId,
+          frequency: { kind: "monthly", dayOfMonth: sch.dayOfMonth },
+          startDate: today,
+        });
+        const res = await createRule(tx, rule, today);
+        if (!res.replayed) schedulesCreated += 1;
+      }
+      return { updated, schedulesCreated };
     });
     revalidateFinancialPages();
     return ok(result);
