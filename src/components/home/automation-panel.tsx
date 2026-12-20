@@ -68,42 +68,26 @@ export function DebitWarningNotices({
   );
 }
 
-/** D5: tỷ giá tốt + số gửi an toàn. */
-export function RemitHint({
-  r,
-  showLink = true,
-}: {
-  r: NonNullable<AutomationVM["remittance"]>;
-  showLink?: boolean;
-}) {
+/** D5 / D52: tóm tắt gợi ý gửi về nhà ở Trang chủ. */
+export function RemitHint({ r }: { r: NonNullable<AutomationVM["remittance"]> }) {
   const money = useMoney();
-  const rate = r.rate.toFixed(2).replace(".", ",");
-  const pct = r.vsAvg30Pct.toFixed(1).replace(".", ",");
-  const vnd = new Intl.NumberFormat("vi-VN").format(r.safeVnd);
+  const vnd = new Intl.NumberFormat("vi-VN").format(r.suggestedVnd);
   return (
     <section className={cardClass} data-testid="remit-hint">
       <p className="flex items-center gap-2 text-sm font-semibold">
         <TrendingUp aria-hidden="true" className="size-4 text-positive" />
-        {r.good ? "Tỷ giá đang tốt để gửi về nhà" : "Gửi về nhà: số tiền an toàn"}
+        {r.verdict === "send_now" ? "Nên gửi tiền về nhà bây giờ" : "Có thể gửi về nhà một phần"}
       </p>
-      <p className="num text-sm text-muted-foreground">
-        1 ¥ = {rate} ₫ ({r.vsAvg30Pct >= 0 ? "cao hơn" : "thấp hơn"} trung bình 30 ngày{" "}
-        {pct.replace("-", "")}%).{" "}
-        {r.safeAmount > 0 ? (
-          <>
-            Có thể gửi tối đa{" "}
-            <strong className="text-foreground">{money.format(r.safeAmount)}</strong> (≈ {vnd} ₫) mà
-            vẫn đủ trả các khoản và tiêu theo ngân sách tới ngày lương.
-          </>
-        ) : (
-          "Lúc này chưa có tiền dư để gửi mà vẫn đủ trả các khoản và tiêu theo ngân sách tới ngày lương."
-        )}
-      </p>
-      {showLink ? (
-        <Link href="/gui-ve-nha" className={cn(linkClass, "self-start")}>
-          Mở Gửi về nhà
-        </Link>
+      <p className="num text-sm text-muted-foreground">{r.headline}</p>
+      {r.suggestedJpy > 0 ? (
+        <p className="num text-sm">
+          Gửi <strong>{money.format(r.suggestedJpy)}</strong> ≈ {vnd} ₫ · tỷ giá{" "}
+          {r.rate.toFixed(2).replace(".", ",")} (cao hơn {r.percentile}% số ngày 6 tháng qua)
+        </p>
       ) : null}
+      <Link href="/gui-ve-nha" className={cn(linkClass, "self-start")}>
+        Xem phân tích chi tiết
+      </Link>
     </section>
   );
 }
@@ -210,7 +194,7 @@ export function AutomationPanel({
   const router = useRouter();
   const [checkPending, setCheckPending] = useState(false);
   const today = vm.today;
-  const showRemit = vm.remittance !== null && vm.remittance.good && vm.remittance.safeAmount > 0;
+  const showRemit = vm.remittance !== null && vm.remittance.good;
   const showCheck =
     vm.quickCheck !== null && vm.quickCheck.due && vm.quickCheck.accounts.length > 0;
   const empty =

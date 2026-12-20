@@ -6,6 +6,7 @@ import "server-only";
  * Lấy lại khi lần trước đã quá `FX_REFRESH_MS`; lỗi mạng thì giữ số cũ.
  */
 import { mergeFxPoint, parseErApiRate, parseFawazRate, type FxPoint } from "@/domain/remittance";
+import { addDays, type LocalDate } from "@/domain/dates";
 import type { Executor } from "@/server/repo/executor";
 import { readFxStore, writeFxStore } from "@/server/repo/tools";
 
@@ -61,4 +62,67 @@ export async function refreshFx(
   const points = mergeFxPoint(store.points, point);
   await writeFxStore(ex, { points, fetchedAt: now });
   return { updated: true, latest: points[points.length - 1] ?? point };
+}
+
+/** Tỷ giá của một ngày đã qua (bản lưu theo ngày của currency-api: jsDelivr, dự phòng Pages). */
+async function fetchJpyVndOn(date: LocalDate, fetchImpl: typeof fetch): Promise<FxPoint | null> {
+  const urls = [
+    `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${date}/v1/currencies/jpy.json`,
+    `https://${date}.currency-api.pages.dev/v1/currencies/jpy.json`,
+  ];
+  for (const url of urls) {
+    try {
+      const res = await fetchImpl(url, {
+        signal: AbortSignal.timeout(8_000),
+        headers: { accept: "application/json" },
+      });
+      if (!res.ok) continue;
+      const p = parseFawazRate(await res.json());
+      if (p) return { ...p, date, source: "fawazahmed0/history" };
+    } catch {
+      // thử nguồn kế
+    }
+  }
+  return null;
+}
+
+/**
+ * D52: bổ sung lịch sử tỷ giá các ngày còn thiếu trong `days` ngày gần nhất (mặc định 185 ≈ 6 tháng)
+ * để đánh giá thời điểm gửi tiền. Chạy song song theo nhóm, tối đa `maxFetch` ngày mỗi lần; ngày
+ * nào lỗi thì lần sau thử lại.
+ */
+export async function backfillFx(
+  ex: Executor,
+  today: LocalDate,
+  options: {
+    days?: number;
+    maxFetch?: number;
+    concurrency?: number;
+    fetchImpl?: typeof fetch;
+  } = {},
+): Promise<{ added: number; missing: number }> {
+  const days = options.days ?? 185;
+  const store = await readFxStore(ex);
+  const have = new Set(store.points.map((p) => p.date));
+  const missing: LocalDate[] = [];
+  for (let i = 1; i <= days; i++) {
+    const d = addDays(today, -i);
+    if (!have.has(d)) missing.push(d);
+  }
+  const todo = missing.slice(0, options.maxFetch ?? 200);
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const found: FxPoint[] = [];
+  const size = options.concurrency ?? 12;
+  for (let i = 0; i < todo.length; i += size) {
+    const part = await Promise.all(todo.slice(i, i + size).map((d) => fetchJpyVndOn(d, fetchImpl)));
+    for (const p of part) if (p) found.push(p);
+  }
+  if (found.length === 0) return { added: 0, missing: missing.length };
+  // Đọc lại để không đè điểm vừa được cập nhật song song.
+  const fresh = await readFxStore(ex);
+  let points = fresh.points;
+  for (const p of found)
+    if (!points.some((x) => x.date === p.date)) points = mergeFxPoint(points, p);
+  await writeFxStore(ex, { points, fetchedAt: fresh.fetchedAt });
+  return { added: found.length, missing: missing.length - found.length };
 }

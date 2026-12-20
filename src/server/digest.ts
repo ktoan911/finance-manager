@@ -173,11 +173,7 @@ export async function buildMorningDigest(
       ),
     );
   }
-  if (auto.remittance?.good && auto.remittance.safeAmount > 0) {
-    lines.push(
-      `Tỷ giá tốt (1 ¥ = ${auto.remittance.rate.toFixed(2).replace(".", ",")} ₫): gửi về nhà an toàn tối đa ${m(auto.remittance.safeAmount)}.`,
-    );
-  }
+  if (auto.remittance?.good) lines.push(clip(`Gửi về nhà: ${auto.remittance.headline}`, 160));
   if (auto.debts.length > 0) {
     const total = auto.debts.reduce((s, d) => s + d.total, 0);
     lines.push(

@@ -19,8 +19,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
+import { RemitAdvisor, type RemitAdvisorActions } from "./remit-advisor";
 
-export interface RemittanceActions {
+export interface RemittanceActions extends RemitAdvisorActions {
   updateRemittanceSettings: (i: UpdateRemittanceSettingsInput) => Promise<Result<{ saved: true }>>;
   refreshFxRate: (i: { force?: boolean }) => Promise<Result<{ updated: boolean }>>;
 }
@@ -118,6 +119,7 @@ export function RemittanceView({ vm, actions }: { vm: RemittanceVM; actions: Rem
 
   return (
     <div className="flex flex-col gap-5">
+      <RemitAdvisor vm={vm} actions={actions} />
       <section className="flex flex-col gap-4 rounded-2xl border border-primary/30 bg-linear-to-br from-primary/15 via-accent/30 to-card p-5 lg:p-7">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
@@ -229,7 +231,7 @@ export function RemittanceView({ vm, actions }: { vm: RemittanceVM; actions: Rem
                       ? `Hôm nay thấp hơn trung bình 30 ngày ${pct(fx.vsAvg30Pct)}: nếu chưa gấp, có thể chờ thêm.`
                       : "Tỷ giá quanh mức trung bình 30 ngày."}
               </p>
-              <Sparkline points={fx.history} />
+              <Sparkline points={fx.history.slice(-90)} />
               <p className="text-xs text-muted-foreground">
                 Ngày {fmtDate(fx.latest.date, vm.today)} · nguồn {fx.latest.source}. Tỷ giá tham
                 khảo (giữa thị trường); ngân hàng/dịch vụ chuyển tiền tính phí và tỷ giá riêng.

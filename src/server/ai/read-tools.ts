@@ -1,4 +1,5 @@
 import "server-only";
+import { getRemitAdvice } from "@/server/queries/tools";
 import {
   timeFilterSchema,
   TRANSACTION_TYPES,
@@ -408,6 +409,7 @@ export const LOOKUP_KINDS = [
   "ai_log",
   "jars",
   "loans",
+  "remit",
 ] as const;
 
 /** Kết quả rút gọn rỗng → nói rõ là không có gì (thay vì "{}"). */
@@ -586,6 +588,30 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
     }
     case "alerts":
       return orNone(slim(await getAlerts()));
+    case "remit": {
+      // D52: gợi ý gửi tiền về nhà (tỷ giá 6 tháng, lịch sử gửi, năng lực, tiền dư, phí, dịp).
+      const a = await getRemitAdvice();
+      if (!a) return { none: "Chưa tính được (cần sổ đơn vị yên và có tỷ giá)." };
+      return slim({
+        verdict: a.verdict,
+        headline: a.headline,
+        suggestedJpy: a.suggestedJpy,
+        suggestedVnd: a.suggestedVnd,
+        maxSendJpy: a.maxSendJpy,
+        later: a.later,
+        fx: a.fx && {
+          rate: a.fx.rate,
+          percentile6m: a.fx.percentile,
+          avg30: a.fx.avg30,
+          avg180: a.fx.avg180,
+          goodRate: a.fx.goodRate,
+        },
+        month: a.month,
+        nextEvent: a.nextEvent,
+        batch: a.batch,
+        reasons: a.reasons.map((r) => r.text),
+      });
+    }
     case "savings": {
       // D44: Tiết kiệm tự do = tổng số dư tài khoản − ngân sách kỳ này còn lại − quỹ mục tiêu.
       const pool = await getSavingsPool();
@@ -687,7 +713,8 @@ export const READ_TOOLS: ReadTool[] = [
     name: "lookup",
     description:
       'Tra cứu: accounts, goals (id="archived": đã lưu trữ), goal (id), recurring, people, ' +
-      "settings, alerts, savings, month_plan (khoản đặc biệt), ai_log (việc AI đã làm), jars, loans.",
+      "settings, alerts, savings, month_plan (khoản đặc biệt), ai_log (việc AI đã làm), jars, loans, " +
+      "remit (gửi tiền về nhà: nên gửi lúc nào, bao nhiêu, phí).",
     parameters: OBJ({ what: { type: "string", enum: [...LOOKUP_KINDS] }, id: S }, ["what"]),
     run: runLookup,
   },

@@ -5,6 +5,7 @@
 import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
 import type { DebitWarning, DebtReminder, FeeSummary } from "@/domain/automation";
+import type { RemitVerdict } from "@/domain/remittance/advisor";
 
 export const AUTOMATION_FEATURES = [
   /** C1: cảnh báo tài khoản sắp thiếu tiền khi bị trừ tự động. */
@@ -70,14 +71,17 @@ export interface AutomationVM {
     lastDate: LocalDate | null;
     accounts: { id: string; name: string; type: string; balance: number }[];
   } | null;
-  /** null khi tắt hoặc chưa có tỷ giá. */
+  /** D52: tóm tắt gợi ý gửi về nhà; null khi tắt, sổ không phải yên hoặc chưa có tỷ giá. */
   remittance: {
+    verdict: RemitVerdict;
+    headline: string;
     rate: number;
-    avg30: number;
-    vsAvg30Pct: number;
+    percentile: number;
+    suggestedJpy: number;
+    suggestedVnd: number;
+    maxSendJpy: number;
+    /** Đáng nhắc ở Trang chủ: nên gửi ngay hoặc gửi một phần. */
     good: boolean;
-    safeAmount: number;
-    safeVnd: number;
   } | null;
 }
 

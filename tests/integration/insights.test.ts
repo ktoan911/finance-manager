@@ -22,6 +22,7 @@ vi.mock("@/db/client", () => ({ getDb: vi.fn(async () => state.db) }));
 vi.mock("@/server/env", () => ({ getServerEnv: () => state.env }));
 vi.mock("@/server/fx", () => ({
   refreshFx: vi.fn(async () => ({ updated: false, latest: null })),
+  backfillFx: vi.fn(async () => ({ added: 0, missing: 0 })),
 }));
 vi.mock("@/server/auth/require-owner", () => {
   const session = { userId: "u1", email: "owner@example.com", name: "Chủ" };
