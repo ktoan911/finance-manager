@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AlertsBanner } from "@/components/alerts/alerts-banner";
 import { BudgetAdviceHint } from "@/components/advisor/page-hints";
 import { BudgetView } from "@/components/budget/budget-view";
+import type { FixedSchedules } from "@/components/budget/fixed-costs-dialog";
 import { PaydayCard } from "@/components/payday/payday-card";
 import { TimeFilterBar } from "@/components/time-filter/time-filter-bar";
 import { getPageContext, resolvePageFilter, type PageSearchParams } from "@/lib/ui/page-context";
@@ -22,6 +23,8 @@ import { setSpendingGroups } from "@/server/actions/categories";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getBudgetPeriod } from "@/server/queries/budget";
 import { getPaydayStatus } from "@/server/queries/payday";
+import { getRecurringList } from "@/server/queries/recurring";
+import { getFormOptions } from "@/server/queries/reference";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Ngân sách" };
@@ -31,11 +34,24 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
   const [params, ctx] = await Promise.all([searchParams, getPageContext()]);
   // Trang Ngân sách thao tác trên đúng một kỳ ngân sách: chỉ dùng đơn vị theo chế độ ngân sách.
   const { filter, range } = resolvePageFilter(params, ctx, [ctx.defaultKind]);
-  const [vm, hint, payday] = await Promise.all([
+  const [vm, hint, payday, recurring, options] = await Promise.all([
     getBudgetPeriod({ anchor: filter.kind === "custom" ? filter.start : filter.anchor }),
     getAdvisorHint(),
     getPaydayStatus(),
+    getRecurringList(),
+    getFormOptions(),
   ]);
+  // D50: lịch trả đang chạy theo danh mục chi ⇒ khoản cố định nào đã có ngày trả (hiện ở Dòng tiền).
+  const fixedSchedules: FixedSchedules = {};
+  for (const r of recurring.rules) {
+    if (r.status === "ended" || r.direction !== "out" || !r.category) continue;
+    (fixedSchedules[r.category.id] ??= []).push({
+      name: r.name,
+      amount: r.amount,
+      frequencyLabel: r.frequencyLabel,
+      paused: r.status === "paused",
+    });
+  }
   // D25b #4: gợi ý tính trực tiếp từ số hiện tại (phương án mặc định), kèm trạng thái đã áp dụng.
   const advice = hint.plan;
   const historyOpen = params["lich-su"] === "1";
@@ -45,6 +61,8 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
       payDay={ctx.payDay}
       initialHistoryOpen={historyOpen}
       jarActions={{ listJars, transferBetweenJars, undoJarTransfer }}
+      fixedSchedules={fixedSchedules}
+      accounts={options.accounts.filter((a) => !a.archived)}
       actions={{
         setupBudgetPeriod,
         setBaseAllocations,

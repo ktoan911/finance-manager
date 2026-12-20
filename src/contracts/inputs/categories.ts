@@ -6,6 +6,7 @@ import {
   idempotencyKeySchema,
   nameSchema,
   nonNegativeYenSchema,
+  positiveYenSchema,
   rolloverPolicySchema,
   spendingGroupSchema,
 } from "../primitives";
@@ -86,18 +87,41 @@ export type UpdateCategoryData = z.output<typeof updateCategoryInputSchema>;
  * D48: đặt nhóm chi tiêu cho nhiều danh mục chi một lần (hộp thoại "Khoản cố định hàng tháng" ở
  * trang Ngân sách). Chỉ gửi các danh mục đổi nhóm.
  */
-export const setSpendingGroupsInputSchema = z.object({
-  ...moneyWriteBase.shape,
-  items: z
-    .array(z.object({ id: idSchema, spendingGroup: spendingGroupSchema }))
-    .min(1)
-    .max(200),
-});
+export const setSpendingGroupsInputSchema = z
+  .object({
+    ...moneyWriteBase.shape,
+    items: z
+      .array(z.object({ id: idSchema, spendingGroup: spendingGroupSchema }))
+      .max(200)
+      .default([]),
+    /**
+     * D50: lịch trả hằng tháng cho khoản cố định chưa có lịch ⇒ tạo lịch định kỳ (hóa đơn) gắn danh
+     * mục, nên khoản đó hiện ở Dòng tiền và tab Định kỳ. Mỗi lịch một khóa chống trùng riêng.
+     */
+    schedules: z
+      .array(
+        z.object({
+          categoryId: idSchema,
+          dayOfMonth: z.number().int().min(1).max(31),
+          accountId: idSchema,
+          amount: positiveYenSchema,
+          idempotencyKey: idempotencyKeySchema,
+        }),
+      )
+      .max(50)
+      .default([]),
+  })
+  .refine((v) => v.items.length + v.schedules.length > 0, {
+    message: "Chưa có thay đổi nào",
+    path: ["items"],
+  });
 export type SetSpendingGroupsInput = z.input<typeof setSpendingGroupsInputSchema>;
 export type SetSpendingGroupsData = z.output<typeof setSpendingGroupsInputSchema>;
 export interface SetSpendingGroupsResult {
   /** Số danh mục thật sự đổi nhóm. */
   updated: number;
+  /** D50: số lịch trả định kỳ mới tạo (gửi lại → 0). */
+  schedulesCreated: number;
 }
 
 export const archiveCategoryInputSchema = z.object({

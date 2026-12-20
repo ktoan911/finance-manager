@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/create-client";
 import * as s from "@/db/schema";
+import * as planning from "@/db/planning-schema";
 import { buildFixture, FX } from "@/fixtures/build-fixture";
 import { insertFixture } from "@/fixtures/insert-fixture";
 import { createTestDb, type TestDb } from "../support/test-db";
@@ -229,6 +230,39 @@ describe("D48: khoản cố định hàng tháng", () => {
       .from(s.categories)
       .where(eq(s.categories.id, FX.categories.dining));
     expect(after[0]!.spendingGroup).toBe("fixed");
+  });
+
+  it("D50: khoản cố định kèm ngày trả ⇒ lịch định kỳ gắn danh mục, hiện ở Dòng tiền; gửi lại không tạo trùng", async () => {
+    const key = crypto.randomUUID();
+    const input = {
+      moneyEpoch: 0,
+      items: [{ id: FX.categories.dining, spendingGroup: "fixed" as const }],
+      schedules: [
+        {
+          categoryId: FX.categories.dining,
+          dayOfMonth: 20,
+          accountId: FX.accounts.bank,
+          amount: 12_345,
+          idempotencyKey: key,
+        },
+      ],
+    };
+    expect(await categoriesActions.setSpendingGroups(input)).toMatchObject({
+      ok: true,
+      data: { updated: 1, schedulesCreated: 1 },
+    });
+    expect(await categoriesActions.setSpendingGroups({ ...input, items: [] })).toMatchObject({
+      ok: true,
+      data: { updated: 0, schedulesCreated: 0 },
+    });
+    const rules = await t.db.select().from(planning.recurringRules);
+    const mine = rules.filter((r) => r.categoryId === FX.categories.dining);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ kind: "bill", amount: 12_345, name: "Ăn ngoài" });
+    const cf = await cashflowQueries.getCashflow();
+    expect(cf.components.some((c) => c.label.includes("Ăn ngoài") && c.amount === -12_345)).toBe(
+      true,
+    );
   });
 });
 

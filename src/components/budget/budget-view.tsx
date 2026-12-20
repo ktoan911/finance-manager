@@ -19,6 +19,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { DataCoverageNotice } from "@/components/states/data-coverage-notice";
 import { Notice } from "@/components/states/notice";
 import { transactionsHref } from "@/lib/ui/drilldown";
+import { cn } from "@/lib/utils";
 import { fmtDate, fmtRange } from "@/lib/ui/format";
 import { JarTransferButton, type JarActions } from "@/components/jars/jar-transfer-dialog";
 import type { BudgetActions } from "./budget-actions";
@@ -40,7 +41,8 @@ import {
 import { BudgetSummary, daysLeftInPeriod } from "./budget-summary";
 import { BudgetTable, type BudgetRowAction } from "./budget-table";
 import { ClosedSnapshotPanel } from "./closed-snapshot";
-import { FixedCostsDialog } from "./fixed-costs-dialog";
+import { FixedCostsDialog, type FixedSchedules } from "./fixed-costs-dialog";
+import type { AccountRef } from "@/contracts";
 import { prefillInt, useAiPrefill } from "@/hooks/use-ai-prefill";
 
 const AI_BUDGET_FORMS = ["budget"] as const;
@@ -74,6 +76,8 @@ export function BudgetView({
   filter,
   initialHistoryOpen = false,
   jarActions,
+  fixedSchedules = {},
+  accounts = [],
 }: {
   vm: BudgetPeriodVM;
   payDay: number;
@@ -82,6 +86,10 @@ export function BudgetView({
   initialHistoryOpen?: boolean;
   /** D29: "Chuyển giữa các hũ" (hạn mức danh mục ↔ Chưa phân bổ/tiết kiệm ↔ quỹ). */
   jarActions?: JarActions;
+  /** D50: lịch trả định kỳ đang chạy theo danh mục chi. */
+  fixedSchedules?: FixedSchedules;
+  /** D50: tài khoản để chọn nơi trả khi đặt ngày trả cho khoản cố định. */
+  accounts?: AccountRef[];
 }) {
   const money = useMoney();
   const pathname = usePathname();
@@ -139,6 +147,7 @@ export function BudgetView({
   // D48: khoản cố định hàng tháng (nhóm "Cố định" của danh mục).
   const fixedLines = vm.lines.filter((l) => l.category.spendingGroup === "fixed");
   const fixedTotal = fixedLines.reduce((s, l) => s + l.adjustedLimit, 0);
+  const unscheduled = fixedLines.filter((l) => !fixedSchedules[l.category.id]?.length);
 
   const extraWarnings = vm.warnings.filter((w) => w.code !== "CATEGORY_OVERSPENT");
   const daysLeft = daysLeftInPeriod(vm.period, vm.today);
@@ -313,11 +322,39 @@ export function BudgetView({
           <p className="min-w-0 flex-1 text-sm">
             <span className="font-semibold">Khoản cố định hàng tháng</span>
             {fixedLines.length > 0 ? (
-              <span className="num block text-muted-foreground">
-                {fixedLines.map((l) => l.category.name).join(", ")} ·{" "}
-                <span className="font-semibold text-foreground">{money.format(fixedTotal)}</span>{" "}
-                dành sẵn, không tính vào tiền tiêu hằng ngày
-              </span>
+              <>
+                <span className="num block text-muted-foreground">
+                  <span className="font-semibold text-foreground">{money.format(fixedTotal)}</span>{" "}
+                  dành sẵn mỗi kỳ, không tính vào tiền tiêu hằng ngày
+                </span>
+                <span className="mt-1 flex flex-wrap gap-1.5" data-testid="fixed-costs-items">
+                  {fixedLines.map((l) => {
+                    const sch = fixedSchedules[l.category.id]?.[0];
+                    return (
+                      <span
+                        key={l.category.id}
+                        className={cn(
+                          "num inline-flex items-center rounded-full border px-2 py-0.5 text-xs",
+                          sch
+                            ? "border-border bg-muted/50"
+                            : "border-warning/50 bg-warning-surface",
+                        )}
+                      >
+                        {l.category.name}
+                        <span className="ml-1 text-muted-foreground">
+                          · {sch ? sch.frequencyLabel.toLowerCase() : "chưa có ngày trả"}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </span>
+                {unscheduled.length > 0 ? (
+                  <span className="mt-1 block text-xs font-medium text-warning">
+                    {unscheduled.map((l) => l.category.name).join(", ")} chưa có ngày trả nên chưa
+                    hiện ở Dòng tiền. Bấm Sửa để đặt ngày trả.
+                  </span>
+                ) : null}
+              </>
             ) : (
               <span className="block text-muted-foreground">
                 Chưa chọn khoản nào. Chọn tiền nhà, điện thoại… để “Hôm nay còn tiêu được” chính xác
@@ -481,6 +518,8 @@ export function BudgetView({
           key={dialogKey}
           vm={vm}
           action={actions.setSpendingGroups}
+          schedules={fixedSchedules}
+          accounts={accounts}
           open
           onOpenChange={close}
         />
