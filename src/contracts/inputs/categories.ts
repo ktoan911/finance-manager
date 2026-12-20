@@ -82,6 +82,24 @@ export const updateCategoryInputSchema = z
 export type UpdateCategoryInput = z.input<typeof updateCategoryInputSchema>;
 export type UpdateCategoryData = z.output<typeof updateCategoryInputSchema>;
 
+/**
+ * D48: đặt nhóm chi tiêu cho nhiều danh mục chi một lần (hộp thoại "Khoản cố định hàng tháng" ở
+ * trang Ngân sách). Chỉ gửi các danh mục đổi nhóm.
+ */
+export const setSpendingGroupsInputSchema = z.object({
+  ...moneyWriteBase.shape,
+  items: z
+    .array(z.object({ id: idSchema, spendingGroup: spendingGroupSchema }))
+    .min(1)
+    .max(200),
+});
+export type SetSpendingGroupsInput = z.input<typeof setSpendingGroupsInputSchema>;
+export type SetSpendingGroupsData = z.output<typeof setSpendingGroupsInputSchema>;
+export interface SetSpendingGroupsResult {
+  /** Số danh mục thật sự đổi nhóm. */
+  updated: number;
+}
+
 export const archiveCategoryInputSchema = z.object({
   id: idSchema,
   archived: z.boolean().default(true),

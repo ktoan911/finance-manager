@@ -8,6 +8,8 @@ import type {
   ResolveReviewFlagResult,
   Result,
   ReverseMovementInput,
+  SetSpendingGroupsInput,
+  SetSpendingGroupsResult,
   SetBaseAllocationsInput,
   SetBaseAllocationsResult,
   SetupBudgetPeriodInput,
@@ -26,6 +28,8 @@ export interface BudgetActions {
   reverseMovement: (input: ReverseMovementInput) => Promise<Result<BudgetMovementResult>>;
   closePeriod: (input: ClosePeriodInput) => Promise<Result<ClosePeriodResult>>;
   resolveReviewFlag: (input: ResolveReviewFlagInput) => Promise<Result<ResolveReviewFlagResult>>;
+  /** D48: đánh dấu khoản cố định hàng tháng (thiếu = không hiện nút). */
+  setSpendingGroups?: (input: SetSpendingGroupsInput) => Promise<Result<SetSpendingGroupsResult>>;
   /** D39: xem trước Tiết kiệm tự do khi đổi hạn mức (thiếu = không hiện dòng này). */
   previewSavingsEffect?: (input: PreviewSavingsEffectInput) => Promise<Result<SavingsEffectVM>>;
 }

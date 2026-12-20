@@ -18,6 +18,7 @@ import {
 import { getAdvisorHint } from "@/server/queries/advisor";
 import { listJars, transferBetweenJars, undoJarTransfer } from "@/server/actions/jars";
 import { previewSavingsEffect } from "@/server/actions/savings-pool";
+import { setSpendingGroups } from "@/server/actions/categories";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getBudgetPeriod } from "@/server/queries/budget";
 import { getPaydayStatus } from "@/server/queries/payday";
@@ -54,6 +55,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: PageS
         closePeriod,
         resolveReviewFlag,
         previewSavingsEffect,
+        setSpendingGroups,
       }}
       filter={
         <>

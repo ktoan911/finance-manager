@@ -5,7 +5,7 @@ import { useMoney } from "@/components/providers/currency-provider";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeftRight, CalendarClock, Ellipsis, History, LockKeyhole } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, Ellipsis, History, House, LockKeyhole } from "lucide-react";
 import type { BudgetPeriodVM } from "@/contracts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ import {
 import { BudgetSummary, daysLeftInPeriod } from "./budget-summary";
 import { BudgetTable, type BudgetRowAction } from "./budget-table";
 import { ClosedSnapshotPanel } from "./closed-snapshot";
+import { FixedCostsDialog } from "./fixed-costs-dialog";
 import { prefillInt, useAiPrefill } from "@/hooks/use-ai-prefill";
 
 const AI_BUDGET_FORMS = ["budget"] as const;
@@ -59,6 +60,7 @@ type OpenDialog =
   | ({ kind: "adjust"; categoryId?: string | null; flagIds?: string[] } & AiFill)
   | { kind: "history" }
   | { kind: "close" }
+  | { kind: "fixed" }
   | null;
 
 /** UX #22: nút "Chốt kỳ" chỉ nổi lên khi còn ≤ 3 ngày hoặc kỳ đã kết thúc; giữa kỳ nằm trong menu. */
@@ -123,6 +125,7 @@ export function BudgetView({
     else if (p.dialog === "base" && p.categoryId) open({ kind: "base", categoryId: p.categoryId });
     else if (p.dialog === "close") open({ kind: "close" });
     else if (p.dialog === "history") open({ kind: "history" });
+    else if (p.dialog === "fixed") open({ kind: "fixed" });
   });
 
   const onRowAction = (action: BudgetRowAction, categoryId: string | null) => {
@@ -132,6 +135,10 @@ export function BudgetView({
     else if (action === "transfer") open({ kind: "transfer", to: categoryId });
     else if (action === "advance") open({ kind: "advance", categoryId });
   };
+
+  // D48: khoản cố định hàng tháng (nhóm "Cố định" của danh mục).
+  const fixedLines = vm.lines.filter((l) => l.category.spendingGroup === "fixed");
+  const fixedTotal = fixedLines.reduce((s, l) => s + l.adjustedLimit, 0);
 
   const extraWarnings = vm.warnings.filter((w) => w.code !== "CATEGORY_OVERSPENT");
   const daysLeft = daysLeftInPeriod(vm.period, vm.today);
@@ -296,6 +303,39 @@ export function BudgetView({
           </ul>
         </section>
       ) : null}
+      {actions.setSpendingGroups ? (
+        <section
+          aria-label="Khoản cố định hàng tháng"
+          data-testid="fixed-costs"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-card px-4 py-3"
+        >
+          <House aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <p className="min-w-0 flex-1 text-sm">
+            <span className="font-semibold">Khoản cố định hàng tháng</span>
+            {fixedLines.length > 0 ? (
+              <span className="num block text-muted-foreground">
+                {fixedLines.map((l) => l.category.name).join(", ")} ·{" "}
+                <span className="font-semibold text-foreground">{money.format(fixedTotal)}</span>{" "}
+                dành sẵn, không tính vào tiền tiêu hằng ngày
+              </span>
+            ) : (
+              <span className="block text-muted-foreground">
+                Chưa chọn khoản nào. Chọn tiền nhà, điện thoại… để “Hôm nay còn tiêu được” chính xác
+                hơn.
+              </span>
+            )}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => open({ kind: "fixed" })}
+            data-testid="open-fixed-costs"
+          >
+            {fixedLines.length > 0 ? "Sửa" : "Chọn khoản cố định"}
+          </Button>
+        </section>
+      ) : null}
       <BudgetTable
         lines={vm.lines}
         unassigned={vm.unassigned}
@@ -435,6 +475,15 @@ export function BudgetView({
       ) : null}
       {dialog?.kind === "history" ? (
         <HistoryDialog key={dialogKey} ctx={ctx} open onOpenChange={close} />
+      ) : null}
+      {dialog?.kind === "fixed" && actions.setSpendingGroups ? (
+        <FixedCostsDialog
+          key={dialogKey}
+          vm={vm}
+          action={actions.setSpendingGroups}
+          open
+          onOpenChange={close}
+        />
       ) : null}
       {dialog?.kind === "close" ? (
         <ClosePeriodDialog

@@ -193,6 +193,7 @@ export function BudgetTable({
               >
                 <th scope="row" className="px-3 py-2 text-left font-medium">
                   {l.category.name}
+                  {l.category.spendingGroup === "fixed" ? <FixedTag /> : null}
                   <BudgetBar line={l} />
                 </th>
                 <td className={td}>{money.format(l.base)}</td>
@@ -301,16 +302,18 @@ export function BudgetTable({
           ...lines.map((l) => ({
             key: l.category.id,
             name: l.category.name,
+            fixed: l.category.spendingGroup === "fixed",
             line: l as BudgetLineAmounts,
             categoryId: l.category.id as string | null,
           })),
           {
             key: "__unassigned",
             name: "Chưa phân bổ",
+            fixed: false,
             line: unassigned as BudgetLineAmounts,
             categoryId: null,
           },
-        ].map(({ key, name, line, categoryId }) => {
+        ].map(({ key, name, fixed, line, categoryId }) => {
           const expanded = open[key] ?? false;
           const detailsId = `budget-details-${key}`;
           return (
@@ -323,7 +326,10 @@ export function BudgetTable({
             >
               {/* UX #24: thẻ gọn: tên + còn lại + menu, thanh tiến độ, "Đã chi … / …" cùng nút mở chi tiết. */}
               <div className="flex items-center gap-2">
-                <h3 className="min-w-0 flex-1 truncate font-semibold">{name}</h3>
+                <h3 className="min-w-0 flex-1 truncate font-semibold">
+                  {name}
+                  {fixed ? <FixedTag /> : null}
+                </h3>
                 <span className="text-sm whitespace-nowrap text-muted-foreground">
                   Còn{" "}
                   <span
@@ -415,5 +421,14 @@ export function BudgetTable({
         })}
       </ul>
     </>
+  );
+}
+
+/** D48: nhãn "Cố định" cạnh tên danh mục là khoản cố định hàng tháng. */
+function FixedTag() {
+  return (
+    <span className="ml-1.5 inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 align-middle text-[11px] font-medium text-muted-foreground">
+      Cố định
+    </span>
   );
 }
