@@ -200,7 +200,7 @@ export function RecurringRulePanel({
       <SidePanel
         open={open}
         onOpenChange={onOpenChange}
-        title="Thêm lịch định kỳ"
+        title="Thêm khoản định kỳ"
         testId="recurring-form"
         guardClose={() => {
           if (dirty) setConfirmDiscard(true);

@@ -317,7 +317,7 @@ export function RecurringTab({
           action={
             <Button type="button" onClick={() => onCreateOpenChange(true)}>
               <Plus aria-hidden="true" />
-              Thêm lịch định kỳ
+              Thêm khoản định kỳ
             </Button>
           }
         />

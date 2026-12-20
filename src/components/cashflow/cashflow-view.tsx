@@ -43,14 +43,24 @@ export interface CashflowActions extends PlannedActions, MatchActions, Simulatio
   recurring: RecurringActions;
 }
 
+/** D49: tên tab bằng lời thường cho người mới. */
 const TAB_LABEL: Record<CashflowTab, string> = {
-  "du-bao": "Dự báo",
-  "ke-hoach": "Kế hoạch",
+  "du-bao": "Tổng quan",
+  "ke-hoach": "Sắp thu/chi",
   "dinh-ky": "Định kỳ",
 };
 
+/** D49: mỗi tab một câu nói trang này để làm gì. */
+const TAB_DESCRIPTION: Record<CashflowTab, string> = {
+  "du-bao": "Từ hôm nay đến ngày lương: còn tiêu được bao nhiêu và sắp phải trả gì.",
+  "ke-hoach":
+    "Các khoản sắp thu hoặc sắp chi. Khi đã trả hay đã nhận thật, bấm Khớp để khoản đó không bị tính hai lần.",
+  "dinh-ky":
+    "Khoản lặp lại hằng tuần, hằng tháng hay hằng năm: lương, tiền nhà, hóa đơn, gói định kỳ. App tự đưa từng lần vào dự báo.",
+};
+
 /**
- * Màn Dòng tiền Đợt 2: tab Dự báo / Kế hoạch / Định kỳ (`?tab=`), giữ khoảng thời gian và ngày đang
+ * Màn Dòng tiền (D49): tab Tổng quan / Sắp thu-chi / Định kỳ (`?tab=`), giữ khoảng thời gian và ngày đang
  * chọn trên URL. "Nếu mua món này?" mở ngăn bên trên desktop, màn hình riêng trên mobile.
  */
 export function CashflowView({
@@ -204,7 +214,7 @@ export function CashflowView({
     tab === "dinh-ky" ? (
       <Button type="button" onClick={() => setRuleOpen(true)} data-testid="add-recurring">
         <Plus aria-hidden="true" />
-        Thêm lịch định kỳ
+        Thêm khoản định kỳ
       </Button>
     ) : (
       <>
@@ -230,14 +240,14 @@ export function CashflowView({
         ) : null}
         <Button type="button" onClick={() => openForm("new")} data-testid="add-planned">
           <Plus aria-hidden="true" />
-          Thêm kế hoạch
+          Thêm khoản sắp thu/chi
         </Button>
       </>
     );
 
   return (
     <div className="flex flex-col gap-5 lg:gap-6">
-      <PageHeader title="Dòng tiền" actions={headerActions} />
+      <PageHeader title="Dòng tiền" description={TAB_DESCRIPTION[tab]} actions={headerActions} />
       <LinkTabs
         label="Phần của Dòng tiền"
         items={(Object.keys(TAB_LABEL) as CashflowTab[]).map((t) => ({
@@ -247,7 +257,8 @@ export function CashflowView({
           testId: `tab-${t}`,
         }))}
       />
-      {filter}
+      {/* D49: tab Tổng quan luôn tính từ hôm nay; bộ lọc thời gian chỉ ở hai tab danh sách. */}
+      {tab === "du-bao" ? null : filter}
 
       {tab === "du-bao" ? (
         <ForecastTab

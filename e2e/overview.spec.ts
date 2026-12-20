@@ -16,7 +16,6 @@ test.beforeEach(async ({ page }) => {
 test("Tổng quan đã gộp: nơi thay thế còn đủ số liệu", async ({ page }) => {
   await page.goto("/dong-tien?range=payPeriod&anchor=2026-10-25");
   await expect(page.getByTestId("cf-balance")).toContainText("Số dư hiện tại");
-  await expect(page.getByTestId("forecast-range")).toContainText("Lịch sử 25/10–24/11");
 
   await page.goto("/ngan-sach");
   await expect(page.getByTestId("advance-summary")).toContainText("Bù kỳ sau ¥4.000");

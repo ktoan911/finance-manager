@@ -276,7 +276,7 @@ export function PlanTab({
           title="Chưa có khoản đến hạn trong khoảng này."
           action={
             <Button type="button" onClick={onAdd}>
-              Thêm kế hoạch
+              Thêm khoản sắp thu/chi
             </Button>
           }
         />
@@ -304,7 +304,7 @@ export function PlanTab({
                 title="Chưa có khoản đến hạn trong khoảng này."
                 action={
                   <Button type="button" onClick={onAdd}>
-                    Thêm kế hoạch
+                    Thêm khoản sắp thu/chi
                   </Button>
                 }
               />

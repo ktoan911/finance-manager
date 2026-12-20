@@ -28,7 +28,7 @@ export function UpcomingList({
           href="/dong-tien?them=1"
           className="font-medium text-primary underline-offset-4 hover:underline"
         >
-          Thêm kế hoạch
+          Thêm khoản sắp thu/chi
         </Link>
       </p>
     );

@@ -9,15 +9,14 @@ test.beforeEach(async ({ page }) => {
   await loginAsOwner(page);
 });
 
-test("Dòng tiền: biểu đồ trước, hàng số nhỏ, chọn ngày, dòng cấu thành, kế hoạch", async ({
-  page,
-}) => {
+test("Dòng tiền: câu trả lời trước, cách tính, biểu đồ chọn ngày, thêm khoản", async ({ page }) => {
   await page.goto("/dong-tien");
   await expect(page.getByRole("heading", { level: 1, name: "Dòng tiền" })).toBeVisible();
-  // UX #25: không còn ba thẻ số lớn ở đầu; biểu đồ đứng trước hàng số nhỏ.
+  // D49: câu trả lời "còn tiêu được" đứng đầu, biểu đồ ở sau.
   const chartTop = (await page.getByTestId("forecast-chart").boundingBox())?.y ?? 0;
   const summaryTop = (await page.getByTestId("cf-summary").boundingBox())?.y ?? 0;
-  expect(chartTop).toBeLessThan(summaryTop);
+  expect(summaryTop).toBeLessThan(chartTop);
+  await expect(page.getByTestId("tab-du-bao")).toHaveText("Tổng quan");
   await expect(page.getByTestId("cf-balance")).toContainText("Số dư hiện tại");
   await expect(page.getByTestId("cf-available")).toContainText("Còn tiêu được đến kỳ lương");
   const day = page.getByTestId("selected-day");

@@ -29,13 +29,13 @@ Khi sổ ở yên, bạn có thể xem thêm số quy đổi sang đồng: mở 
 
 | Chỉ số | Ý nghĩa và nơi xem |
 | --- | --- |
-| **Còn tiêu được đến kỳ lương** | Ở **Trang chủ** (tiền khả dụng đến kỳ lương) và **Dòng tiền**. Sổ Tiền lấy số dư hiện tại, cộng tiền thu đã xác nhận, trừ tiền phải trả trước ngày lương kế tiếp và khoản dự phòng. Các khoản quá hạn còn hiệu lực vẫn được tính. Phần tiền đang giữ cho quỹ chỉ được trừ khi chưa nằm trong dòng tiền ra. Bấm **Xem cách tính** để xem từng khoản. |
-| **Số dư hiện tại** | Số đang có ở các tài khoản được chọn **Tính vào dòng tiền**, dựa trên giao dịch đến hết hôm nay. Xem ở hàng số nhỏ dưới biểu đồ của **Dòng tiền** hoặc ở **Tài khoản**. |
-| **Dự báo thấp nhất** | Mức số dư cuối ngày thấp nhất trong khoảng dự báo, kèm ngày dự kiến. **Dòng tiền** mở đầu bằng biểu đồ **Dự báo số dư theo ngày**: tìm mốc **Thấp nhất** hoặc bấm **Xem bảng số liệu**. Nét liền là số thực tế, nét đứt là dự báo. Dùng nút **Ngày trước** và **Ngày sau** dưới biểu đồ để xem số dư dự kiến từng ngày. |
+| **Còn tiêu được đến kỳ lương** | Ở **Trang chủ** (tiền khả dụng đến kỳ lương) và **Dòng tiền**. Sổ Tiền lấy số dư hiện tại, cộng tiền thu đã xác nhận, trừ tiền phải trả trước ngày lương kế tiếp và khoản dự phòng. Các khoản quá hạn còn hiệu lực vẫn được tính. Phần tiền đang giữ cho quỹ chỉ được trừ khi chưa nằm trong dòng tiền ra. Mục **Cách tính** ở **Dòng tiền → Tổng quan** cho xem phép cộng trừ và từng khoản. |
+| **Số dư hiện tại** | Số đang có ở các tài khoản được chọn **Tính vào dòng tiền**, dựa trên giao dịch đến hết hôm nay. Xem ở đầu **Dòng tiền** hoặc ở **Tài khoản**. |
+| **Dự báo thấp nhất** | Mức số dư cuối ngày thấp nhất trong khoảng dự báo, kèm ngày dự kiến. Ở **Dòng tiền**, ô đầu trang ghi **Lúc thấp nhất sắp tới**; biểu đồ **Số dư từng ngày** cho xem cả đường: nét liền là số thực tế, nét đứt là dự báo. Chạm một ngày, hoặc dùng **Ngày trước** và **Ngày sau**, để xem số dư cuối ngày và các khoản trong ngày đó; bấm **Xem bảng số liệu** để xem dạng bảng. |
 
 Ví dụ, bạn đang có ¥90.000, có ¥5.000 thu đã xác nhận trước kỳ lương, cần trả ¥60.000 và giữ ¥5.000 dự phòng. **Còn tiêu được đến kỳ lương** là **¥30.000**. Nếu tiền nhà đến hạn trước khi nhận ¥5.000, số dư dự kiến có thể chạm đáy ¥30.000 vào ngày trả tiền nhà rồi lên ¥35.000 khi nhận tiền. Dự phòng thuộc phép tính còn tiêu được, còn biểu đồ theo dõi số dư. Nếu hiện **Thiếu {số tiền} ngày {ngày}**, mở khoản liên quan để xem tiền nào sẽ ra vào ngày đó.
 
-Để thêm hóa đơn sắp trả, mở **Dòng tiền → Thêm kế hoạch**. Với khoản thu, bật **Đã xác nhận** khi bạn chắc chắn sẽ nhận. Ngày lương kế tiếp thuộc kỳ mới, nên lương ngày đó có thể hiện trên biểu đồ nhưng nằm ngoài số còn tiêu được của kỳ hiện tại.
+**Dòng tiền** có ba tab: **Tổng quan** (còn tiêu được đến kỳ lương, cách tính, biểu đồ), **Sắp thu/chi** (từng khoản sắp tới, khớp với giao dịch thật) và **Định kỳ** (khoản lặp lại). Để thêm hóa đơn sắp trả, mở **Dòng tiền → Thêm khoản sắp thu/chi**. Với khoản thu, bật **Đã xác nhận** khi bạn chắc chắn sẽ nhận. Ngày lương kế tiếp thuộc kỳ mới, nên lương ngày đó có thể hiện trên biểu đồ nhưng nằm ngoài số còn tiêu được của kỳ hiện tại.
 
 ## 3. Dùng ngân sách theo kỳ
 
@@ -102,15 +102,15 @@ Mở **Tài khoản → Thêm tài khoản**, chọn **Thẻ tín dụng** hoặ
 | Nạp ¥3.000 vào PASMO | **Chuyển nội bộ** từ ngân hàng hoặc tiền mặt vào PASMO. Nếu có phí, nhập ở **Phí chuyển** để Sổ Tiền ghi phí thành khoản chi riêng. |
 | Đi tàu ¥210 bằng PASMO | **Chi** từ PASMO, chọn danh mục **Tàu điện**. |
 
-Để xem trước tiền trả thẻ, vào **Tài khoản → chọn thẻ → Kỳ sao kê → Cài lịch thẻ**. Nhập ngày chốt, ngày trích nợ và tài khoản trả. Mở **Kỳ sao kê** để xem số phải trả và số còn lại. Khi thanh toán nhiều kỳ, khoản trả được đưa vào kỳ cũ nhất còn nợ trước. Bạn có thể chỉnh lại cách phân khoản trả. Nếu lịch thẻ chưa mở, dùng **Dòng tiền → Thêm kế hoạch** để ghi khoản phải trả vào ngày trích.
+Để xem trước tiền trả thẻ, vào **Tài khoản → chọn thẻ → Kỳ sao kê → Cài lịch thẻ**. Nhập ngày chốt, ngày trích nợ và tài khoản trả. Mở **Kỳ sao kê** để xem số phải trả và số còn lại. Khi thanh toán nhiều kỳ, khoản trả được đưa vào kỳ cũ nhất còn nợ trước. Bạn có thể chỉnh lại cách phân khoản trả. Nếu lịch thẻ chưa mở, dùng **Dòng tiền → Thêm khoản sắp thu/chi** để ghi khoản phải trả vào ngày trích.
 
 ## 5. Lập lịch, dành tiền cho quỹ và dùng mẫu ngân sách
 
 ### Hóa đơn và lương định kỳ
 
-Mở **Dòng tiền → Định kỳ → Thêm lịch định kỳ**. Chọn **Hóa đơn** hoặc **Lương thực nhận**, nhập số tiền, tài khoản, lịch lặp và ngày bắt đầu. Ví dụ, tiền nhà ¥60.000 vào ngày 20 hằng tháng. Xem trước các lần đến hạn rồi lưu. Dùng **Sửa lần này** khi một tháng có ngày trả khác, hoặc **Sửa cả chuỗi** để đổi lịch từ mốc đã chọn.
+Mở **Dòng tiền → Định kỳ → Thêm khoản định kỳ**. Chọn **Hóa đơn** hoặc **Lương thực nhận**, nhập số tiền, tài khoản, lịch lặp và ngày bắt đầu. Ví dụ, tiền nhà ¥60.000 vào ngày 20 hằng tháng. Xem trước các lần đến hạn rồi lưu. Dùng **Sửa lần này** khi một tháng có ngày trả khác, hoặc **Sửa cả chuỗi** để đổi lịch từ mốc đã chọn.
 
-Khi đã trả hóa đơn hoặc đã nhận lương, mở khoản trong **Dòng tiền → Kế hoạch → Khớp với giao dịch**, chọn giao dịch thật rồi xác nhận. Sổ Tiền tính theo giao dịch đã ghi và bỏ phần dự kiến tương ứng khỏi dự báo. Dùng **Bỏ khớp** nếu chọn nhầm giao dịch.
+Khi đã trả hóa đơn hoặc đã nhận lương, mở khoản trong **Dòng tiền → Sắp thu/chi → Khớp với giao dịch**, chọn giao dịch thật rồi xác nhận. Sổ Tiền tính theo giao dịch đã ghi và bỏ phần dự kiến tương ứng khỏi dự báo. Dùng **Bỏ khớp** nếu chọn nhầm giao dịch.
 
 ### Quỹ mục tiêu
 
@@ -215,9 +215,9 @@ Nhóm **Công cụ** trên thanh bên (trên điện thoại nằm trong **Thêm
 
 ## Câu hỏi thường gặp
 
-**Tại sao tôi có ¥90.000 nhưng chỉ còn tiêu được ¥30.000?** Mở **Trang chủ → Xem cách tính**. Số còn tiêu được đã trừ các khoản phải trả và tiền dự phòng, đồng thời cộng các khoản thu đã xác nhận trước ngày lương.
+**Tại sao tôi có ¥90.000 nhưng chỉ còn tiêu được ¥30.000?** Mở **Dòng tiền → Tổng quan → Cách tính**. Số còn tiêu được đã trừ các khoản phải trả và tiền dự phòng, đồng thời cộng các khoản thu đã xác nhận trước ngày lương.
 
-**Tôi vừa nhận tiền nhưng dự báo vẫn còn khoản thu đó.** Mở **Dòng tiền → Kế hoạch**, tìm khoản tương ứng và **Khớp với giao dịch** để dự báo chỉ tính một lần.
+**Tôi vừa nhận tiền nhưng dự báo vẫn còn khoản thu đó.** Mở **Dòng tiền → Sắp thu/chi**, tìm khoản tương ứng và **Khớp với giao dịch** để dự báo chỉ tính một lần.
 
 **Tôi đổi ngày lương. Vì sao kỳ cũ vẫn có ngày cũ?** Kỳ đã tạo giữ mốc đã lưu. Vào **Cài đặt → Kỳ lương và ngân sách** để xem ngày áp dụng lịch mới và kỳ chuyển tiếp nếu có.
 
