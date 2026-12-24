@@ -177,10 +177,10 @@ describe("D54: đổi giá từ lần tới", () => {
 describe("D54: サブスク → Định kỳ một chạm", () => {
   it("thêm khoản phát hiện được thành lịch (điền sẵn), bật tự ghi; báo giá lịch khác lần trả gần nhất", async () => {
     for (const [date, amount] of [
-      ["2026-09-05", 1_490],
-      ["2026-10-05", 1_490],
-      ["2026-11-05", 1_490],
-      ["2026-12-05", 1_590],
+      ["2026-11-15", 1_490],
+      ["2026-11-22", 1_490],
+      ["2026-11-29", 1_490],
+      ["2026-12-06", 1_590],
     ] as const) {
       okData(
         await createTransaction({
@@ -220,8 +220,8 @@ describe("D54: サブスク → Định kỳ một chạm", () => {
     expect(rule).toMatchObject({
       kind: "bill",
       amount: 1_590,
-      frequency: "monthly",
-      dayOfMonth: 5,
+      frequency: "weekly",
+      weekday: 7,
       accountId: FX.accounts.card,
       categoryId: FX.categories.utilities,
       autoRecordSince: TODAY,
