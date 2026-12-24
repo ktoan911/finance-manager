@@ -91,6 +91,11 @@ export const recurringRules = sqliteTable(
     startDate: date("start_date").notNull(),
     /** Ngày kết thúc BAO GỒM (như `RecurrenceRule.endDate` của domain); NULL = không kết thúc. */
     endDate: date("end_date"),
+    /**
+     * D54: khoản chi tự ghi thành giao dịch vào sáng ngày đến hạn, cho các lần từ ngày này trở đi;
+     * NULL = không tự ghi.
+     */
+    autoRecordSince: date("auto_record_since"),
     /** Chỉ khoản thu: mỗi lần sinh ra được đánh dấu "Đã xác nhận" sẵn (D7). */
     autoConfirm: integer("auto_confirm", { mode: "boolean" }).notNull().default(false),
     note: text("note"),

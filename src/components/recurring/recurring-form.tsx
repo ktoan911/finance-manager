@@ -19,6 +19,8 @@ import type {
   SeriesChangePreviewVM,
   UpdateRecurringSeriesInput,
   PreviewSeriesChangeInput,
+  RecordOccurrenceInput,
+  SetRecurringAutoRecordInput,
 } from "@/contracts/wave2";
 import { addDays, daysInMonth, isLocalDate, type LocalDate } from "@/domain/dates";
 import { previewOccurrences, type RecurrenceFrequency } from "@/domain/planning";
@@ -53,6 +55,11 @@ export interface RecurringActions {
   resumeRecurringRule: (i: ResumeRecurringRuleInput) => Promise<Result<RecurringRuleResult>>;
   endRecurringRule: (i: EndRecurringRuleInput) => Promise<Result<RecurringRuleResult>>;
   previewSeriesChange: (p: SeriesPreviewRequest) => Promise<Result<SeriesChangePreviewVM>>;
+  /** D54 */
+  setRecurringAutoRecord: (i: SetRecurringAutoRecordInput) => Promise<Result<RecurringRuleResult>>;
+  recordRecurringOccurrence: (
+    i: RecordOccurrenceInput,
+  ) => Promise<Result<{ transactionId: string; amount: number }>>;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

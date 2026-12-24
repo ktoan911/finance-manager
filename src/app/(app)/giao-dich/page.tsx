@@ -23,6 +23,7 @@ import { requireOwner } from "@/server/auth/require-owner";
 import { listTransactions } from "@/server/queries/transactions";
 
 import { matchPlannedItem } from "@/server/actions/planned";
+import { adjustBudget, transferBudget } from "@/server/actions/budget";
 import { findMatchCandidates } from "../dong-tien/actions";
 
 export const dynamic = "force-dynamic";
@@ -85,6 +86,8 @@ export default async function TransactionsPage({
           createTransfer,
           updateTransaction,
           updateTransfer,
+          transferBudget,
+          adjustBudget,
           deleteTransaction,
           restoreDeletedTransaction,
           findMatchCandidates,

@@ -169,6 +169,13 @@
       "when": 1797330000000,
       "tag": "0023_savings_book_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797400000000,
+      "tag": "0024_recurring_auto_record",
+      "breakpoints": true
     }
   ]
 }

@@ -154,6 +154,7 @@ export function ruleVM(
     startDate: row.startDate,
     endDate: row.endDate,
     autoConfirm: row.autoConfirm,
+    autoRecordSince: (row.autoRecordSince as LocalDate | null) ?? null,
     note: row.note,
     status: ruleStatus(loaded, today),
     pauses: loaded.pauses.map((x) => ({ start: x.start, endExclusive: x.endExclusive })),

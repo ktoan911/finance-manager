@@ -26,6 +26,8 @@ export interface DetectedSubscription {
   cadence: SubscriptionCadence;
   /** Số tiền lần gần nhất. */
   amount: number;
+  /** D54: số tiền lần trước khi lần gần nhất khác lần trước (tăng/giảm giá); null = không đổi. */
+  previousAmount: number | null;
   /** Chi phí quy ra một năm. */
   yearlyCost: number;
   monthlyCost: number;
@@ -121,6 +123,7 @@ export function detectSubscriptions(
     const nextDate = nextOf(last.date, cadence, m);
     const active = diffDays(nextDate, today) <= PERIOD_DAYS[cadence] / 2;
     const amount = last.amount;
+    const prevAmount = items.length >= 2 ? items[items.length - 2]!.amount : null;
     const yearlyCost =
       cadence === "weekly" ? amount * 52 : cadence === "monthly" ? amount * 12 : amount;
     out.push({
@@ -128,6 +131,7 @@ export function detectSubscriptions(
       name: (last.merchant?.trim() || last.note?.trim() || key).slice(0, 60),
       cadence,
       amount,
+      previousAmount: prevAmount !== null && prevAmount !== amount ? prevAmount : null,
       yearlyCost,
       monthlyCost: Math.round(yearlyCost / 12),
       count: items.length,

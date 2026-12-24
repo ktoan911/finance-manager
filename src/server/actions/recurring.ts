@@ -2,7 +2,13 @@
 
 import { ok, type Result } from "@/contracts";
 import {
+  changeRecurringAmountInputSchema,
   createRecurringRuleInputSchema,
+  recordOccurrenceInputSchema,
+  setRecurringAutoRecordInputSchema,
+  type ChangeRecurringAmountInput,
+  type RecordOccurrenceInput,
+  type SetRecurringAutoRecordInput,
   endRecurringRuleInputSchema,
   modifyOccurrenceInputSchema,
   occurrenceRefInputSchema,
@@ -36,6 +42,8 @@ import {
   splitSeriesOp,
 } from "@/server/repo/recurring-ops";
 import { buildRuleVM } from "@/server/repo/recurring-views";
+import { recordOccurrence, setRuleAutoRecord } from "@/server/repo/recurring-auto";
+import { changeRuleAmount } from "@/server/repo/recurring-ops";
 
 async function ruleResult(ruleId: string, generatedCount: number): Promise<RecurringRuleResult> {
   const db = await getDb();
@@ -194,6 +202,65 @@ export async function endRecurringRule(
     return done(
       await withWriteTransaction(await getDb(), (tx) => endRuleOp(tx, parsed.data, today)),
     );
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D54: bật/tắt tự ghi giao dịch khi khoản chi định kỳ đến hạn (cron 8:00 sáng). */
+export async function setRecurringAutoRecord(
+  input: SetRecurringAutoRecordInput,
+): Promise<Result<RecurringRuleResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(setRecurringAutoRecordInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const d = parsed.data;
+    await withWriteTransaction(await getDb(), (tx) => setRuleAutoRecord(tx, d.ruleId, d.on, today));
+    revalidateFinancialPages();
+    return ok(await ruleResult(d.ruleId, 0));
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D54: "Đã trả" một lần đến hạn: ghi giao dịch chi (số thực trả) và khớp kế hoạch. */
+export async function recordRecurringOccurrence(
+  input: RecordOccurrenceInput,
+): Promise<Result<{ transactionId: string; amount: number }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(recordOccurrenceInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const res = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
+      recordOccurrence(tx, parsed.data, today),
+    );
+    if (!res.replayed) revalidateFinancialPages();
+    return ok({ transactionId: res.transactionId, amount: res.amount }, { replayed: res.replayed });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D54: đổi số tiền lịch từ lần đến hạn kế tiếp (ví dụ サブスク tăng giá); lần đã qua giữ nguyên. */
+export async function changeRecurringAmount(
+  input: ChangeRecurringAmountInput,
+): Promise<Result<RecurringRuleResult>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(changeRecurringAmountInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const res = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
+      changeRuleAmount(tx, parsed.data, today),
+    );
+    revalidateFinancialPages();
+    return ok(await ruleResult(res.ruleId, res.generated), { replayed: res.replayed });
   } catch (error) {
     return toErr(error);
   }

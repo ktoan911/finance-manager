@@ -1,5 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
+import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
+import { runAutoRecord } from "@/server/repo/recurring-auto";
 import { getDb } from "@/db/client";
 import { getToday } from "@/server/clock";
 import { buildMorningDigest } from "@/server/digest";
@@ -36,9 +38,19 @@ export async function GET(request: NextRequest) {
   }
   const today = getToday();
   const db = await getDb();
+  // D54: ghi các khoản định kỳ đã bật tự ghi trước khi dựng bản tin.
+  let autoRecord: Awaited<ReturnType<typeof runAutoRecord>> | { error: string } | null = null;
+  try {
+    autoRecord = await runAutoRecord(db, today);
+    if (autoRecord.recorded.length > 0) revalidatePath("/", "layout");
+  } catch (error) {
+    autoRecord = { error: error instanceof Error ? error.message : "lỗi" };
+  }
   let push: { sent: number; gone: number; failed: number } | { error: string } | null = null;
   try {
-    const message = await buildMorningDigest(db, today);
+    const message = await buildMorningDigest(db, today, {
+      autoRecorded: autoRecord && "recorded" in autoRecord ? autoRecord.recorded : [],
+    });
     if (message) {
       push = await broadcast(db, message, {
         subject: vapidSubject(getServerEnv().BETTER_AUTH_URL),
@@ -47,5 +59,15 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     push = { error: error instanceof Error ? error.message : "lỗi" };
   }
-  return NextResponse.json({ today, push }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(
+    {
+      today,
+      push,
+      autoRecord:
+        autoRecord && "recorded" in autoRecord
+          ? { recorded: autoRecord.recorded.length, failed: autoRecord.failed }
+          : autoRecord,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

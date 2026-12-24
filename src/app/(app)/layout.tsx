@@ -10,6 +10,7 @@ import {
   updateTransfer,
 } from "@/server/actions/transactions";
 import { askAssistant, executeAssistantProposal } from "@/server/actions/assistant";
+import { adjustBudget, transferBudget } from "@/server/actions/budget";
 import { undoAdvisorAction } from "@/server/actions/advisor";
 import { requireOwner } from "@/server/auth/require-owner";
 import { isAiEnabled } from "@/server/ai/provider";
@@ -40,7 +41,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             today={status.today}
             accounts={options.accounts}
             categories={options.categories}
-            actions={{ createTransaction, createTransfer, updateTransaction, updateTransfer }}
+            actions={{
+              createTransaction,
+              createTransfer,
+              updateTransaction,
+              updateTransfer,
+              transferBudget,
+              adjustBudget,
+            }}
             undoAdvisorAction={undoAdvisorAction}
             navBadges={{ "/thong-bao": unreadInsights }}
             assistant={{

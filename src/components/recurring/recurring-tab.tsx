@@ -2,11 +2,12 @@
 
 import { useMoney, type MoneyApi } from "@/components/providers/currency-provider";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { toast } from "sonner";
 import { Ellipsis, Plus, TriangleAlert } from "lucide-react";
 import type { AccountRef, CategoryRef } from "@/contracts";
 import type { RecurringListVM, RecurringOccurrenceVM, RecurringRuleVM } from "@/contracts/wave2";
-import type { DateRange, LocalDate } from "@/domain/dates";
+import { addDays, type DateRange, type LocalDate } from "@/domain/dates";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -21,6 +22,7 @@ import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 import { KIND_LABEL, RULE_STATUS_LABEL, occurrenceStatus } from "./labels";
 import { OccurrencePanel, RuleLifecycleDialog } from "./occurrence-panel";
+import { PayOccurrenceDialog } from "./pay-occurrence-dialog";
 import { RecurringRulePanel, SeriesEditPanel, type RecurringActions } from "./recurring-form";
 
 type KindFilter = "all" | "out" | "in";
@@ -157,6 +159,11 @@ export function RecurringTab({
             Sửa cả chuỗi
           </DropdownMenuItem>
         ) : null}
+        {r.direction === "out" && r.status !== "ended" ? (
+          <DropdownMenuItem className="min-h-11" onSelect={() => toggleAutoRecord(r)}>
+            {r.autoRecordSince ? "Tắt tự ghi khi đến hạn" : "Bật tự ghi khi đến hạn"}
+          </DropdownMenuItem>
+        ) : null}
         {r.status === "active" ? (
           <DropdownMenuItem
             className="min-h-11"
@@ -188,13 +195,41 @@ export function RecurringTab({
   const statusPill = (r: RecurringRuleVM) => {
     const pause = r.pauses.find((p) => p.endExclusive === null);
     return (
-      <StatusPill tone={r.status === "active" ? "positive" : "neutral"}>
-        {RULE_STATUS_LABEL[r.status]}
-        {r.status === "paused" && pause ? ` từ ${fmtDate(pause.start, today)}` : ""}
-        {r.status === "ended" && r.endDate ? ` ${fmtDate(r.endDate, today)}` : ""}
-      </StatusPill>
+      <span className="flex flex-wrap gap-1">
+        <StatusPill tone={r.status === "active" ? "positive" : "neutral"}>
+          {RULE_STATUS_LABEL[r.status]}
+          {r.status === "paused" && pause ? ` từ ${fmtDate(pause.start, today)}` : ""}
+          {r.status === "ended" && r.endDate ? ` ${fmtDate(r.endDate, today)}` : ""}
+        </StatusPill>
+        {r.autoRecordSince ? <StatusPill tone="info">Tự ghi</StatusPill> : null}
+      </span>
     );
   };
+  // D54: bật/tắt tự ghi.
+  const [autoPending, startAuto] = useTransition();
+  const toggleAutoRecord = (r: RecurringRuleVM) =>
+    startAuto(async () => {
+      const on = !r.autoRecordSince;
+      const res = await actions.setRecurringAutoRecord({ ruleId: r.id, on });
+      if (!res.ok) {
+        toast.error(res.error.message);
+        return;
+      }
+      toast.success(
+        on
+          ? `${r.name}: 8:00 sáng ngày đến hạn app tự ghi khoản chi và báo về điện thoại.`
+          : `${r.name}: đã tắt tự ghi.`,
+      );
+      router.refresh();
+    });
+  // D54: "Đã trả" một lần đến hạn.
+  const [paying, setPaying] = useState<{ rule: RecurringRuleVM; o: RecurringOccurrenceVM } | null>(
+    null,
+  );
+  const canPay = (rule: RecurringRuleVM, o: RecurringOccurrenceVM) =>
+    rule.direction === "out" &&
+    (o.status === "scheduled" || o.status === "modified") &&
+    o.date <= addDays(today, 3);
   const archivedWarning = (r: RecurringRuleVM) =>
     r.account.archived ? (
       <span className="flex items-center gap-1 type-caption font-medium text-warning">
@@ -241,6 +276,17 @@ export function RecurringTab({
               ))}
             </span>
           </button>
+          {canPay(rule, o) ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={autoPending}
+              onClick={() => setPaying({ rule, o })}
+              data-testid="occurrence-pay"
+            >
+              Đã trả
+            </Button>
+          ) : null}
           {o.status !== "matched" && o.status !== "cancelled" ? (
             <Button
               type="button"
@@ -418,6 +464,7 @@ export function RecurringTab({
                     <span className="type-caption font-medium text-muted-foreground">
                       {r.direction === "in" ? "Thu" : "Chi"} · {r.frequencyLabel}
                       {n ? ` · Kế ${fmtDate(n.date, today)}` : ""} · {RULE_STATUS_LABEL[r.status]}
+                      {r.autoRecordSince ? " · Tự ghi" : ""}
                     </span>
                     {archivedWarning(r)}
                   </button>
@@ -445,6 +492,15 @@ export function RecurringTab({
         ) : null}
       </section>
 
+      {paying ? (
+        <PayOccurrenceDialog
+          rule={paying.rule}
+          occurrence={paying.o}
+          today={today}
+          record={actions.recordRecurringOccurrence}
+          onOpenChange={(o) => !o && setPaying(null)}
+        />
+      ) : null}
       {createOpen ? (
         <RecurringRulePanel
           key={`new-${panelKey}`}

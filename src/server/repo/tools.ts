@@ -4,12 +4,13 @@
  */
 import { DEFAULT_REMIT_PLAN, type RemitPlan } from "@/domain/remittance/advisor";
 import { remitPlanSchema } from "@/contracts/tools";
-import { sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type {
   ChallengeVM,
   ChallengesVM,
   RemittanceSettings,
   RemittanceVM,
+  SubscriptionRuleLink,
   SubscriptionsVM,
 } from "@/contracts/tools";
 import {
@@ -26,7 +27,8 @@ import {
   yenToVnd,
   type FxPoint,
 } from "@/domain/remittance";
-import { detectSubscriptions, type SubscriptionTxn } from "@/domain/subscriptions";
+import { detectSubscriptions, subscriptionKey, type SubscriptionTxn } from "@/domain/subscriptions";
+import * as p from "@/db/planning-schema";
 import type { Executor } from "./executor";
 import { readServerValue, SERVER_KEYS, writeServerValue } from "./server-kv";
 
@@ -82,6 +84,24 @@ export async function setSubscriptionDismissed(
   await writeServerValue(ex, SERVER_KEYS.subscriptionsDismissed, list.slice(-500));
 }
 
+/** D54: lịch chi Định kỳ đang hoạt động, theo khóa tên đã chuẩn hóa (như khóa nhóm サブスク). */
+export async function subscriptionRuleLinks(
+  ex: Executor,
+): Promise<Map<string, SubscriptionRuleLink>> {
+  const rows = await ex
+    .select()
+    .from(p.recurringRules)
+    .where(and(isNull(p.recurringRules.archivedAt), eq(p.recurringRules.direction, "out")));
+  const out = new Map<string, SubscriptionRuleLink>();
+  // Luật mới nhất (tách chuỗi) thắng.
+  for (const r of [...rows].sort((a, b) => a.createdAt - b.createdAt)) {
+    const key = subscriptionKey(r.name);
+    if (key.length >= 2)
+      out.set(key, { id: r.id, amount: r.amount, autoRecord: r.autoRecordSince !== null });
+  }
+  return out;
+}
+
 export async function buildSubscriptionsVM(
   ex: Executor,
   today: LocalDate,
@@ -90,7 +110,11 @@ export async function buildSubscriptionsVM(
     loadSubscriptionTxns(ex, today),
     readDismissedSubscriptions(ex),
   ]);
-  const all = detectSubscriptions(txns, today);
+  const links = await subscriptionRuleLinks(ex);
+  const all = detectSubscriptions(txns, today).map((d) => ({
+    ...d,
+    rule: links.get(d.key) ?? null,
+  }));
   const hidden = new Set(dismissed);
   const items = all.filter((s) => !hidden.has(s.key));
   const active = items.filter((s) => s.active);
