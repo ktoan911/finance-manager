@@ -211,3 +211,73 @@ export interface RemitSendEvaluation {
   summary: SendSummary;
   explanation: { summary: string; tips: string[]; source: "ai" | "rules" };
 }
+
+// --- D56: Kế hoạch về nước ----------------------------------------------------
+
+export const PENSION_KINDS = ["kosei", "kokumin", "none"] as const;
+
+export const saveReturnPlanInputSchema = z.object({
+  returnDate: localDateSchema.nullable(),
+  pensionKind: z.enum(PENSION_KINDS),
+  /** Số tháng đã/sẽ đóng hưu trí tới ngày về. */
+  pensionMonths: z.number().int().min(0).max(600).nullable(),
+  /** 厚生年金: tiền bị trừ mỗi tháng trên bảng lương. */
+  monthlyKoseiDeduction: z.number().int().min(0).max(1_000_000).nullable(),
+});
+export type SaveReturnPlanInput = z.input<typeof saveReturnPlanInputSchema>;
+
+export const toggleReturnChecklistInputSchema = z.object({
+  id: z.string().trim().min(1).max(40),
+  done: z.boolean(),
+});
+export type ToggleReturnChecklistInput = z.input<typeof toggleReturnChecklistInputSchema>;
+
+export interface ReturnPlanSettings {
+  returnDate: LocalDate | null;
+  pensionKind: (typeof PENSION_KINDS)[number];
+  pensionMonths: number | null;
+  monthlyKoseiDeduction: number | null;
+  done: string[];
+}
+
+export interface ReturnPlanVM {
+  today: LocalDate;
+  settings: ReturnPlanSettings;
+  /** null khi chưa đặt ngày về. */
+  daysLeft: number | null;
+  monthsLeft: number | null;
+  netWorth: { cash: number; books: number; receivable: number; debt: number; net: number };
+  monthly: { avgSurplus: number | null; avgRemit: number; keep: number | null };
+  /** Ước tính tài sản ròng vào ngày về (không gồm hưu trí). */
+  projectedAtReturn: number | null;
+  pension: {
+    kind: (typeof PENSION_KINDS)[number];
+    months: number;
+    multiplier: number;
+    gross: number;
+    tax: number;
+    net: number;
+    basis: number;
+    exactBasis: boolean;
+  } | null;
+  fxRate: number | null;
+  /** Sổ chưa rút có ngày đáo hạn sau ngày về (hoặc không kỳ hạn). */
+  books: {
+    id: string;
+    name: string;
+    maturityDate: LocalDate | null;
+    payoutAtReturn: number;
+    lostAtReturn: number;
+  }[];
+  subscriptions: { name: string; amount: number; cadence: string }[];
+  bills: { id: string; name: string; amount: number }[];
+  owedToYou: { name: string; amount: number }[];
+  checklist: {
+    id: string;
+    title: string;
+    detail: string;
+    dueDate: LocalDate | null;
+    done: boolean;
+    overdue: boolean;
+  }[];
+}

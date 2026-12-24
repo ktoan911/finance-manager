@@ -261,6 +261,14 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
     via: "excluded",
     reason: "Ghi dịch vụ + số ₫ nhận của một lần gửi trên trang Gửi về nhà (D55)",
   },
+  "tools.saveReturnPlan": {
+    via: "excluded",
+    reason: "Trang Kế hoạch về nước, người dùng tự nhập ngày về và hưu trí (D56)",
+  },
+  "tools.toggleReturnChecklistItem": {
+    via: "excluded",
+    reason: "Đánh dấu việc trước khi về trên trang Kế hoạch về nước (D56)",
+  },
   "tools.sendRemittance": {
     via: "excluded",
     reason: "Quy trình Gửi tiền về nhà nhiều bước, người dùng tự đọc và quyết định cuối (D53)",

@@ -20,6 +20,8 @@ export const SERVER_KEYS = {
   remittance: "server:remittance",
   /** D55: dịch vụ đã dùng và số ₫ nhà thực nhận của từng lần gửi (theo id giao dịch). */
   remitRecords: "server:remit-records",
+  /** D56: kế hoạch về nước (ngày về, hưu trí, việc đã làm). */
+  returnPlan: "server:return-plan",
   /** Khoản định kỳ (サブスク) người dùng đánh dấu "không phải". */
   subscriptionsDismissed: "server:subs-dismissed",
   /** Thử thách không chi tiêu. */

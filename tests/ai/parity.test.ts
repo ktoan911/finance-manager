@@ -97,7 +97,9 @@ describe("UX #14: AI làm được mọi việc người dùng làm (parity)", (
       "tools.evaluateRemitSend",
       "tools.recordRemitDetails",
       "tools.refreshFxRate",
+      "tools.saveReturnPlan",
       "tools.sendRemittance",
+      "tools.toggleReturnChecklistItem",
       "tools.updateRemittanceSettings",
     ]);
   });
