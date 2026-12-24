@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import * as s from "@/db/schema";
 import { addDays, parseLocalDate, type LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
+import { yen } from "@/domain/money";
 import type { RecurrenceFrequencyData } from "@/contracts/wave2";
 import type { Executor } from "./executor";
 import { createRule } from "./recurring-ops";
@@ -28,7 +29,9 @@ export async function addSubscriptionToRecurring(
   ]);
   const account =
     accounts.find((a) => a.archivedAt === null && a.name === sub.account) ??
-    accounts.find((a) => a.archivedAt === null && a.type !== "loan");
+    accounts.find(
+      (a) => a.archivedAt === null && a.type !== "loan_receivable" && a.type !== "loan_payable",
+    );
   if (!account) throw new DomainError("VALIDATION", "Chưa có tài khoản để gắn lịch");
   const category = categories.find((c) => c.archivedAt === null && c.name === sub.category) ?? null;
 
@@ -50,7 +53,7 @@ export async function addSubscriptionToRecurring(
       idempotencyKey: d.idempotencyKey,
       kind: "bill",
       name: sub.name.slice(0, 80),
-      amount: sub.amount,
+      amount: yen(sub.amount),
       accountId: account.id,
       categoryId: category?.id ?? null,
       frequency,

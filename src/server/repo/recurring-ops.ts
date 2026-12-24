@@ -16,6 +16,7 @@ import { directionOfRecurringKind } from "@/contracts/wave2";
 import * as p from "@/db/planning-schema";
 import * as s from "@/db/schema";
 import { addDays, type LocalDate } from "@/domain/dates";
+import { yen } from "@/domain/money";
 import { DomainError, FieldErrorCollector } from "@/domain/errors";
 import {
   expandRecurrence,
@@ -527,7 +528,7 @@ export async function changeRuleAmount(
     ruleId: d.ruleId,
     fromOriginalDate: next.originalDate,
     mode: "from_this",
-    changes: { amount: d.amount },
+    changes: { amount: yen(d.amount) },
     keepModified: true,
   };
   const preview = await previewSeries(ex, change, today);
