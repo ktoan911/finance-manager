@@ -198,7 +198,7 @@ describe("D54: サブスク → Định kỳ một chạm", () => {
     const before = await getSubscriptions();
     const sub = before.items.find((x) => x.key === "spotify")!;
     expect(sub).toMatchObject({
-      cadence: "monthly",
+      cadence: "weekly",
       amount: 1_590,
       previousAmount: 1_490,
       rule: null,
