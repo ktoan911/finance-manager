@@ -64,6 +64,19 @@ export interface TransactionResult {
    * UI hiện toast kèm nút Hoàn tác (`undoAdvisorAction`).
    */
   autoActions?: AdvisorActionVM[];
+  /** D54: khoản chi vừa ghi làm danh mục âm (kỳ đang mở) ⇒ form hỏi bù từ đâu. */
+  overspend?: OverspendPromptVM;
+}
+
+export interface OverspendPromptVM {
+  periodStart: LocalDate;
+  periodEndExclusive: LocalDate;
+  category: { id: string; name: string };
+  /** Số đang âm (> 0). */
+  over: number;
+  /** Danh mục còn dư nhiều nhất (không gồm khoản cố định), tối đa 3. */
+  donors: { id: string; name: string; remaining: number }[];
+  free: { available: number; spendable: number; reserve: number };
 }
 
 export interface DeleteTransactionResult {

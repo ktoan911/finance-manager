@@ -115,6 +115,10 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "recurring.pauseRecurringRule": P("pauseRecurringRule"),
   "recurring.resumeRecurringRule": P("resumeRecurringRule"),
   "recurring.endRecurringRule": P("endRecurringRule"),
+  // D54: tự ghi khi đến hạn, "Đã trả", đổi giá từ lần tới — mở tab Định kỳ.
+  "recurring.setRecurringAutoRecord": F("cashflow"),
+  "recurring.recordRecurringOccurrence": F("cashflow"),
+  "recurring.changeRecurringAmount": F("cashflow"),
   // Kế hoạch dòng tiền
   "planned.createPlannedItem": P("createPlannedItem"),
   "planned.updatePlannedItem": P("updatePlannedItem"),
@@ -228,6 +232,10 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
     reason: "Gửi tin thử tới máy vừa bật báo về điện thoại (D38)",
   },
   // D38: công cụ — tính từ giao dịch; người dùng chỉnh trên trang tương ứng.
+  "tools.addSubscriptionToRecurring": {
+    via: "excluded",
+    reason: "Nút trên trang サブスク, điền sẵn từ khoản tự phát hiện (D54)",
+  },
   "tools.dismissSubscription": {
     via: "excluded",
     reason: "Đánh dấu một khoản không phải サブスク, chỉ ảnh hưởng hiển thị (D38)",

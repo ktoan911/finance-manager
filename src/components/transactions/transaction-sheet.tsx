@@ -20,6 +20,8 @@ import {
   TransactionForm,
   type TransactionActions,
 } from "./transaction-form";
+import { OverspendPrompt } from "./overspend-prompt";
+import type { OverspendPromptVM } from "@/contracts";
 
 /**
  * Ngăn thêm/sửa giao dịch: bên phải 480–560 px trên desktop, toàn màn hình trên mobile.
@@ -53,6 +55,7 @@ export function TransactionSheet({
   const dirtyRef = useRef(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const [overspend, setOverspend] = useState<OverspendPromptVM | null>(null);
 
   const requestClose = useCallback(() => {
     if (dirtyRef.current) setConfirmDiscard(true);
@@ -81,6 +84,9 @@ export function TransactionSheet({
     }
     // D25b §4: AI tự bù chi lố sau khi ghi/sửa → toast kèm "Hoàn tác".
     showAutoActionToasts(result.autoActions, undoAdvisor, () => router.refresh());
+    // D54 · B2: danh mục vừa âm (AI chưa tự bù) ⇒ hỏi bù ngay.
+    if (result.overspend && actions.transferBudget && actions.adjustBudget)
+      setOverspend(result.overspend);
     router.refresh();
   };
 
@@ -140,6 +146,13 @@ export function TransactionSheet({
           </div>
         </SheetContent>
       </Sheet>
+      {overspend && actions.transferBudget && actions.adjustBudget ? (
+        <OverspendPrompt
+          vm={overspend}
+          actions={{ transferBudget: actions.transferBudget, adjustBudget: actions.adjustBudget }}
+          onClose={() => setOverspend(null)}
+        />
+      ) : null}
       <ConfirmDialog
         open={confirmDiscard}
         onOpenChange={setConfirmDiscard}

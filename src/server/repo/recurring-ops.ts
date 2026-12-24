@@ -16,6 +16,7 @@ import { directionOfRecurringKind } from "@/contracts/wave2";
 import * as p from "@/db/planning-schema";
 import * as s from "@/db/schema";
 import { addDays, type LocalDate } from "@/domain/dates";
+import { yen } from "@/domain/money";
 import { DomainError, FieldErrorCollector } from "@/domain/errors";
 import {
   expandRecurrence,
@@ -459,6 +460,8 @@ export async function splitSeriesOp(
     endDate: split.tail.endDate ?? null,
     autoConfirm: old.direction === "in" && split.tail.payload.confirmed,
     note: split.tail.payload.note,
+    // D54: tách chuỗi giữ nguyên chế độ tự ghi.
+    autoRecordSince: old.autoRecordSince,
     supersedesRuleId: old.id,
     idempotencyKey: d.idempotencyKey,
   });
@@ -496,4 +499,47 @@ export async function hasOpenPause(ex: Executor, ruleId: string) {
     )
     .get();
   return Boolean(row);
+}
+
+/**
+ * D54: đổi số tiền từ lần đến hạn kế tiếp chưa khớp (hôm nay trở đi) — tách chuỗi như "Sửa cả
+ * chuỗi" nhưng tự xem trước trong cùng transaction nên không cần previewToken của người dùng.
+ */
+export async function changeRuleAmount(
+  ex: Executor,
+  d: { ruleId: string; amount: number; idempotencyKey: string },
+  today: LocalDate,
+): Promise<{ ruleId: string; generated: number; replayed: boolean }> {
+  const replay = await ex
+    .select()
+    .from(p.recurringRules)
+    .where(eq(p.recurringRules.idempotencyKey, d.idempotencyKey))
+    .get();
+  if (replay) return { ruleId: replay.id, generated: 0, replayed: true };
+  const loaded = await loadRule(ex, d.ruleId);
+  if (loaded.row.archivedAt !== null) throw new DomainError("CONFLICT", "Lịch đã kết thúc");
+  if (loaded.row.amount === d.amount) return { ruleId: d.ruleId, generated: 0, replayed: false };
+  const links = await loadLinks(ex, [d.ruleId]);
+  const next = domainGuard(() =>
+    expandRecurrence(loaded.rule, { start: today, endExclusive: addDays(today, 800) }),
+  ).find((o) => links.get(o.key)?.planned.status !== "matched");
+  if (!next) throw new DomainError("CONFLICT", "Lịch không còn lần nào sắp tới");
+  const change: PreviewSeriesChangeData = {
+    ruleId: d.ruleId,
+    fromOriginalDate: next.originalDate,
+    mode: "from_this",
+    changes: { amount: yen(d.amount) },
+    keepModified: true,
+  };
+  const preview = await previewSeries(ex, change, today);
+  return splitSeriesOp(
+    ex,
+    {
+      ...change,
+      previewToken: preview.previewToken,
+      idempotencyKey: d.idempotencyKey,
+      moneyEpoch: 0,
+    },
+    today,
+  );
 }

@@ -8,6 +8,8 @@ import {
   challengeIdInputSchema,
   createChallengeInputSchema,
   dismissSubscriptionInputSchema,
+  addSubscriptionToRecurringInputSchema,
+  type AddSubscriptionToRecurringInput,
   remitSendChoiceSchema,
   sendRemittanceInputSchema,
   updateRemittanceSettingsInputSchema,
@@ -28,6 +30,7 @@ import { getToday } from "@/server/clock";
 import { backfillFx, refreshFx } from "@/server/fx";
 import { buildRemitAdvice } from "@/server/repo/remit-advice";
 import { executeRemitSend, summarizeRemitSend } from "@/server/repo/remit-send";
+import { addSubscriptionToRecurring as addSubToRecurring } from "@/server/repo/subscription-recurring";
 import { explainRemitAdvice, explainRemitSend } from "@/server/ai/remittance";
 import { formatMoney } from "@/domain/money";
 import { readSettings } from "@/server/repo/settings";
@@ -127,6 +130,26 @@ export async function explainRemittance(): Promise<Result<PaydayExplanation>> {
     if (!advice)
       return err("CONFLICT", "Chưa đủ dữ liệu để phân tích (cần sổ đơn vị yên và tỷ giá).");
     return ok(await explainRemitAdvice(advice));
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D54: thêm khoản サブスク vào Dòng tiền → Định kỳ (điền sẵn), tùy chọn bật tự ghi. */
+export async function addSubscriptionToRecurring(
+  input: AddSubscriptionToRecurringInput,
+): Promise<Result<{ ruleId: string }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(addSubscriptionToRecurringInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const res = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
+      addSubToRecurring(tx, parsed.data, today),
+    );
+    if (!res.replayed) revalidateFinancialPages();
+    return ok({ ruleId: res.ruleId }, { replayed: res.replayed });
   } catch (error) {
     return toErr(error);
   }

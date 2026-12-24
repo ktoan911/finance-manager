@@ -39,12 +39,16 @@ import {
   type QuickAddMemory,
 } from "@/lib/ui/quick-add-memory";
 import { cn } from "@/lib/utils";
+import type { OverspendActions } from "./overspend-prompt";
 
 export interface TransactionActions {
   createTransaction: (input: CreateTransactionInput) => Promise<Result<TransactionResult>>;
   createTransfer: (input: CreateTransferInput) => Promise<Result<TransactionResult>>;
   updateTransaction: (input: UpdateTransactionInput) => Promise<Result<TransactionResult>>;
   updateTransfer: (input: UpdateTransferInput) => Promise<Result<TransactionResult>>;
+  /** D54 · B2: có thì ghi xong khoản chi làm danh mục âm sẽ hỏi bù ngay. */
+  transferBudget?: OverspendActions["transferBudget"];
+  adjustBudget?: OverspendActions["adjustBudget"];
 }
 
 interface SplitLine {

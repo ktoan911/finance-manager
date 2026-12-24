@@ -19,10 +19,27 @@ import type { WithdrawQuote } from "@/domain/savings-pool";
 
 // --- サブスク ---------------------------------------------------------------
 
+/** D54: lịch Định kỳ đang theo dõi khoản サブスク này (khớp theo tên). */
+export interface SubscriptionRuleLink {
+  id: string;
+  amount: number;
+  autoRecord: boolean;
+}
+
+export type SubscriptionItemVM = DetectedSubscription & { rule: SubscriptionRuleLink | null };
+
+export const addSubscriptionToRecurringInputSchema = z.object({
+  ...moneyWriteBase.shape,
+  idempotencyKey: idempotencyKeySchema,
+  key: z.string().trim().min(1).max(120),
+  autoRecord: z.boolean().default(true),
+});
+export type AddSubscriptionToRecurringInput = z.input<typeof addSubscriptionToRecurringInputSchema>;
+
 export interface SubscriptionsVM {
   today: LocalDate;
-  items: DetectedSubscription[];
-  dismissed: DetectedSubscription[];
+  items: SubscriptionItemVM[];
+  dismissed: SubscriptionItemVM[];
   /** Tổng các khoản đang trả, quy ra tháng / năm. */
   monthlyTotal: number;
   yearlyTotal: number;

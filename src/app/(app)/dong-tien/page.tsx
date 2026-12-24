@@ -17,8 +17,10 @@ import {
   endRecurringRule,
   modifyOccurrence,
   pauseRecurringRule,
+  recordRecurringOccurrence,
   restoreOccurrence,
   resumeRecurringRule,
+  setRecurringAutoRecord,
   skipOccurrence,
   updateRecurringSeries,
 } from "@/server/actions/recurring";
@@ -100,6 +102,8 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pag
           resumeRecurringRule,
           endRecurringRule,
           previewSeriesChange: previewSeriesChangeAction,
+          setRecurringAutoRecord,
+          recordRecurringOccurrence,
         },
       }}
       filter={

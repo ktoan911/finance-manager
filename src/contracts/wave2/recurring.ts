@@ -153,13 +153,42 @@ export type ResumeRecurringRuleInput = z.input<typeof resumeRecurringRuleInputSc
 export const endRecurringRuleInputSchema = z.object({ ruleId: idSchema, endDate: localDateSchema });
 export type EndRecurringRuleInput = z.input<typeof endRecurringRuleInputSchema>;
 
+/** D54: bật/tắt tự ghi khoản chi định kỳ khi đến hạn. */
+export const setRecurringAutoRecordInputSchema = z.object({ ruleId: idSchema, on: z.boolean() });
+export type SetRecurringAutoRecordInput = z.input<typeof setRecurringAutoRecordInputSchema>;
+
+/** D54: "Đã trả" — ghi một lần đến hạn thành giao dịch chi và khớp kế hoạch. */
+export const recordOccurrenceInputSchema = z.object({
+  ...moneyWriteBase.shape,
+  ruleId: idSchema,
+  originalDate: localDateSchema,
+  /** Số thực trả (hóa đơn điện, gas… mỗi tháng một khác); bỏ trống = số của lịch. */
+  amount: positiveYenSchema.optional(),
+  note: noteSchema,
+});
+export type RecordOccurrenceInput = z.input<typeof recordOccurrenceInputSchema>;
+
+/** D54: đổi số tiền của lịch từ lần đến hạn kế tiếp (サブスク tăng giá). */
+export const changeRecurringAmountInputSchema = z.object({
+  ...moneyWriteBase.shape,
+  idempotencyKey: idempotencyKeySchema,
+  ruleId: idSchema,
+  amount: positiveYenSchema,
+});
+export type ChangeRecurringAmountInput = z.input<typeof changeRecurringAmountInputSchema>;
+
 // ---------------------------------------------------------------------------
 // View-model
 // ---------------------------------------------------------------------------
 
 /** = `OccurrenceStatus` của domain + `matched` (đã khớp giao dịch) + `cancelled`. */
 export type RecurringOccurrenceStatus =
-  "scheduled" | "modified" | "skipped" | "paused" | "matched" | "cancelled";
+  | "scheduled"
+  | "modified"
+  | "skipped"
+  | "paused"
+  | "matched"
+  | "cancelled";
 
 export interface RecurringOccurrenceVM {
   /** `${ruleId}:${originalDate}`. */
@@ -193,6 +222,8 @@ export interface RecurringRuleVM {
   startDate: LocalDate;
   endDate: LocalDate | null;
   autoConfirm: boolean;
+  /** D54: tự ghi giao dịch khi đến hạn (từ ngày này); null = không. */
+  autoRecordSince: LocalDate | null;
   note: string | null;
   status: "active" | "paused" | "ended";
   pauses: { start: LocalDate; endExclusive: LocalDate | null }[];

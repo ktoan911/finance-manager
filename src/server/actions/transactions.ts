@@ -13,6 +13,7 @@ import {
   type CreateTransferInput,
   type DeleteTransactionInput,
   type DeleteTransactionResult,
+  type OverspendPromptVM,
   type Result,
   type TransactionResult,
   type UpdateTransactionInput,
@@ -32,6 +33,7 @@ import { getToday } from "@/server/clock";
 import { plannedRepo, transactionsRepo, withWriteTransaction, type Executor } from "@/server/repo";
 import { transactionRowVM } from "@/server/repo/views";
 import { runAutoRebalance } from "@/server/repo/advisor-auto";
+import { overspendPrompt } from "@/server/repo/overspend";
 import { actionsByIds, actionVMs } from "@/server/repo/advisor-store";
 import type { AdvisorActionVM } from "@/contracts/advisor";
 import type { LocalDate } from "@/domain/dates";
@@ -105,6 +107,34 @@ async function currentForUpdate(ex: Executor, id: string, expectedUpdatedAt: num
   return current;
 }
 
+/** D54: khoản chi làm danh mục âm ⇒ kèm gợi ý bù vào kết quả (lỗi thì bỏ qua, không chặn việc ghi). */
+async function overspendAfter(
+  db: Awaited<ReturnType<typeof getDb>>,
+  today: LocalDate,
+  d: { type: string; date: LocalDate; splits?: readonly { categoryId: string | null }[] },
+): Promise<OverspendPromptVM | null> {
+  if (d.type !== "expense" || !d.splits) return null;
+  const ids = d.splits.map((sp) => sp.categoryId).filter((x): x is string => x !== null);
+  try {
+    return await overspendPrompt(db, today, d.date, ids);
+  } catch (error) {
+    console.error("[overspend] prompt failed", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
+function withExtras(
+  result: TransactionResult,
+  autoActions: AdvisorActionVM[],
+  overspend: OverspendPromptVM | null,
+): TransactionResult {
+  return {
+    ...result,
+    ...(autoActions.length > 0 ? { autoActions } : {}),
+    ...(overspend ? { overspend } : {}),
+  };
+}
+
 /**
  * Tạo thu/chi/hoàn/điều chỉnh (+ dòng tách, ghi cùng transaction DB). Cùng `idempotencyKey`
  * → trả kết quả gốc với `replayed: true` (D5). Có `plannedItemId` → khớp luôn kế hoạch.
@@ -151,8 +181,9 @@ export async function createTransaction(
           date: d.date,
           categoryIds: d.type === "adjustment" ? [] : d.splits.map((sp) => sp.categoryId),
         });
+    const overspend = out.res.replayed ? null : await overspendAfter(db, today, d);
     revalidateFinancialPages();
-    return ok(autoActions.length > 0 ? { ...out.result, autoActions } : out.result, {
+    return ok(withExtras(out.result, autoActions, overspend), {
       replayed: out.res.replayed,
       warnings: out.res.replayed
         ? []
@@ -213,8 +244,9 @@ export async function updateTransaction(
       date: d.date,
       categoryIds: d.type === "adjustment" ? [] : d.splits.map((sp) => sp.categoryId),
     });
+    const overspend = await overspendAfter(db, today, d);
     revalidateFinancialPages();
-    return ok(autoActions.length > 0 ? { ...out.result, autoActions } : out.result, {
+    return ok(withExtras(out.result, autoActions, overspend), {
       warnings: [...futureDateWarnings(d.date, today), ...closedPeriodWarnings(out.flagged)],
     });
   } catch (error) {

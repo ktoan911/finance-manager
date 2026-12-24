@@ -132,12 +132,31 @@ export async function buildDailyDigest(
 export async function buildMorningDigest(
   ex: Executor,
   today: LocalDate,
+  /** D54: các khoản định kỳ cron vừa tự ghi sáng nay. */
+  opts: { autoRecorded?: readonly { name: string; amount: number }[] } = {},
 ): Promise<PushMessage | null> {
   const auto = await buildAutomationVM(ex, today);
-  if (!auto.enabled.morningBrief) return null;
   const settings = await readSettings(ex);
   const currency: Currency = settings?.currency ?? "JPY";
   const m = (n: number) => formatMoney(n, currency);
+  const recordedLine =
+    opts.autoRecorded && opts.autoRecorded.length > 0
+      ? clip(
+          `Đã tự ghi: ${opts.autoRecorded.map((r) => `${r.name} ${m(r.amount)}`).join(", ")}. Sai thì mở Giao dịch để sửa/xóa.`,
+          160,
+        )
+      : null;
+  if (!auto.enabled.morningBrief) {
+    // Tắt bản tin sáng vẫn báo khoản vừa tự ghi (tiền đã vào sổ, cần biết để kiểm).
+    return recordedLine
+      ? {
+          title: `Sổ Tiền · ${dm(today)}`,
+          body: recordedLine,
+          url: "/giao-dich",
+          tag: `auto-${today}`,
+        }
+      : null;
+  }
   const lines: string[] = [];
 
   const ov = await buildOverviewVM(ex, today);
@@ -154,6 +173,7 @@ export async function buildMorningDigest(
       ? `Hôm nay tiêu được ${m(t.leftToday)}${t.fromTomorrow !== null ? `, còn ${t.days - 1} ngày tới hết kỳ` : ""}.`
       : "Ngân sách chi hằng ngày kỳ này đã hết, cân nhắc trước khi tiêu.",
   );
+  if (recordedLine) lines.push(recordedLine);
 
   const todayDue = auto.dueSoon.filter((d) => d.date === today);
   if (todayDue.length > 0) {
