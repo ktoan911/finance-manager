@@ -24,6 +24,8 @@ import {
   previewSavingsEffectInputSchema,
   type PreviewSavingsEffectInput,
   type SavingsEffectVM,
+  renewSavingsBookInputSchema,
+  type RenewSavingsBookInput,
   setSavingsBookTermsInputSchema,
   type SetSavingsBookTermsInput,
   type SavingsBookVM,
@@ -35,6 +37,7 @@ import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import { withWriteTransaction } from "@/server/repo/executor";
 import * as pool from "@/server/repo/savings-pool";
+import { renewSavingsBook as renewBook } from "@/server/repo/book-maturity";
 
 /** Mở sổ tiết kiệm: trích `amount` từ Tổng tiết kiệm (không quá số đang có). */
 export async function openSavingsBook(
@@ -268,6 +271,29 @@ export async function setSavingsBookTerms(
     );
     revalidateFinancialPages();
     return ok({ book: pool.savingsBookVM(row, getToday()) });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D55: tái tục sổ đã đáo hạn: rút đúng ngày đáo hạn rồi mở sổ mới cùng kỳ hạn, gốc = số nhận. */
+export async function renewSavingsBook(
+  input: RenewSavingsBookInput,
+): Promise<Result<{ newId: string; principal: number; maturityDate: string }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(renewSavingsBookInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const res = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
+      renewBook(tx, parsed.data, today),
+    );
+    if (!res.replayed) revalidateFinancialPages();
+    return ok(
+      { newId: res.newId, principal: res.principal, maturityDate: res.maturityDate },
+      { replayed: res.replayed },
+    );
   } catch (error) {
     return toErr(error);
   }

@@ -193,6 +193,22 @@ export async function buildMorningDigest(
       ),
     );
   }
+  // D55: nhắc sổ đáo hạn trước 7, 3, 1 ngày, đúng ngày, rồi mỗi tuần nếu chưa rút.
+  for (const b of auto.maturing) {
+    const d = b.daysLeft;
+    const name = /^sổ/i.test(b.name) ? b.name : `Sổ ${b.name}`;
+    if (![7, 3, 1, 0].includes(d) && !(d < 0 && d % 7 === 0)) continue;
+    lines.push(
+      clip(
+        d > 0
+          ? `${name} đáo hạn ${dm(b.maturityDate)} (còn ${d} ngày): nhận ${m(b.payoutAtMaturity)}, lãi ${m(b.interest)}.`
+          : d === 0
+            ? `${name} đáo hạn hôm nay: nhận ${m(b.payoutAtMaturity)}. Mở Tiết kiệm để tái tục hoặc rút.`
+            : `${name} đã đáo hạn ${dm(b.maturityDate)} mà chưa rút/tái tục.`,
+        160,
+      ),
+    );
+  }
   if (auto.remittance?.good) lines.push(clip(`Gửi về nhà: ${auto.remittance.headline}`, 160));
   if (auto.debts.length > 0) {
     const total = auto.debts.reduce((s, d) => s + d.total, 0);

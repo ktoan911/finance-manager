@@ -2,6 +2,7 @@
  * D51: dựng số liệu cho các tính năng tự động (C1, D5, E2, E3, E4) và đọc/ghi cài đặt bật/tắt.
  * Chỉ đọc sổ; mọi việc ghi đi qua action có sẵn (giao dịch điều chỉnh, v.v.).
  */
+import { maturingBooks } from "./book-maturity";
 import { sql } from "drizzle-orm";
 import {
   AUTOMATION_FEATURES,
@@ -203,5 +204,18 @@ export async function buildAutomationVM(ex: Executor, today: LocalDate): Promise
     }
   }
 
-  return { today, enabled: on, debitWarnings, dueSoon, fees, debts, quickCheck, remittance };
+  // D55
+  const maturing = on.bookMaturity ? await maturingBooks(ex, today) : [];
+
+  return {
+    today,
+    enabled: on,
+    debitWarnings,
+    dueSoon,
+    fees,
+    debts,
+    quickCheck,
+    remittance,
+    maturing,
+  };
 }

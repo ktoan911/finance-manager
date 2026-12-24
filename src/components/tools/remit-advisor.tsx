@@ -465,6 +465,8 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
           advice={a}
           actions={actions}
           today={today}
+          services={vm.services}
+          serviceNames={vm.serviceNames}
         />
       ) : null}
       {/* Kết luận */}

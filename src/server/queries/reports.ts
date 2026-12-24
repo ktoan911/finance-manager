@@ -1,5 +1,5 @@
 import "server-only";
-import { AppError } from "@/contracts";
+import { AppError, type NetWorthVM } from "@/contracts";
 import {
   reportQuerySchema,
   type ComparisonReportVM,
@@ -10,6 +10,7 @@ import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import { buildComparisonReport, loadReportData } from "@/server/repo/reports";
 import { loadSharingState } from "@/server/repo/sharing";
+import { buildNetWorthVM } from "@/server/repo/net-worth";
 
 /**
  * Báo cáo so sánh: kỳ này với cùng mốc kỳ trước và trung bình các kỳ đã hoàn tất, theo nhóm chi tiêu,
@@ -26,4 +27,10 @@ export async function getComparisonReport(
   const sharing = await loadSharingState(db);
   const ds = await loadReportData(db, today, parsed.data, sharing);
   return buildComparisonReport(ds, sharing, parsed.data, today);
+}
+
+/** D55: tài sản ròng theo tháng (12 tháng). */
+export async function getNetWorth(): Promise<NetWorthVM> {
+  await requireOwner();
+  return buildNetWorthVM(await getDb(), getToday());
 }

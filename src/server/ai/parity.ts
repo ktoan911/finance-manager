@@ -177,6 +177,7 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "savings-pool.linkSavingsAdjustment": F("savings_book"),
   // D53: kỳ hạn + lãi rút trước hạn của sổ: form trang Tiết kiệm.
   "savings-pool.setSavingsBookTerms": F("savings_book"),
+  "savings-pool.renewSavingsBook": F("savings_book"),
   "savings-pool.emergencyWithdraw": F("savings_book"),
   // Cài đặt
   "settings.updateSettings": P("updateSettings"),
@@ -255,6 +256,10 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "tools.evaluateRemitSend": {
     via: "excluded",
     reason: "Bước đánh giá trong quy trình Gửi tiền về nhà (chỉ đọc + AI diễn giải) (D53)",
+  },
+  "tools.recordRemitDetails": {
+    via: "excluded",
+    reason: "Ghi dịch vụ + số ₫ nhận của một lần gửi trên trang Gửi về nhà (D55)",
   },
   "tools.sendRemittance": {
     via: "excluded",

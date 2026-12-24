@@ -2,7 +2,8 @@
  * D38: đọc dữ liệu cho サブスク, gửi tiền về nhà, thử thách không chi tiêu; lưu cài đặt/thử thách
  * bằng `server-kv`. Không gọi mạng (tỷ giá lấy ở `src/server/fx.ts`).
  */
-import { DEFAULT_REMIT_PLAN, type RemitPlan } from "@/domain/remittance/advisor";
+import { DEFAULT_REMIT_PLAN, rateOn, type RemitPlan } from "@/domain/remittance/advisor";
+import { lossPctOf, serviceKey, serviceStats } from "@/domain/remittance/services";
 import { remitPlanSchema } from "@/contracts/tools";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type {
@@ -172,6 +173,37 @@ export async function readRemittanceSettings(ex: Executor): Promise<RemittanceSe
   } satisfies RemittanceSettings;
 }
 
+export interface RemitRecord {
+  service: string | null;
+  receivedVnd: number | null;
+}
+const REMIT_RECORDS_MAX = 400;
+
+export async function readRemitRecords(ex: Executor): Promise<Record<string, RemitRecord>> {
+  const v = await readServerValue<Record<string, RemitRecord>>(ex, SERVER_KEYS.remitRecords);
+  return v && typeof v === "object" ? v : {};
+}
+
+/** D55: lưu dịch vụ + số ₫ nhận của một lần gửi (null cả hai = xóa). */
+export async function writeRemitRecord(
+  ex: Executor,
+  transactionId: string,
+  patch: Partial<RemitRecord>,
+): Promise<RemitRecord> {
+  const all = await readRemitRecords(ex);
+  const cur = all[transactionId] ?? { service: null, receivedVnd: null };
+  const next: RemitRecord = {
+    service: patch.service !== undefined ? patch.service?.trim() || null : cur.service,
+    receivedVnd: patch.receivedVnd !== undefined ? patch.receivedVnd : cur.receivedVnd,
+  };
+  delete all[transactionId];
+  if (next.service !== null || next.receivedVnd !== null) all[transactionId] = next;
+  const keys = Object.keys(all);
+  for (const k of keys.slice(0, Math.max(0, keys.length - REMIT_RECORDS_MAX))) delete all[k];
+  await writeServerValue(ex, SERVER_KEYS.remitRecords, all);
+  return next;
+}
+
 export async function writeRemittanceSettings(
   ex: Executor,
   patch: Partial<RemittanceSettings>,
@@ -202,10 +234,11 @@ export function remittanceCategoryIds(
 }
 
 export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise<RemittanceVM> {
-  const [settings, categories, fx] = await Promise.all([
+  const [settings, categories, fx, records] = await Promise.all([
     readRemittanceSettings(ex),
     expenseCategories(ex),
     readFxStore(ex),
+    readRemitRecords(ex),
   ]);
   const ids = remittanceCategoryIds(settings, categories);
   const stats = fxStats(fx.points);
@@ -241,18 +274,52 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
       JOIN accounts a ON a.id = t.account_id
       WHERE t.deleted_at IS NULL AND t.type = 'expense' AND s.category_id IN (${idList})
         AND t.date <= ${today}
-      GROUP BY t.id ORDER BY t.date DESC, t.created_at DESC LIMIT 12
+      GROUP BY t.id ORDER BY t.date DESC, t.created_at DESC LIMIT 40
     `);
-    recent = recentRows.map((r) => ({
-      id: r.id,
-      date: r.date as LocalDate,
-      amount: Number(r.amount),
-      label: r.label,
-      account: r.account,
-      vndNow: rate ? yenToVnd(Number(r.amount), rate) : null,
-    }));
+    recent = recentRows.map((r) => {
+      const rec = records[r.id];
+      const marketRate = fx.points.length > 0 ? rateOn(fx.points, r.date as LocalDate) : null;
+      const amount = Number(r.amount);
+      return {
+        id: r.id,
+        date: r.date as LocalDate,
+        amount,
+        label: r.label,
+        account: r.account,
+        vndNow: rate ? yenToVnd(amount, rate) : null,
+        service: rec?.service ?? null,
+        receivedVnd: rec?.receivedVnd ?? null,
+        marketRate,
+        lossPct:
+          rec?.receivedVnd && marketRate
+            ? Math.round(
+                lossPctOf({ jpy: amount, receivedVnd: rec.receivedVnd, marketRate }) * 100,
+              ) / 100
+            : null,
+      };
+    });
   }
 
+  const services = serviceStats(
+    recent
+      .filter((r) => r.service && r.receivedVnd && r.marketRate)
+      .map((r) => ({
+        service: r.service!,
+        date: r.date,
+        jpy: r.amount,
+        receivedVnd: r.receivedVnd!,
+        marketRate: r.marketRate!,
+      })),
+  );
+  const serviceNames = [
+    ...new Map(
+      Object.values(records)
+        .map((x) => x.service)
+        .filter((x): x is string => Boolean(x))
+        .map((x) => [serviceKey(x), x] as const),
+    ).values(),
+  ];
+  const recentShown = recent.slice(0, 12);
   const months = lastMonths(byMonth, today);
   const year = today.slice(0, 4);
   const thisYear = [...byMonth.entries()]
@@ -269,7 +336,9 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
     last12,
     avgPerMonth: sentMonths > 0 ? Math.round(last12 / sentMonths) : 0,
     months,
-    recent,
+    recent: recentShown,
+    services,
+    serviceNames,
     fx: stats
       ? {
           ...stats,

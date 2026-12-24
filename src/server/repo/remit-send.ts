@@ -19,7 +19,9 @@ import { lineFor } from "@/domain/budget";
 import type { LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { formatMoney, type Currency } from "@/domain/money";
+import type { RemitPlan } from "@/domain/remittance/advisor";
 import { summarizeSend, type SendSummary } from "@/domain/remittance/send";
+import { serviceKey, type ServiceStat } from "@/domain/remittance/services";
 import { quoteWithdrawal } from "@/domain/savings-pool";
 import type { RemitSendOptions } from "@/contracts/tools";
 import { computePeriodBudget, createBudgetAdjustment } from "./budget";
@@ -35,13 +37,35 @@ import {
   closeSavingsBook,
   withReserveGuard,
 } from "./savings-pool";
-import { expenseCategories, readRemittanceSettings, remittanceCategoryIds } from "./tools";
+import {
+  buildRemittanceVM,
+  expenseCategories,
+  readRemittanceSettings,
+  remittanceCategoryIds,
+  writeRemitRecord,
+} from "./tools";
 import { createTransaction } from "./transactions";
 
 export interface RemitSendChoice {
   fromFree: number;
   bookIds: string[];
   goals: { id: string; amount: number }[];
+  /** D55: dịch vụ định dùng; đã có số liệu thật thì tính hao hụt theo dịch vụ đó. */
+  service?: string | null | undefined;
+}
+
+/** D55: kế hoạch phí theo hao hụt thật của dịch vụ (nếu đã ghi số ₫ nhận ít nhất một lần). */
+export async function planForService(
+  ex: Executor,
+  today: LocalDate,
+  plan: RemitPlan,
+  service: string | null | undefined,
+): Promise<{ plan: RemitPlan; stat: ServiceStat | null }> {
+  if (!service?.trim()) return { plan, stat: null };
+  const vm = await buildRemittanceVM(ex, today);
+  const stat = vm.services.find((x) => serviceKey(x.service) === serviceKey(service)) ?? null;
+  if (!stat) return { plan, stat: null };
+  return { plan: { ...plan, feeFixedJpy: 0, feePct: Math.max(0, stat.avgLossPct) }, stat };
 }
 
 async function remitCategory(ex: Executor) {
@@ -147,7 +171,7 @@ export async function summarizeRemitSend(
     goals,
     budgetLeft: options.budgetLeft,
     free: options.free,
-    plan: settings.plan,
+    plan: (await planForService(ex, today, settings.plan, choice.service)).plan,
     advice,
     fmt: (n) => formatMoney(n, currency),
   });
@@ -260,6 +284,8 @@ export async function executeRemitSend(
       splits: [{ categoryId, amount: summary.totalJpy }],
       idempotencyKey: d.idempotencyKey,
     });
+    if (d.service?.trim())
+      await writeRemitRecord(ex, tx.data.transaction.id, { service: d.service });
     return { transactionId: tx.data.transaction.id, replayed: false, summary };
   });
 }

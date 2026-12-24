@@ -4,6 +4,7 @@ import {
   backfillFxHistory,
   evaluateRemitSend,
   explainRemittance,
+  recordRemitDetails,
   refreshFxRate,
   sendRemittance,
   updateRemittanceSettings,
@@ -30,6 +31,7 @@ export default async function RemittancePage() {
         backfillFxHistory,
         explainRemittance,
         evaluateRemitSend,
+        recordRemitDetails,
         sendRemittance,
         setSavingsBookTerms,
       }}

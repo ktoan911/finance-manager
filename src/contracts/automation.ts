@@ -7,6 +7,19 @@ import type { LocalDate } from "@/domain/dates";
 import type { DebitWarning, DebtReminder, FeeSummary } from "@/domain/automation";
 import type { RemitVerdict } from "@/domain/remittance/advisor";
 
+/** D55: sổ gửi sắp/đã đáo hạn chưa rút. */
+export interface MaturingBook {
+  id: string;
+  name: string;
+  maturityDate: LocalDate;
+  /** Âm = đã quá ngày đáo hạn mà chưa rút. */
+  daysLeft: number;
+  principal: number;
+  /** Nhận được nếu rút đúng ngày đáo hạn (sau thuế). */
+  payoutAtMaturity: number;
+  interest: number;
+}
+
 export const AUTOMATION_FEATURES = [
   /** C1: cảnh báo tài khoản sắp thiếu tiền khi bị trừ tự động. */
   "debitWarnings",
@@ -22,6 +35,8 @@ export const AUTOMATION_FEATURES = [
   "fees",
   /** E4: nhắc đòi tiền chi hộ. */
   "debtReminders",
+  /** D55: nhắc sổ gửi sắp đáo hạn. */
+  "bookMaturity",
 ] as const;
 export type AutomationFeature = (typeof AUTOMATION_FEATURES)[number];
 
@@ -54,6 +69,10 @@ export const AUTOMATION_LABELS: Record<AutomationFeature, { title: string; hint:
     title: "Nhắc đòi tiền chi hộ",
     hint: "Ai còn nợ quá 7 ngày thì nhắc, kèm tin nhắn soạn sẵn để chép sang LINE.",
   },
+  bookMaturity: {
+    title: "Nhắc sổ gửi sắp đáo hạn",
+    hint: "Trước 7, 3, 1 ngày và đúng ngày đáo hạn: báo số sẽ nhận, gợi ý tái tục hoặc rút.",
+  },
 };
 
 export interface AutomationVM {
@@ -83,6 +102,8 @@ export interface AutomationVM {
     /** Đáng nhắc ở Trang chủ: nên gửi ngay hoặc gửi một phần. */
     good: boolean;
   } | null;
+  /** D55: sổ đáo hạn trong 7 ngày tới hoặc đã đáo hạn chưa rút (rỗng khi tắt). */
+  maturing: MaturingBook[];
 }
 
 export const updateAutomationSettingsInputSchema = z.object({

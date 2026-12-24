@@ -20,9 +20,16 @@ import { Input } from "@/components/ui/input";
 import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 import { RemitAdvisor, type RemitAdvisorActions } from "./remit-advisor";
+import {
+  RemitDetailsDialog,
+  RemitServicesSection,
+  type RemitServicesActions,
+} from "./remit-services";
 
 export interface RemittanceActions extends RemitAdvisorActions {
   updateRemittanceSettings: (i: UpdateRemittanceSettingsInput) => Promise<Result<{ saved: true }>>;
+  /** D55 */
+  recordRemitDetails: RemitServicesActions["recordRemitDetails"];
   refreshFxRate: (i: { force?: boolean }) => Promise<Result<{ updated: boolean }>>;
 }
 
@@ -70,6 +77,7 @@ export function RemittanceView({ vm, actions }: { vm: RemittanceVM; actions: Rem
     vm.alertRate === null ? "" : String(vm.alertRate).replace(".", ","),
   );
   const auto = useRef(false);
+  const [details, setDetails] = useState<RemittanceVM["recent"][number] | null>(null);
   const fx = vm.fx;
   const rate = fx?.latest.rate ?? null;
   const maxMonth = Math.max(1, ...vm.months.map((m) => m.amount));
@@ -278,6 +286,16 @@ export function RemittanceView({ vm, actions }: { vm: RemittanceVM; actions: Rem
           </div>
         </section>
 
+        <RemitServicesSection vm={vm} actions={actions} />
+        {details ? (
+          <RemitDetailsDialog
+            item={details}
+            serviceNames={vm.serviceNames}
+            today={vm.today}
+            action={actions.recordRemitDetails}
+            onClose={() => setDetails(null)}
+          />
+        ) : null}
         <section
           aria-label="Lần gửi gần đây"
           className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5"
@@ -294,19 +312,40 @@ export function RemittanceView({ vm, actions }: { vm: RemittanceVM; actions: Rem
           ) : (
             <ul className="flex flex-col divide-y divide-border">
               {vm.recent.map((r) => (
-                <li key={r.id} className="flex items-center justify-between gap-3 py-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{r.label ?? "Gửi về nhà"}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {fmtDate(r.date, vm.today)} · {r.account}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="num font-semibold">{money.format(r.amount)}</p>
-                    {r.vndNow !== null ? (
-                      <p className="num text-xs text-muted-foreground">≈ {vnd(r.vndNow)} hôm nay</p>
-                    ) : null}
-                  </div>
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    onClick={() => setDetails(r)}
+                    className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left"
+                    aria-label={`Lần gửi ${fmtDate(r.date, vm.today)}: ghi dịch vụ và số ₫ nhận`}
+                    data-testid="remit-recent-row"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{r.label ?? "Gửi về nhà"}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {fmtDate(r.date, vm.today)} · {r.account}
+                        {r.service ? ` · ${r.service}` : ""}
+                      </p>
+                      {r.receivedVnd === null ? (
+                        <p className="text-xs font-medium text-primary">Ghi dịch vụ, số ₫ nhận</p>
+                      ) : null}
+                    </div>
+                    <div className="text-right">
+                      <p className="num font-semibold">{money.format(r.amount)}</p>
+                      {r.receivedVnd !== null ? (
+                        <p className="num text-xs text-muted-foreground">
+                          nhà nhận {vnd(r.receivedVnd)}
+                          {r.lossPct !== null
+                            ? ` · hao hụt ${r.lossPct.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`
+                            : ""}
+                        </p>
+                      ) : r.vndNow !== null ? (
+                        <p className="num text-xs text-muted-foreground">
+                          ≈ {vnd(r.vndNow)} hôm nay
+                        </p>
+                      ) : null}
+                    </div>
+                  </button>
                 </li>
               ))}
             </ul>
