@@ -21,13 +21,14 @@ import {
   type EmergencyWithdrawInput,
   type EmergencyWithdrawResult,
   type OpenSavingsBookInput,
+  type RenewSavingsBookInput,
   type SavingsAdjustmentResult,
   type SavingsBookResult,
   type SavingsBookTaxProfileKey,
   type SavingsBookVM,
   type SavingsPoolVM,
 } from "@/contracts/savings-pool";
-import { isLocalDate, type LocalDate } from "@/domain/dates";
+import { diffDays, isLocalDate, type LocalDate } from "@/domain/dates";
 import { formatRatePpm, parseRatePercentInput, type Compounding } from "@/domain/savings";
 import { savingsBookProjections, savingsBookValue } from "@/domain/savings-pool";
 import { ChipGroup, SidePanel } from "@/components/cashflow/w2-ui";
@@ -58,6 +59,10 @@ export interface SavingsPoolActions {
     i: LinkSavingsAdjustmentInput,
   ) => Promise<Result<SavingsAdjustmentResult>>;
   emergencyWithdraw: (i: EmergencyWithdrawInput) => Promise<Result<EmergencyWithdrawResult>>;
+  /** D55: rút đúng ngày đáo hạn và mở sổ mới cùng kỳ hạn. */
+  renewSavingsBook?: (
+    i: RenewSavingsBookInput,
+  ) => Promise<Result<{ newId: string; principal: number; maturityDate: string }>>;
 }
 
 const horizonLabel = (months: number) =>
@@ -79,6 +84,22 @@ export function SavingsPoolView({
   const [emergency, setEmergency] = useState(false);
   const [closing, setClosing] = useState<SavingsBookVM | null>(null);
   const [deleting, setDeleting] = useState<SavingsBookVM | null>(null);
+  // D55: tái tục sổ đã đáo hạn.
+  const router = useRouter();
+  const renewForm = useActionForm();
+  const renew = async (book: SavingsBookVM) => {
+    const action = actions.renewSavingsBook;
+    if (!action) return;
+    const r = await renewForm.run((key, submitMoney) =>
+      submitMoney(action, { id: book.id, idempotencyKey: key }),
+    );
+    if (r?.ok)
+      toast.success(
+        `Đã tái tục ${book.name}: gốc mới ${money.format(r.data.principal)}, đáo hạn ${fmtDate(r.data.maturityDate as LocalDate, vm.today)}.`,
+      );
+    else if (r && !r.ok) toast.error(r.error.message);
+    router.refresh();
+  };
   const b = vm.breakdown;
   const cur = b.currentPeriod;
 
@@ -299,7 +320,11 @@ export function SavingsPoolView({
       </section>
 
       {vm.books.length > 0 ? (
-        <section aria-labelledby="pool-books" className="flex flex-col gap-3">
+        <section
+          id="so-gui"
+          aria-labelledby="pool-books"
+          className="flex scroll-mt-20 flex-col gap-3"
+        >
           <h2 id="pool-books" className="text-base font-semibold">
             Chi tiết sổ đang gửi
           </h2>
@@ -310,6 +335,8 @@ export function SavingsPoolView({
               today={vm.today}
               onClose={() => setClosing(book)}
               onDelete={() => setDeleting(book)}
+              onRenew={actions.renewSavingsBook ? () => renew(book) : undefined}
+              renewing={renewForm.pending}
             />
           ))}
         </section>
@@ -493,11 +520,15 @@ function BookCard({
   today,
   onClose,
   onDelete,
+  onRenew,
+  renewing = false,
 }: {
   book: SavingsBookVM;
   today: LocalDate;
   onClose: () => void;
   onDelete: () => void;
+  onRenew?: () => void;
+  renewing?: boolean;
 }) {
   const money = useMoney();
   const [customMonths, setCustomMonths] = useState("");
@@ -521,6 +552,11 @@ function BookCard({
           </p>
         </div>
         <div className="flex gap-2">
+          {onRenew && book.maturityDate && book.maturityDate <= today ? (
+            <Button size="sm" onClick={onRenew} disabled={renewing} data-testid="book-renew">
+              Tái tục
+            </Button>
+          ) : null}
           <Button size="sm" variant="outline" onClick={onClose}>
             Rút sổ
           </Button>
@@ -529,6 +565,26 @@ function BookCard({
           </Button>
         </div>
       </header>
+      {book.maturityDate ? (
+        <p
+          className={cn(
+            "num text-sm",
+            diffDays(today, book.maturityDate) <= 7
+              ? "font-semibold text-warning"
+              : "text-muted-foreground",
+          )}
+          data-testid="book-maturity-line"
+        >
+          {book.maturityDate > today
+            ? `Đáo hạn ${fmtDate(book.maturityDate, today)} (còn ${diffDays(today, book.maturityDate)} ngày).`
+            : book.maturityDate === today
+              ? "Đáo hạn hôm nay: bấm Tái tục để gửi tiếp cùng kỳ hạn, hoặc Rút sổ."
+              : `Đã đáo hạn ${fmtDate(book.maturityDate, today)}: Tái tục (tính từ ngày đáo hạn) hoặc Rút sổ.`}
+          {book.withdrawToday?.early
+            ? ` Rút hôm nay mất khoảng ${money.format(Math.max(book.withdrawToday.lostAccrued, book.withdrawToday.lostVsMaturity ?? 0))} lãi.`
+            : ""}
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-2 text-sm">
         <div>
           <div className="text-xs text-muted-foreground">Gốc</div>
@@ -609,6 +665,8 @@ function OpenBookPanel({
   const [compounding, setCompounding] = useState<Compounding>("monthly");
   const [tax, setTax] = useState<SavingsBookTaxProfileKey>(defaultTax);
   const [openDate, setOpenDate] = useState<string>(today);
+  const [maturityDate, setMaturityDate] = useState<string>("");
+  const [earlyRate, setEarlyRate] = useState("");
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const all = { ...form.fieldErrors, ...errors };
@@ -634,6 +692,10 @@ function OpenBookPanel({
     else if (principal <= 0) v.amount = ["Nhập số tiền gửi."];
     if (!parseRatePercentInput(rate).ok) v.ratePercent = ["Nhập lãi suất năm, ví dụ 0,3."];
     if (!isLocalDate(openDate)) v.openDate = ["Chọn ngày mở sổ."];
+    if (maturityDate && (!isLocalDate(maturityDate) || maturityDate <= openDate))
+      v.maturityDate = ["Ngày đáo hạn phải sau ngày mở sổ."];
+    if (earlyRate.trim() && !parseRatePercentInput(earlyRate).ok)
+      v.earlyRatePercent = ["Ví dụ 0,02."];
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
     const r = await form.run((key, submitMoney) =>
@@ -645,6 +707,8 @@ function OpenBookPanel({
         compounding,
         taxProfile: tax,
         openDate: openDate as LocalDate,
+        maturityDate: maturityDate ? (maturityDate as LocalDate) : null,
+        earlyRatePercent: earlyRate.trim() || null,
         note: note.trim() || null,
       }),
     );
@@ -724,6 +788,38 @@ function OpenBookPanel({
         <Field label="Ngày mở sổ" error={firstError(all, "openDate")}>
           {(p) => <DateInput {...p} className="num" value={openDate} onValueChange={setOpenDate} />}
         </Field>
+        <Field
+          label="Ngày đáo hạn (không bắt buộc)"
+          hint="Sổ có kỳ hạn: app nhắc trước 7 ngày và tính lãi mất nếu rút sớm."
+          error={firstError(all, "maturityDate")}
+        >
+          {(p) => (
+            <DateInput
+              {...p}
+              className="num"
+              value={maturityDate}
+              onValueChange={setMaturityDate}
+            />
+          )}
+        </Field>
+        {maturityDate ? (
+          <Field
+            label="Lãi suất khi rút trước hạn (%/năm)"
+            hint="中途解約利率 trên giấy tờ sổ, thường rất thấp. Bỏ trống = tính như 0 %."
+            error={firstError(all, "earlyRatePercent")}
+          >
+            {(p) => (
+              <Input
+                {...p}
+                inputMode="decimal"
+                className="num"
+                value={earlyRate}
+                placeholder="0,02"
+                onChange={(e) => setEarlyRate(e.target.value)}
+              />
+            )}
+          </Field>
+        ) : null}
         <Field label="Ghi chú (không bắt buộc)" error={firstError(all, "note")}>
           {(p) => (
             <Input {...p} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />

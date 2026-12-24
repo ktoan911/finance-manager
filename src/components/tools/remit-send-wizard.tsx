@@ -6,7 +6,7 @@
  * (4) người dùng tự quyết định gửi hay không.
  */
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CircleAlert, CircleCheck, Info, Loader2, Sparkles } from "lucide-react";
 import type { Result } from "@/contracts";
@@ -24,6 +24,7 @@ import {
   type RemitAdvice,
   type RemitPlan,
 } from "@/domain/remittance/advisor";
+import { serviceKey, type ServiceStat } from "@/domain/remittance/services";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
 import { DateInput } from "@/components/forms/date-input";
 import { FormError, NativeSelect } from "@/components/forms/field";
@@ -114,6 +115,8 @@ export function RemitSendWizard({
   advice,
   actions,
   today,
+  services = [],
+  serviceNames = [],
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -122,6 +125,9 @@ export function RemitSendWizard({
   advice: RemitAdvice | null;
   actions: RemitSendActions;
   today: LocalDate;
+  /** D55: số liệu thật của từng dịch vụ (hao hụt %). */
+  services?: ServiceStat[];
+  serviceNames?: string[];
 }) {
   const money = useMoney();
   const router = useRouter();
@@ -136,6 +142,14 @@ export function RemitSendWizard({
   const [evaluation, setEvaluation] = useState<RemitSendEvaluation | null>(null);
   const [sent, setSent] = useState<{ receiveVnd: number } | null>(null);
   const [editTerms, setEditTerms] = useState<string | null>(null);
+  const best = services.length > 0 ? services[0]! : null;
+  const [service, setService] = useState(best?.service ?? serviceNames[0] ?? "");
+  const serviceListId = useId();
+  const stat = services.find((x) => serviceKey(x.service) === serviceKey(service)) ?? null;
+  // Dịch vụ đã có số liệu thật ⇒ tính hao hụt theo đó thay cho phí tự nhập.
+  const effPlan: RemitPlan = stat
+    ? { ...plan, feeFixedJpy: 0, feePct: Math.max(0, stat.avgLossPct) }
+    : plan;
 
   const fromFree = Math.max(0, money.read(freeText) ?? 0);
   const goals = options.goals
@@ -149,10 +163,10 @@ export function RemitSendWizard({
     fromFree +
     chosenBooks.reduce((s, b) => s + b.quote.payout, 0) +
     goals.reduce((s, g) => s + g.amount, 0);
-  const choice = { fromFree, bookIds: [...books], goals };
+  const choice = { fromFree, bookIds: [...books], goals, service: service.trim() || null };
   const rate = advice?.fx?.rate ?? null;
-  const fee = remitFee(plan, total);
-  const receive = rate ? receiveVnd(plan, total, rate) : 0;
+  const fee = remitFee(effPlan, total);
+  const receive = rate ? receiveVnd(effPlan, total, rate) : 0;
   const intoReserveHint = Math.min(
     options.free.reserve,
     Math.max(0, fromFree - Math.min(options.budgetLeft, total) - options.free.spendable),
@@ -363,6 +377,27 @@ export function RemitSendWizard({
           ) : null}
 
           <label className="flex flex-col gap-1 text-sm font-medium">
+            Dịch vụ gửi
+            <Input
+              list={serviceListId}
+              value={service}
+              maxLength={40}
+              placeholder="Ví dụ: Wise, ngân hàng…"
+              onChange={(e) => setService(e.target.value)}
+            />
+            <datalist id={serviceListId}>
+              {serviceNames.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+            {services.length > 1 ? (
+              <span className="num text-xs font-normal text-muted-foreground">
+                Theo các lần gửi trước, {services[0]!.service} hao hụt ít nhất (
+                {services[0]!.avgLossPct.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%).
+              </span>
+            ) : null}
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-medium">
             Gửi đi từ tài khoản
             <NativeSelect value={accountId} onChange={(e) => setAccountId(e.target.value)}>
               {options.accounts.map((a) => (
@@ -413,10 +448,16 @@ export function RemitSendWizard({
             {advice?.fx && rate && advice.fx.goodRate > rate ? (
               <div className="text-xs text-muted-foreground">
                 Nếu chờ tới mức tốt 1 ¥ = {rateText(advice.fx.goodRate)} ₫ thì nhận khoảng{" "}
-                {vndText(receiveVnd(plan, total, advice.fx.goodRate))}.
+                {vndText(receiveVnd(effPlan, total, advice.fx.goodRate))}.
               </div>
             ) : null}
-            {plan.feeFixedJpy === 0 && plan.feePct === 0 ? (
+            {stat ? (
+              <div className="text-xs text-muted-foreground">
+                Phí tính theo hao hụt thật của {stat.service}: trung bình{" "}
+                {stat.avgLossPct.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}% qua{" "}
+                {stat.count} lần.
+              </div>
+            ) : plan.feeFixedJpy === 0 && plan.feePct === 0 ? (
               <div className="text-xs text-warning">
                 Chưa nhập phí dịch vụ ở Kế hoạch gửi nên phí đang tính là 0.
               </div>
@@ -524,7 +565,8 @@ export function RemitSendWizard({
           </p>
           <p className="num text-sm text-muted-foreground">
             Nhà nhận khoảng {vndText(sent.receiveVnd)}. Nhớ chuyển tiền thật trên app ngân hàng/dịch
-            vụ của bạn; sổ và quỹ đã chọn đã được rút trong app.
+            vụ của bạn; sổ và quỹ đã chọn đã được rút trong app. Khi nhà nhận được, bấm lần gửi này
+            ở <strong>Lần gửi gần đây</strong> và ghi số ₫ thực nhận để so sánh dịch vụ.
           </p>
           <Button type="button" onClick={() => onOpenChange(false)}>
             Xong

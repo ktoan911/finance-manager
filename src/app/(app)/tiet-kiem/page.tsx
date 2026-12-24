@@ -6,6 +6,7 @@ import {
   closeSavingsBook,
   deleteSavingsBook,
   emergencyWithdraw,
+  renewSavingsBook,
   linkSavingsAdjustment,
   openSavingsBook,
 } from "@/server/actions/savings-pool";
@@ -31,6 +32,7 @@ export default async function SavingsPoolPage() {
         adjustSavings,
         linkSavingsAdjustment,
         emergencyWithdraw,
+        renewSavingsBook,
       }}
     />
   );

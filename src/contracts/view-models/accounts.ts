@@ -51,3 +51,23 @@ export interface AccountsVM {
     net: Yen;
   };
 }
+
+/** D55: tài sản ròng theo tháng (cuối mỗi tháng trong 12 tháng + hôm nay). */
+export interface NetWorthPointVM {
+  date: import("@/domain/dates").LocalDate;
+  cash: number;
+  books: number;
+  receivable: number;
+  debt: number;
+  net: number;
+}
+
+export interface NetWorthVM {
+  today: import("@/domain/dates").LocalDate;
+  points: NetWorthPointVM[];
+  latest: NetWorthPointVM;
+  /** So với cuối tháng trước; null khi chưa đủ dữ liệu. */
+  changeSinceLastMonth: number | null;
+  changeOverRange: number | null;
+  rangeStart: import("@/domain/dates").LocalDate;
+}

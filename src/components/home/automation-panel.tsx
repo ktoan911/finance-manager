@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Copy, HandCoins, Receipt, RefreshCcw, TrendingUp } from "lucide-react";
+import { Copy, HandCoins, PiggyBank, Receipt, RefreshCcw, TrendingUp } from "lucide-react";
 import type { AutomationVM } from "@/contracts/automation";
 import type { CreateTransactionInput, Result, TransactionResult } from "@/contracts";
 import type { LocalDate } from "@/domain/dates";
@@ -198,7 +198,12 @@ export function AutomationPanel({
   const showCheck =
     vm.quickCheck !== null && vm.quickCheck.due && vm.quickCheck.accounts.length > 0;
   const empty =
-    vm.debitWarnings.length === 0 && vm.debts.length === 0 && !vm.fees && !showRemit && !showCheck;
+    vm.debitWarnings.length === 0 &&
+    vm.debts.length === 0 &&
+    !vm.fees &&
+    !showRemit &&
+    !showCheck &&
+    vm.maturing.length === 0;
   if (empty) return null;
 
   const finishCheck = async () => {
@@ -217,6 +222,31 @@ export function AutomationPanel({
   return (
     <div className={cn("flex flex-col gap-3", className)} data-testid="automation-panel">
       <DebitWarningNotices warnings={vm.debitWarnings} today={today} />
+
+      {vm.maturing.length > 0 ? (
+        <section className={cardClass} data-testid="book-maturity">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <PiggyBank aria-hidden="true" className="size-4 text-muted-foreground" />
+            Sổ gửi đáo hạn
+          </p>
+          <ul className="flex flex-col gap-1">
+            {vm.maturing.map((b) => (
+              <li key={b.id} className="num text-sm">
+                <strong className="font-semibold">{b.name}</strong>{" "}
+                {b.daysLeft > 0
+                  ? `đáo hạn ${fmtDate(b.maturityDate, today)} (còn ${b.daysLeft} ngày)`
+                  : b.daysLeft === 0
+                    ? "đáo hạn hôm nay"
+                    : `đã đáo hạn ${fmtDate(b.maturityDate, today)}, chưa rút`}
+                : nhận {money.format(b.payoutAtMaturity)} (lãi {money.format(b.interest)})
+              </li>
+            ))}
+          </ul>
+          <Link href="/tiet-kiem#so-gui" className={linkClass}>
+            Tái tục hoặc rút ở Tiết kiệm
+          </Link>
+        </section>
+      ) : null}
 
       {vm.debts.length > 0 ? (
         <section className={cardClass} data-testid="debt-reminders">

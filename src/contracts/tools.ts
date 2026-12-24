@@ -13,6 +13,7 @@ import type { LocalDate } from "@/domain/dates";
 import type { FxStats } from "@/domain/remittance";
 import type { RemitAdvice, RemitPlan } from "@/domain/remittance/advisor";
 import type { SendSummary } from "@/domain/remittance/send";
+import type { ServiceStat } from "@/domain/remittance/services";
 import type { DetectedSubscription } from "@/domain/subscriptions";
 import { idempotencyKeySchema, idSchema, localDateSchema, moneyWriteBase } from "./primitives";
 import type { WithdrawQuote } from "@/domain/savings-pool";
@@ -79,7 +80,16 @@ export interface RemittanceVM {
     label: string | null;
     account: string;
     vndNow: number | null;
+    /** D55: dịch vụ đã dùng, số ₫ nhà thực nhận, tỷ giá thị trường ngày gửi, hao hụt %. */
+    service: string | null;
+    receivedVnd: number | null;
+    marketRate: number | null;
+    lossPct: number | null;
   }[];
+  /** D55: so sánh dịch vụ từ các lần gửi có ghi số ₫ nhận (hao hụt ít nhất trước). */
+  services: ServiceStat[];
+  /** Tên dịch vụ đã dùng (gợi ý khi nhập). */
+  serviceNames: string[];
   fx: (FxStats & { history: { date: LocalDate; rate: number }[]; fetchedAt: number }) | null;
   thisYearVnd: number | null;
   alertRate: number | null;
@@ -106,6 +116,14 @@ export const remitPlanSchema = z.object({
     )
     .max(20),
 });
+
+/** D55: ghi dịch vụ đã dùng và số ₫ nhà thực nhận cho một lần gửi. */
+export const recordRemitDetailsInputSchema = z.object({
+  transactionId: idSchema,
+  service: z.string().trim().max(40).nullable(),
+  receivedVnd: z.number().int().min(0).max(100_000_000_000).nullable(),
+});
+export type RecordRemitDetailsInput = z.input<typeof recordRemitDetailsInputSchema>;
 
 export const updateRemittanceSettingsInputSchema = z.object({
   categoryIds: z.array(idSchema).max(20).nullable().optional(),
@@ -147,6 +165,8 @@ export type ChallengeIdInput = z.input<typeof challengeIdInputSchema>;
 
 // D53: quy trình "Gửi tiền về nhà" (chọn nguồn → quy ₫ → AI đánh giá → quyết định).
 export const remitSendChoiceSchema = z.object({
+  /** D55: dịch vụ định dùng (tính hao hụt theo số liệu thật nếu có). */
+  service: z.string().trim().max(40).nullish(),
   fromFree: z.number().int().min(0).max(1_000_000_000),
   bookIds: z.array(idSchema).max(20),
   goals: z

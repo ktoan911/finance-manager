@@ -9,6 +9,8 @@ import {
   createChallengeInputSchema,
   dismissSubscriptionInputSchema,
   addSubscriptionToRecurringInputSchema,
+  recordRemitDetailsInputSchema,
+  type RecordRemitDetailsInput,
   type AddSubscriptionToRecurringInput,
   remitSendChoiceSchema,
   sendRemittanceInputSchema,
@@ -41,6 +43,7 @@ import {
   readChallenges,
   setSubscriptionDismissed,
   writeChallenges,
+  writeRemitRecord,
   writeRemittanceSettings,
 } from "@/server/repo/tools";
 
@@ -150,6 +153,27 @@ export async function addSubscriptionToRecurring(
     );
     if (!res.replayed) revalidateFinancialPages();
     return ok({ ruleId: res.ruleId }, { replayed: res.replayed });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D55: ghi dịch vụ đã dùng và số ₫ nhà thực nhận cho một lần gửi (so sánh dịch vụ). */
+export async function recordRemitDetails(
+  input: RecordRemitDetailsInput,
+): Promise<Result<{ saved: true }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(recordRemitDetailsInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const d = parsed.data;
+    await writeRemitRecord(await getDb(), d.transactionId, {
+      service: d.service,
+      receivedVnd: d.receivedVnd,
+    });
+    revalidatePath("/gui-ve-nha");
+    return ok({ saved: true as const });
   } catch (error) {
     return toErr(error);
   }

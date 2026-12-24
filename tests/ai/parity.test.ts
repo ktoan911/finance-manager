@@ -95,6 +95,7 @@ describe("UX #14: AI làm được mọi việc người dùng làm (parity)", (
       "tools.dismissSubscription",
       "tools.endChallenge",
       "tools.evaluateRemitSend",
+      "tools.recordRemitDetails",
       "tools.refreshFxRate",
       "tools.sendRemittance",
       "tools.updateRemittanceSettings",

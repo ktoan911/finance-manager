@@ -308,3 +308,11 @@ export interface SavingsEffectVM {
   before: Yen;
   after: Yen;
 }
+
+/** D55: tái tục sổ đã đáo hạn (rút đúng ngày đáo hạn, mở sổ mới cùng kỳ hạn). */
+export const renewSavingsBookInputSchema = z.object({
+  ...moneyWriteBase.shape,
+  id: idSchema,
+  idempotencyKey: idempotencyKeySchema,
+});
+export type RenewSavingsBookInput = z.input<typeof renewSavingsBookInputSchema>;
