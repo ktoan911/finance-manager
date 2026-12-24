@@ -22,7 +22,6 @@ import { Input } from "@/components/ui/input";
 import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 
-const vnd = (n: number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(n))} ₫`;
 const pct = (n: number) => `${n.toLocaleString("vi-VN", { maximumFractionDigits: 2 })} %`;
 const rateText = (r: number) => r.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
 
