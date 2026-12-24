@@ -9,6 +9,10 @@ import {
   createChallengeInputSchema,
   dismissSubscriptionInputSchema,
   addSubscriptionToRecurringInputSchema,
+  saveReturnPlanInputSchema,
+  toggleReturnChecklistInputSchema,
+  type SaveReturnPlanInput,
+  type ToggleReturnChecklistInput,
   recordRemitDetailsInputSchema,
   type RecordRemitDetailsInput,
   type AddSubscriptionToRecurringInput,
@@ -36,6 +40,7 @@ import { addSubscriptionToRecurring as addSubToRecurring } from "@/server/repo/s
 import { explainRemitAdvice, explainRemitSend } from "@/server/ai/remittance";
 import { formatMoney } from "@/domain/money";
 import { readSettings } from "@/server/repo/settings";
+import { toggleReturnChecklist, writeReturnPlan } from "@/server/repo/return-plan";
 import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import type { PaydayExplanation } from "@/contracts/payday";
 import {
@@ -173,6 +178,38 @@ export async function recordRemitDetails(
       receivedVnd: d.receivedVnd,
     });
     revalidatePath("/gui-ve-nha");
+    return ok({ saved: true as const });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D56: lưu kế hoạch về nước (ngày về, hưu trí). */
+export async function saveReturnPlan(input: SaveReturnPlanInput): Promise<Result<{ saved: true }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(saveReturnPlanInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    await writeReturnPlan(await getDb(), parsed.data);
+    revalidatePath("/ve-nuoc");
+    return ok({ saved: true as const });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D56: đánh dấu một việc trước khi về đã làm / chưa làm. */
+export async function toggleReturnChecklistItem(
+  input: ToggleReturnChecklistInput,
+): Promise<Result<{ saved: true }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(toggleReturnChecklistInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    await toggleReturnChecklist(await getDb(), parsed.data.id, parsed.data.done);
+    revalidatePath("/ve-nuoc");
     return ok({ saved: true as const });
   } catch (error) {
     return toErr(error);

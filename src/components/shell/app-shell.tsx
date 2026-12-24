@@ -18,6 +18,7 @@ import { PwaShortcutLauncher } from "./pwa-shortcut-launcher";
 import { useAiPrefill } from "@/hooks/use-ai-prefill";
 import { QuickAddProvider, useQuickAdd } from "./quick-add-context";
 import { SkipLink } from "./skip-link";
+import { OfflineQueueBanner } from "./offline-queue-banner";
 
 function QuickAddSheet(props: {
   today: LocalDate;
@@ -88,6 +89,7 @@ export function AppShell({
                     tabIndex={-1}
                     className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-4 pb-[calc(10rem+env(safe-area-inset-bottom))] outline-none md:px-6 lg:pt-8 lg:pb-12 desk:px-8"
                   >
+                    <OfflineQueueBanner actions={actions} />
                     {children}
                   </main>
                 </div>

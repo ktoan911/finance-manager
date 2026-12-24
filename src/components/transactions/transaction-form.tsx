@@ -181,6 +181,7 @@ export function TransactionForm({
   categories,
   actions,
   onSaved,
+  onQueued,
   onCancel,
   onDirtyChange,
   prefill,
@@ -193,6 +194,8 @@ export function TransactionForm({
   categories: CategoryRef[];
   actions: TransactionActions;
   onSaved: (result: TransactionResult, mode: "create" | "edit") => void;
+  /** D56: mất mạng, khoản ghi đã vào hàng đợi trên máy. */
+  onQueued?: () => void;
   onCancel: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
@@ -428,6 +431,11 @@ export function TransactionForm({
         : submitMoney(actions.createTransaction, { idempotencyKey, ...base });
     });
     if (!result) return;
+    // D56: mất mạng → khoản đã vào hàng đợi trên máy, tự gửi khi có mạng.
+    if (!result.ok && result.error.code === "OFFLINE_QUEUED") {
+      onQueued?.();
+      return;
+    }
     if (result.ok) {
       setDetachItems(null);
       if (memory && isCategorized(state.type)) {

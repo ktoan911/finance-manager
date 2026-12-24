@@ -11,6 +11,7 @@ import {
   Layers,
   Lightbulb,
   PiggyBank,
+  Plane,
   ListOrdered,
   Settings,
   Target,
@@ -58,6 +59,7 @@ export const TOOLS_NAV: readonly NavItem[] = [
   { href: "/co-van", label: "AI cố vấn", icon: Lightbulb },
   { href: "/goi-dinh-ky", label: "サブスク", icon: Repeat },
   { href: "/gui-ve-nha", label: "Gửi về nhà", icon: Send },
+  { href: "/ve-nuoc", label: "Về nước", icon: Plane },
   { href: "/thu-thach", label: "Thử thách", icon: Flame },
 ];
 

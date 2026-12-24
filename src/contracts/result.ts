@@ -20,6 +20,8 @@ export const ERROR_CODES = [
   /** Phần thân chưa được backend hiện thực. */
   "NOT_IMPLEMENTED",
   "INTERNAL",
+  /** D56 (chỉ phía máy): mất mạng, khoản ghi đã vào hàng đợi trên máy, tự gửi khi có mạng. */
+  "OFFLINE_QUEUED",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

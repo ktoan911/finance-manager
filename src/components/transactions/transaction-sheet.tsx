@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AccountRef, CategoryRef, TransactionResult, TransactionRowVM } from "@/contracts";
 import { addDays, rangeContains, type DateRange, type LocalDate } from "@/domain/dates";
@@ -21,6 +21,7 @@ import {
   type TransactionActions,
 } from "./transaction-form";
 import { OverspendPrompt } from "./overspend-prompt";
+import { withOfflineQueue } from "@/lib/offline-queue";
 import type { OverspendPromptVM } from "@/contracts";
 
 /**
@@ -56,6 +57,21 @@ export function TransactionSheet({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const [overspend, setOverspend] = useState<OverspendPromptVM | null>(null);
+  // D56: tạo mới khi mất mạng → hàng đợi trên máy (sửa giao dịch vẫn cần mạng).
+  const formActions = useMemo<TransactionActions>(
+    () => ({
+      ...actions,
+      createTransaction: withOfflineQueue("transaction", actions.createTransaction),
+      createTransfer: withOfflineQueue("transfer", actions.createTransfer),
+    }),
+    [actions],
+  );
+  const onQueued = () => {
+    dirtyRef.current = false;
+    onOpenChange(false);
+    setFormKey((k) => k + 1);
+    toast.info("Đang mất mạng: đã lưu tạm trên máy. Có mạng app tự gửi lên.");
+  };
 
   const requestClose = useCallback(() => {
     if (dirtyRef.current) setConfirmDiscard(true);
@@ -135,8 +151,9 @@ export function TransactionSheet({
                 today={today}
                 accounts={accounts}
                 categories={categories}
-                actions={actions}
+                actions={formActions}
                 onSaved={onSaved}
+                onQueued={onQueued}
                 onCancel={requestClose}
                 onDirtyChange={(d) => {
                   dirtyRef.current = d;

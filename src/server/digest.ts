@@ -12,6 +12,8 @@ import { renewingSoon } from "@/domain/subscriptions";
 import type { PushMessage } from "@/server/push/web-push";
 import { todayAllowance } from "@/lib/ui/daily-allowance";
 import { buildAutomationVM } from "@/server/repo/automation";
+import { readReturnPlan } from "@/server/repo/return-plan";
+import { RETURN_CHECKLIST, checklistDueDate } from "@/domain/return-plan";
 import { buildOverviewVM } from "@/server/repo/views";
 import type { Executor } from "@/server/repo/executor";
 import { findReport, reportVM } from "@/server/repo/insights";
@@ -208,6 +210,21 @@ export async function buildMorningDigest(
         160,
       ),
     );
+  }
+  // D56: việc trước khi về nước tới hạn hôm nay.
+  try {
+    const plan = await readReturnPlan(ex);
+    if (plan.returnDate && plan.returnDate >= today) {
+      const dueToday = RETURN_CHECKLIST.filter(
+        (c) => !plan.done.includes(c.id) && checklistDueDate(plan.returnDate!, c) === today,
+      );
+      if (dueToday.length > 0)
+        lines.push(
+          clip(`Về nước: hôm nay nên làm ${dueToday.map((c) => c.title).join("; ")}.`, 160),
+        );
+    }
+  } catch {
+    // Không chặn bản tin.
   }
   if (auto.remittance?.good) lines.push(clip(`Gửi về nhà: ${auto.remittance.headline}`, 160));
   if (auto.debts.length > 0) {
