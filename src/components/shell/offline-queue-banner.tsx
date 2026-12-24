@@ -5,7 +5,7 @@
  * được vì máy chủ từ chối thì cho xem lý do và xóa.
  */
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { CloudOff, RefreshCw, Trash2 } from "lucide-react";
 import type { TransactionActions } from "@/components/transactions/transaction-form";
@@ -14,10 +14,28 @@ import { Button } from "@/components/ui/button";
 import {
   OFFLINE_QUEUE_EVENT,
   flushQueue,
+  parseSnapshot,
+  queueSnapshot,
   queuedItems,
   removeQueued,
-  type QueuedItem,
 } from "@/lib/offline-queue";
+
+function subscribeQueue(cb: () => void) {
+  window.addEventListener(OFFLINE_QUEUE_EVENT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(OFFLINE_QUEUE_EVENT, cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+function subscribeOnline(cb: () => void) {
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+}
 
 export function OfflineQueueBanner({
   actions,
@@ -26,12 +44,15 @@ export function OfflineQueueBanner({
 }) {
   const money = useMoney();
   const router = useRouter();
-  const [items, setItems] = useState<QueuedItem[]>([]);
-  const [online, setOnline] = useState(true);
+  const raw = useSyncExternalStore(subscribeQueue, queueSnapshot, () => "[]");
+  const items = useMemo(() => parseSnapshot(raw), [raw]);
+  const online = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
   const [sending, setSending] = useState(false);
   const busy = useRef(false);
-
-  const reload = useCallback(() => setItems(queuedItems()), []);
 
   const flush = useCallback(async () => {
     if (busy.current || queuedItems().length === 0) return;
@@ -47,32 +68,20 @@ export function OfflineQueueBanner({
     } finally {
       busy.current = false;
       setSending(false);
-      reload();
     }
-  }, [actions, reload, router]);
+  }, [actions, router]);
 
   useEffect(() => {
-    reload();
-    setOnline(navigator.onLine);
-    const onOnline = () => {
-      setOnline(true);
-      void flush();
-    };
-    const onOffline = () => setOnline(false);
-    window.addEventListener(OFFLINE_QUEUE_EVENT, reload);
-    window.addEventListener("storage", reload);
+    const onOnline = () => void flush();
     window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
-    void flush();
+    const first = window.setTimeout(() => void flush(), 0);
     const t = window.setInterval(() => void flush(), 30_000);
     return () => {
-      window.removeEventListener(OFFLINE_QUEUE_EVENT, reload);
-      window.removeEventListener("storage", reload);
       window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
+      window.clearTimeout(first);
       window.clearInterval(t);
     };
-  }, [flush, reload]);
+  }, [flush]);
 
   if (items.length === 0 && online) return null;
   const failed = items.filter((x) => x.lastError);
@@ -117,15 +126,7 @@ export function OfflineQueueBanner({
                   {typeof input.amount === "number" ? money.format(Math.abs(input.amount)) : ""}:
                   không gửi được ({x.lastError}). Ghi lại bằng tay rồi xóa khoản này.
                 </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    removeQueued(x.id);
-                    reload();
-                  }}
-                >
+                <Button type="button" size="sm" variant="ghost" onClick={() => removeQueued(x.id)}>
                   <Trash2 aria-hidden="true" />
                   Xóa
                 </Button>

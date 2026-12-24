@@ -47,6 +47,24 @@ function write(items: QueuedItem[]): void {
   window.dispatchEvent(new Event(OFFLINE_QUEUE_EVENT));
 }
 
+/** Chuỗi thô của hàng đợi (ổn định giữa các lần đọc, dùng cho `useSyncExternalStore`). */
+export function queueSnapshot(): string {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+export function parseSnapshot(raw: string): QueuedItem[] {
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return Array.isArray(v) ? (v as QueuedItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function queuedItems(): QueuedItem[] {
   return typeof window === "undefined" ? [] : read();
 }
