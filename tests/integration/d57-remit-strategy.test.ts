@@ -86,6 +86,8 @@ describe("D57: gửi với tỷ giá DCOM", () => {
       serviceRate: 160.5,
       service: "DCOM",
     };
+    // Dữ liệu mẫu đã có vài khoản chi trong danh mục này (ước tính) ⇒ so với mốc trước khi gửi.
+    const before = await getVnPot();
     const ev = okData(await evaluateRemitSend(choice));
     expect(ev.summary.receiveVnd).toBe(24_075_000);
     expect(ev.summary.feeJpy).toBe(1_000);
@@ -128,13 +130,20 @@ describe("D57: gửi với tỷ giá DCOM", () => {
 
     // Tiền ở quê: lần gửi này cộng vào theo số ₫ thật.
     const pot = await getVnPot();
-    expect(pot.ledger.principal).toBe(24_075_000);
-    expect(pot.ledger.estimatedCount).toBe(0);
-    expect(pot.ledger.balance).toBe(24_075_000);
-    expect(pot.ledger.tranches[0]).toMatchObject({ startDate: TODAY, nextMaturity: "2027-06-16" });
+    expect(pot.ledger.principal - before.ledger.principal).toBe(24_075_000);
+    expect(pot.ledger.estimatedCount).toBe(before.ledger.estimatedCount);
+    expect(pot.deposits.find((x) => x.id === sent.transactionId)).toMatchObject({
+      date: TODAY,
+      vnd: 24_075_000,
+      estimated: false,
+    });
+    expect(pot.ledger.tranches.find((x) => x.startDate === TODAY)).toMatchObject({
+      nextMaturity: "2027-06-16",
+    });
   });
 
   it("lần gửi ghi tay (không có số ₫) ⇒ ước tính theo tỷ giá thị trường ngày gửi", async () => {
+    const before = await getVnPot();
     okData(
       await createTransaction({
         moneyEpoch: 0,
@@ -147,8 +156,8 @@ describe("D57: gửi với tỷ giá DCOM", () => {
       }),
     );
     const pot = await getVnPot();
-    expect(pot.ledger.principal).toBe(16_100_000);
-    expect(pot.ledger.estimatedCount).toBe(1);
+    expect(pot.ledger.principal - before.ledger.principal).toBe(16_100_000);
+    expect(pot.ledger.estimatedCount).toBe(before.ledger.estimatedCount + 1);
     expect(pot.ledger.interestThisMonth).toBeGreaterThan(0);
   });
 });
