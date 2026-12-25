@@ -19,9 +19,10 @@ import { lineFor } from "@/domain/budget";
 import type { LocalDate } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { formatMoney, type Currency } from "@/domain/money";
-import type { RemitPlan } from "@/domain/remittance/advisor";
+import { tierFee, type RemitPlan } from "@/domain/remittance/advisor";
 import { summarizeSend, type SendSummary } from "@/domain/remittance/send";
 import { serviceKey, type ServiceStat } from "@/domain/remittance/services";
+import { monthSchedule } from "@/domain/remittance/schedule";
 import { quoteWithdrawal } from "@/domain/savings-pool";
 import type { RemitSendOptions } from "@/contracts/tools";
 import { computePeriodBudget, createBudgetAdjustment } from "./budget";
@@ -40,6 +41,7 @@ import {
 import {
   buildRemittanceVM,
   expenseCategories,
+  listRemitSends,
   readRemittanceSettings,
   remittanceCategoryIds,
   writeRemitRecord,
@@ -47,6 +49,9 @@ import {
 import { createTransaction } from "./transactions";
 
 export interface RemitSendChoice {
+  /** D57 */
+  serviceRate?: number | null | undefined;
+  bonus?: boolean | undefined;
   fromFree: number;
   bookIds: string[];
   goals: { id: string; amount: number }[];
@@ -61,7 +66,8 @@ export async function planForService(
   plan: RemitPlan,
   service: string | null | undefined,
 ): Promise<{ plan: RemitPlan; stat: ServiceStat | null }> {
-  if (!service?.trim()) return { plan, stat: null };
+  // D57: phí theo bậc (DCOM) + tỷ giá dịch vụ nhập mỗi lần đã chính xác; không ghép thêm hao hụt.
+  if (!service?.trim() || plan.feeTiers.length > 0) return { plan, stat: null };
   const vm = await buildRemittanceVM(ex, today);
   const stat = vm.services.find((x) => serviceKey(x.service) === serviceKey(service)) ?? null;
   if (!stat) return { plan, stat: null };
@@ -174,6 +180,19 @@ export async function summarizeRemitSend(
     plan: (await planForService(ex, today, settings.plan, choice.service)).plan,
     advice,
     fmt: (n) => formatMoney(n, currency),
+    serviceRate: choice.serviceRate ?? null,
+    bonus: choice.bonus === true,
+    schedule: monthSchedule(
+      today,
+      await listRemitSends(
+        ex,
+        remittanceCategoryIds(settings, await expenseCategories(ex)),
+        today,
+        `${today.slice(0, 7)}-01` as LocalDate,
+      ),
+      settings.plan,
+      (n) => formatMoney(n, currency),
+    ),
   });
   return { summary, advice };
 }
@@ -218,6 +237,7 @@ export async function executeRemitSend(
       accountId: ["Tài khoản ngân hàng, ví hoặc tiền mặt"],
     });
   const money = (n: number) => formatMoney(n, currency);
+  const settings = await readRemittanceSettings(ex);
 
   return withReserveGuard(ex, today, currency, d.emergencyReason, "Gửi tiền về nhà", async () => {
     // 1. Rút sổ → tiền về tài khoản.
@@ -284,8 +304,28 @@ export async function executeRemitSend(
       splits: [{ categoryId, amount: summary.totalJpy }],
       idempotencyKey: d.idempotencyKey,
     });
-    if (d.service?.trim())
-      await writeRemitRecord(ex, tx.data.transaction.id, { service: d.service });
+    if (d.service?.trim() || d.serviceRate)
+      await writeRemitRecord(ex, tx.data.transaction.id, {
+        service: d.service?.trim() || null,
+        ...(d.serviceRate
+          ? { rate: d.serviceRate, receivedVnd: Math.round(summary.totalJpy * d.serviceRate) }
+          : {}),
+      });
+    // 5. D57: phí bậc của dịch vụ (DCOM) trả thêm ngoài số gửi ⇒ một khoản chi riêng.
+    const fee = tierFee(settings.plan, summary.totalJpy);
+    if (fee !== null && fee > 0) {
+      const feeCat = await namedCategoryId(ex, "expense", "Phí chuyển tiền", "one_off");
+      await createTransaction(ex, {
+        type: "expense",
+        date: today,
+        amount: fee,
+        accountId: d.accountId,
+        merchant: `Phí ${settings.plan.service || "gửi tiền"}`,
+        note: "Phí lệnh gửi tiền về nhà",
+        splits: [{ categoryId: feeCat, amount: fee }],
+        idempotencyKey: `${d.idempotencyKey}:fee`,
+      });
+    }
     return { transactionId: tx.data.transaction.id, replayed: false, summary };
   });
 }

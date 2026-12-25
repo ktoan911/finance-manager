@@ -13,6 +13,7 @@ import type { PushMessage } from "@/server/push/web-push";
 import { todayAllowance } from "@/lib/ui/daily-allowance";
 import { buildAutomationVM } from "@/server/repo/automation";
 import { readReturnPlan } from "@/server/repo/return-plan";
+import { buildVnPotVM } from "@/server/repo/vn-pot";
 import { RETURN_CHECKLIST, checklistDueDate } from "@/domain/return-plan";
 import { buildOverviewVM } from "@/server/repo/views";
 import type { Executor } from "@/server/repo/executor";
@@ -227,6 +228,31 @@ export async function buildMorningDigest(
     // Không chặn bản tin.
   }
   if (auto.remittance?.good) lines.push(clip(`Gửi về nhà: ${auto.remittance.headline}`, 160));
+  // D57: tiền ở quê — báo cuối tháng (ngày 1) và nhắc các lần gửi tới kỳ đáo hạn.
+  if (currency === "JPY") {
+    try {
+      const pot = await buildVnPotVM(ex, today);
+      const vnd = (n: number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(n))} ₫`;
+      const prev = pot.ledger.months.at(-2);
+      if (today.endsWith("-01") && prev)
+        lines.push(
+          clip(
+            `Tiền ở quê cuối tháng ${prev.month.slice(5)}/${prev.month.slice(0, 4)}: ${vnd(prev.closing)} (lãi tháng ${vnd(prev.interest)}).`,
+            160,
+          ),
+        );
+      const due = pot.ledger.tranches.filter((t) => t.daysLeft === 7 || t.daysLeft === 0);
+      for (const t of due.slice(0, 2))
+        lines.push(
+          clip(
+            `Khoản gửi ngày ${dm(t.startDate)} ${t.daysLeft === 0 ? "đáo hạn hôm nay" : `đáo hạn ${dm(t.nextMaturity)}`} (≈ ${vnd(t.valueAtMaturity)}): ${t.advice.text}`,
+            160,
+          ),
+        );
+    } catch {
+      // Không chặn bản tin.
+    }
+  }
   if (auto.debts.length > 0) {
     const total = auto.debts.reduce((s, d) => s + d.total, 0);
     lines.push(

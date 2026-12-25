@@ -68,25 +68,27 @@ export function DebitWarningNotices({
   );
 }
 
-/** D5 / D52: tóm tắt gợi ý gửi về nhà ở Trang chủ. */
+/** D57: nhắc gửi về nhà theo lịch tháng (khung 15–18) ở Trang chủ. */
 export function RemitHint({ r }: { r: NonNullable<AutomationVM["remittance"]> }) {
   const money = useMoney();
-  const vnd = new Intl.NumberFormat("vi-VN").format(r.suggestedVnd);
+  const left = Math.max(0, r.target - r.sentJpy);
   return (
     <section className={cardClass} data-testid="remit-hint">
       <p className="flex items-center gap-2 text-sm font-semibold">
         <TrendingUp aria-hidden="true" className="size-4 text-positive" />
-        {r.verdict === "send_now" ? "Nên gửi tiền về nhà bây giờ" : "Có thể gửi về nhà một phần"}
+        {r.status === "last_day"
+          ? "Hôm nay là ngày cuối khung gửi về nhà"
+          : r.status === "overdue"
+            ? "Tháng này chưa gửi về nhà"
+            : "Đến lịch gửi về nhà"}
       </p>
       <p className="num text-sm text-muted-foreground">{r.headline}</p>
-      {r.suggestedJpy > 0 ? (
-        <p className="num text-sm">
-          Gửi <strong>{money.format(r.suggestedJpy)}</strong> ≈ {vnd} ₫ · tỷ giá{" "}
-          {r.rate.toFixed(2).replace(".", ",")} (cao hơn {r.percentile}% số ngày 6 tháng qua)
-        </p>
-      ) : null}
+      <p className="num text-sm">
+        Gửi <strong>{money.format(left)}</strong> trong một lệnh
+        {r.rate ? ` · giá giữa hôm nay 1 ¥ = ${r.rate.toFixed(2).replace(".", ",")} ₫` : ""}
+      </p>
       <Link href="/gui-ve-nha" className={cn(linkClass, "self-start")}>
-        Xem phân tích chi tiết
+        Kiểm tra tỷ giá dịch vụ và gửi
       </Link>
     </section>
   );

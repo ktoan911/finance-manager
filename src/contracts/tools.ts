@@ -14,6 +14,8 @@ import type { FxStats } from "@/domain/remittance";
 import type { RemitAdvice, RemitPlan } from "@/domain/remittance/advisor";
 import type { SendSummary } from "@/domain/remittance/send";
 import type { ServiceStat } from "@/domain/remittance/services";
+import type { MonthSchedule } from "@/domain/remittance/schedule";
+import type { PotLedger, PotDeposit } from "@/domain/remittance/vn-pot";
 import type { DetectedSubscription } from "@/domain/subscriptions";
 import { idempotencyKeySchema, idSchema, localDateSchema, moneyWriteBase } from "./primitives";
 import type { WithdrawQuote } from "@/domain/savings-pool";
@@ -83,9 +85,13 @@ export interface RemittanceVM {
     /** D55: dịch vụ đã dùng, số ₫ nhà thực nhận, tỷ giá thị trường ngày gửi, hao hụt %. */
     service: string | null;
     receivedVnd: number | null;
+    /** D57: tỷ giá dịch vụ báo lúc gửi. */
+    serviceRate: number | null;
     marketRate: number | null;
     lossPct: number | null;
   }[];
+  /** D57: lịch gửi tháng này theo chiến thuật (null khi chưa có danh mục gửi tiền). */
+  schedule: MonthSchedule | null;
   /** D55: so sánh dịch vụ từ các lần gửi có ghi số ₫ nhận (hao hụt ít nhất trước). */
   services: ServiceStat[];
   /** Tên dịch vụ đã dùng (gợi ý khi nhập). */
@@ -115,6 +121,24 @@ export const remitPlanSchema = z.object({
       }),
     )
     .max(20),
+  // D57
+  windowStartDay: z.number().int().min(1).max(31),
+  windowEndDay: z.number().int().min(1).max(31),
+  maxSpreadPct: z.number().min(0).max(10),
+  service: z.string().trim().max(40),
+  feeTiers: z
+    .array(
+      z.object({
+        upToJpy: z.number().int().min(1).max(100_000_000),
+        feeJpy: z.number().int().min(0).max(100_000),
+      }),
+    )
+    .max(10),
+  usageDate: localDateSchema.nullable(),
+  vnRatePct: z.number().min(0).max(30),
+  vnTermMonths: z.number().int().min(1).max(60),
+  vnOpeningVnd: z.number().int().min(0).max(1_000_000_000_000),
+  vnOpeningDate: localDateSchema.nullable(),
 });
 
 /** D55: ghi dịch vụ đã dùng và số ₫ nhà thực nhận cho một lần gửi. */
@@ -165,6 +189,10 @@ export type ChallengeIdInput = z.input<typeof challengeIdInputSchema>;
 
 // D53: quy trình "Gửi tiền về nhà" (chọn nguồn → quy ₫ → AI đánh giá → quyết định).
 export const remitSendChoiceSchema = z.object({
+  /** D57: tỷ giá dịch vụ (DCOM) đang báo; có thì tính ₫ nhận chính xác và kiểm khoảng cách. */
+  serviceRate: z.number().positive().max(10_000).nullish(),
+  /** D57: tiền thưởng — gửi ngay một lệnh riêng, không theo lịch tháng. */
+  bonus: z.boolean().optional(),
   /** D55: dịch vụ định dùng (tính hao hụt theo số liệu thật nếu có). */
   service: z.string().trim().max(40).nullish(),
   fromFree: z.number().int().min(0).max(1_000_000_000),
@@ -280,4 +308,22 @@ export interface ReturnPlanVM {
     done: boolean;
     overdue: boolean;
   }[];
+}
+
+// --- D57: Tiền ở quê ----------------------------------------------------------
+
+export interface VnPotVM {
+  today: LocalDate;
+  ledger: PotLedger;
+  deposits: (PotDeposit & { id: string | null })[];
+  settings: {
+    ratePct: number;
+    termMonths: number;
+    openingVnd: number;
+    openingDate: LocalDate | null;
+    usageDate: LocalDate | null;
+  };
+  plan: RemitPlan;
+  /** Tỷ giá giữa thị trường hôm nay (quy ra ¥). */
+  rate: number | null;
 }

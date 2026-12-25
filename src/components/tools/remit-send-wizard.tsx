@@ -25,6 +25,7 @@ import {
   type RemitPlan,
 } from "@/domain/remittance/advisor";
 import { serviceKey, type ServiceStat } from "@/domain/remittance/services";
+import { spreadCheck, type MonthSchedule } from "@/domain/remittance/schedule";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
 import { DateInput } from "@/components/forms/date-input";
 import { FormError, NativeSelect } from "@/components/forms/field";
@@ -117,6 +118,9 @@ export function RemitSendWizard({
   today,
   services = [],
   serviceNames = [],
+  schedule = null,
+  bonus = false,
+  initialServiceRate = null,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -128,13 +132,25 @@ export function RemitSendWizard({
   /** D55: số liệu thật của từng dịch vụ (hao hụt %). */
   services?: ServiceStat[];
   serviceNames?: string[];
+  /** D57: lịch tháng này; tiền thưởng; tỷ giá dịch vụ đã nhập ở trang. */
+  schedule?: MonthSchedule | null;
+  bonus?: boolean;
+  initialServiceRate?: number | null;
 }) {
   const money = useMoney();
   const router = useRouter();
   const form = useActionForm();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
-  const suggested = Math.min(advice?.suggestedJpy ?? 0, options.free.spendable);
-  const [freeText, setFreeText] = useState(suggested > 0 ? String(suggested) : "");
+  // D57: mặc định gửi cả số còn lại của tháng (thưởng thì người dùng tự nhập).
+  const monthLeft = schedule
+    ? Math.max(0, schedule.target - schedule.sentJpy)
+    : (plan.monthlyTargetJpy ?? 0);
+  const [freeText, setFreeText] = useState(!bonus && monthLeft > 0 ? String(monthLeft) : "");
+  const [svcRateText, setSvcRateText] = useState(
+    initialServiceRate ? String(initialServiceRate).replace(".", ",") : "",
+  );
+  const svcRateNum = Number(svcRateText.replace(",", "."));
+  const serviceRate = Number.isFinite(svcRateNum) && svcRateNum > 0 ? svcRateNum : null;
   const [books, setBooks] = useState<Set<string>>(new Set());
   const [goalText, setGoalText] = useState<Record<string, string>>({});
   const [accountId, setAccountId] = useState(options.defaultAccountId ?? "");
@@ -142,8 +158,7 @@ export function RemitSendWizard({
   const [evaluation, setEvaluation] = useState<RemitSendEvaluation | null>(null);
   const [sent, setSent] = useState<{ receiveVnd: number } | null>(null);
   const [editTerms, setEditTerms] = useState<string | null>(null);
-  const best = services.length > 0 ? services[0]! : null;
-  const [service, setService] = useState(best?.service ?? serviceNames[0] ?? "");
+  const [service, setService] = useState(plan.service || serviceNames[0] || "");
   const serviceListId = useId();
   const stat = services.find((x) => serviceKey(x.service) === serviceKey(service)) ?? null;
   // Dịch vụ đã có số liệu thật ⇒ tính hao hụt theo đó thay cho phí tự nhập.
@@ -163,10 +178,23 @@ export function RemitSendWizard({
     fromFree +
     chosenBooks.reduce((s, b) => s + b.quote.payout, 0) +
     goals.reduce((s, g) => s + g.amount, 0);
-  const choice = { fromFree, bookIds: [...books], goals, service: service.trim() || null };
-  const rate = advice?.fx?.rate ?? null;
-  const fee = remitFee(effPlan, total);
-  const receive = rate ? receiveVnd(effPlan, total, rate) : 0;
+  const choice = {
+    fromFree,
+    bookIds: [...books],
+    goals,
+    service: service.trim() || null,
+    serviceRate,
+    bonus,
+  };
+  const mid = advice?.fx?.rate ?? null;
+  const rate = serviceRate ?? mid;
+  const fee = serviceRate ? remitFee({ ...effPlan, feePct: 0 }, total) : remitFee(effPlan, total);
+  const receive = serviceRate
+    ? Math.round(total * serviceRate)
+    : rate
+      ? receiveVnd(effPlan, total, rate)
+      : 0;
+  const check = serviceRate && mid ? spreadCheck(mid, serviceRate, plan, schedule) : null;
   const intoReserveHint = Math.min(
     options.free.reserve,
     Math.max(0, fromFree - Math.min(options.budgetLeft, total) - options.free.spendable),
@@ -225,8 +253,16 @@ export function RemitSendWizard({
     >
       {step === 1 ? (
         <div className="flex flex-col gap-4">
+          {bonus ? (
+            <p className="rounded-xl bg-accent p-3 text-sm">
+              <strong>Tiền thưởng:</strong> gửi ngay trong một lệnh riêng, không chờ lịch tháng.
+              Nhập số tiền thưởng muốn gửi.
+            </p>
+          ) : schedule ? (
+            <p className="num rounded-xl bg-muted p-3 text-sm">{schedule.headline}</p>
+          ) : null}
           <section className="flex flex-col gap-2 rounded-xl border border-border p-3">
-            <h3 className="text-sm font-semibold">Từ Tiết kiệm tự do</h3>
+            <h3 className="text-sm font-semibold">Số gửi</h3>
             <p className="num text-xs text-muted-foreground">
               Dùng tự do {money.format(options.free.spendable)} · quỹ khẩn cấp 20% ={" "}
               {money.format(options.free.reserve)}
@@ -234,20 +270,19 @@ export function RemitSendWizard({
                 ? ` · ngân sách gửi về nhà kỳ này còn ${money.format(options.budgetLeft)}`
                 : ""}
             </p>
-            <MoneyInput
-              value={freeText}
-              onValueChange={setFreeText}
-              aria-label="Số lấy từ Tiết kiệm tự do"
-            />
+            <MoneyInput value={freeText} onValueChange={setFreeText} aria-label="Số gửi" />
+            <p className="text-xs text-muted-foreground">
+              Lấy từ ngân sách gửi về nhà của kỳ trước, thiếu mới lấy Tiết kiệm tự do.
+            </p>
             <div className="flex flex-wrap gap-1.5">
-              {advice && advice.suggestedJpy > 0 ? (
+              {!bonus && monthLeft > 0 ? (
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setFreeText(String(advice.suggestedJpy))}
+                  onClick={() => setFreeText(String(monthLeft))}
                 >
-                  Số gợi ý {money.format(advice.suggestedJpy)}
+                  Số tháng này {money.format(monthLeft)}
                 </Button>
               ) : null}
               <Button
@@ -434,30 +469,48 @@ export function RemitSendWizard({
               <dd className="font-semibold">{money.format(total)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt>Phí ước tính</dt>
+              <dt>Phí {plan.feeTiers.length > 0 ? "(trả thêm)" : "ước tính"}</dt>
               <dd>{money.format(fee)}</dd>
             </div>
-            <div className="flex justify-between">
-              <dt>Tỷ giá hôm nay</dt>
-              <dd>{rate ? `1 ¥ = ${rateText(rate)} ₫` : "—"}</dd>
+            <div className="flex flex-col gap-1">
+              <label className="flex items-center justify-between gap-2">
+                <span>Tỷ giá {plan.service || "dịch vụ"} đang báo</span>
+                <Input
+                  inputMode="decimal"
+                  className="num h-9 w-28 text-right"
+                  value={svcRateText}
+                  placeholder={mid ? rateText(mid) : ""}
+                  aria-label="Tỷ giá dịch vụ đang báo"
+                  onChange={(e) => setSvcRateText(e.target.value)}
+                />
+              </label>
+              <span className="text-xs text-muted-foreground">
+                Giá giữa thị trường hôm nay {mid ? `1 ¥ = ${rateText(mid)} ₫` : "—"}.
+              </span>
             </div>
-            <div className="flex justify-between border-t border-border pt-2 text-base">
-              <dt className="font-semibold">Nhà nhận khoảng</dt>
-              <dd className="font-bold">{rate ? vndText(receive) : "—"}</dd>
-            </div>
-            {advice?.fx && rate && advice.fx.goodRate > rate ? (
-              <div className="text-xs text-muted-foreground">
-                Nếu chờ tới mức tốt 1 ¥ = {rateText(advice.fx.goodRate)} ₫ thì nhận khoảng{" "}
-                {vndText(receiveVnd(effPlan, total, advice.fx.goodRate))}.
+            {check ? (
+              <div
+                className={cn(
+                  "rounded-lg px-3 py-2 text-xs font-medium",
+                  check.verdict === "wait"
+                    ? "bg-warning-surface text-warning"
+                    : "bg-positive-surface text-positive",
+                )}
+              >
+                {check.text}
               </div>
             ) : null}
-            {stat ? (
+            <div className="flex justify-between border-t border-border pt-2 text-base">
+              <dt className="font-semibold">{serviceRate ? "Nhà nhận" : "Nhà nhận khoảng"}</dt>
+              <dd className="font-bold">{rate ? vndText(receive) : "—"}</dd>
+            </div>
+            {serviceRate ? null : stat ? (
               <div className="text-xs text-muted-foreground">
                 Phí tính theo hao hụt thật của {stat.service}: trung bình{" "}
                 {stat.avgLossPct.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}% qua{" "}
                 {stat.count} lần.
               </div>
-            ) : plan.feeFixedJpy === 0 && plan.feePct === 0 ? (
+            ) : plan.feeTiers.length === 0 && plan.feeFixedJpy === 0 && plan.feePct === 0 ? (
               <div className="text-xs text-warning">
                 Chưa nhập phí dịch vụ ở Kế hoạch gửi nên phí đang tính là 0.
               </div>

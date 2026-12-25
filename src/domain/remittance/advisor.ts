@@ -34,7 +34,37 @@ export interface RemitPlan {
   maxFeePct: number;
   /** Dịp cần gửi do người dùng thêm (Tết được tự thêm). */
   events: RemitEvent[];
+  // --- D57: chiến thuật gửi hằng tháng ---
+  /** Khung ngày gửi trong tháng (lương về). */
+  windowStartDay: number;
+  windowEndDay: number;
+  /** Khoảng cách tỷ giá dịch vụ so với giá giữa thị trường tối đa để "chuyển luôn" (%). */
+  maxSpreadPct: number;
+  /** Dịch vụ gửi chính. */
+  service: string;
+  /** Phí theo bậc số gửi (trả thêm, không trừ vào số đổi); rỗng = dùng phí cố định + %. */
+  feeTiers: FeeTier[];
+  /** Ngày cần dùng tiền ở Việt Nam (6 tháng trước ngày này thì không tái tục). */
+  usageDate: LocalDate | null;
+  /** Tiền ở quê: lãi suất %/năm và kỳ hạn sổ (tháng). */
+  vnRatePct: number;
+  vnTermMonths: number;
+  /** Số ₫ đã có ở quê trước khi ghi trong app, và tính từ ngày nào. */
+  vnOpeningVnd: number;
+  vnOpeningDate: LocalDate | null;
 }
+
+export interface FeeTier {
+  /** Áp cho lệnh có số gửi ≤ mức này (¥). */
+  upToJpy: number;
+  feeJpy: number;
+}
+
+/** DCOM: ≤ 25 man ¥1.000, ≤ 100 man ¥1.750. */
+export const DCOM_FEE_TIERS: FeeTier[] = [
+  { upToJpy: 250_000, feeJpy: 1_000 },
+  { upToJpy: 1_000_000, feeJpy: 1_750 },
+];
 
 export const DEFAULT_REMIT_PLAN: RemitPlan = {
   monthlyTargetJpy: null,
@@ -42,7 +72,39 @@ export const DEFAULT_REMIT_PLAN: RemitPlan = {
   feePct: 0,
   maxFeePct: 1,
   events: [],
+  windowStartDay: 15,
+  windowEndDay: 18,
+  maxSpreadPct: 0.35,
+  service: "DCOM",
+  feeTiers: [],
+  usageDate: null,
+  vnRatePct: 6.65,
+  vnTermMonths: 6,
+  vnOpeningVnd: 0,
+  vnOpeningDate: null,
 };
+
+/**
+ * D57: kế hoạch đã lưu trước khi có chiến thuật (thiếu các trường mới) ⇒ áp mặc định của chiến
+ * thuật: 15 man/tháng qua DCOM, phí theo bậc DCOM.
+ */
+export function withStrategyDefaults(stored: Partial<RemitPlan> | null | undefined): RemitPlan {
+  const legacy = !stored || stored.windowStartDay === undefined;
+  return {
+    ...DEFAULT_REMIT_PLAN,
+    ...(legacy ? { monthlyTargetJpy: 150_000, feeTiers: DCOM_FEE_TIERS } : {}),
+    ...(stored ?? {}),
+    ...(legacy && (stored?.monthlyTargetJpy ?? null) === null ? { monthlyTargetJpy: 150_000 } : {}),
+    ...(legacy ? { feeTiers: DCOM_FEE_TIERS } : {}),
+  };
+}
+
+/** Phí bậc cho số gửi; null khi không dùng bậc hoặc vượt bậc cao nhất. */
+export function tierFee(plan: RemitPlan, amountJpy: number): number | null {
+  if (plan.feeTiers.length === 0 || amountJpy <= 0) return null;
+  const sorted = [...plan.feeTiers].sort((a, b) => a.upToJpy - b.upToJpy);
+  return (sorted.find((t) => amountJpy <= t.upToJpy) ?? sorted[sorted.length - 1]!).feeJpy;
+}
 
 export interface MonthFlow {
   /** "YYYY-MM". */
@@ -229,12 +291,20 @@ export function feePctOf(plan: RemitPlan, amountJpy: number): number | null {
 
 export function remitFee(plan: RemitPlan, amountJpy: number): number {
   if (amountJpy <= 0) return 0;
+  const tier = tierFee(plan, amountJpy);
+  if (tier !== null) return Math.round(tier + (amountJpy * plan.feePct) / 100);
   return Math.round(plan.feeFixedJpy + (amountJpy * plan.feePct) / 100);
 }
 
-/** Số ₫ nhận được sau phí. */
+/**
+ * Số ₫ nhận được. Phí bậc (DCOM) trả thêm ngoài số gửi nên không trừ vào số đổi; phí cố định kiểu
+ * cũ thì trừ vào số gửi. Phí % (chênh tỷ giá) luôn trừ vào số đổi.
+ */
 export function receiveVnd(plan: RemitPlan, amountJpy: number, rate: number): number {
-  const net = Math.max(0, amountJpy - remitFee(plan, amountJpy));
+  const net =
+    tierFee(plan, amountJpy) !== null
+      ? Math.max(0, amountJpy * (1 - plan.feePct / 100))
+      : Math.max(0, amountJpy - remitFee(plan, amountJpy));
   return Math.round((net * rate) / 1_000) * 1_000;
 }
 

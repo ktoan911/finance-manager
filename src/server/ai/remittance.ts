@@ -37,6 +37,52 @@ export function remitRules(a: RemitAdvice): PaydayExplanation {
   };
 }
 
+/** D57: chiến thuật gửi tiền của chủ (đưa vào lời dặn AI). */
+export const STRATEGY_TEXT = [
+  "- Mỗi tháng ngày 15–18 (lương về) gửi cả số mỗi tháng (mặc định 15 man) trong MỘT lệnh DCOM;",
+  "  không chia nhỏ, không gom tháng, không chờ tỷ giá (yên lên hay xuống vẫn gửi đúng lịch).",
+  "- Trước khi bấm chỉ so tỷ giá DCOM với giá giữa thị trường: khoảng cách trong ngưỡng thì gửi",
+  "  luôn; rộng hơn hẳn thì chờ 1–2 ngày, tới ngày cuối khung vẫn gửi.",
+  "- Tiền thưởng: gửi ngay một lệnh riêng. Phí DCOM theo bậc (≤ 25 man ¥1.000, ≤ 100 man ¥1.750).",
+  "- Tiền về Việt Nam là gửi tiết kiệm tái tục cả gốc lẫn lãi; cần tiền thì dùng quỹ yên trước.",
+].join("\n");
+
+const STRATEGY_SYSTEM = [
+  "Bạn là cố vấn tài chính cho người Việt làm việc ở Nhật. Người dùng đã có chiến thuật gửi tiền:",
+  STRATEGY_TEXT,
+  "Dựa vào dữ liệu tháng này, nói ngắn gọn họ nên làm gì bây giờ theo đúng chiến thuật (gửi ngay,",
+  "chờ tới khung ngày, kiểm khoảng cách tỷ giá rồi gửi, hay đã gửi xong) và lưu ý về sức gửi, quỹ",
+  "khẩn cấp. Không khuyên chờ tỷ giá, không dự đoán tỷ giá, không khuyên chia nhỏ hay gom tháng.",
+  "KHÔNG tự tính hay bịa số: mọi con số phải chép đúng từ dữ liệu.",
+  'Trả về DUY NHẤT JSON: {"summary": string (1–2 câu), "tips": [3–5 chuỗi]}.',
+].join("\n");
+
+/** D57: "Nhờ AI xem lại" trên trang Gửi về nhà, theo chiến thuật của chủ. */
+export async function explainRemitStrategy(
+  facts: string,
+  rules: PaydayExplanation,
+): Promise<PaydayExplanation> {
+  const provider = resolveAiProvider(getServerEnv());
+  if (!provider) return rules;
+  try {
+    const chat = createProviderChat(provider, { timeoutMs: 30_000 });
+    const res = await chat({
+      messages: [
+        { role: "system", content: STRATEGY_SYSTEM },
+        { role: "user", content: `Dữ liệu:\n${facts}\n\nTrả JSON như hướng dẫn.` },
+      ],
+      maxCompletionTokens: 800,
+      reasoningEffort: "low",
+      responseFormat: "json_object",
+      temperature: 0.3,
+    });
+    return (res.content && parsePaydayExplanation(res.content, facts, rules)) || rules;
+  } catch (error) {
+    console.error("[remit] strategy AI failed", error instanceof Error ? error.message : error);
+    return rules;
+  }
+}
+
 export async function explainRemitAdvice(a: RemitAdvice): Promise<PaydayExplanation> {
   const rules = remitRules(a);
   const provider = resolveAiProvider(getServerEnv());
@@ -91,9 +137,11 @@ export async function explainRemitSend(
           role: "system",
           content: [
             "Bạn là cố vấn tài chính cho người Việt làm việc ở Nhật. Người dùng sắp gửi tiền về nhà và",
-            "muốn biết có THẬT SỰ nên gửi lần này không. Dựa vào dữ liệu, đưa nhận định thẳng thắn:",
-            "nên gửi / nên chờ / nên đổi nguồn tiền (ví dụ không rút sổ trước hạn, không đụng quỹ khẩn",
-            "cấp), và nếu gửi thì gửi bao nhiêu. Người dùng tự quyết định cuối cùng.",
+            "muốn biết có THẬT SỰ nên gửi lần này không. Đánh giá THEO CHIẾN THUẬT CỦA HỌ:",
+            STRATEGY_TEXT,
+            "Đưa nhận định thẳng thắn: gửi ngay / chờ 1–2 ngày vì khoảng cách tỷ giá rộng / đổi nguồn",
+            "tiền (không rút sổ trước hạn, không đụng quỹ khẩn cấp). Không khuyên chờ tỷ giá lên, không",
+            "khuyên chia nhỏ hay gom tháng. Người dùng tự quyết định cuối cùng.",
             "KHÔNG tự tính hay bịa số: mọi con số phải chép đúng từ dữ liệu. Không dự đoán tỷ giá.",
             'Trả về DUY NHẤT JSON: {"summary": string (1–2 câu nhận định), "tips": [3–5 chuỗi]}.',
           ].join("\n"),

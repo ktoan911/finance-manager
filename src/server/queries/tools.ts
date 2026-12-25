@@ -3,12 +3,19 @@ import "server-only";
 import { buildRemitAdvice } from "@/server/repo/remit-advice";
 import { buildRemitSendOptions } from "@/server/repo/remit-send";
 import type { RemitAdvice } from "@/domain/remittance/advisor";
-import type { ChallengesVM, RemittanceVM, ReturnPlanVM, SubscriptionsVM } from "@/contracts/tools";
+import type {
+  ChallengesVM,
+  RemittanceVM,
+  ReturnPlanVM,
+  SubscriptionsVM,
+  VnPotVM,
+} from "@/contracts/tools";
 import { getDb } from "@/db/client";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import { buildChallengesVM, buildRemittanceVM, buildSubscriptionsVM } from "@/server/repo/tools";
 import { buildReturnPlanVM } from "@/server/repo/return-plan";
+import { buildVnPotVM } from "@/server/repo/vn-pot";
 
 export async function getSubscriptions(): Promise<SubscriptionsVM> {
   await requireOwner();
@@ -50,4 +57,10 @@ export async function getRemitAdvice(): Promise<RemitAdvice | null> {
 export async function getReturnPlan(): Promise<ReturnPlanVM> {
   await requireOwner();
   return buildReturnPlanVM(await getDb(), getToday());
+}
+
+/** D57: tiền ở quê (cộng dồn mọi lần gửi + lãi theo tháng). */
+export async function getVnPot(): Promise<VnPotVM> {
+  await requireOwner();
+  return buildVnPotVM(await getDb(), getToday());
 }

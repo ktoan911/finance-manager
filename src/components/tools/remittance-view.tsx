@@ -6,7 +6,7 @@
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ArrowDownRight, ArrowUpRight, Bell, Loader2, RefreshCw, Send } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Loader2, RefreshCw, Send } from "lucide-react";
 import { toast } from "sonner";
 import type { Result } from "@/contracts";
 import type { RemittanceVM, UpdateRemittanceSettingsInput } from "@/contracts/tools";
@@ -16,7 +16,6 @@ import { MoneyInput } from "@/components/forms/money-input";
 import { useMoney } from "@/components/providers/currency-provider";
 import { Notice } from "@/components/states/notice";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
 import { RemitAdvisor, type RemitAdvisorActions } from "./remit-advisor";
@@ -73,9 +72,6 @@ export function RemittanceView({ vm, actions }: { vm: RemittanceVM; actions: Rem
   const [pending, startTransition] = useTransition();
   const [refreshing, setRefreshing] = useState(false);
   const [convertText, setConvertText] = useState("50000");
-  const [alertText, setAlertText] = useState(
-    vm.alertRate === null ? "" : String(vm.alertRate).replace(".", ","),
-  );
   const auto = useRef(false);
   const [details, setDetails] = useState<RemittanceVM["recent"][number] | null>(null);
   const fx = vm.fx;
@@ -116,13 +112,6 @@ export function RemittanceView({ vm, actions }: { vm: RemittanceVM; actions: Rem
       ? vm.categoryIds.filter((x) => x !== id)
       : [...vm.categoryIds, id];
     save({ categoryIds: next }, "Đã lưu danh mục gửi tiền.");
-  };
-
-  const saveAlert = () => {
-    const v = Number(alertText.replace(",", "."));
-    if (alertText.trim() === "") return save({ alertRate: null }, "Đã tắt báo tỷ giá.");
-    if (!Number.isFinite(v) || v <= 0) return toast.error("Nhập tỷ giá, ví dụ 165 hoặc 165,5.");
-    save({ alertRate: v }, `Sẽ báo khi 1 ¥ ≥ ${rateText(v)} ₫.`);
   };
 
   return (
@@ -259,30 +248,6 @@ export function RemittanceView({ vm, actions }: { vm: RemittanceVM; actions: Rem
                 ≈ {rate && convert.ok ? vnd(yenToVnd(convert.value, rate)) : "—"}
               </span>
             </div>
-          </div>
-
-          <div className="flex flex-col gap-2 border-t border-border pt-3">
-            <label htmlFor="fx-alert" className="flex items-center gap-1.5 text-sm font-medium">
-              <Bell aria-hidden="true" className="size-4" />
-              Báo khi 1 ¥ ≥ … ₫
-            </label>
-            <div className="flex items-center gap-2">
-              <Input
-                id="fx-alert"
-                inputMode="decimal"
-                value={alertText}
-                onChange={(e) => setAlertText(e.target.value)}
-                placeholder={rate ? rateText(Math.ceil(rate + 1)) : "165"}
-                className="max-w-32"
-              />
-              <Button type="button" variant="outline" onClick={saveAlert} disabled={pending}>
-                Lưu
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Kiểm mỗi tối 21:00 và báo về điện thoại (bật ở trang Thông báo). Để trống rồi Lưu để
-              tắt.
-            </p>
           </div>
         </section>
 
