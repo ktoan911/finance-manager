@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { LocalDate } from "@/domain/dates";
 import type { DebitWarning, DebtReminder, FeeSummary } from "@/domain/automation";
-import type { RemitVerdict } from "@/domain/remittance/advisor";
+import type { ScheduleStatus } from "@/domain/remittance/schedule";
 
 /** D55: sổ gửi sắp/đã đáo hạn chưa rút. */
 export interface MaturingBook {
@@ -50,8 +50,8 @@ export const AUTOMATION_LABELS: Record<AutomationFeature, { title: string; hint:
     hint: "Trong “Nếu mua món này?”, chỉ ra ngày mua sớm nhất mà số dư không xuống dưới dự phòng.",
   },
   remitHint: {
-    title: "Gợi ý gửi về nhà khi tỷ giá tốt",
-    hint: "Khi 1 ¥ cao hơn trung bình 30 ngày, kèm số tiền gửi an toàn sau các khoản phải trả.",
+    title: "Nhắc gửi về nhà theo lịch tháng",
+    hint: "Trong khung ngày gửi (mặc định 15–18) mà chưa gửi đủ thì nhắc ở Trang chủ và bản tin sáng.",
   },
   morningBrief: {
     title: "Bản tin sáng 8:00",
@@ -92,14 +92,16 @@ export interface AutomationVM {
   } | null;
   /** D52: tóm tắt gợi ý gửi về nhà; null khi tắt, sổ không phải yên hoặc chưa có tỷ giá. */
   remittance: {
-    verdict: RemitVerdict;
+    /** D57: theo lịch gửi tháng (15–18), không theo tỷ giá. */
+    status: ScheduleStatus;
     headline: string;
-    rate: number;
-    percentile: number;
-    suggestedJpy: number;
-    suggestedVnd: number;
-    maxSendJpy: number;
-    /** Đáng nhắc ở Trang chủ: nên gửi ngay hoặc gửi một phần. */
+    target: number;
+    sentJpy: number;
+    windowStart: LocalDate;
+    windowEnd: LocalDate;
+    /** Tỷ giá giữa thị trường hôm nay (null khi chưa có). */
+    rate: number | null;
+    /** Đáng nhắc ở Trang chủ: đang trong/quá khung mà chưa gửi đủ. */
     good: boolean;
   } | null;
   /** D55: sổ đáo hạn trong 7 ngày tới hoặc đã đáo hạn chưa rút (rỗng khi tắt). */

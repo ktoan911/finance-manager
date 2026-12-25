@@ -23,7 +23,7 @@ import { formatMoney, type Currency } from "@/domain/money";
 import type { Executor } from "./executor";
 import { readServerValue, SERVER_KEYS, writeServerValue } from "./server-kv";
 import { computeAllShares, loadSharingState } from "./sharing";
-import { buildRemitAdvice } from "./remit-advice";
+import { buildRemittanceVM } from "./tools";
 import { cashflowCore, cashflowSpan, coverRanges, loadDataSet, resolvePeriod } from "./views";
 
 export interface AutomationSettings {
@@ -186,20 +186,25 @@ export async function buildAutomationVM(ex: Executor, today: LocalDate): Promise
       }
     : null;
 
-  // D5 / D52: gợi ý gửi về nhà (chỉ sổ JPY).
+  // D57: nhắc gửi về nhà theo lịch tháng (khung 15–18), không theo tỷ giá. Chỉ sổ JPY.
   let remittance: AutomationVM["remittance"] = null;
   if (on.remitHint && currency === "JPY") {
-    const advice = await buildRemitAdvice(ex, today);
-    if (advice?.fx) {
+    const rvm = await buildRemittanceVM(ex, today);
+    const sch = rvm.schedule;
+    if (sch) {
       remittance = {
-        verdict: advice.verdict,
-        headline: advice.headline,
-        rate: advice.fx.rate,
-        percentile: advice.fx.percentile,
-        suggestedJpy: advice.suggestedJpy,
-        suggestedVnd: advice.suggestedVnd,
-        maxSendJpy: advice.maxSendJpy,
-        good: advice.verdict === "send_now" || advice.verdict === "send_part",
+        status: sch.status,
+        headline: sch.headline,
+        target: sch.target,
+        sentJpy: sch.sentJpy,
+        windowStart: sch.windowStart,
+        windowEnd: sch.windowEnd,
+        rate: rvm.fx?.latest.rate ?? null,
+        good:
+          sch.status === "in_window" ||
+          sch.status === "last_day" ||
+          sch.status === "overdue" ||
+          (sch.status === "partial" && today >= sch.windowStart),
       };
     }
   }

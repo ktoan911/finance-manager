@@ -1,5 +1,5 @@
 import "server-only";
-import { getRemitAdvice } from "@/server/queries/tools";
+import { getRemitAdvice, getRemittance, getVnPot } from "@/server/queries/tools";
 import {
   timeFilterSchema,
   TRANSACTION_TYPES,
@@ -589,27 +589,44 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
     case "alerts":
       return orNone(slim(await getAlerts()));
     case "remit": {
-      // D52: gợi ý gửi tiền về nhà (tỷ giá 6 tháng, lịch sử gửi, năng lực, tiền dư, phí, dịp).
-      const a = await getRemitAdvice();
-      if (!a) return { none: "Chưa tính được (cần sổ đơn vị yên và có tỷ giá)." };
+      // D57: gửi về nhà theo chiến thuật (lịch tháng 15–18, một lệnh, khoảng cách tỷ giá) + tiền ở quê.
+      const [vm, a, pot] = await Promise.all([getRemittance(), getRemitAdvice(), getVnPot()]);
       return slim({
-        verdict: a.verdict,
-        headline: a.headline,
-        suggestedJpy: a.suggestedJpy,
-        suggestedVnd: a.suggestedVnd,
-        maxSendJpy: a.maxSendJpy,
-        later: a.later,
-        fx: a.fx && {
-          rate: a.fx.rate,
-          percentile6m: a.fx.percentile,
-          avg30: a.fx.avg30,
-          avg180: a.fx.avg180,
-          goodRate: a.fx.goodRate,
+        strategy:
+          "Mỗi tháng trong khung ngày gửi cả số mỗi tháng trong MỘT lệnh; không chia nhỏ, không gom tháng, không chờ tỷ giá. Khoảng cách tỷ giá dịch vụ so với giá giữa ≤ ngưỡng thì gửi luôn, rộng hơn thì chờ 1–2 ngày, tới ngày cuối khung vẫn gửi. Tiền thưởng gửi ngay một lệnh.",
+        schedule: vm.schedule && {
+          status: vm.schedule.status,
+          headline: vm.schedule.headline,
+          target: vm.schedule.target,
+          sentJpy: vm.schedule.sentJpy,
+          windowStart: vm.schedule.windowStart,
+          windowEnd: vm.schedule.windowEnd,
         },
-        month: a.month,
-        nextEvent: a.nextEvent,
-        batch: a.batch,
-        reasons: a.reasons.map((r) => r.text),
+        plan: {
+          service: vm.plan.service,
+          maxSpreadPct: vm.plan.maxSpreadPct,
+          feeTiers: vm.plan.feeTiers,
+          usageDate: vm.plan.usageDate,
+        },
+        midRateToday: vm.fx?.latest.rate ?? null,
+        safeToSendNowJpy: a?.maxSendJpy ?? null,
+        capacity: a && {
+          avgIncome: a.capacity.avgIncome,
+          avgExpense: a.capacity.avgExpense,
+          avgSurplus: a.capacity.avgSurplus,
+        },
+        vnPot: {
+          balanceVnd: pot.ledger.balance,
+          principalVnd: pot.ledger.principal,
+          interestVnd: pot.ledger.interestTotal,
+          ratePct: pot.settings.ratePct,
+          nextMaturities: pot.ledger.tranches.slice(0, 3).map((t) => ({
+            startDate: t.startDate,
+            nextMaturity: t.nextMaturity,
+            valueVnd: t.valueAtMaturity,
+            advice: t.advice.text,
+          })),
+        },
       });
     }
     case "savings": {

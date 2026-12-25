@@ -12,7 +12,7 @@ import { getGoalsList } from "@/server/queries/goals";
 import { getLoans } from "@/server/queries/loans";
 import { getOverview } from "@/server/queries/overview";
 import { getSavingsPool } from "@/server/queries/savings-pool";
-import { getRemitAdvice } from "@/server/queries/tools";
+import { getRemitAdvice, getRemittance, getVnPot } from "@/server/queries/tools";
 
 export const SNAPSHOT_MAX_CHARS = 4_500;
 
@@ -89,7 +89,19 @@ export async function buildFinancialSnapshot(currency: Currency): Promise<string
     const c = r.capacity;
     return [
       `6 tháng qua (${c.monthsWithData} tháng có dữ liệu): thu TB ${m(c.avgIncome)}, chi TB ${m(c.avgExpense)} (không tính gửi về nhà), dư TB ${m(c.avgSurplus)}/tháng; gửi về nhà TB ${m(r.history.avgPerMonth6)}/tháng.`,
-      `Gửi về nhà: ${r.headline}${r.fx ? ` Tỷ giá 1 ¥ = ${r.fx.rate} ₫, cao hơn ${r.fx.percentile}% số ngày 6 tháng.` : ""}`,
+    ];
+  });
+  // D57: gửi về nhà theo chiến thuật + tiền ở quê.
+  await part(lines, async () => {
+    const [vm, pot] = await Promise.all([getRemittance(), getVnPot()]);
+    const vnd = (n: number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(n))} ₫`;
+    return [
+      ...(vm.schedule
+        ? [
+            `Gửi về nhà (chiến thuật: ngày ${vm.plan.windowStartDay}–${vm.plan.windowEndDay} gửi cả ${m(vm.schedule.target)} một lệnh ${vm.plan.service}, không chờ tỷ giá): ${vm.schedule.headline}`,
+          ]
+        : []),
+      `Tiền ở quê: ${vnd(pot.ledger.balance)} (gốc ${vnd(pot.ledger.principal)}, lãi ${vnd(pot.ledger.interestTotal)}, ${pot.settings.ratePct}%/năm).`,
     ];
   });
   await part(lines, async () => {

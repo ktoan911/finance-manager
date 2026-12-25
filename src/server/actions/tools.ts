@@ -37,13 +37,14 @@ import { backfillFx, refreshFx } from "@/server/fx";
 import { buildRemitAdvice } from "@/server/repo/remit-advice";
 import { executeRemitSend, summarizeRemitSend } from "@/server/repo/remit-send";
 import { addSubscriptionToRecurring as addSubToRecurring } from "@/server/repo/subscription-recurring";
-import { explainRemitAdvice, explainRemitSend } from "@/server/ai/remittance";
+import { explainRemitSend, explainRemitStrategy } from "@/server/ai/remittance";
 import { formatMoney } from "@/domain/money";
 import { readSettings } from "@/server/repo/settings";
 import { toggleReturnChecklist, writeReturnPlan } from "@/server/repo/return-plan";
 import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/action-support";
 import type { PaydayExplanation } from "@/contracts/payday";
 import {
+  buildRemittanceVM,
   computeBaseline,
   readChallenges,
   setSubscriptionDismissed,
@@ -134,10 +135,39 @@ export async function explainRemittance(): Promise<Result<PaydayExplanation>> {
   const auth = await requireOwnerForAction();
   if (!auth.ok) return auth;
   try {
-    const advice = await buildRemitAdvice(await getDb(), getToday());
-    if (!advice)
-      return err("CONFLICT", "Chưa đủ dữ liệu để phân tích (cần sổ đơn vị yên và tỷ giá).");
-    return ok(await explainRemitAdvice(advice));
+    // D57: xem lại theo chiến thuật (lịch tháng, một lệnh, khoảng cách tỷ giá), không theo tỷ giá.
+    const db = await getDb();
+    const today = getToday();
+    const [vm, advice] = await Promise.all([
+      buildRemittanceVM(db, today),
+      buildRemitAdvice(db, today).catch(() => null),
+    ]);
+    const m = (n: number) => formatMoney(n, "JPY");
+    const sch = vm.schedule;
+    if (!sch) return err("CONFLICT", "Chọn danh mục gửi tiền về nhà trước.");
+    const facts = [
+      `Hôm nay ${today}. Lịch tháng này: ${sch.headline}`,
+      `Số mỗi tháng ${m(sch.target)}, đã gửi ${m(sch.sentJpy)}, khung ${sch.windowStart}–${sch.windowEnd}.`,
+      vm.fx
+        ? `Giá giữa thị trường hôm nay: 1 ¥ = ${vm.fx.latest.rate} ₫.`
+        : "Chưa có tỷ giá hôm nay.",
+      advice
+        ? `Có thể gửi an toàn lúc này (đã chừa ngân sách, khoản phải trả, quỹ khẩn cấp 20%): ${m(advice.maxSendJpy)}. Dư trung bình 6 tháng: ${m(advice.capacity.avgSurplus)}/tháng.`
+        : "",
+      `Ngưỡng khoảng cách tỷ giá: ${vm.plan.maxSpreadPct}%. Dịch vụ: ${vm.plan.service}.`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const tips = [
+      sch.status === "sent"
+        ? "Tháng này đã xong; lần tới gửi vào khung tháng sau."
+        : `Nhập tỷ giá ${vm.plan.service} đang báo để kiểm khoảng cách trước khi bấm.`,
+      advice && advice.maxSendJpy < sch.target - sch.sentJpy
+        ? `Lúc này chỉ gửi an toàn được ${m(advice.maxSendJpy)}; chờ lương về hoặc cân nhắc nguồn tiền.`
+        : "Gửi cả số trong một lệnh, không chia nhỏ.",
+      "Yên lên hay xuống vẫn gửi đúng lịch: chờ chỉ mất thêm lãi ở quê.",
+    ];
+    return ok(await explainRemitStrategy(facts, { summary: sch.headline, tips, source: "rules" }));
   } catch (error) {
     return toErr(error);
   }

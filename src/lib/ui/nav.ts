@@ -8,6 +8,7 @@ import {
   HandCoins,
   Handshake,
   House,
+  Landmark,
   Layers,
   Lightbulb,
   PiggyBank,
@@ -59,6 +60,7 @@ export const TOOLS_NAV: readonly NavItem[] = [
   { href: "/co-van", label: "AI cố vấn", icon: Lightbulb },
   { href: "/goi-dinh-ky", label: "サブスク", icon: Repeat },
   { href: "/gui-ve-nha", label: "Gửi về nhà", icon: Send },
+  { href: "/tien-viet", label: "Tiền ở quê", icon: Landmark },
   { href: "/ve-nuoc", label: "Về nước", icon: Plane },
   { href: "/thu-thach", label: "Thử thách", icon: Flame },
 ];

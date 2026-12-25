@@ -1,18 +1,18 @@
 "use client";
 
 /**
- * D52: "Khi nào nên gửi về nhà, gửi bao nhiêu" — kết luận của bộ tính (tỷ giá 6 tháng, lịch sử gửi,
- * năng lực, tiền dư, phí gửi, dịp sắp tới) + kế hoạch gửi người dùng đặt + AI diễn giải.
+ * D57: Gửi về nhà theo chiến thuật của chủ: lương về (ngày 15–18) gửi cả số mỗi tháng trong MỘT
+ * lệnh qua DCOM, không chia nhỏ, không gom tháng, không chờ tỷ giá; trước khi bấm chỉ so tỷ giá
+ * dịch vụ với giá giữa thị trường. Tiền thưởng gửi ngay một lệnh riêng.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
+  CalendarCheck,
   CalendarHeart,
-  CircleAlert,
-  CircleCheck,
-  Info,
+  Gift,
   Loader2,
   Plus,
   Send,
@@ -23,7 +23,9 @@ import type { Result } from "@/contracts";
 import type { PaydayExplanation } from "@/contracts/payday";
 import type { RemittanceVM, UpdateRemittanceSettingsInput } from "@/contracts/tools";
 import type { LocalDate } from "@/domain/dates";
-import type { RemitAdvice, RemitPlan } from "@/domain/remittance/advisor";
+import type { FeeTier, RemitPlan } from "@/domain/remittance/advisor";
+import { tierFee } from "@/domain/remittance/advisor";
+import { spreadCheck, type ScheduleStatus } from "@/domain/remittance/schedule";
 import { DateInput } from "@/components/forms/date-input";
 import { MoneyInput } from "@/components/forms/money-input";
 import { useMoney } from "@/components/providers/currency-provider";
@@ -39,32 +41,31 @@ export interface RemitAdvisorActions extends RemitSendActions {
   explainRemittance: () => Promise<Result<PaydayExplanation>>;
 }
 
-const vndText = (n: number) => `${new Intl.NumberFormat("vi-VN").format(n)} ₫`;
+const vndText = (n: number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(n))} ₫`;
 const rateText = (r: number) => r.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
 const pctText = (p: number) => `${p.toLocaleString("vi-VN", { maximumFractionDigits: 2 })} %`;
+const num = (s: string) => Number(s.replace(",", "."));
 
-const VERDICT: Record<RemitAdvice["verdict"], { label: string; cls: string }> = {
-  send_now: { label: "Nên gửi bây giờ", cls: "bg-positive-surface text-positive" },
-  send_part: { label: "Gửi một phần", cls: "bg-accent text-accent-foreground" },
-  wait: { label: "Nên chờ", cls: "bg-warning-surface text-warning" },
-  accumulate: { label: "Gom lại gửi một lần", cls: "bg-warning-surface text-warning" },
-  no_money: { label: "Chưa đủ tiền dư", cls: "bg-muted text-muted-foreground" },
-  no_data: { label: "Chưa đủ dữ liệu", cls: "bg-muted text-muted-foreground" },
+const STATUS: Record<ScheduleStatus, { label: string; cls: string }> = {
+  sent: { label: "Đã gửi tháng này", cls: "bg-positive-surface text-positive" },
+  partial: { label: "Mới gửi một phần", cls: "bg-warning-surface text-warning" },
+  before_window: { label: "Chưa tới lịch", cls: "bg-muted text-muted-foreground" },
+  in_window: { label: "Đến lịch gửi", cls: "bg-accent text-accent-foreground" },
+  last_day: { label: "Ngày cuối khung", cls: "bg-warning-surface text-warning" },
+  overdue: { label: "Quá lịch, chưa gửi", cls: "bg-negative-surface text-negative" },
 };
 
 const card = "flex flex-col gap-3 rounded-2xl border border-border bg-card p-5";
 
-/** Tỷ giá 180 ngày: đường tỷ giá, trung bình 6 tháng, mức "tốt" (phân vị 75), các lần gửi. */
+/** Tỷ giá 180 ngày: đường tỷ giá, trung bình 6 tháng, các lần gửi (chỉ để xem). */
 function RateChart({
   history,
   avg,
-  good,
   sends,
   today,
 }: {
   history: { date: LocalDate; rate: number }[];
   avg: number;
-  good: number;
   sends: { date: LocalDate; amount: number }[];
   today: LocalDate;
 }) {
@@ -78,8 +79,8 @@ function RateChart({
   const padR = 64;
   const padY = 14;
   const rates = history.map((p) => p.rate);
-  const min = Math.min(...rates, avg, good);
-  const max = Math.max(...rates, avg, good);
+  const min = Math.min(...rates, avg);
+  const max = Math.max(...rates, avg);
   const span = max - min || 1;
   const x = (i: number) => padL + (i / (history.length - 1)) * (w - padL - padR);
   const y = (r: number) => padY + (1 - (r - min) / span) * (h - 2 * padY);
@@ -106,7 +107,7 @@ function RateChart({
         viewBox={`0 0 ${w} ${h}`}
         className="h-44 w-full touch-none"
         role="img"
-        aria-label={`Tỷ giá ${history.length} ngày; trung bình ${rateText(avg)}, mức tốt ${rateText(good)}`}
+        aria-label={`Tỷ giá ${history.length} ngày; trung bình ${rateText(avg)}`}
         onPointerMove={(e) => {
           const box = ref.current?.getBoundingClientRect();
           if (!box) return;
@@ -127,18 +128,6 @@ function RateChart({
         />
         <text x={w - padR + 4} y={y(avg) + 4} className="fill-muted-foreground text-[11px]">
           TB {rateText(avg)}
-        </text>
-        <line
-          x1={padL}
-          x2={w - padR}
-          y1={y(good)}
-          y2={y(good)}
-          stroke="var(--positive)"
-          strokeWidth="1.5"
-          strokeDasharray="5 4"
-        />
-        <text x={w - padR + 4} y={y(good) - 2} className="fill-positive text-[11px]">
-          Tốt {rateText(good)}
         </text>
         <polyline
           points={line}
@@ -195,8 +184,8 @@ function RateChart({
         )}
       </svg>
       <p className="text-xs text-muted-foreground">
-        Đường liền: tỷ giá giữa thị trường mỗi ngày. Nét đứt xanh: mức tốt (cao hơn 75% số ngày).
-        Vòng tròn: các lần bạn đã gửi.
+        Đường liền: tỷ giá giữa thị trường mỗi ngày. Vòng tròn: các lần bạn đã gửi. Chỉ để xem:
+        chiến thuật gửi đúng lịch, không chờ tỷ giá.
       </p>
     </figure>
   );
@@ -217,81 +206,158 @@ function PlanForm({
   const [target, setTarget] = useState(
     plan.monthlyTargetJpy === null ? "" : String(plan.monthlyTargetJpy),
   );
-  const [feeFixed, setFeeFixed] = useState(String(plan.feeFixedJpy));
-  const [feePct, setFeePct] = useState(String(plan.feePct).replace(".", ","));
-  const [maxFee, setMaxFee] = useState(String(plan.maxFeePct).replace(".", ","));
+  const [startDay, setStartDay] = useState(String(plan.windowStartDay));
+  const [endDay, setEndDay] = useState(String(plan.windowEndDay));
+  const [spread, setSpread] = useState(String(plan.maxSpreadPct).replace(".", ","));
+  const [service, setService] = useState(plan.service);
+  const [tiers, setTiers] = useState<{ upTo: string; fee: string }[]>(
+    plan.feeTiers.map((t) => ({ upTo: String(t.upToJpy), fee: String(t.feeJpy) })),
+  );
+  const [usageDate, setUsageDate] = useState<string>(plan.usageDate ?? "");
   const [events, setEvents] = useState(plan.events);
   const [evName, setEvName] = useState("");
   const [evDate, setEvDate] = useState("");
   const [evAmount, setEvAmount] = useState("");
-  const num = (s: string) => Number(s.replace(",", "."));
   const targetValue = money.read(target);
 
   const submit = () => {
-    const next: RemitPlan = {
+    const s = Math.round(num(startDay));
+    const e = Math.round(num(endDay));
+    if (!(s >= 1 && s <= 31 && e >= s && e <= 31)) {
+      toast.error("Khung ngày gửi: từ ngày 1–31, ngày cuối không trước ngày đầu.");
+      return;
+    }
+    const feeTiers: FeeTier[] = tiers
+      .map((t) => ({ upToJpy: money.read(t.upTo) ?? 0, feeJpy: money.read(t.fee) ?? 0 }))
+      .filter((t) => t.upToJpy > 0)
+      .sort((a, b) => a.upToJpy - b.upToJpy);
+    save({
+      ...plan,
       monthlyTargetJpy: target.trim() === "" ? null : (targetValue ?? null),
-      feeFixedJpy: money.read(feeFixed) ?? 0,
-      feePct: Number.isFinite(num(feePct)) ? num(feePct) : 0,
-      maxFeePct: Number.isFinite(num(maxFee)) && num(maxFee) > 0 ? num(maxFee) : 1,
+      windowStartDay: s,
+      windowEndDay: e,
+      maxSpreadPct: Number.isFinite(num(spread)) && num(spread) >= 0 ? num(spread) : 0.35,
+      service: service.trim() || "DCOM",
+      feeTiers,
+      // Phí theo bậc thay cho phí cố định/% kiểu cũ (tỷ giá dịch vụ nhập mỗi lần đã gồm chênh).
+      feeFixedJpy: feeTiers.length > 0 ? 0 : plan.feeFixedJpy,
+      feePct: feeTiers.length > 0 ? 0 : plan.feePct,
+      usageDate: /^\d{4}-\d{2}-\d{2}$/.test(usageDate) ? (usageDate as LocalDate) : null,
       events,
-    };
-    save(next);
+    });
   };
 
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-sm font-medium">
-          Mục tiêu gửi mỗi tháng (¥)
-          <MoneyInput
-            value={target}
-            onValueChange={setTarget}
-            placeholder="Để trống = theo mức bền vững"
-          />
+          Số gửi mỗi tháng (¥)
+          <MoneyInput value={target} onValueChange={setTarget} placeholder="150.000" />
           <span className="num text-xs font-normal text-muted-foreground">
             {targetValue && rate
-              ? `≈ ${vndText(Math.round((targetValue * rate) / 1000) * 1000)}`
-              : "Để trống: app tự lấy 80 % phần dư trung bình 6 tháng."}
+              ? `≈ ${vndText(Math.round((targetValue * rate) / 1000) * 1000)} theo giá giữa hôm nay`
+              : "Gửi cả số này trong một lệnh mỗi tháng."}
           </span>
         </label>
-        <p className="flex flex-col gap-1 rounded-lg bg-muted p-3 text-sm">
-          <span className="font-medium">Quỹ khẩn cấp</span>
-          <span className="text-xs text-muted-foreground">
-            Luôn giữ 20% Tiết kiệm tự do, không đem gửi. Muốn dùng tới phần này phải ghi lý do.
-          </span>
-        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Khung gửi: từ ngày
+            <Input
+              inputMode="numeric"
+              className="num"
+              value={startDay}
+              onChange={(e) => setStartDay(e.target.value)}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            đến ngày
+            <Input
+              inputMode="numeric"
+              className="num"
+              value={endDay}
+              onChange={(e) => setEndDay(e.target.value)}
+            />
+          </label>
+        </div>
         <label className="flex flex-col gap-1 text-sm font-medium">
-          Phí cố định mỗi lần gửi (¥)
-          <MoneyInput value={feeFixed} onValueChange={setFeeFixed} />
-          <span className="text-xs font-normal text-muted-foreground">
-            Xem trong app dịch vụ bạn dùng (phí chuyển, phí nhận).
-          </span>
+          Dịch vụ gửi
+          <Input value={service} maxLength={40} onChange={(e) => setService(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">
-          Phí theo % / chênh tỷ giá của dịch vụ
-          <Input inputMode="decimal" value={feePct} onChange={(e) => setFeePct(e.target.value)} />
+          Khoảng cách tỷ giá tối đa để chuyển luôn (%)
+          <Input
+            inputMode="decimal"
+            className="num"
+            value={spread}
+            onChange={(e) => setSpread(e.target.value)}
+          />
           <span className="text-xs font-normal text-muted-foreground">
-            So tỷ giá dịch vụ báo với tỷ giá ở trang này; ví dụ thấp hơn 1 % thì nhập 1.
-          </span>
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Phí tối đa chấp nhận mỗi lần (%)
-          <Input inputMode="decimal" value={maxFee} onChange={(e) => setMaxFee(e.target.value)} />
-          <span className="text-xs font-normal text-muted-foreground">
-            Phí vượt mức này thì app khuyên gom lại gửi một lần.
+            Rộng hơn mức này thì chờ 1–2 ngày; tới ngày cuối khung vẫn chuyển.
           </span>
         </label>
       </div>
+
+      <fieldset className="flex flex-col gap-2 border-t border-border pt-3">
+        <legend className="text-sm font-semibold">
+          Phí theo bậc của dịch vụ (trả thêm mỗi lệnh)
+        </legend>
+        {tiers.map((t, i) => (
+          <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+            <label className="flex flex-col gap-1 text-xs font-medium">
+              Lệnh đến (¥)
+              <MoneyInput
+                value={t.upTo}
+                onValueChange={(v) =>
+                  setTiers((xs) => xs.map((x, k) => (k === i ? { ...x, upTo: v } : x)))
+                }
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium">
+              Phí (¥)
+              <MoneyInput
+                value={t.fee}
+                onValueChange={(v) =>
+                  setTiers((xs) => xs.map((x, k) => (k === i ? { ...x, fee: v } : x)))
+                }
+              />
+            </label>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Xóa bậc phí"
+              onClick={() => setTiers((xs) => xs.filter((_, k) => k !== i))}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </div>
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="self-start"
+          onClick={() => setTiers((xs) => [...xs, { upTo: "", fee: "" }])}
+        >
+          <Plus aria-hidden="true" />
+          Thêm bậc phí
+        </Button>
+      </fieldset>
+
+      <label className="flex flex-col gap-1 border-t border-border pt-3 text-sm font-medium">
+        Ngày cần dùng tiền ở Việt Nam (không bắt buộc)
+        <DateInput value={usageDate} onValueChange={setUsageDate} />
+        <span className="text-xs font-normal text-muted-foreground">
+          Sáu tháng trước ngày này, các lần gửi tới kỳ đáo hạn sẽ được khuyên cho đáo hạn thay vì
+          tái tục (xem Tiền ở quê).
+        </span>
+      </label>
 
       <fieldset className="flex flex-col gap-2 border-t border-border pt-3">
         <legend className="flex items-center gap-1.5 text-sm font-semibold">
           <CalendarHeart aria-hidden="true" className="size-4" />
           Dịp cần gửi
         </legend>
-        <p className="text-xs text-muted-foreground">
-          Tết Nguyên đán được tự thêm. Thêm dịp khác (đám cưới, học phí, sửa nhà…) và số ₫ cần để
-          app nhắc gửi đủ trước ngày đó.
-        </p>
         {events.length > 0 ? (
           <ul className="flex flex-col divide-y divide-border">
             {events.map((e, i) => (
@@ -380,13 +446,17 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [ai, setAi] = useState<PaydayExplanation | null>(null);
   const [aiPending, setAiPending] = useState(false);
-  const [sendOpen, setSendOpen] = useState(false);
+  const [send, setSend] = useState<null | { bonus: boolean; serviceRate: number | null }>(null);
+  const [svcRate, setSvcRate] = useState("");
   const started = useRef(false);
   const a = vm.advice;
   const today = vm.today;
+  const plan = vm.plan;
+  const sch = vm.schedule;
+  const mid = vm.fx?.latest.rate ?? null;
   const coverage = a?.fx?.coverageDays ?? 0;
 
-  // Chưa đủ 6 tháng tỷ giá ⇒ tải bù một lần khi mở trang.
+  // Chưa đủ 6 tháng tỷ giá ⇒ tải bù một lần khi mở trang (cho biểu đồ).
   useEffect(() => {
     if (started.current || coverage >= 150) return;
     started.current = true;
@@ -399,27 +469,15 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
       .finally(() => setLoadingHistory(false));
   }, [actions, coverage, router]);
 
-  const history = useMemo(() => {
-    const from = vm.fx?.history ?? [];
-    return from.slice(-181);
-  }, [vm.fx]);
+  const history = useMemo(() => (vm.fx?.history ?? []).slice(-181), [vm.fx]);
 
-  const savePlan = (plan: RemitPlan) =>
+  const savePlan = (next: RemitPlan) =>
     startTransition(async () => {
-      const r = await actions.updateRemittanceSettings({ plan });
+      // Chiến thuật không chờ tỷ giá ⇒ bỏ luôn báo "khi 1 ¥ ≥ …" cũ nếu có.
+      const r = await actions.updateRemittanceSettings({ plan: next, alertRate: null });
       if (!r.ok) toast.error(r.error.message);
       else {
-        toast.success("Đã lưu kế hoạch gửi. Gợi ý đã tính lại.");
-        router.refresh();
-      }
-    });
-
-  const setAlert = (rate: number) =>
-    startTransition(async () => {
-      const r = await actions.updateRemittanceSettings({ alertRate: Math.round(rate * 100) / 100 });
-      if (!r.ok) toast.error(r.error.message);
-      else {
-        toast.success(`Sẽ báo về điện thoại khi 1 ¥ ≥ ${rateText(rate)} ₫.`);
+        toast.success("Đã lưu kế hoạch gửi.");
         router.refresh();
       }
     });
@@ -435,136 +493,158 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
     }
   };
 
+  const target = sch?.target ?? plan.monthlyTargetJpy ?? 150_000;
+  const left = sch ? Math.max(0, sch.target - sch.sentJpy) : target;
+  const amount = sch?.status === "sent" ? target : left;
+  const serviceRate = num(svcRate);
+  const check =
+    mid && Number.isFinite(serviceRate) && serviceRate > 0
+      ? spreadCheck(mid, serviceRate, plan, sch)
+      : null;
+  const fee = tierFee(plan, amount);
   const remitCat = vm.categoryIds[0];
-  const recordHref = (amount: number) =>
-    `?ai=1&form=transaction&type=expense&amount=${amount}${remitCat ? `&categoryId=${encodeURIComponent(remitCat)}` : ""}&note=${encodeURIComponent("Gửi về nhà")}`;
+  const recordHref = `?ai=1&form=transaction&type=expense&amount=${amount}${remitCat ? `&categoryId=${encodeURIComponent(remitCat)}` : ""}&note=${encodeURIComponent("Gửi về nhà")}`;
+  const st = sch ? STATUS[sch.status] : null;
+  const fx = a?.fx ?? null;
 
-  if (!a) {
-    return (
-      <section className={card} data-testid="remit-advisor">
-        <h2 className="text-lg font-semibold">Khi nào nên gửi về nhà?</h2>
-        <p className="text-sm text-muted-foreground">
-          {loadingHistory
-            ? "Đang tải tỷ giá 6 tháng…"
-            : "Chưa tính được gợi ý (cần sổ đơn vị yên và có tỷ giá)."}
-        </p>
-      </section>
-    );
-  }
-
-  const v = VERDICT[a.verdict];
-  const fx = a.fx;
   return (
     <div className="flex min-w-0 flex-col gap-5" data-testid="remit-advisor">
-      {vm.send && sendOpen ? (
+      {vm.send && send ? (
         <RemitSendWizard
-          open={sendOpen}
-          onOpenChange={setSendOpen}
+          open
+          onOpenChange={(o) => !o && setSend(null)}
           options={vm.send}
-          plan={vm.plan}
+          plan={plan}
           advice={a}
           actions={actions}
           today={today}
           services={vm.services}
           serviceNames={vm.serviceNames}
+          schedule={sch}
+          bonus={send.bonus}
+          initialServiceRate={send.serviceRate}
         />
       ) : null}
-      {/* Kết luận */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-primary/30 bg-accent/30 p-5 lg:p-6">
+
+      <section
+        className="flex flex-col gap-4 rounded-2xl border border-primary/30 bg-accent/30 p-5 lg:p-6"
+        data-testid="remit-month"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Khi nào nên gửi về nhà?</h2>
-          <span
-            className={cn("rounded-full px-3 py-1 text-sm font-semibold", v.cls)}
-            data-testid="remit-verdict"
-          >
-            {v.label}
-            {fx ? ` · ${a.score}/100` : ""}
-          </span>
+          <h2 className="text-lg font-semibold">
+            Gửi về nhà tháng {today.slice(5, 7)}/{today.slice(0, 4)}
+          </h2>
+          {st ? (
+            <span
+              className={cn("rounded-full px-3 py-1 text-sm font-semibold", st.cls)}
+              data-testid="remit-status"
+            >
+              {st.label}
+            </span>
+          ) : null}
         </div>
-        <p className="num text-base font-medium" data-testid="remit-headline">
-          {a.headline}
-        </p>
-
-        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3 [&>*]:min-w-0">
-          <div className="rounded-xl bg-card p-3">
-            <dt className="text-xs text-muted-foreground">Gửi lần này</dt>
-            <dd className="num text-xl font-bold">
-              {a.suggestedJpy > 0 ? money.format(a.suggestedJpy) : "—"}
-            </dd>
-            {a.suggestedJpy > 0 ? (
-              <dd className="text-xs text-muted-foreground tabular-nums">
-                ≈ {vndText(a.suggestedVnd)}; sau phí {money.format(a.feeJpy)} nhận ≈{" "}
-                {vndText(a.receiveVnd)}
-              </dd>
-            ) : null}
-          </div>
-          <div className="rounded-xl bg-card p-3">
-            <dt className="text-xs text-muted-foreground">Có thể gửi ngay (an toàn)</dt>
-            <dd className="num text-xl font-bold">{money.format(a.maxSendJpy)}</dd>
-            <dd className="text-xs text-muted-foreground tabular-nums">
-              đã chừa ngân sách, khoản phải trả và quỹ khẩn cấp 20% ({money.format(a.money.keepJpy)}
-              )
-            </dd>
-          </div>
-          <div className="rounded-xl bg-card p-3">
-            <dt className="text-xs text-muted-foreground">Tháng này</dt>
-            <dd className="num text-xl font-bold">
-              {money.format(a.month.sentJpy)}
-              {a.month.targetJpy > 0 ? (
-                <span className="text-sm font-medium text-muted-foreground">
-                  {" "}
-                  / {money.format(a.month.targetJpy)}
+        {sch ? (
+          <>
+            <p className="num text-base font-medium" data-testid="remit-headline">
+              {sch.headline}
+            </p>
+            <div className="flex flex-col gap-1">
+              <div className="num flex justify-between text-xs text-muted-foreground">
+                <span>
+                  Đã gửi {money.format(sch.sentJpy)} / {money.format(sch.target)}
                 </span>
-              ) : null}
-            </dd>
-            <dd className="text-xs text-muted-foreground">
-              {a.month.targetSource === "plan"
-                ? "theo mục tiêu bạn đặt"
-                : "mức bền vững (80 % phần dư TB 6 tháng)"}
-            </dd>
-          </div>
-        </dl>
-
-        {a.later && a.later.amountJpy > 0 ? (
-          <p className="num rounded-lg bg-card px-3 py-2 text-sm">
-            {a.verdict === "accumulate" ? "Gửi gộp" : "Phần còn lại"}{" "}
-            <strong>{money.format(a.later.amountJpy)}</strong>
-            {a.verdict === "accumulate"
-              ? ` sau ngày lương ${fmtDate(a.later.deadline ?? a.money.nextPayday, today)}`
-              : ` khi 1 ¥ ≥ ${rateText(a.later.atRate)} ₫${a.later.deadline ? `, muộn nhất ${fmtDate(a.later.deadline, today)} thì vẫn gửi` : ""}`}
-            .
+                <span>
+                  Khung {sch.windowStart.slice(8)}–{sch.windowEnd.slice(8)}/
+                  {sch.windowEnd.slice(5, 7)}
+                </span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                <div
+                  className="h-full rounded-full bg-primary"
+                  style={{
+                    width: `${Math.min(100, (sch.sentJpy / Math.max(1, sch.target)) * 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Chọn danh mục gửi tiền về nhà (bên dưới) để app theo dõi lịch gửi mỗi tháng.
           </p>
-        ) : null}
+        )}
+
+        {/* Kiểm khoảng cách tỷ giá dịch vụ */}
+        <div
+          className="flex flex-col gap-2 rounded-xl bg-card/90 p-3 shadow-xs"
+          data-testid="remit-spread"
+        >
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Tỷ giá {plan.service || "dịch vụ"} đang báo (1 ¥ = ? ₫)
+            <Input
+              inputMode="decimal"
+              className="num"
+              value={svcRate}
+              placeholder={mid ? rateText(Math.round(mid * 0.9975 * 100) / 100) : "160,5"}
+              onChange={(e) => setSvcRate(e.target.value)}
+            />
+          </label>
+          {mid ? (
+            <p className="num text-xs text-muted-foreground">
+              Giá giữa thị trường hôm nay: 1 ¥ = {rateText(mid)} ₫ · ngưỡng chuyển luôn{" "}
+              {pctText(plan.maxSpreadPct)}
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">Chưa có giá giữa thị trường hôm nay.</p>
+          )}
+          {check ? (
+            <p
+              className={cn(
+                "num rounded-lg px-3 py-2 text-sm font-medium",
+                check.verdict === "wait"
+                  ? "bg-warning-surface text-warning"
+                  : "bg-positive-surface text-positive",
+              )}
+              data-testid="remit-spread-verdict"
+            >
+              {check.text} Gửi {money.format(amount)} ⇒ nhà nhận {vndText(amount * serviceRate)}
+              {fee !== null ? `, phí ${money.format(fee)} trả thêm` : ""}.
+            </p>
+          ) : null}
+        </div>
 
         <div className="flex flex-wrap gap-2">
           {vm.send ? (
-            <Button type="button" onClick={() => setSendOpen(true)} data-testid="remit-send-open">
+            <Button
+              type="button"
+              onClick={() => setSend({ bonus: false, serviceRate: check ? serviceRate : null })}
+              data-testid="remit-send-open"
+            >
               <Send aria-hidden="true" />
               Gửi tiền về nhà
             </Button>
           ) : null}
-          {a.suggestedJpy > 0 ? (
-            <Button asChild variant="outline">
-              <Link href={recordHref(a.suggestedJpy)} data-testid="remit-record">
-                Ghi lần gửi {money.format(a.suggestedJpy)}
-              </Link>
-            </Button>
-          ) : null}
-          {fx ? (
+          {vm.send ? (
             <Button
               type="button"
               variant="outline"
-              disabled={pending}
-              onClick={() => setAlert(a.later?.atRate ?? fx.goodRate)}
+              onClick={() => setSend({ bonus: true, serviceRate: check ? serviceRate : null })}
+              data-testid="remit-bonus-open"
             >
-              Báo khi 1 ¥ ≥ {rateText(a.later?.atRate ?? fx.goodRate)} ₫
+              <Gift aria-hidden="true" />
+              Gửi tiền thưởng
             </Button>
           ) : null}
+          <Button asChild variant="outline">
+            <Link href={recordHref} data-testid="remit-record">
+              Đã gửi rồi, chỉ ghi lại
+            </Link>
+          </Button>
           <Button
             type="button"
             variant="outline"
-            disabled={aiPending}
             onClick={askAi}
+            disabled={aiPending}
             data-testid="remit-ai"
           >
             {aiPending ? (
@@ -572,119 +652,62 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
             ) : (
               <Sparkles aria-hidden="true" />
             )}
-            Nhờ AI phân tích
+            Nhờ AI xem lại
           </Button>
         </div>
-
         {ai ? (
-          <div
-            className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 text-sm"
-            data-testid="remit-ai-result"
-          >
+          <div className="rounded-xl bg-card p-3 text-sm" data-testid="remit-ai-result">
             <p className="font-medium">{ai.summary}</p>
-            <ul className="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
+            <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
               {ai.tips.map((t, i) => (
                 <li key={i}>{t}</li>
               ))}
             </ul>
-            <p className="text-xs text-muted-foreground">
-              {ai.source === "ai"
-                ? "AI diễn giải từ số của bộ tính, không tự tính số."
-                : "Giải thích theo luật (AI chưa trả lời được)."}
-            </p>
           </div>
         ) : null}
       </section>
 
-      {/* Vì sao */}
-      <section className={card}>
-        <h3 className="font-semibold">Vì sao app khuyên như vậy</h3>
-        <ul className="flex flex-col gap-2">
-          {a.reasons.map((r, i) => {
-            const Icon = r.tone === "good" ? CircleCheck : r.tone === "bad" ? CircleAlert : Info;
-            return (
-              <li key={i} className="num flex gap-2 text-sm">
-                <Icon
-                  aria-hidden="true"
-                  className={cn(
-                    "mt-0.5 size-4 shrink-0",
-                    r.tone === "good"
-                      ? "text-positive"
-                      : r.tone === "bad"
-                        ? "text-negative"
-                        : "text-muted-foreground",
-                  )}
-                />
-                <span>{r.text}</span>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="text-xs text-muted-foreground">
-          App không đoán trước tỷ giá; chỉ so hôm nay với 6 tháng qua. Tỷ giá ở đây là giữa thị
-          trường, dịch vụ gửi thường báo thấp hơn một chút (phần đó là “phí theo %”).
-        </p>
-      </section>
-
-      {/* Gửi một lần cho đáng */}
-      <section className={card} data-testid="remit-batch">
-        <h3 className="font-semibold">Gửi một lần cho đáng</h3>
-        <p className="text-sm text-muted-foreground">
-          Mỗi lần gửi mất phí cố định {money.format(vm.plan.feeFixedJpy)}
-          {vm.plan.feePct > 0 ? ` và ${pctText(vm.plan.feePct)} số gửi` : ""}. So sánh gửi ngay hết
-          số an toàn với gom tới sau ngày lương:
-        </p>
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="remit-batch">
-          {[
-            {
-              label: "Gửi ngay",
-              jpy: a.batch.nowJpy,
-              fee: a.batch.nowFeeJpy,
-              pct: a.batch.nowFeePct,
-              vnd: a.batch.nowReceiveVnd,
-            },
-            {
-              label: `Gom tới sau lương ${fmtDate(a.money.nextPayday, today)}`,
-              jpy: a.batch.afterPaydayJpy,
-              fee: a.batch.afterPaydayFeeJpy,
-              pct: a.batch.afterPaydayFeePct,
-              vnd: a.batch.afterPaydayReceiveVnd,
-            },
-          ].map((o) => (
-            <li key={o.label} className="min-w-0 rounded-xl border border-border p-3">
-              <p className="text-sm font-medium">{o.label}</p>
-              <dl className="mt-2 grid grid-cols-3 gap-2 text-sm tabular-nums">
-                <div className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">Số gửi</dt>
-                  <dd className="font-semibold break-words">{money.format(o.jpy)}</dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">Phí</dt>
-                  <dd className="break-words">
-                    {money.format(o.fee)}
-                    {o.pct !== null ? (
-                      <span className="block text-xs text-muted-foreground">{pctText(o.pct)}</span>
-                    ) : null}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">Nhà nhận ≈</dt>
-                  <dd className="font-semibold break-words">{vndText(o.vnd)}</dd>
-                </div>
-              </dl>
+      <section className={card} data-testid="remit-rules">
+        <h3 className="flex items-center gap-2 font-semibold">
+          <CalendarCheck aria-hidden="true" className="size-4" />
+          Chiến thuật của bạn
+        </h3>
+        <ul className="num flex list-disc flex-col gap-1 pl-5 text-sm">
+          <li>
+            Ngày {plan.windowStartDay}–{plan.windowEndDay} mỗi tháng (lương về): gửi cả{" "}
+            {money.format(target)} trong một lệnh {plan.service}, không chia nhỏ, không gom tháng.
+          </li>
+          <li>
+            Trước khi bấm, so tỷ giá {plan.service} với giá giữa: khoảng cách ≤{" "}
+            {pctText(plan.maxSpreadPct)} thì chuyển luôn; rộng hơn hẳn thì chờ 1–2 ngày, tới ngày{" "}
+            {plan.windowEndDay} vẫn chuyển.
+          </li>
+          <li>Yên lên hay xuống vẫn gửi đúng lịch: chờ chỉ mất thêm lãi ở quê.</li>
+          <li>Có tiền thưởng: gửi ngay trong một lệnh riêng.</li>
+          {plan.feeTiers.length > 0 ? (
+            <li>
+              Phí {plan.service}:{" "}
+              {[...plan.feeTiers]
+                .sort((x, y) => x.upToJpy - y.upToJpy)
+                .map((t) => `≤ ${money.format(t.upToJpy)}: ${money.format(t.feeJpy)}`)
+                .join("; ")}
+              .
             </li>
-          ))}
+          ) : null}
+          <li>
+            Tiền về là cộng vào{" "}
+            <Link
+              href="/tien-viet"
+              className="font-medium text-primary underline underline-offset-2"
+            >
+              Tiền ở quê
+            </Link>{" "}
+            (lãi tự tính theo tháng, nhắc đáo hạn).
+          </li>
         </ul>
-        <p className="text-xs text-muted-foreground">
-          Số sau lương là ước tính: số an toàn hiện tại + phần dư trung bình một tháng (
-          {money.format(Math.max(0, a.capacity.avgSurplus))}), quy theo tỷ giá hôm nay.
-          {a.minEfficientJpy !== null
-            ? ` Gửi từ ${money.format(a.minEfficientJpy)} trở lên thì phí không quá ${pctText(vm.plan.maxFeePct)}.`
-            : ""}
-        </p>
       </section>
 
-      {/* Tỷ giá 6 tháng */}
+      {/* Tỷ giá 6 tháng (chỉ để xem) */}
       {fx ? (
         <section className={card}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -696,31 +719,9 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
               </span>
             ) : null}
           </div>
-          <div className="flex flex-col gap-1">
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Thấp {rateText(fx.low180)}</span>
-              <span>Hôm nay cao hơn {fx.percentile}% số ngày</span>
-              <span>Cao {rateText(fx.high180)}</span>
-            </div>
-            <div
-              className="relative h-2 rounded-full bg-muted"
-              role="img"
-              aria-label={`Hôm nay cao hơn ${fx.percentile}% số ngày`}
-            >
-              <div
-                className="absolute inset-y-0 left-0 rounded-full bg-primary/60"
-                style={{ width: `${fx.percentile}%` }}
-              />
-              <div
-                className="absolute -top-1 size-4 -translate-x-1/2 rounded-full border-2 border-card bg-primary"
-                style={{ left: `${fx.percentile}%` }}
-              />
-            </div>
-          </div>
           <RateChart
             history={history}
             avg={fx.avg180}
-            good={fx.goodRate}
             sends={vm.recent.map((r) => ({ date: r.date, amount: r.amount }))}
             today={today}
           />
@@ -745,124 +746,128 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
         </section>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 [&>*]:min-w-0">
-        {/* Lịch sử 6 tháng */}
-        <section className={card}>
-          <h3 className="font-semibold">Bạn đã gửi 6 tháng qua</h3>
-          <div className="-mx-1 overflow-x-auto px-1">
-            <table className="num w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-muted-foreground">
-                  <th scope="col" className="py-1.5 font-medium">
-                    Tháng
-                  </th>
-                  <th scope="col" className="py-1.5 text-right font-medium">
-                    Đã gửi
-                  </th>
-                  <th scope="col" className="py-1.5 text-right font-medium">
-                    ≈ ₫ khi gửi
-                  </th>
-                  <th scope="col" className="py-1.5 text-right font-medium">
-                    Tỷ giá TB
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {a.history.months.map((m) => (
-                  <tr key={m.month} className="border-b border-border last:border-0">
-                    <th scope="row" className="py-1.5 text-left font-medium">
-                      {m.month.slice(5)}/{m.month.slice(0, 4)}
+      {a ? (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+          {/* Lịch sử 6 tháng */}
+          <section className={card}>
+            <h3 className="font-semibold">Bạn đã gửi 6 tháng qua</h3>
+            <div className="-mx-1 overflow-x-auto px-1">
+              <table className="num w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-muted-foreground">
+                    <th scope="col" className="py-1.5 font-medium">
+                      Tháng
                     </th>
-                    <td className="py-1.5 text-right">{m.jpy > 0 ? money.format(m.jpy) : "—"}</td>
-                    <td className="py-1.5 text-right">{m.vnd > 0 ? vndText(m.vnd) : "—"}</td>
-                    <td className="py-1.5 text-right">
-                      {m.avgRate !== null ? rateText(m.avgRate) : "—"}
-                    </td>
+                    <th scope="col" className="py-1.5 text-right font-medium">
+                      Đã gửi
+                    </th>
+                    <th scope="col" className="py-1.5 text-right font-medium">
+                      ≈ ₫ khi gửi
+                    </th>
+                    <th scope="col" className="py-1.5 text-right font-medium">
+                      Tỷ giá TB
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="num text-sm text-muted-foreground">
-            Trung bình {money.format(a.history.avgPerMonth6)}/tháng, {a.history.sends6} lần
-            {a.history.typicalDay !== null
-              ? `, thường gửi quanh ngày ${Math.round(a.history.typicalDay)}`
-              : ""}
-            .
-            {a.history.timingGainVnd !== null &&
-            a.history.achievedRate !== null &&
-            a.history.marketRate !== null
-              ? ` Tỷ giá bạn được ${rateText(a.history.achievedRate)} so với thị trường ${rateText(a.history.marketRate)}: ${a.history.timingGainVnd >= 0 ? "được thêm" : "hụt"} ≈ ${vndText(Math.abs(a.history.timingGainVnd))}.`
-              : ""}
-          </p>
-        </section>
-
-        {/* Năng lực + nghĩa vụ */}
-        <section className={card}>
-          <h3 className="font-semibold">Sức gửi của bạn</h3>
-          <dl className="num grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <dt className="text-xs text-muted-foreground">Thu TB/tháng</dt>
-              <dd className="font-semibold">{money.format(a.capacity.avgIncome)}</dd>
+                </thead>
+                <tbody>
+                  {a.history.months.map((m) => (
+                    <tr key={m.month} className="border-b border-border last:border-0">
+                      <th scope="row" className="py-1.5 text-left font-medium">
+                        {m.month.slice(5)}/{m.month.slice(0, 4)}
+                      </th>
+                      <td className="py-1.5 text-right">{m.jpy > 0 ? money.format(m.jpy) : "—"}</td>
+                      <td className="py-1.5 text-right">{m.vnd > 0 ? vndText(m.vnd) : "—"}</td>
+                      <td className="py-1.5 text-right">
+                        {m.avgRate !== null ? rateText(m.avgRate) : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Chi TB/tháng (không tính gửi)</dt>
-              <dd className="font-semibold">{money.format(a.capacity.avgExpense)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Dư TB/tháng</dt>
-              <dd className={cn("font-semibold", a.capacity.avgSurplus < 0 && "text-negative")}>
-                {money.format(a.capacity.avgSurplus)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Gửi đều bền vững</dt>
-              <dd className="font-semibold">{money.format(a.capacity.sustainableMonthly)}/tháng</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Còn tiêu được tới lương</dt>
-              <dd className="font-semibold">{money.format(a.money.availableUntilPayday)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Ngân sách kỳ còn phải tiêu</dt>
-              <dd className="font-semibold">
-                {money.format(Math.max(0, a.money.budgetRemaining))}
-              </dd>
-            </div>
-          </dl>
-          <p className="text-xs text-muted-foreground">
-            Tính từ {a.capacity.monthsWithData} tháng có dữ liệu trong 6 tháng qua.
-            {a.money.upcomingTotal > 0
-              ? ` Các khoản phải trả sắp tới (${money.format(a.money.upcomingTotal)}) đã được trừ trước.`
-              : ""}
-          </p>
-          {a.capacity.overSending ? (
-            <p className="rounded-lg bg-warning-surface px-3 py-2 text-sm text-warning">
-              Bạn đang gửi nhiều hơn phần dư mỗi tháng; nên giảm hoặc tăng thu để không hụt quỹ khẩn
-              cấp.
-            </p>
-          ) : null}
-          {a.nextEvent ? (
-            <p className="num rounded-lg bg-muted px-3 py-2 text-sm">
-              <CalendarHeart aria-hidden="true" className="mr-1 inline size-4" />
-              {a.nextEvent.name} {fmtDate(a.nextEvent.date, today)} · còn {a.nextEvent.daysLeft}{" "}
-              ngày
-              {a.nextEvent.needVnd
-                ? ` · cần ${vndText(a.nextEvent.needVnd)} ≈ ${money.format(a.nextEvent.needJpy ?? 0)}`
+            <p className="num text-sm text-muted-foreground">
+              Trung bình {money.format(a.history.avgPerMonth6)}/tháng, {a.history.sends6} lần
+              {a.history.typicalDay !== null
+                ? `, thường gửi quanh ngày ${Math.round(a.history.typicalDay)}`
+                : ""}
+              .
+              {a.history.timingGainVnd !== null &&
+              a.history.achievedRate !== null &&
+              a.history.marketRate !== null
+                ? ` Tỷ giá bạn được ${rateText(a.history.achievedRate)} so với thị trường ${rateText(a.history.marketRate)}: ${a.history.timingGainVnd >= 0 ? "được thêm" : "hụt"} ≈ ${vndText(Math.abs(a.history.timingGainVnd))}.`
                 : ""}
             </p>
-          ) : null}
-        </section>
-      </div>
+          </section>
+
+          {/* Năng lực + nghĩa vụ */}
+          <section className={card}>
+            <h3 className="font-semibold">Sức gửi của bạn</h3>
+            <dl className="num grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <dt className="text-xs text-muted-foreground">Thu TB/tháng</dt>
+                <dd className="font-semibold">{money.format(a.capacity.avgIncome)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Chi TB/tháng (không tính gửi)</dt>
+                <dd className="font-semibold">{money.format(a.capacity.avgExpense)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Dư TB/tháng</dt>
+                <dd className={cn("font-semibold", a.capacity.avgSurplus < 0 && "text-negative")}>
+                  {money.format(a.capacity.avgSurplus)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Gửi đều bền vững</dt>
+                <dd className="font-semibold">
+                  {money.format(a.capacity.sustainableMonthly)}/tháng
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Còn tiêu được tới lương</dt>
+                <dd className="font-semibold">{money.format(a.money.availableUntilPayday)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Ngân sách kỳ còn phải tiêu</dt>
+                <dd className="font-semibold">
+                  {money.format(Math.max(0, a.money.budgetRemaining))}
+                </dd>
+              </div>
+            </dl>
+            <p className="text-xs text-muted-foreground">
+              Tính từ {a.capacity.monthsWithData} tháng có dữ liệu trong 6 tháng qua.
+              {a.money.upcomingTotal > 0
+                ? ` Các khoản phải trả sắp tới (${money.format(a.money.upcomingTotal)}) đã được trừ trước.`
+                : ""}
+            </p>
+            {a.capacity.overSending ? (
+              <p className="rounded-lg bg-warning-surface px-3 py-2 text-sm text-warning">
+                Bạn đang gửi nhiều hơn phần dư mỗi tháng; nên giảm hoặc tăng thu để không hụt quỹ
+                khẩn cấp.
+              </p>
+            ) : null}
+            {a.nextEvent ? (
+              <p className="num rounded-lg bg-muted px-3 py-2 text-sm">
+                <CalendarHeart aria-hidden="true" className="mr-1 inline size-4" />
+                {a.nextEvent.name} {fmtDate(a.nextEvent.date, today)} · còn {a.nextEvent.daysLeft}{" "}
+                ngày
+                {a.nextEvent.needVnd
+                  ? ` · cần ${vndText(a.nextEvent.needVnd)} ≈ ${money.format(a.nextEvent.needJpy ?? 0)}`
+                  : ""}
+              </p>
+            ) : null}
+          </section>
+        </div>
+      ) : null}
 
       {/* Kế hoạch gửi */}
       <section className={card} data-testid="remit-plan">
         <details>
           <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
-            Kế hoạch gửi của bạn (mục tiêu, phí dịch vụ, dịp)
+            Kế hoạch gửi (số mỗi tháng, khung ngày, dịch vụ, phí, ngày cần dùng tiền)
           </summary>
           <div className="pt-3">
-            <PlanForm plan={vm.plan} rate={fx?.rate ?? null} save={savePlan} pending={pending} />
+            <PlanForm plan={plan} rate={mid} save={savePlan} pending={pending} />
           </div>
         </details>
       </section>

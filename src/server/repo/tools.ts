@@ -2,8 +2,10 @@
  * D38: đọc dữ liệu cho サブスク, gửi tiền về nhà, thử thách không chi tiêu; lưu cài đặt/thử thách
  * bằng `server-kv`. Không gọi mạng (tỷ giá lấy ở `src/server/fx.ts`).
  */
-import { DEFAULT_REMIT_PLAN, rateOn, type RemitPlan } from "@/domain/remittance/advisor";
+import { rateOn, withStrategyDefaults, type RemitPlan } from "@/domain/remittance/advisor";
 import { lossPctOf, serviceKey, serviceStats } from "@/domain/remittance/services";
+import { monthSchedule } from "@/domain/remittance/schedule";
+import { formatMoney } from "@/domain/money";
 import { remitPlanSchema } from "@/contracts/tools";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type {
@@ -157,7 +159,7 @@ const DEFAULT_REMITTANCE: RemittanceSettings = {
   categoryIds: null,
   alertRate: null,
   lastAlertDate: null,
-  plan: DEFAULT_REMIT_PLAN,
+  plan: withStrategyDefaults(null),
 };
 
 export async function readRemittanceSettings(ex: Executor): Promise<RemittanceSettings> {
@@ -167,8 +169,8 @@ export async function readRemittanceSettings(ex: Executor): Promise<RemittanceSe
     alertRate: typeof v?.alertRate === "number" ? v.alertRate : null,
     lastAlertDate: typeof v?.lastAlertDate === "string" ? (v.lastAlertDate as LocalDate) : null,
     plan: (() => {
-      const p = remitPlanSchema.safeParse({ ...DEFAULT_REMIT_PLAN, ...(v?.plan ?? {}) });
-      return p.success ? (p.data as RemitPlan) : DEFAULT_REMIT_PLAN;
+      const p = remitPlanSchema.safeParse(withStrategyDefaults(v?.plan));
+      return p.success ? (p.data as RemitPlan) : withStrategyDefaults(null);
     })(),
   } satisfies RemittanceSettings;
 }
@@ -176,6 +178,8 @@ export async function readRemittanceSettings(ex: Executor): Promise<RemittanceSe
 export interface RemitRecord {
   service: string | null;
   receivedVnd: number | null;
+  /** D57: tỷ giá dịch vụ báo lúc gửi (DCOM); có thì ₫ nhận = ¥ × tỷ giá. */
+  rate?: number | null;
 }
 const REMIT_RECORDS_MAX = 400;
 
@@ -195,9 +199,11 @@ export async function writeRemitRecord(
   const next: RemitRecord = {
     service: patch.service !== undefined ? patch.service?.trim() || null : cur.service,
     receivedVnd: patch.receivedVnd !== undefined ? patch.receivedVnd : cur.receivedVnd,
+    rate: patch.rate !== undefined ? patch.rate : (cur.rate ?? null),
   };
   delete all[transactionId];
-  if (next.service !== null || next.receivedVnd !== null) all[transactionId] = next;
+  if (next.service !== null || next.receivedVnd !== null || (next.rate ?? null) !== null)
+    all[transactionId] = next;
   const keys = Object.keys(all);
   for (const k of keys.slice(0, Math.max(0, keys.length - REMIT_RECORDS_MAX))) delete all[k];
   await writeServerValue(ex, SERVER_KEYS.remitRecords, all);
@@ -231,6 +237,28 @@ export function remittanceCategoryIds(
     return settings.categoryIds.filter((id) => known.has(id));
   }
   return categories.filter((c) => looksLikeRemittance(c.name)).map((c) => c.id);
+}
+
+/** D57: mọi lần gửi về nhà (khoản chi danh mục gửi tiền), cũ nhất trước. */
+export async function listRemitSends(
+  ex: Executor,
+  ids: readonly string[],
+  today: LocalDate,
+  from: LocalDate | null = null,
+): Promise<{ id: string; date: LocalDate; amount: number }[]> {
+  if (ids.length === 0) return [];
+  const idList = sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  const rows = await ex.all<{ id: string; date: string; amount: number }>(sql`
+    SELECT t.id AS id, t.date AS date, SUM(s.amount) AS amount
+    FROM transaction_splits s JOIN transactions t ON t.id = s.transaction_id
+    WHERE t.deleted_at IS NULL AND t.type = 'expense' AND s.category_id IN (${idList})
+      AND t.date <= ${today} ${from ? sql`AND t.date >= ${from}` : sql``}
+    GROUP BY t.id ORDER BY t.date ASC, t.created_at ASC
+  `);
+  return rows.map((r) => ({ id: r.id, date: r.date as LocalDate, amount: Number(r.amount) }));
 }
 
 export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise<RemittanceVM> {
@@ -289,6 +317,7 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
         vndNow: rate ? yenToVnd(amount, rate) : null,
         service: rec?.service ?? null,
         receivedVnd: rec?.receivedVnd ?? null,
+        serviceRate: rec?.rate ?? null,
         marketRate,
         lossPct:
           rec?.receivedVnd && marketRate
@@ -339,6 +368,15 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
     recent: recentShown,
     services,
     serviceNames,
+    schedule:
+      ids.length > 0
+        ? monthSchedule(
+            today,
+            await listRemitSends(ex, ids, today, `${today.slice(0, 7)}-01` as LocalDate),
+            settings.plan,
+            (n) => formatMoney(n, "JPY"),
+          )
+        : null,
     fx: stats
       ? {
           ...stats,

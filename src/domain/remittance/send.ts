@@ -4,7 +4,15 @@
  * chậm — kèm đánh giá theo luật (AI chỉ diễn giải thêm).
  */
 import type { LocalDate } from "@/domain/dates";
-import { receiveVnd, remitFee, feePctOf, type RemitAdvice, type RemitPlan } from "./advisor";
+import {
+  receiveVnd,
+  remitFee,
+  feePctOf,
+  tierFee,
+  type RemitAdvice,
+  type RemitPlan,
+} from "./advisor";
+import { spreadCheck, type MonthSchedule, type SpreadCheck } from "./schedule";
 
 export interface SendBookChoice {
   id: string;
@@ -40,8 +48,11 @@ export interface SendSummary {
   rate: number | null;
   sendVnd: number;
   receiveVnd: number;
-  /** Nếu chờ tới mức tỷ giá tốt thì nhận thêm khoảng bao nhiêu ₫ (0 khi đang ≥ mức tốt). */
+  /** D57: luôn 0 — chiến thuật không chờ tỷ giá (giữ trường cho tương thích). */
   extraIfGoodRateVnd: number;
+  /** D57: kiểm khoảng cách tỷ giá dịch vụ so với giá giữa (khi có tỷ giá dịch vụ). */
+  spread: SpreadCheck | null;
+  bonus: boolean;
   interestLost: number;
   intoReserve: number;
   reserve: number;
@@ -61,9 +72,14 @@ export function summarizeSend(input: {
   plan: RemitPlan;
   advice: RemitAdvice | null;
   fmt: (jpy: number) => string;
+  /** D57 */
+  serviceRate?: number | null;
+  schedule?: MonthSchedule | null;
+  bonus?: boolean;
 }): SendSummary {
   const { fmt, plan, advice } = input;
-  const vnd = (n: number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(n))} ₫`;
+  const bonus = input.bonus === true;
+  const schedule = input.schedule ?? null;
   const fromBooks = input.books.reduce((s, b) => s + b.payout, 0);
   const fromGoals = input.goals.reduce((s, g) => s + g.amount, 0);
   const fromFree = Math.max(0, input.fromFree);
@@ -76,16 +92,21 @@ export function summarizeSend(input: {
     input.free.reserve,
     Math.max(0, takeFromFree - input.free.spendable),
   );
-  const rate = advice?.fx?.rate ?? null;
-  const feeJpy = remitFee(plan, totalJpy);
-  const feePct = feePctOf(plan, totalJpy);
-  const sendVnd = rate ? Math.round((totalJpy * rate) / 1_000) * 1_000 : 0;
-  const receive = rate ? receiveVnd(plan, totalJpy, rate) : 0;
-  const goodRate = advice?.fx?.goodRate ?? null;
-  const extraIfGoodRateVnd =
-    rate && goodRate && goodRate > rate
-      ? Math.round(((goodRate - rate) * Math.max(0, totalJpy - feeJpy)) / 1_000) * 1_000
+  const midRate = advice?.fx?.rate ?? null;
+  const serviceRate = input.serviceRate ?? null;
+  const rate = serviceRate ?? midRate;
+  // Có tỷ giá dịch vụ: phần chênh đã nằm trong tỷ giá ⇒ chỉ còn phí bậc trả thêm.
+  const effPlan: RemitPlan = serviceRate ? { ...plan, feePct: 0 } : plan;
+  const feeJpy = remitFee(effPlan, totalJpy);
+  const feePct = feePctOf(effPlan, totalJpy);
+  const sendVnd = midRate ? Math.round((totalJpy * midRate) / 1_000) * 1_000 : 0;
+  const receive = serviceRate
+    ? Math.round(totalJpy * serviceRate)
+    : rate
+      ? receiveVnd(plan, totalJpy, rate)
       : 0;
+  const extraIfGoodRateVnd = 0;
+  const spread = serviceRate && midRate ? spreadCheck(midRate, serviceRate, plan, schedule) : null;
   const interestLost = input.books.reduce(
     (s, b) => s + (b.early ? Math.max(b.lostAccrued, b.lostVsMaturity ?? 0) : 0),
     0,
@@ -99,26 +120,70 @@ export function summarizeSend(input: {
   let strongBad = 0;
   let good = 0;
 
-  if (advice?.fx) {
-    const p = advice.fx.percentile;
-    if (p >= 70) good++;
-    if (p < 40) bad++;
+  // D57: theo chiến thuật — đúng lịch, một lệnh, khoảng cách tỷ giá, bậc phí.
+  if (bonus) {
+    good++;
     reasons.push({
-      tone: p >= 70 ? "good" : p < 40 ? "bad" : "info",
-      text: `Tỷ giá hôm nay cao hơn ${p}% số ngày trong 6 tháng.${extraIfGoodRateVnd > 0 ? ` Nếu chờ tới mức tốt (1 ¥ = ${goodRate!.toFixed(2).replace(".", ",")} ₫) nhà nhận thêm khoảng ${vnd(extraIfGoodRateVnd)}.` : ""}`,
+      tone: "good",
+      text: "Tiền thưởng: chuyển ngay trong một lệnh riêng, không chờ lịch tháng.",
+    });
+  } else if (schedule) {
+    const st = schedule.status;
+    if (st === "sent") {
+      bad++;
+      reasons.push({
+        tone: "bad",
+        text: `Tháng này đã gửi ${fmt(schedule.sentJpy)}: chiến thuật là một lệnh mỗi tháng. Nếu đây là tiền thưởng, bật "Tiền thưởng".`,
+      });
+    } else if (st === "before_window") {
+      bad++;
+      reasons.push({
+        tone: "bad",
+        text: `Chưa tới khung gửi ${schedule.windowStart.slice(8)}–${schedule.windowEnd.slice(8)} (lương về). Gửi sớm thì phải lấy tiền đang dành cho việc khác.`,
+      });
+    } else if (st === "partial") {
+      reasons.push({
+        tone: "info",
+        text: `Tháng này đã gửi ${fmt(schedule.sentJpy)} / ${fmt(schedule.target)}; lần này gửi nốt phần còn lại.`,
+      });
+    } else {
+      good++;
+      reasons.push({
+        tone: "good",
+        text:
+          st === "in_window"
+            ? "Đúng khung gửi trong tháng."
+            : st === "last_day"
+              ? "Ngày cuối khung gửi: chuyển ngay."
+              : "Đã quá khung gửi mà chưa gửi: chuyển ngay, chờ chỉ mất thêm lãi.",
+      });
+    }
+    if (st !== "sent" && st !== "partial" && totalJpy < schedule.target * 0.95)
+      reasons.push({
+        tone: "info",
+        text: `Ít hơn số mỗi tháng ${fmt(schedule.target)}: chiến thuật là gửi cả trong một lệnh, không chia nhỏ.`,
+      });
+  }
+  if (spread) {
+    if (spread.verdict === "wait") bad++;
+    else good++;
+    reasons.push({ tone: spread.verdict === "wait" ? "bad" : "good", text: spread.text });
+  } else if (!serviceRate) {
+    reasons.push({
+      tone: "info",
+      text: `Chưa nhập tỷ giá ${plan.service || "dịch vụ"} đang báo: nhập để kiểm khoảng cách và biết chính xác số ₫ nhận.`,
     });
   }
-  if (advice) {
-    if (advice.verdict === "send_now") good++;
-    if (
-      advice.verdict === "wait" ||
-      advice.verdict === "accumulate" ||
-      advice.verdict === "no_money"
-    )
-      bad++;
-    reasons.push({ tone: "info", text: `Bộ tính gửi về nhà: ${advice.headline}` });
+  const tier = tierFee(plan, totalJpy);
+  if (tier !== null) {
+    const sorted = [...plan.feeTiers].sort((a, b) => a.upToJpy - b.upToJpy);
+    const prev = sorted.filter((t) => t.upToJpy < totalJpy).pop();
+    reasons.push({
+      tone: "info",
+      text: `Phí ${plan.service || "dịch vụ"} ${fmt(tier)} cho lệnh này${prev && totalJpy - prev.upToJpy <= prev.upToJpy * 0.04 ? ` (vừa vượt bậc ${fmt(prev.upToJpy)}; gửi ≤ ${fmt(prev.upToJpy)} thì phí ${fmt(prev.feeJpy)})` : ""}.`,
+    });
   }
-  if (feePct !== null && (plan.feeFixedJpy > 0 || plan.feePct > 0)) {
+  if (tier === null && feePct !== null && (plan.feeFixedJpy > 0 || plan.feePct > 0)) {
     const tooPricey = feePct > plan.maxFeePct;
     if (tooPricey) bad++;
     reasons.push({
@@ -188,6 +253,8 @@ export function summarizeSend(input: {
     sendVnd,
     receiveVnd: receive,
     extraIfGoodRateVnd,
+    spread,
+    bonus,
     interestLost,
     intoReserve,
     reserve: input.free.reserve,
