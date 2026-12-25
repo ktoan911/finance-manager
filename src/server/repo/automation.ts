@@ -210,8 +210,8 @@ export async function buildAutomationVM(ex: Executor, today: LocalDate): Promise
           [...banks].sort((x, y) => y.balance - x.balance)[0];
         if (acc) {
           const end = addDays(today, 8);
-          let bal = acc.balance;
-          let lowest = bal;
+          let bal: number = acc.balance;
+          let lowest: number = bal;
           for (const f of futureFlows(core.input, end)
             .filter((f) => f.accountId === acc.accountId && f.date < end)
             .sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0))) {
