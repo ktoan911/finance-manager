@@ -16,6 +16,7 @@ import type {
 } from "@/contracts/tools";
 import { bestService } from "@/domain/remittance/services";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
+import { NativeSelect } from "@/components/forms/field";
 import { useMoney } from "@/components/providers/currency-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,9 +38,12 @@ export function RemitDetailsDialog({
   today,
   action,
   onClose,
+  recipients = [],
 }: {
   item: RemittanceVM["recent"][number];
   serviceNames: string[];
+  /** D58: người nhận để gán (扶養控除). */
+  recipients?: { id: string; name: string }[];
   today: RemittanceVM["today"];
   action: RemitServicesActions["recordRemitDetails"];
   onClose: () => void;
@@ -50,6 +54,7 @@ export function RemitDetailsDialog({
   const [service, setService] = useState(item.service ?? "");
   const [received, setReceived] = useState(item.receivedVnd ? String(item.receivedVnd) : "");
   const [pending, setPending] = useState(false);
+  const [recipientId, setRecipientId] = useState(item.recipientId ?? "");
   const receivedNum = Number(received.replace(/\D/g, "")) || null;
   const preview =
     receivedNum && item.marketRate
@@ -63,6 +68,7 @@ export function RemitDetailsDialog({
         transactionId: item.id,
         service: service.trim() || null,
         receivedVnd: receivedNum,
+        ...(recipients.length > 0 ? { recipientId: recipientId || null } : {}),
       });
       if (r.ok) {
         toast.success("Đã lưu. Phần so sánh dịch vụ được cập nhật.");
@@ -122,6 +128,19 @@ export function RemitDetailsDialog({
           </span>
         ) : null}
       </label>
+      {recipients.length > 0 ? (
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Người nhận (扶養控除)
+          <NativeSelect value={recipientId} onChange={(e) => setRecipientId(e.target.value)}>
+            <option value="">(Không ghi)</option>
+            {recipients.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+      ) : null}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onClose}>
           Thôi

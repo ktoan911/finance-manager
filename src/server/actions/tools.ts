@@ -14,7 +14,9 @@ import {
   type SaveReturnPlanInput,
   type ToggleReturnChecklistInput,
   recordRemitDetailsInputSchema,
+  recordRemittanceInputSchema,
   type RecordRemitDetailsInput,
+  type RecordRemittanceInput,
   type AddSubscriptionToRecurringInput,
   remitSendChoiceSchema,
   sendRemittanceInputSchema,
@@ -35,7 +37,8 @@ import { requireOwnerForAction } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
 import { backfillFx, refreshFx } from "@/server/fx";
 import { buildRemitAdvice } from "@/server/repo/remit-advice";
-import { executeRemitSend, summarizeRemitSend } from "@/server/repo/remit-send";
+import { executeRemitSend, recordRemitManual, summarizeRemitSend } from "@/server/repo/remit-send";
+import { DomainError } from "@/domain/errors";
 import { addSubscriptionToRecurring as addSubToRecurring } from "@/server/repo/subscription-recurring";
 import { explainRemitSend, explainRemitStrategy } from "@/server/ai/remittance";
 import { formatMoney } from "@/domain/money";
@@ -47,6 +50,7 @@ import {
   buildRemittanceVM,
   computeBaseline,
   readChallenges,
+  readRemittanceSettings,
   setSubscriptionDismissed,
   writeChallenges,
   writeRemitRecord,
@@ -203,9 +207,18 @@ export async function recordRemitDetails(
   if (!parsed.ok) return parsed;
   try {
     const d = parsed.data;
-    await writeRemitRecord(await getDb(), d.transactionId, {
+    const db = await getDb();
+    const plan = (await readRemittanceSettings(db)).plan;
+    if (d.recipientId && !plan.recipients.some((r) => r.id === d.recipientId))
+      return toErr(
+        new DomainError("VALIDATION", "Người nhận không có trong kế hoạch", {
+          recipientId: ["Chọn lại người nhận"],
+        }),
+      );
+    await writeRemitRecord(db, d.transactionId, {
       service: d.service,
       receivedVnd: d.receivedVnd,
+      ...(d.recipientId !== undefined ? { recipientId: d.recipientId } : {}),
     });
     revalidatePath("/gui-ve-nha");
     return ok({ saved: true as const });
@@ -261,6 +274,29 @@ export async function evaluateRemitSend(
     const { summary, advice } = await summarizeRemitSend(db, getToday(), parsed.data, currency);
     const explanation = await explainRemitSend(summary, advice, (n) => formatMoney(n, currency));
     return ok({ summary, explanation });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/** D58: "Đã gửi rồi, chỉ ghi lại": ghi lần gửi đã chuyển ngoài app (số ₫ thật, người nhận, phí). */
+export async function recordRemittance(
+  input: RecordRemittanceInput,
+): Promise<Result<{ transactionId: string; receivedVnd: number | null }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(recordRemittanceInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    const today = getToday();
+    const out = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx, currency) =>
+      recordRemitManual(tx, parsed.data, today, currency),
+    );
+    if (!out.replayed) revalidateFinancialPages();
+    return ok(
+      { transactionId: out.transactionId, receivedVnd: out.receivedVnd },
+      { replayed: out.replayed },
+    );
   } catch (error) {
     return toErr(error);
   }

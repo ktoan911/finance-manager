@@ -103,6 +103,15 @@ export interface AutomationVM {
     rate: number | null;
     /** Đáng nhắc ở Trang chủ: đang trong/quá khung mà chưa gửi đủ. */
     good: boolean;
+    /** D58: dịch vụ chính và tỷ giá dịch vụ thấp nhất vẫn "chuyển luôn". */
+    service: string;
+    threshold: number | null;
+    /** D58: đã qua khung dự kiến mà chưa bấm Nhận lương. */
+    payLate: boolean;
+    /** D58: tiền ở tài khoản gửi đi (thấp nhất trong 7 ngày tới) so với số cần cho lệnh tháng. */
+    funds: { accountName: string; lowest: number; need: number; short: number } | null;
+    /** D58: nhắc 扶養控除 (từ tháng 9: người chưa đủ 38 man, lần gửi chưa ghi người nhận). */
+    dependentNotes: string[];
   } | null;
   /** D55: sổ đáo hạn trong 7 ngày tới hoặc đã đáo hạn chưa rút (rỗng khi tắt). */
   maturing: MaturingBook[];

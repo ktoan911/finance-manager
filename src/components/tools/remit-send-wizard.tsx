@@ -25,7 +25,7 @@ import {
   type RemitPlan,
 } from "@/domain/remittance/advisor";
 import { serviceKey, type ServiceStat } from "@/domain/remittance/services";
-import { spreadCheck, type MonthSchedule } from "@/domain/remittance/schedule";
+import { bonusMerge, spreadCheck, type MonthSchedule } from "@/domain/remittance/schedule";
 import { ResponsiveDialog } from "@/components/common/responsive-dialog";
 import { DateInput } from "@/components/forms/date-input";
 import { FormError, NativeSelect } from "@/components/forms/field";
@@ -141,6 +141,9 @@ export function RemitSendWizard({
   const router = useRouter();
   const form = useActionForm();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  // D58: tiền thưởng có thể gộp vào lệnh tháng ⇒ thành lần gửi thường.
+  const [isBonus, setIsBonus] = useState(bonus);
+  const [recipientId, setRecipientId] = useState(plan.defaultRecipientId ?? "");
   // D57: mặc định gửi cả số còn lại của tháng (thưởng thì người dùng tự nhập).
   const monthLeft = schedule
     ? Math.max(0, schedule.target - schedule.sentJpy)
@@ -184,8 +187,10 @@ export function RemitSendWizard({
     goals,
     service: service.trim() || null,
     serviceRate,
-    bonus,
+    bonus: isBonus,
+    recipientId: recipientId || null,
   };
+  const merge = isBonus ? bonusMerge(plan, schedule, total) : null;
   const mid = advice?.fx?.rate ?? null;
   const rate = serviceRate ?? mid;
   const fee = serviceRate ? remitFee({ ...effPlan, feePct: 0 }, total) : remitFee(effPlan, total);
@@ -253,7 +258,7 @@ export function RemitSendWizard({
     >
       {step === 1 ? (
         <div className="flex flex-col gap-4">
-          {bonus ? (
+          {isBonus ? (
             <p className="rounded-xl bg-accent p-3 text-sm">
               <strong>Tiền thưởng:</strong> gửi ngay trong một lệnh riêng, không chờ lịch tháng.
               Nhập số tiền thưởng muốn gửi.
@@ -275,7 +280,7 @@ export function RemitSendWizard({
               Lấy từ ngân sách gửi về nhà của kỳ trước, thiếu mới lấy Tiết kiệm tự do.
             </p>
             <div className="flex flex-wrap gap-1.5">
-              {!bonus && monthLeft > 0 ? (
+              {!isBonus && monthLeft > 0 ? (
                 <Button
                   type="button"
                   size="sm"
@@ -294,6 +299,40 @@ export function RemitSendWizard({
                 Hết phần dùng tự do
               </Button>
             </div>
+            {merge ? (
+              <div
+                className="num flex flex-col gap-2 rounded-lg bg-positive-surface p-2 text-xs font-medium text-positive"
+                data-testid="remit-bonus-merge"
+              >
+                {merge.now ? (
+                  <>
+                    <span>
+                      Tháng này còn {money.format(merge.remainingJpy)} chưa gửi: gộp tiền thưởng vào
+                      cùng một lệnh {money.format(merge.totalJpy)} thì phí{" "}
+                      {money.format(merge.feeMergedJpy)} thay vì{" "}
+                      {money.format(merge.feeSeparateJpy)} (đỡ {money.format(merge.savingJpy)}).
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="self-start"
+                      onClick={() => {
+                        setIsBonus(false);
+                        setFreeText(String(fromFree + merge.remainingJpy));
+                      }}
+                    >
+                      Gộp vào lệnh tháng
+                    </Button>
+                  </>
+                ) : (
+                  <span>
+                    Lương tháng này chưa về: nếu chờ gộp với lệnh tháng thì đỡ{" "}
+                    {money.format(merge.savingJpy)} phí. Chiến thuật là gửi thưởng ngay; bạn chọn.
+                  </span>
+                )}
+              </div>
+            ) : null}
             {intoReserveHint > 0 ? (
               <p className="num text-xs font-medium text-warning">
                 Lấn quỹ khẩn cấp khoảng {money.format(intoReserveHint)}: khi gửi app sẽ hỏi lý do.
@@ -432,6 +471,22 @@ export function RemitSendWizard({
               </span>
             ) : null}
           </label>
+          {plan.recipients.length > 0 ? (
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Người nhận
+              <NativeSelect value={recipientId} onChange={(e) => setRecipientId(e.target.value)}>
+                <option value="">(Không ghi)</option>
+                {plan.recipients.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </NativeSelect>
+              <span className="text-xs font-normal text-muted-foreground">
+                Để cộng vào mức 38 man/người của 扶養控除.
+              </span>
+            </label>
+          ) : null}
           <label className="flex flex-col gap-1 text-sm font-medium">
             Gửi đi từ tài khoản
             <NativeSelect value={accountId} onChange={(e) => setAccountId(e.target.value)}>

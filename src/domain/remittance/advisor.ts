@@ -8,6 +8,7 @@
  * 5. Mục tiêu tháng, dịp sắp tới (Tết, dịp người dùng thêm) và phí dịch vụ gửi.
  * App KHÔNG dự đoán tỷ giá; chỉ so với 6 tháng qua và nói rõ điều đó.
  */
+import type { RemitRecipient } from "./dependents";
 import { addDays, diffDays, parseLocalDate, type LocalDate } from "@/domain/dates";
 import type { FxPoint } from "./index";
 import { EMERGENCY_RESERVE_PCT, emergencyReserve } from "@/domain/savings-pool";
@@ -52,6 +53,9 @@ export interface RemitPlan {
   /** Số ₫ đã có ở quê trước khi ghi trong app, và tính từ ngày nào. */
   vnOpeningVnd: number;
   vnOpeningDate: LocalDate | null;
+  // --- D58: người nhận (扶養控除) ---
+  recipients: RemitRecipient[];
+  defaultRecipientId: string | null;
 }
 
 export interface FeeTier {
@@ -82,6 +86,8 @@ export const DEFAULT_REMIT_PLAN: RemitPlan = {
   vnTermMonths: 6,
   vnOpeningVnd: 0,
   vnOpeningDate: null,
+  recipients: [],
+  defaultRecipientId: null,
 };
 
 /**

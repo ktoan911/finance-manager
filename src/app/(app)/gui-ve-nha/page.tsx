@@ -5,6 +5,7 @@ import {
   evaluateRemitSend,
   explainRemittance,
   recordRemitDetails,
+  recordRemittance,
   refreshFxRate,
   sendRemittance,
   updateRemittanceSettings,
@@ -32,6 +33,7 @@ export default async function RemittancePage() {
         explainRemittance,
         evaluateRemitSend,
         recordRemitDetails,
+        recordRemittance,
         sendRemittance,
         setSavingsBookTerms,
       }}

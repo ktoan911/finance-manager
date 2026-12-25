@@ -42,6 +42,7 @@ import {
   buildRemittanceVM,
   expenseCategories,
   listRemitSends,
+  readPayReceived,
   readRemittanceSettings,
   remittanceCategoryIds,
   writeRemitRecord,
@@ -52,6 +53,8 @@ export interface RemitSendChoice {
   /** D57 */
   serviceRate?: number | null | undefined;
   bonus?: boolean | undefined;
+  /** D58 */
+  recipientId?: string | null | undefined;
   fromFree: number;
   bookIds: string[];
   goals: { id: string; amount: number }[];
@@ -192,6 +195,7 @@ export async function summarizeRemitSend(
       ),
       settings.plan,
       (n) => formatMoney(n, currency),
+      (await readPayReceived(ex)) ?? undefined,
     ),
   });
   return { summary, advice };
@@ -304,9 +308,11 @@ export async function executeRemitSend(
       splits: [{ categoryId, amount: summary.totalJpy }],
       idempotencyKey: d.idempotencyKey,
     });
-    if (d.service?.trim() || d.serviceRate)
+    const recipientId = knownRecipient(settings.plan, d.recipientId);
+    if (d.service?.trim() || d.serviceRate || recipientId)
       await writeRemitRecord(ex, tx.data.transaction.id, {
         service: d.service?.trim() || null,
+        recipientId,
         ...(d.serviceRate
           ? { rate: d.serviceRate, receivedVnd: Math.round(summary.totalJpy * d.serviceRate) }
           : {}),
@@ -328,4 +334,98 @@ export async function executeRemitSend(
     }
     return { transactionId: tx.data.transaction.id, replayed: false, summary };
   });
+}
+
+/** D58: người nhận hợp lệ (có trong kế hoạch); không chọn ⇒ người nhận mặc định. */
+function knownRecipient(plan: RemitPlan, id: string | null | undefined): string | null {
+  const pick = id === undefined ? plan.defaultRecipientId : id;
+  return pick && plan.recipients.some((r) => r.id === pick) ? pick : null;
+}
+
+/**
+ * D58: "Đã gửi rồi, chỉ ghi lại" — lần gửi đã chuyển ngoài app: ghi khoản chi gửi về nhà (như ghi
+ * tay), lưu dịch vụ / tỷ giá / số ₫ nhận / người nhận, và (tùy chọn) phí bậc thành khoản chi riêng.
+ * Không rút sổ, quỹ hay điều chỉnh ngân sách.
+ */
+export async function recordRemitManual(
+  ex: Executor,
+  d: {
+    idempotencyKey: string;
+    accountId: string;
+    date: LocalDate;
+    amount: number;
+    service?: string | null | undefined;
+    serviceRate?: number | null | undefined;
+    receivedVnd?: number | null | undefined;
+    recipientId?: string | null | undefined;
+    withFee: boolean;
+  },
+  today: LocalDate,
+  currency: Currency,
+): Promise<{ transactionId: string; replayed: boolean; receivedVnd: number | null }> {
+  const prior = await ex
+    .select({ id: s.transactions.id })
+    .from(s.transactions)
+    .where(eq(s.transactions.idempotencyKey, d.idempotencyKey))
+    .get();
+  if (prior) return { transactionId: prior.id, replayed: true, receivedVnd: null };
+  if (d.date > today)
+    throw new DomainError("VALIDATION", "Ngày gửi không được sau hôm nay", {
+      date: ["Chọn ngày đã gửi"],
+    });
+  const account = await ex
+    .select()
+    .from(s.accounts)
+    .where(and(eq(s.accounts.id, d.accountId), isNull(s.accounts.archivedAt)))
+    .get();
+  if (!account || !["bank", "ewallet", "cash"].includes(account.type))
+    throw new DomainError("VALIDATION", "Chọn tài khoản gửi tiền đi", {
+      accountId: ["Tài khoản ngân hàng, ví hoặc tiền mặt"],
+    });
+  const settings = await readRemittanceSettings(ex);
+  const categoryId =
+    (await remitCategory(ex))?.id ??
+    (await namedCategoryId(ex, "expense", "Gửi tiền về nhà", "fixed"));
+  const receivedVnd =
+    d.receivedVnd ?? (d.serviceRate ? Math.round(d.amount * d.serviceRate) : null);
+  const service = d.service?.trim() || settings.plan.service || null;
+  const vndText = receivedVnd
+    ? `Nhà nhận ${new Intl.NumberFormat("vi-VN").format(receivedVnd)} ₫`
+    : null;
+  const tx = await createTransaction(ex, {
+    type: "expense",
+    date: d.date,
+    amount: d.amount,
+    accountId: d.accountId,
+    merchant: "Gửi tiền về nhà",
+    note:
+      ([vndText, service ? `qua ${service}` : null].filter(Boolean).join(" ") || null)?.slice(
+        0,
+        200,
+      ) ?? null,
+    splits: [{ categoryId, amount: d.amount }],
+    idempotencyKey: d.idempotencyKey,
+  });
+  const transactionId = tx.data.transaction.id;
+  await writeRemitRecord(ex, transactionId, {
+    service,
+    receivedVnd,
+    rate: d.serviceRate ?? null,
+    recipientId: knownRecipient(settings.plan, d.recipientId),
+  });
+  const fee = d.withFee ? tierFee(settings.plan, d.amount) : null;
+  if (fee !== null && fee > 0) {
+    const feeCat = await namedCategoryId(ex, "expense", "Phí chuyển tiền", "one_off");
+    await createTransaction(ex, {
+      type: "expense",
+      date: d.date,
+      amount: fee,
+      accountId: d.accountId,
+      merchant: `Phí ${service || "gửi tiền"}`,
+      note: `Phí lệnh gửi tiền về nhà (${formatMoney(d.amount, currency)})`.slice(0, 200),
+      splits: [{ categoryId: feeCat, amount: fee }],
+      idempotencyKey: `${d.idempotencyKey}:fee`,
+    });
+  }
+  return { transactionId, replayed: false, receivedVnd };
 }

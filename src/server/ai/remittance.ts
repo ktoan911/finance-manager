@@ -39,11 +39,13 @@ export function remitRules(a: RemitAdvice): PaydayExplanation {
 
 /** D57: chiến thuật gửi tiền của chủ (đưa vào lời dặn AI). */
 export const STRATEGY_TEXT = [
-  "- Mỗi tháng ngày 15–18 (lương về) gửi cả số mỗi tháng (mặc định 15 man) trong MỘT lệnh DCOM;",
+  "- Mỗi tháng, bấm Nhận lương xong (thường ngày 15) thì trong 4 ngày gửi cả số mỗi tháng (mặc định",
+  "  15 man) trong MỘT lệnh DCOM; chưa bấm Nhận lương thì chưa gửi;",
   "  không chia nhỏ, không gom tháng, không chờ tỷ giá (yên lên hay xuống vẫn gửi đúng lịch).",
   "- Trước khi bấm chỉ so tỷ giá DCOM với giá giữa thị trường: khoảng cách trong ngưỡng thì gửi",
   "  luôn; rộng hơn hẳn thì chờ 1–2 ngày, tới ngày cuối khung vẫn gửi.",
-  "- Tiền thưởng: gửi ngay một lệnh riêng. Phí DCOM theo bậc (≤ 25 man ¥1.000, ≤ 100 man ¥1.750).",
+  "- Tiền thưởng: gửi ngay một lệnh riêng; nếu tháng này chưa gửi thì gộp vào lệnh tháng cho đỡ phí.",
+  "  Phí DCOM theo bậc (≤ 25 man ¥1.000, ≤ 100 man ¥1.750).",
   "- Tiền về Việt Nam là gửi tiết kiệm tái tục cả gốc lẫn lãi; cần tiền thì dùng quỹ yên trước.",
 ].join("\n");
 
