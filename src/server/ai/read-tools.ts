@@ -601,7 +601,16 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
           sentJpy: vm.schedule.sentJpy,
           windowStart: vm.schedule.windowStart,
           windowEnd: vm.schedule.windowEnd,
+          payReceivedOn: vm.schedule.payReceivedOn,
         },
+        serviceThreshold: vm.threshold,
+        dependents: vm.dependents.current.people.map((p) => ({
+          name: p.name,
+          age: p.age,
+          needs380k: p.needsMinimum,
+          sentThisYearJpy: p.totalJpy,
+          shortJpy: p.shortJpy,
+        })),
         plan: {
           service: vm.plan.service,
           maxSpreadPct: vm.plan.maxSpreadPct,

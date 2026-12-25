@@ -4,7 +4,8 @@
  */
 import { rateOn, withStrategyDefaults, type RemitPlan } from "@/domain/remittance/advisor";
 import { lossPctOf, serviceKey, serviceStats } from "@/domain/remittance/services";
-import { monthSchedule } from "@/domain/remittance/schedule";
+import { monthSchedule, sendThreshold } from "@/domain/remittance/schedule";
+import { dependentYear } from "@/domain/remittance/dependents";
 import { formatMoney } from "@/domain/money";
 import { remitPlanSchema } from "@/contracts/tools";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -22,7 +23,7 @@ import {
   type Challenge,
   type ChallengeSpend,
 } from "@/domain/challenges";
-import { addDays, type LocalDate } from "@/domain/dates";
+import { addDays, tokyoDateOf, type LocalDate } from "@/domain/dates";
 import {
   fxStats,
   lastMonths,
@@ -180,6 +181,8 @@ export interface RemitRecord {
   receivedVnd: number | null;
   /** D57: tỷ giá dịch vụ báo lúc gửi (DCOM); có thì ₫ nhận = ¥ × tỷ giá. */
   rate?: number | null;
+  /** D58: người nhận (扶養控除). */
+  recipientId?: string | null;
 }
 const REMIT_RECORDS_MAX = 400;
 
@@ -200,9 +203,16 @@ export async function writeRemitRecord(
     service: patch.service !== undefined ? patch.service?.trim() || null : cur.service,
     receivedVnd: patch.receivedVnd !== undefined ? patch.receivedVnd : cur.receivedVnd,
     rate: patch.rate !== undefined ? patch.rate : (cur.rate ?? null),
+    recipientId:
+      patch.recipientId !== undefined ? patch.recipientId || null : (cur.recipientId ?? null),
   };
   delete all[transactionId];
-  if (next.service !== null || next.receivedVnd !== null || (next.rate ?? null) !== null)
+  if (
+    next.service !== null ||
+    next.receivedVnd !== null ||
+    (next.rate ?? null) !== null ||
+    (next.recipientId ?? null) !== null
+  )
     all[transactionId] = next;
   const keys = Object.keys(all);
   for (const k of keys.slice(0, Math.max(0, keys.length - REMIT_RECORDS_MAX))) delete all[k];
@@ -237,6 +247,35 @@ export function remittanceCategoryIds(
     return settings.categoryIds.filter((id) => known.has(id));
   }
   return categories.filter((c) => looksLikeRemittance(c.name)).map((c) => c.id);
+}
+
+/**
+ * D58: ngày bấm Nhận lương gần nhất (đọc thẳng kho Nhận lương). `null` = chưa từng dùng Nhận lương
+ * ⇒ khung gửi theo ngày cố định trong tháng.
+ */
+export async function readPayReceived(
+  ex: Executor,
+): Promise<{ lastReceivedOn: LocalDate | null } | null> {
+  const store = await readServerValue<
+    Record<string, { receivedOn?: string; sweptAt?: number | null; appliedAt?: number | null }>
+  >(ex, SERVER_KEYS.payday);
+  if (!store || typeof store !== "object") return null;
+  let last: LocalDate | null = null;
+  let any = false;
+  for (const rec of Object.values(store)) {
+    if (!rec || typeof rec !== "object") continue;
+    const ms = rec.sweptAt ?? rec.appliedAt ?? null;
+    const d =
+      typeof rec.receivedOn === "string"
+        ? (rec.receivedOn as LocalDate)
+        : typeof ms === "number"
+          ? tokyoDateOf(ms)
+          : null;
+    if (!d) continue;
+    any = true;
+    if (last === null || d > last) last = d;
+  }
+  return any ? { lastReceivedOn: last } : null;
 }
 
 /** D57: mọi lần gửi về nhà (khoản chi danh mục gửi tiền), cũ nhất trước. */
@@ -318,6 +357,7 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
         service: rec?.service ?? null,
         receivedVnd: rec?.receivedVnd ?? null,
         serviceRate: rec?.rate ?? null,
+        recipientId: rec?.recipientId ?? null,
         marketRate,
         lossPct:
           rec?.receivedVnd && marketRate
@@ -356,6 +396,20 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
     .reduce((t, [, v]) => t + v, 0);
   const last12 = months.reduce((t, m) => t + m.amount, 0);
   const sentMonths = months.filter((m) => m.amount > 0).length;
+  // D58: 扶養控除 — tổng gửi cho từng người thân năm nay và năm trước.
+  const yearNow = Number(year);
+  const depSends =
+    ids.length > 0
+      ? (await listRemitSends(ex, ids, today, `${yearNow - 1}-01-01` as LocalDate)).map((s) => ({
+          ...s,
+          recipientId: records[s.id]?.recipientId ?? null,
+        }))
+      : [];
+  const sendDetails: RemittanceVM["sendDetails"] = {};
+  for (const s of depSends) {
+    const r = records[s.id];
+    if (r) sendDetails[s.id] = { service: r.service, receivedVnd: r.receivedVnd };
+  }
   return {
     today,
     categories,
@@ -368,6 +422,12 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
     recent: recentShown,
     services,
     serviceNames,
+    threshold: rate ? sendThreshold(rate, settings.plan) : null,
+    dependents: {
+      current: dependentYear(depSends, settings.plan.recipients, yearNow),
+      previous: dependentYear(depSends, settings.plan.recipients, yearNow - 1),
+    },
+    sendDetails,
     schedule:
       ids.length > 0
         ? monthSchedule(
@@ -375,6 +435,7 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
             await listRemitSends(ex, ids, today, `${today.slice(0, 7)}-01` as LocalDate),
             settings.plan,
             (n) => formatMoney(n, "JPY"),
+            (await readPayReceived(ex)) ?? undefined,
           )
         : null,
     fx: stats

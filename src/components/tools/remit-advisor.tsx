@@ -33,12 +33,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
+import { RemitDependents } from "./remit-dependents";
+import { RemitRecordDialog, type RecordRemittanceAction } from "./remit-record-dialog";
 import { RemitSendWizard, type RemitSendActions } from "./remit-send-wizard";
 
 export interface RemitAdvisorActions extends RemitSendActions {
   updateRemittanceSettings: (i: UpdateRemittanceSettingsInput) => Promise<Result<{ saved: true }>>;
   backfillFxHistory: () => Promise<Result<{ added: number; missing: number }>>;
   explainRemittance: () => Promise<Result<PaydayExplanation>>;
+  /** D58 */
+  recordRemittance: RecordRemittanceAction;
 }
 
 const vndText = (n: number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(n))} ₫`;
@@ -278,6 +282,10 @@ function PlanForm({
               onChange={(e) => setEndDay(e.target.value)}
             />
           </label>
+          <span className="col-span-2 text-xs font-normal text-muted-foreground">
+            Đã dùng Nhận lương thì khung bắt đầu từ ngày bạn bấm Nhận lương và dài bằng số ngày này
+            (15–18 = 4 ngày); ngày ở đây chỉ để đoán khi chưa bấm.
+          </span>
         </div>
         <label className="flex flex-col gap-1 text-sm font-medium">
           Dịch vụ gửi
@@ -448,6 +456,7 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
   const [aiPending, setAiPending] = useState(false);
   const [send, setSend] = useState<null | { bonus: boolean; serviceRate: number | null }>(null);
   const [svcRate, setSvcRate] = useState("");
+  const [recording, setRecording] = useState(false);
   const started = useRef(false);
   const a = vm.advice;
   const today = vm.today;
@@ -504,7 +513,14 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
   const fee = tierFee(plan, amount);
   const remitCat = vm.categoryIds[0];
   const recordHref = `?ai=1&form=transaction&type=expense&amount=${amount}${remitCat ? `&categoryId=${encodeURIComponent(remitCat)}` : ""}&note=${encodeURIComponent("Gửi về nhà")}`;
-  const st = sch ? STATUS[sch.status] : null;
+  // D58: khung theo ngày bấm Nhận lương ⇒ "chưa tới lịch" nghĩa là đang chờ lương.
+  const st = sch
+    ? sch.status === "before_window" && sch.payMode
+      ? sch.payLate
+        ? { label: "Lương về chưa?", cls: "bg-warning-surface text-warning" }
+        : { label: "Chờ lương", cls: "bg-muted text-muted-foreground" }
+      : STATUS[sch.status]
+    : null;
   const fx = a?.fx ?? null;
 
   return (
@@ -523,6 +539,19 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
           schedule={sch}
           bonus={send.bonus}
           initialServiceRate={send.serviceRate}
+        />
+      ) : null}
+      {vm.send && recording ? (
+        <RemitRecordDialog
+          open
+          onOpenChange={(o) => !o && setRecording(false)}
+          plan={plan}
+          today={today}
+          defaultAmount={amount}
+          accounts={vm.send.accounts}
+          defaultAccountId={vm.send.defaultAccountId ?? null}
+          initialServiceRate={check ? serviceRate : null}
+          action={actions.recordRemittance}
         />
       ) : null}
 
@@ -554,8 +583,9 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
                   Đã gửi {money.format(sch.sentJpy)} / {money.format(sch.target)}
                 </span>
                 <span>
-                  Khung {sch.windowStart.slice(8)}–{sch.windowEnd.slice(8)}/
-                  {sch.windowEnd.slice(5, 7)}
+                  {sch.payMode && !sch.payReceivedOn
+                    ? "Chờ bấm Nhận lương"
+                    : `Khung ${sch.windowStart.slice(8)}–${sch.windowEnd.slice(8)}/${sch.windowEnd.slice(5, 7)}`}
                 </span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
@@ -593,6 +623,15 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
             <p className="num text-xs text-muted-foreground">
               Giá giữa thị trường hôm nay: 1 ¥ = {rateText(mid)} ₫ · ngưỡng chuyển luôn{" "}
               {pctText(plan.maxSpreadPct)}
+              {vm.threshold ? (
+                <>
+                  {" "}
+                  ⇒{" "}
+                  <strong data-testid="remit-threshold">
+                    {plan.service || "dịch vụ"} báo từ {rateText(vm.threshold)} ₫ trở lên thì chuyển
+                  </strong>
+                </>
+              ) : null}
             </p>
           ) : (
             <p className="text-xs text-muted-foreground">Chưa có giá giữa thị trường hôm nay.</p>
@@ -635,11 +674,22 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
               Gửi tiền thưởng
             </Button>
           ) : null}
-          <Button asChild variant="outline">
-            <Link href={recordHref} data-testid="remit-record">
+          {vm.send ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRecording(true)}
+              data-testid="remit-record"
+            >
               Đã gửi rồi, chỉ ghi lại
-            </Link>
-          </Button>
+            </Button>
+          ) : (
+            <Button asChild variant="outline">
+              <Link href={recordHref} data-testid="remit-record">
+                Đã gửi rồi, chỉ ghi lại
+              </Link>
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -674,13 +724,16 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
         </h3>
         <ul className="num flex list-disc flex-col gap-1 pl-5 text-sm">
           <li>
-            Ngày {plan.windowStartDay}–{plan.windowEndDay} mỗi tháng (lương về): gửi cả{" "}
-            {money.format(target)} trong một lệnh {plan.service}, không chia nhỏ, không gom tháng.
+            {sch?.payMode
+              ? `Bấm Nhận lương xong (thường ngày ${plan.windowStartDay}), trong ${Math.max(0, plan.windowEndDay - plan.windowStartDay) + 1} ngày`
+              : `Ngày ${plan.windowStartDay}–${plan.windowEndDay} mỗi tháng (lương về)`}
+            : gửi cả {money.format(target)} trong một lệnh {plan.service}, không chia nhỏ, không gom
+            tháng.
           </li>
           <li>
             Trước khi bấm, so tỷ giá {plan.service} với giá giữa: khoảng cách ≤{" "}
-            {pctText(plan.maxSpreadPct)} thì chuyển luôn; rộng hơn hẳn thì chờ 1–2 ngày, tới ngày{" "}
-            {plan.windowEndDay} vẫn chuyển.
+            {pctText(plan.maxSpreadPct)} thì chuyển luôn; rộng hơn hẳn thì chờ 1–2 ngày, tới ngày
+            cuối khung vẫn chuyển.
           </li>
           <li>Yên lên hay xuống vẫn gửi đúng lịch: chờ chỉ mất thêm lãi ở quê.</li>
           <li>Có tiền thưởng: gửi ngay trong một lệnh riêng.</li>
@@ -706,6 +759,8 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
           </li>
         </ul>
       </section>
+
+      <RemitDependents vm={vm} save={actions.updateRemittanceSettings} />
 
       {/* Tỷ giá 6 tháng (chỉ để xem) */}
       {fx ? (

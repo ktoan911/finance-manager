@@ -68,25 +68,41 @@ export function DebitWarningNotices({
   );
 }
 
-/** D57: nhắc gửi về nhà theo lịch tháng (khung 15–18) ở Trang chủ. */
+/** D57/D58: nhắc gửi về nhà sau khi bấm Nhận lương ở Trang chủ. */
 export function RemitHint({ r }: { r: NonNullable<AutomationVM["remittance"]> }) {
   const money = useMoney();
   const left = Math.max(0, r.target - r.sentJpy);
+  const rateFmt = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
   return (
     <section className={cardClass} data-testid="remit-hint">
       <p className="flex items-center gap-2 text-sm font-semibold">
         <TrendingUp aria-hidden="true" className="size-4 text-positive" />
-        {r.status === "last_day"
-          ? "Hôm nay là ngày cuối khung gửi về nhà"
-          : r.status === "overdue"
-            ? "Tháng này chưa gửi về nhà"
-            : "Đến lịch gửi về nhà"}
+        {r.payLate
+          ? "Lương về chưa?"
+          : r.status === "last_day"
+            ? "Hôm nay là ngày cuối khung gửi về nhà"
+            : r.status === "overdue"
+              ? "Tháng này chưa gửi về nhà"
+              : "Đến lịch gửi về nhà"}
       </p>
       <p className="num text-sm text-muted-foreground">{r.headline}</p>
-      <p className="num text-sm">
-        Gửi <strong>{money.format(left)}</strong> trong một lệnh
-        {r.rate ? ` · giá giữa hôm nay 1 ¥ = ${r.rate.toFixed(2).replace(".", ",")} ₫` : ""}
-      </p>
+      {r.payLate ? null : (
+        <p className="num text-sm">
+          Gửi <strong>{money.format(left)}</strong> trong một lệnh
+          {r.threshold ? (
+            <>
+              {" "}
+              · {r.service} báo từ <strong>{rateFmt(r.threshold)} ₫</strong> trở lên thì chuyển
+            </>
+          ) : null}
+        </p>
+      )}
+      {r.funds && r.funds.short > 0 ? (
+        <p className="num text-sm font-medium text-warning" data-testid="remit-hint-funds">
+          {r.funds.accountName} chỉ còn {money.format(r.funds.lowest)} sau các khoản sắp trừ: thiếu{" "}
+          {money.format(r.funds.short)} cho lệnh {money.format(r.funds.need)} (gồm phí).
+        </p>
+      ) : null}
       <Link href="/gui-ve-nha" className={cn(linkClass, "self-start")}>
         Kiểm tra tỷ giá dịch vụ và gửi
       </Link>

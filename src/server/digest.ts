@@ -227,7 +227,29 @@ export async function buildMorningDigest(
   } catch {
     // Không chặn bản tin.
   }
-  if (auto.remittance?.good) lines.push(clip(`Gửi về nhà: ${auto.remittance.headline}`, 160));
+  if (auto.remittance?.good) {
+    const r = auto.remittance;
+    lines.push(clip(`Gửi về nhà: ${r.headline}`, 160));
+    // D58: ngưỡng tỷ giá dịch vụ để chỉ cần so một con số trên app dịch vụ.
+    const rateFmt = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+    if (!r.payLate && r.threshold && r.rate)
+      lines.push(
+        clip(
+          `${r.service} báo từ ${rateFmt(r.threshold)} ₫ trở lên thì chuyển luôn (giá giữa ${rateFmt(r.rate)}).`,
+          160,
+        ),
+      );
+    if (r.funds && r.funds.short > 0)
+      lines.push(
+        clip(
+          `${r.funds.accountName} chỉ còn ${m(r.funds.lowest)} sau các khoản sắp trừ, thiếu ${m(r.funds.short)} cho lệnh ${m(r.funds.need)} (gồm phí).`,
+          160,
+        ),
+      );
+  }
+  if (today.endsWith("-01"))
+    for (const note of (auto.remittance?.dependentNotes ?? []).slice(0, 3))
+      lines.push(clip(note, 160));
   // D57: tiền ở quê — báo cuối tháng (ngày 1) và nhắc các lần gửi tới kỳ đáo hạn.
   if (currency === "JPY") {
     try {

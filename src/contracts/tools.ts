@@ -15,6 +15,7 @@ import type { RemitAdvice, RemitPlan } from "@/domain/remittance/advisor";
 import type { SendSummary } from "@/domain/remittance/send";
 import type { ServiceStat } from "@/domain/remittance/services";
 import type { MonthSchedule } from "@/domain/remittance/schedule";
+import type { DependentYear } from "@/domain/remittance/dependents";
 import type { PotLedger, PotDeposit } from "@/domain/remittance/vn-pot";
 import type { DetectedSubscription } from "@/domain/subscriptions";
 import { idempotencyKeySchema, idSchema, localDateSchema, moneyWriteBase } from "./primitives";
@@ -87,11 +88,19 @@ export interface RemittanceVM {
     receivedVnd: number | null;
     /** D57: tỷ giá dịch vụ báo lúc gửi. */
     serviceRate: number | null;
+    /** D58: người nhận (扶養控除). */
+    recipientId: string | null;
     marketRate: number | null;
     lossPct: number | null;
   }[];
   /** D57: lịch gửi tháng này theo chiến thuật (null khi chưa có danh mục gửi tiền). */
   schedule: MonthSchedule | null;
+  /** D58: tỷ giá dịch vụ thấp nhất vẫn "chuyển luôn" theo giá giữa mới nhất. */
+  threshold: number | null;
+  /** D58: tiền gửi cho từng người thân theo năm (扶養控除 38 man/người). */
+  dependents: { current: DependentYear; previous: DependentYear };
+  /** D58: dịch vụ + số ₫ nhận của các lần gửi trong 2 năm (bảng kê). */
+  sendDetails: Record<string, { service: string | null; receivedVnd: number | null }>;
   /** D55: so sánh dịch vụ từ các lần gửi có ghi số ₫ nhận (hao hụt ít nhất trước). */
   services: ServiceStat[];
   /** Tên dịch vụ đã dùng (gợi ý khi nhập). */
@@ -139,6 +148,17 @@ export const remitPlanSchema = z.object({
   vnTermMonths: z.number().int().min(1).max(60),
   vnOpeningVnd: z.number().int().min(0).max(1_000_000_000_000),
   vnOpeningDate: localDateSchema.nullable(),
+  // D58
+  recipients: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(40),
+        name: z.string().trim().min(1).max(40),
+        birthYear: z.number().int().min(1900).max(2100).nullable(),
+      }),
+    )
+    .max(10),
+  defaultRecipientId: z.string().max(40).nullable(),
 });
 
 /** D55: ghi dịch vụ đã dùng và số ₫ nhà thực nhận cho một lần gửi. */
@@ -146,6 +166,8 @@ export const recordRemitDetailsInputSchema = z.object({
   transactionId: idSchema,
   service: z.string().trim().max(40).nullable(),
   receivedVnd: z.number().int().min(0).max(100_000_000_000).nullable(),
+  /** D58: người nhận (扶養控除); không gửi = giữ nguyên. */
+  recipientId: z.string().max(40).nullish(),
 });
 export type RecordRemitDetailsInput = z.input<typeof recordRemitDetailsInputSchema>;
 
@@ -193,6 +215,8 @@ export const remitSendChoiceSchema = z.object({
   serviceRate: z.number().positive().max(10_000).nullish(),
   /** D57: tiền thưởng — gửi ngay một lệnh riêng, không theo lịch tháng. */
   bonus: z.boolean().optional(),
+  /** D58: người nhận (扶養控除). */
+  recipientId: z.string().max(40).nullish(),
   /** D55: dịch vụ định dùng (tính hao hụt theo số liệu thật nếu có). */
   service: z.string().trim().max(40).nullish(),
   fromFree: z.number().int().min(0).max(1_000_000_000),
@@ -209,6 +233,22 @@ export const sendRemittanceInputSchema = remitSendChoiceSchema.extend({
   accountId: idSchema,
 });
 export type SendRemittanceInput = z.input<typeof sendRemittanceInputSchema>;
+
+/** D58: "Đã gửi rồi, chỉ ghi lại" — ghi lần gửi đã chuyển ngoài app kèm số ₫ thật và phí. */
+export const recordRemittanceInputSchema = z.object({
+  ...moneyWriteBase.shape,
+  idempotencyKey: idempotencyKeySchema,
+  accountId: idSchema,
+  date: localDateSchema,
+  amount: z.number().int().min(1).max(1_000_000_000),
+  service: z.string().trim().max(40).nullish(),
+  serviceRate: z.number().positive().max(10_000).nullish(),
+  receivedVnd: z.number().int().min(0).max(100_000_000_000).nullish(),
+  recipientId: z.string().max(40).nullish(),
+  /** Ghi luôn phí bậc của dịch vụ thành khoản chi riêng. */
+  withFee: z.boolean(),
+});
+export type RecordRemittanceInput = z.input<typeof recordRemittanceInputSchema>;
 
 export interface RemitSendOptions {
   today: LocalDate;

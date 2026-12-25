@@ -39,6 +39,8 @@ interface PaydayRecord {
   deductions?: { categoryId: string; name: string; amount: number }[];
   /** D41: đã ghi điều chỉnh trừ (một lần mỗi kỳ). */
   deductionsAppliedAt?: number | null;
+  /** D58: ngày bấm Nhận lương lần đầu cho kỳ này (khung gửi về nhà tính từ đây). */
+  receivedOn?: LocalDate;
 }
 type PaydayStore = Record<string, PaydayRecord>;
 
@@ -245,7 +247,12 @@ export async function sweepToSavings(
       goalsReleased.push({ goalId: g.goalId, name: g.name, amount: g.held });
     }
   }
-  await patchRecord(ex, target.start, { sweeps: n, sweptAt: Date.now(), deductions });
+  await patchRecord(ex, target.start, {
+    sweeps: n,
+    sweptAt: Date.now(),
+    deductions,
+    receivedOn: rec?.receivedOn ?? today,
+  });
   return {
     closedPrevious,
     deductions: deductions.map((d) => ({ ...d, amount: yen(d.amount) })),
@@ -461,6 +468,7 @@ export async function applyPaydayPlan(
   await patchRecord(ex, out.periodStart, {
     appliedAt: Date.now(),
     savings: vm.desiredSavings,
+    receivedOn: (await readStore(ex))[out.periodStart]?.receivedOn ?? today,
   });
   return {
     periodStart: out.periodStart,

@@ -12,7 +12,7 @@ import {
   type RemitAdvice,
   type RemitPlan,
 } from "./advisor";
-import { spreadCheck, type MonthSchedule, type SpreadCheck } from "./schedule";
+import { bonusMerge, spreadCheck, type MonthSchedule, type SpreadCheck } from "./schedule";
 
 export interface SendBookChoice {
   id: string;
@@ -127,6 +127,15 @@ export function summarizeSend(input: {
       tone: "good",
       text: "Tiền thưởng: chuyển ngay trong một lệnh riêng, không chờ lịch tháng.",
     });
+    // D58: gộp với lệnh tháng (chưa gửi) thì đỡ một lần phí.
+    const merge = bonusMerge(plan, schedule, totalJpy);
+    if (merge)
+      reasons.push({
+        tone: "info",
+        text: merge.now
+          ? `Tháng này còn ${fmt(merge.remainingJpy)} chưa gửi: gộp vào cùng lệnh (${fmt(merge.totalJpy)}) thì phí ${fmt(merge.feeMergedJpy)} thay vì ${fmt(merge.feeSeparateJpy)}, đỡ ${fmt(merge.savingJpy)}.`
+          : `Lương tháng này chưa về: nếu chờ gộp với lệnh tháng thì đỡ ${fmt(merge.savingJpy)} phí; chiến thuật là gửi thưởng ngay, bạn chọn.`,
+      });
   } else if (schedule) {
     const st = schedule.status;
     if (st === "sent") {
@@ -134,6 +143,14 @@ export function summarizeSend(input: {
       reasons.push({
         tone: "bad",
         text: `Tháng này đã gửi ${fmt(schedule.sentJpy)}: chiến thuật là một lệnh mỗi tháng. Nếu đây là tiền thưởng, bật "Tiền thưởng".`,
+      });
+    } else if (st === "before_window" && schedule.payMode) {
+      bad++;
+      reasons.push({
+        tone: "bad",
+        text: schedule.payLate
+          ? "Chưa bấm Nhận lương tháng này: kiểm tra lương đã về chưa, bấm Nhận lương rồi gửi."
+          : "Chưa bấm Nhận lương tháng này: gửi trước khi lương về thì phải lấy tiền đang dành cho việc khác.",
       });
     } else if (st === "before_window") {
       bad++;

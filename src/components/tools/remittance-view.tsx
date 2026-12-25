@@ -258,6 +258,7 @@ export function RemittanceView({ vm, actions }: { vm: RemittanceVM; actions: Rem
             serviceNames={vm.serviceNames}
             today={vm.today}
             action={actions.recordRemitDetails}
+            recipients={vm.plan.recipients}
             onClose={() => setDetails(null)}
           />
         ) : null}
@@ -290,6 +291,9 @@ export function RemittanceView({ vm, actions }: { vm: RemittanceVM; actions: Rem
                       <p className="text-xs text-muted-foreground">
                         {fmtDate(r.date, vm.today)} · {r.account}
                         {r.service ? ` · ${r.service}` : ""}
+                        {r.recipientId
+                          ? ` · cho ${vm.plan.recipients.find((x) => x.id === r.recipientId)?.name ?? "?"}`
+                          : ""}
                       </p>
                       {r.receivedVnd === null ? (
                         <p className="text-xs font-medium text-primary">Ghi dịch vụ, số ₫ nhận</p>

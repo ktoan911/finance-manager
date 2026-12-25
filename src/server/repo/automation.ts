@@ -24,6 +24,8 @@ import type { Executor } from "./executor";
 import { readServerValue, SERVER_KEYS, writeServerValue } from "./server-kv";
 import { computeAllShares, loadSharingState } from "./sharing";
 import { buildRemittanceVM } from "./tools";
+import { tierFee } from "@/domain/remittance/advisor";
+import { dependentReminders } from "@/domain/remittance/dependents";
 import { cashflowCore, cashflowSpan, coverRanges, loadDataSet, resolvePeriod } from "./views";
 
 export interface AutomationSettings {
@@ -192,6 +194,40 @@ export async function buildAutomationVM(ex: Executor, today: LocalDate): Promise
     const rvm = await buildRemittanceVM(ex, today);
     const sch = rvm.schedule;
     if (sch) {
+      const inWindow =
+        sch.status === "in_window" ||
+        sch.status === "last_day" ||
+        sch.status === "overdue" ||
+        (sch.status === "partial" && today >= sch.windowStart);
+      // D58: lương về (đang trong khung) ⇒ tài khoản gửi đi có đủ cho lệnh tháng không, sau các
+      // khoản sắp trừ trong 7 ngày tới.
+      let funds: NonNullable<AutomationVM["remittance"]>["funds"] = null;
+      if (inWindow) {
+        const banks = liquid.filter((a) => a.type !== "credit_card");
+        const lastName = rvm.recent[0]?.account;
+        const acc =
+          banks.find((a) => a.name === lastName) ??
+          [...banks].sort((x, y) => y.balance - x.balance)[0];
+        if (acc) {
+          const end = addDays(today, 8);
+          let bal = acc.balance;
+          let lowest = bal;
+          for (const f of futureFlows(core.input, end)
+            .filter((f) => f.accountId === acc.accountId && f.date < end)
+            .sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0))) {
+            bal += f.amount;
+            lowest = Math.min(lowest, bal);
+          }
+          const remaining = Math.max(0, sch.target - sch.sentJpy);
+          const need = remaining + (tierFee(rvm.plan, remaining) ?? 0);
+          funds = {
+            accountName: acc.name,
+            lowest,
+            need,
+            short: Math.max(0, need - lowest),
+          };
+        }
+      }
       remittance = {
         status: sch.status,
         headline: sch.headline,
@@ -200,11 +236,12 @@ export async function buildAutomationVM(ex: Executor, today: LocalDate): Promise
         windowStart: sch.windowStart,
         windowEnd: sch.windowEnd,
         rate: rvm.fx?.latest.rate ?? null,
-        good:
-          sch.status === "in_window" ||
-          sch.status === "last_day" ||
-          sch.status === "overdue" ||
-          (sch.status === "partial" && today >= sch.windowStart),
+        good: inWindow || sch.payLate,
+        service: rvm.plan.service || "dịch vụ",
+        threshold: rvm.threshold,
+        payLate: sch.payLate,
+        funds,
+        dependentNotes: dependentReminders(rvm.dependents.current, today, fmt),
       };
     }
   }
