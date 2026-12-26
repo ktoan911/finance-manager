@@ -459,7 +459,7 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
   const [svcRate, setSvcRate] = useState("");
   const [recording, setRecording] = useState(false);
   // D59: người nhận lệnh tháng này theo lịch 扶養控除 (undefined = không có lịch).
-  const planned = plannedRecipientFor(vm.dependents.plans, today.slice(0, 7));
+  const planned = plannedRecipientFor(vm.dependents.plans, vm.today.slice(0, 7));
   const plannedName =
     planned === undefined || vm.plan.recipients.length === 0
       ? null
