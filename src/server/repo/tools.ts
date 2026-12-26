@@ -5,7 +5,7 @@
 import { rateOn, withStrategyDefaults, type RemitPlan } from "@/domain/remittance/advisor";
 import { lossPctOf, serviceKey, serviceStats } from "@/domain/remittance/services";
 import { monthSchedule, sendThreshold } from "@/domain/remittance/schedule";
-import { dependentYear } from "@/domain/remittance/dependents";
+import { dependentYear, recipientPlan } from "@/domain/remittance/dependents";
 import { formatMoney } from "@/domain/money";
 import { remitPlanSchema } from "@/contracts/tools";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -183,6 +183,8 @@ export interface RemitRecord {
   rate?: number | null;
   /** D58: người nhận (扶養控除). */
   recipientId?: string | null;
+  /** D59: đã có biên lai đủ thông tin. */
+  receiptOk?: boolean;
 }
 const REMIT_RECORDS_MAX = 400;
 
@@ -205,13 +207,15 @@ export async function writeRemitRecord(
     rate: patch.rate !== undefined ? patch.rate : (cur.rate ?? null),
     recipientId:
       patch.recipientId !== undefined ? patch.recipientId || null : (cur.recipientId ?? null),
+    receiptOk: patch.receiptOk !== undefined ? patch.receiptOk : (cur.receiptOk ?? false),
   };
   delete all[transactionId];
   if (
     next.service !== null ||
     next.receivedVnd !== null ||
     (next.rate ?? null) !== null ||
-    (next.recipientId ?? null) !== null
+    (next.recipientId ?? null) !== null ||
+    next.receiptOk === true
   )
     all[transactionId] = next;
   const keys = Object.keys(all);
@@ -358,6 +362,7 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
         receivedVnd: rec?.receivedVnd ?? null,
         serviceRate: rec?.rate ?? null,
         recipientId: rec?.recipientId ?? null,
+        receiptOk: rec?.receiptOk ?? false,
         marketRate,
         lossPct:
           rec?.receivedVnd && marketRate
@@ -403,8 +408,16 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
       ? (await listRemitSends(ex, ids, today, `${yearNow - 1}-01-01` as LocalDate)).map((s) => ({
           ...s,
           recipientId: records[s.id]?.recipientId ?? null,
+          receiptOk: records[s.id]?.receiptOk ?? false,
         }))
       : [];
+  // D59: luật 38 man (khoản dư, công tắc 2028) và lịch người nhận cho lệnh tháng.
+  const depRules = {
+    bufferJpy: settings.plan.dependentBufferJpy,
+    rule2028: settings.plan.dependentRule2028,
+  };
+  const depCurrent = dependentYear(depSends, settings.plan.recipients, yearNow, depRules);
+  const monthlyJpy = settings.plan.monthlyTargetJpy ?? 150_000;
   const sendDetails: RemittanceVM["sendDetails"] = {};
   for (const s of depSends) {
     const r = records[s.id];
@@ -424,8 +437,21 @@ export async function buildRemittanceVM(ex: Executor, today: LocalDate): Promise
     serviceNames,
     threshold: rate ? sendThreshold(rate, settings.plan) : null,
     dependents: {
-      current: dependentYear(depSends, settings.plan.recipients, yearNow),
-      previous: dependentYear(depSends, settings.plan.recipients, yearNow - 1),
+      current: depCurrent,
+      previous: dependentYear(depSends, settings.plan.recipients, yearNow - 1, depRules),
+      plans: [
+        recipientPlan(depCurrent, today, monthlyJpy, settings.plan.defaultRecipientId),
+        ...(Number(today.slice(5, 7)) >= 10
+          ? [
+              recipientPlan(
+                dependentYear(depSends, settings.plan.recipients, yearNow + 1, depRules),
+                today,
+                monthlyJpy,
+                settings.plan.defaultRecipientId,
+              ),
+            ]
+          : []),
+      ],
     },
     sendDetails,
     schedule:

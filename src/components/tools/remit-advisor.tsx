@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fmtDate } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
+import { plannedRecipientFor } from "@/domain/remittance/dependents";
 import { RemitDependents } from "./remit-dependents";
 import { RemitRecordDialog, type RecordRemittanceAction } from "./remit-record-dialog";
 import { RemitSendWizard, type RemitSendActions } from "./remit-send-wizard";
@@ -457,6 +458,14 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
   const [send, setSend] = useState<null | { bonus: boolean; serviceRate: number | null }>(null);
   const [svcRate, setSvcRate] = useState("");
   const [recording, setRecording] = useState(false);
+  // D59: người nhận lệnh tháng này theo lịch 扶養控除 (undefined = không có lịch).
+  const planned = plannedRecipientFor(vm.dependents.plans, today.slice(0, 7));
+  const plannedName =
+    planned === undefined || vm.plan.recipients.length === 0
+      ? null
+      : planned
+        ? (vm.plan.recipients.find((r) => r.id === planned)?.name ?? null)
+        : "ai cũng được";
   const started = useRef(false);
   const a = vm.advice;
   const today = vm.today;
@@ -539,6 +548,7 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
           schedule={sch}
           bonus={send.bonus}
           initialServiceRate={send.serviceRate}
+          defaultRecipientId={send.bonus ? undefined : planned}
         />
       ) : null}
       {vm.send && recording ? (
@@ -552,6 +562,7 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
           defaultAccountId={vm.send.defaultAccountId ?? null}
           initialServiceRate={check ? serviceRate : null}
           action={actions.recordRemittance}
+          defaultRecipientId={planned}
         />
       ) : null}
 
@@ -577,6 +588,12 @@ export function RemitAdvisor({ vm, actions }: { vm: RemittanceVM; actions: Remit
             <p className="num text-base font-medium" data-testid="remit-headline">
               {sch.headline}
             </p>
+            {plannedName && sch.status !== "sent" ? (
+              <p className="text-sm" data-testid="remit-planned-recipient">
+                Lệnh tháng này gửi cho: <strong>{plannedName}</strong>
+                <span className="text-muted-foreground"> (theo lịch 扶養控除 bên dưới)</span>
+              </p>
+            ) : null}
             <div className="flex flex-col gap-1">
               <div className="num flex justify-between text-xs text-muted-foreground">
                 <span>

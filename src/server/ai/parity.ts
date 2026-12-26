@@ -261,6 +261,22 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
     via: "excluded",
     reason: "Ghi dịch vụ + số ₫ nhận của một lần gửi trên trang Gửi về nhà (D55)",
   },
+  "tools.deletePayslip": {
+    via: "excluded",
+    reason: "Phiếu lương chỉ để tham khảo, quản lý trên trang Phiếu lương (D59)",
+  },
+  "tools.readPayslip": {
+    via: "excluded",
+    reason: "Đọc ảnh phiếu lương trên trang Phiếu lương, không ghi vào sổ (D59)",
+  },
+  "tools.savePayslip": {
+    via: "excluded",
+    reason: "Lưu số phiếu lương để so tham khảo, không phải giao dịch (D59)",
+  },
+  "tools.updatePayslipBaseline": {
+    via: "excluded",
+    reason: "Mức chuẩn để so phiếu lương, chỉnh trên trang Phiếu lương (D59)",
+  },
   "tools.recordRemittance": {
     via: "excluded",
     reason:

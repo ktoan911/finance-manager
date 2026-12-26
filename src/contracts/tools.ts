@@ -15,7 +15,8 @@ import type { RemitAdvice, RemitPlan } from "@/domain/remittance/advisor";
 import type { SendSummary } from "@/domain/remittance/send";
 import type { ServiceStat } from "@/domain/remittance/services";
 import type { MonthSchedule } from "@/domain/remittance/schedule";
-import type { DependentYear } from "@/domain/remittance/dependents";
+import type { DependentYear, RecipientPlan } from "@/domain/remittance/dependents";
+import type { PayslipBaseline, PayslipComparison, PayslipData } from "@/domain/payslip";
 import type { PotLedger, PotDeposit } from "@/domain/remittance/vn-pot";
 import type { DetectedSubscription } from "@/domain/subscriptions";
 import { idempotencyKeySchema, idSchema, localDateSchema, moneyWriteBase } from "./primitives";
@@ -90,6 +91,8 @@ export interface RemittanceVM {
     serviceRate: number | null;
     /** D58: người nhận (扶養控除). */
     recipientId: string | null;
+    /** D59: đã có biên lai. */
+    receiptOk: boolean;
     marketRate: number | null;
     lossPct: number | null;
   }[];
@@ -98,7 +101,12 @@ export interface RemittanceVM {
   /** D58: tỷ giá dịch vụ thấp nhất vẫn "chuyển luôn" theo giá giữa mới nhất. */
   threshold: number | null;
   /** D58: tiền gửi cho từng người thân theo năm (扶養控除 38 man/người). */
-  dependents: { current: DependentYear; previous: DependentYear };
+  dependents: {
+    current: DependentYear;
+    previous: DependentYear;
+    /** D59: xếp lệnh tháng cho từng người (năm nay; từ tháng 10 thêm năm sau). */
+    plans: RecipientPlan[];
+  };
   /** D58: dịch vụ + số ₫ nhận của các lần gửi trong 2 năm (bảng kê). */
   sendDetails: Record<string, { service: string | null; receivedVnd: number | null }>;
   /** D55: so sánh dịch vụ từ các lần gửi có ghi số ₫ nhận (hao hụt ít nhất trước). */
@@ -155,10 +163,17 @@ export const remitPlanSchema = z.object({
         id: z.string().min(1).max(40),
         name: z.string().trim().min(1).max(40),
         birthYear: z.number().int().min(1900).max(2100).nullable(),
+        // D59: giấy tờ của người đó (bản ghi D58 chưa có ⇒ mặc định chưa có gì).
+        docs: z
+          .object({ birthCert: z.boolean(), residence: z.boolean(), translated: z.boolean() })
+          .default({ birthCert: false, residence: false, translated: false }),
       }),
     )
     .max(10),
   defaultRecipientId: z.string().max(40).nullable(),
+  // D59
+  dependentBufferJpy: z.number().int().min(0).max(100_000).default(5_000),
+  dependentRule2028: z.boolean().default(false),
 });
 
 /** D55: ghi dịch vụ đã dùng và số ₫ nhà thực nhận cho một lần gửi. */
@@ -168,6 +183,8 @@ export const recordRemitDetailsInputSchema = z.object({
   receivedVnd: z.number().int().min(0).max(100_000_000_000).nullable(),
   /** D58: người nhận (扶養控除); không gửi = giữ nguyên. */
   recipientId: z.string().max(40).nullish(),
+  /** D59: đã có biên lai đủ thông tin; không gửi = giữ nguyên. */
+  receiptOk: z.boolean().optional(),
 });
 export type RecordRemitDetailsInput = z.input<typeof recordRemitDetailsInputSchema>;
 
@@ -245,6 +262,7 @@ export const recordRemittanceInputSchema = z.object({
   serviceRate: z.number().positive().max(10_000).nullish(),
   receivedVnd: z.number().int().min(0).max(100_000_000_000).nullish(),
   recipientId: z.string().max(40).nullish(),
+  receiptOk: z.boolean().optional(),
   /** Ghi luôn phí bậc của dịch vụ thành khoản chi riêng. */
   withFee: z.boolean(),
 });
@@ -366,4 +384,67 @@ export interface VnPotVM {
   plan: RemitPlan;
   /** Tỷ giá giữa thị trường hôm nay (quy ra ¥). */
   rate: number | null;
+}
+
+// ---------------------------------------------------------------------------
+// D59: phiếu lương (chỉ tham khảo, không ghi vào sổ)
+// ---------------------------------------------------------------------------
+
+const payslipMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Chọn tháng lương");
+const payslipNumber = z.number().int().min(-100_000_000).max(100_000_000).nullable();
+
+export const payslipDataSchema = z.object({
+  gross: payslipNumber,
+  commute: payslipNumber,
+  overtime: payslipNumber,
+  health: payslipNumber,
+  care: payslipNumber,
+  pension: payslipNumber,
+  employment: payslipNumber,
+  incomeTax: payslipNumber,
+  residentTax: payslipNumber,
+  otherDeductions: payslipNumber,
+  totalDeductions: payslipNumber,
+  net: payslipNumber,
+});
+
+/** Ảnh phiếu lương đã thu nhỏ ở trình duyệt (data URL JPEG/PNG/WebP). */
+export const readPayslipInputSchema = z.object({
+  image: z
+    .string()
+    .max(6_000_000, "Ảnh quá lớn")
+    .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/, "Ảnh không hợp lệ"),
+});
+export type ReadPayslipInput = z.input<typeof readPayslipInputSchema>;
+
+export const savePayslipInputSchema = z.object({
+  month: payslipMonthSchema,
+  data: payslipDataSchema,
+  source: z.enum(["image", "manual"]),
+});
+export type SavePayslipInput = z.input<typeof savePayslipInputSchema>;
+
+export const deletePayslipInputSchema = z.object({ month: payslipMonthSchema });
+export type DeletePayslipInput = z.input<typeof deletePayslipInputSchema>;
+
+export const payslipBaselineSchema = z.object({
+  standardMonthly: z.number().int().min(0).max(10_000_000),
+  pensionPct: z.number().min(0).max(30),
+  healthPct: z.number().min(0).max(30),
+  employmentPct: z.number().min(0).max(5),
+  incomeTaxMonthly: z.number().int().min(0).max(10_000_000).nullable(),
+  residentTaxMonthly: z.number().int().min(0).max(10_000_000),
+});
+export type PayslipBaselineInput = z.input<typeof payslipBaselineSchema>;
+
+export interface PayslipVM {
+  today: LocalDate;
+  baseline: PayslipBaseline;
+  /** Mới nhất trước. */
+  slips: {
+    month: string;
+    source: "image" | "manual";
+    data: PayslipData;
+    comparison: PayslipComparison;
+  }[];
 }

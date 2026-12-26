@@ -37,6 +37,8 @@ export const SERVER_KEYS = {
   automation: "server:automation",
   /** D53: nhật ký các lần lấn vào quỹ khẩn cấp (20 % Tiết kiệm tự do) kèm lý do. */
   emergencyLog: "server:emergency-log",
+  /** D59: phiếu lương đã đọc (chỉ các con số, không lưu ảnh) + mức chuẩn để so. */
+  payslips: "server:payslips",
 } as const;
 export type ServerKey = (typeof SERVER_KEYS)[keyof typeof SERVER_KEYS];
 

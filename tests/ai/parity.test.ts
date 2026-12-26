@@ -59,7 +59,6 @@ describe("UX #14: AI làm được mọi việc người dùng làm (parity)", (
     expect(excluded).toEqual([
       "advisor.ensureMonthlyReview",
       "advisor.runAdvisorAutomation",
-      // D51: công tắc tự động và "đã đối soát nhanh" (không đổi số liệu sổ).
       "automation.markQuickCheckDone",
       "automation.updateAutomationSettings",
       "backup.confirmRestore",
@@ -92,16 +91,21 @@ describe("UX #14: AI làm được mọi việc người dùng làm (parity)", (
       "tools.backfillFxHistory",
       "tools.createChallenge",
       "tools.deleteChallenge",
+      "tools.deletePayslip",
       "tools.dismissSubscription",
       "tools.endChallenge",
       "tools.evaluateRemitSend",
+      "tools.readPayslip",
       "tools.recordRemitDetails",
       "tools.recordRemittance",
       "tools.refreshFxRate",
+      "tools.savePayslip",
       "tools.saveReturnPlan",
       "tools.sendRemittance",
       "tools.toggleReturnChecklistItem",
+      "tools.updatePayslipBaseline",
       "tools.updateRemittanceSettings",
+      "đã đối soát nhanh",
     ]);
   });
 });

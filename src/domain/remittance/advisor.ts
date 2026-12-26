@@ -56,6 +56,9 @@ export interface RemitPlan {
   // --- D58: người nhận (扶養控除) ---
   recipients: RemitRecipient[];
   defaultRecipientId: string | null;
+  // --- D59 ---
+  dependentBufferJpy: number;
+  dependentRule2028: boolean;
 }
 
 export interface FeeTier {
@@ -88,6 +91,8 @@ export const DEFAULT_REMIT_PLAN: RemitPlan = {
   vnOpeningDate: null,
   recipients: [],
   defaultRecipientId: null,
+  dependentBufferJpy: 5_000,
+  dependentRule2028: false,
 };
 
 /**

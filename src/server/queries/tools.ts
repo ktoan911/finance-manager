@@ -16,6 +16,8 @@ import { getToday } from "@/server/clock";
 import { buildChallengesVM, buildRemittanceVM, buildSubscriptionsVM } from "@/server/repo/tools";
 import { buildReturnPlanVM } from "@/server/repo/return-plan";
 import { buildVnPotVM } from "@/server/repo/vn-pot";
+import { buildPayslipVM } from "@/server/repo/payslip";
+import type { PayslipVM } from "@/contracts/tools";
 
 export async function getSubscriptions(): Promise<SubscriptionsVM> {
   await requireOwner();
@@ -63,4 +65,10 @@ export async function getReturnPlan(): Promise<ReturnPlanVM> {
 export async function getVnPot(): Promise<VnPotVM> {
   await requireOwner();
   return buildVnPotVM(await getDb(), getToday());
+}
+
+/** D59: phiếu lương đã lưu, so với mức chuẩn (tham khảo). */
+export async function getPayslips(): Promise<PayslipVM> {
+  await requireOwner();
+  return buildPayslipVM(await getDb(), getToday());
 }

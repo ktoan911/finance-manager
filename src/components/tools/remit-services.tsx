@@ -55,6 +55,7 @@ export function RemitDetailsDialog({
   const [received, setReceived] = useState(item.receivedVnd ? String(item.receivedVnd) : "");
   const [pending, setPending] = useState(false);
   const [recipientId, setRecipientId] = useState(item.recipientId ?? "");
+  const [receiptOk, setReceiptOk] = useState(item.receiptOk);
   const receivedNum = Number(received.replace(/\D/g, "")) || null;
   const preview =
     receivedNum && item.marketRate
@@ -69,6 +70,7 @@ export function RemitDetailsDialog({
         service: service.trim() || null,
         receivedVnd: receivedNum,
         ...(recipients.length > 0 ? { recipientId: recipientId || null } : {}),
+        receiptOk,
       });
       if (r.ok) {
         toast.success("Đã lưu. Phần so sánh dịch vụ được cập nhật.");
@@ -141,6 +143,15 @@ export function RemitDetailsDialog({
           </NativeSelect>
         </label>
       ) : null}
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="size-5 accent-primary"
+          checked={receiptOk}
+          onChange={(e) => setReceiptOk(e.target.checked)}
+        />
+        Đã có biên lai đủ thông tin (cho 扶養控除)
+      </label>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onClose}>
           Thôi

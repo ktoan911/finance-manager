@@ -1,5 +1,6 @@
 import {
   Bell,
+  FileText,
   Flame,
   Repeat,
   Send,
@@ -61,6 +62,7 @@ export const TOOLS_NAV: readonly NavItem[] = [
   { href: "/goi-dinh-ky", label: "サブスク", icon: Repeat },
   { href: "/gui-ve-nha", label: "Gửi về nhà", icon: Send },
   { href: "/tien-viet", label: "Tiền ở quê", icon: Landmark },
+  { href: "/phieu-luong", label: "Phiếu lương", icon: FileText },
   { href: "/ve-nuoc", label: "Về nước", icon: Plane },
   { href: "/thu-thach", label: "Thử thách", icon: Flame },
 ];

@@ -15,6 +15,14 @@ import {
   type ToggleReturnChecklistInput,
   recordRemitDetailsInputSchema,
   recordRemittanceInputSchema,
+  readPayslipInputSchema,
+  savePayslipInputSchema,
+  deletePayslipInputSchema,
+  payslipBaselineSchema,
+  type ReadPayslipInput,
+  type SavePayslipInput,
+  type DeletePayslipInput,
+  type PayslipBaselineInput,
   type RecordRemitDetailsInput,
   type RecordRemittanceInput,
   type AddSubscriptionToRecurringInput,
@@ -39,6 +47,13 @@ import { backfillFx, refreshFx } from "@/server/fx";
 import { buildRemitAdvice } from "@/server/repo/remit-advice";
 import { executeRemitSend, recordRemitManual, summarizeRemitSend } from "@/server/repo/remit-send";
 import { DomainError } from "@/domain/errors";
+import type { PayslipData } from "@/domain/payslip";
+import { readPayslipImage } from "@/server/ai/payslip";
+import {
+  deletePayslipRecord,
+  savePayslipRecord,
+  writePayslipBaseline,
+} from "@/server/repo/payslip";
 import { addSubscriptionToRecurring as addSubToRecurring } from "@/server/repo/subscription-recurring";
 import { explainRemitSend, explainRemitStrategy } from "@/server/ai/remittance";
 import { formatMoney } from "@/domain/money";
@@ -219,6 +234,7 @@ export async function recordRemitDetails(
       service: d.service,
       receivedVnd: d.receivedVnd,
       ...(d.recipientId !== undefined ? { recipientId: d.recipientId } : {}),
+      ...(d.receiptOk !== undefined ? { receiptOk: d.receiptOk } : {}),
     });
     revalidatePath("/gui-ve-nha");
     return ok({ saved: true as const });
@@ -405,6 +421,67 @@ export async function deleteChallenge(input: ChallengeIdInput): Promise<Result<{
     );
     revalidatePath("/thu-thach");
     return ok({ deleted: true as const });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// D59: phiếu lương — chỉ tham khảo, không ghi giao dịch nào.
+// ---------------------------------------------------------------------------
+
+/** Đọc ảnh phiếu lương bằng AI; KHÔNG lưu (người dùng xem lại số rồi mới bấm lưu). */
+export async function readPayslip(
+  input: ReadPayslipInput,
+): Promise<Result<{ month: string | null; data: PayslipData }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(readPayslipInputSchema, input);
+  if (!parsed.ok) return parsed;
+  const r = await readPayslipImage(parsed.data.image);
+  if (!r.ok) return toErr(new DomainError("VALIDATION", r.message));
+  return ok({ month: r.month, data: r.data });
+}
+
+export async function savePayslip(input: SavePayslipInput): Promise<Result<{ saved: true }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(savePayslipInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    await savePayslipRecord(await getDb(), parsed.data.month, parsed.data.data, parsed.data.source);
+    revalidatePath("/phieu-luong");
+    return ok({ saved: true as const });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+export async function deletePayslip(input: DeletePayslipInput): Promise<Result<{ saved: true }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(deletePayslipInputSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    await deletePayslipRecord(await getDb(), parsed.data.month);
+    revalidatePath("/phieu-luong");
+    return ok({ saved: true as const });
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+export async function updatePayslipBaseline(
+  input: PayslipBaselineInput,
+): Promise<Result<{ saved: true }>> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  const parsed = parseInput(payslipBaselineSchema, input);
+  if (!parsed.ok) return parsed;
+  try {
+    await writePayslipBaseline(await getDb(), parsed.data);
+    revalidatePath("/phieu-luong");
+    return ok({ saved: true as const });
   } catch (error) {
     return toErr(error);
   }

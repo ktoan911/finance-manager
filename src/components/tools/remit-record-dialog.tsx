@@ -38,6 +38,7 @@ export function RemitRecordDialog({
   defaultAccountId,
   initialServiceRate,
   action,
+  defaultRecipientId,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -48,6 +49,8 @@ export function RemitRecordDialog({
   defaultAccountId: string | null;
   initialServiceRate: number | null;
   action: RecordRemittanceAction;
+  /** D59: người nhận theo lịch của tháng. */
+  defaultRecipientId?: string | null | undefined;
 }) {
   const money = useMoney();
   const router = useRouter();
@@ -60,7 +63,10 @@ export function RemitRecordDialog({
     initialServiceRate ? String(initialServiceRate).replace(".", ",") : "",
   );
   const [vndInput, setVndInput] = useState("");
-  const [recipientId, setRecipientId] = useState(plan.defaultRecipientId ?? "");
+  const [recipientId, setRecipientId] = useState(
+    (defaultRecipientId === undefined ? plan.defaultRecipientId : defaultRecipientId) ?? "",
+  );
+  const [receiptOk, setReceiptOk] = useState(false);
   const amount = Math.max(0, money.read(amountText) ?? 0);
   const fee = tierFee(plan, amount);
   const [withFee, setWithFee] = useState(true);
@@ -85,6 +91,7 @@ export function RemitRecordDialog({
         serviceRate,
         receivedVnd,
         recipientId: recipientId || null,
+        receiptOk,
         withFee: fee !== null && fee > 0 && withFee,
       }),
     );
@@ -178,6 +185,15 @@ export function RemitRecordDialog({
             Ghi luôn phí {plan.service || "dịch vụ"} {money.format(fee)} (khoản chi riêng)
           </label>
         ) : null}
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-5 accent-primary"
+            checked={receiptOk}
+            onChange={(e) => setReceiptOk(e.target.checked)}
+          />
+          Đã có biên lai đủ thông tin (người gửi, người nhận, ngày, số tiền)
+        </label>
         <p className="num rounded-xl bg-muted p-3 text-sm">
           {shownVnd
             ? `Nhà nhận ${vndText(shownVnd)} — cộng vào Tiền ở quê theo số này.`
