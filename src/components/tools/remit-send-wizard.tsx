@@ -120,6 +120,7 @@ export function RemitSendWizard({
   serviceNames = [],
   schedule = null,
   bonus = false,
+  defaultRecipientId,
   initialServiceRate = null,
 }: {
   open: boolean;
@@ -135,6 +136,8 @@ export function RemitSendWizard({
   /** D57: lịch tháng này; tiền thưởng; tỷ giá dịch vụ đã nhập ở trang. */
   schedule?: MonthSchedule | null;
   bonus?: boolean;
+  /** D59: người nhận chọn sẵn (theo lịch người nhận của tháng). */
+  defaultRecipientId?: string | null | undefined;
   initialServiceRate?: number | null;
 }) {
   const money = useMoney();
@@ -143,7 +146,9 @@ export function RemitSendWizard({
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   // D58: tiền thưởng có thể gộp vào lệnh tháng ⇒ thành lần gửi thường.
   const [isBonus, setIsBonus] = useState(bonus);
-  const [recipientId, setRecipientId] = useState(plan.defaultRecipientId ?? "");
+  const [recipientId, setRecipientId] = useState(
+    (defaultRecipientId === undefined ? plan.defaultRecipientId : defaultRecipientId) ?? "",
+  );
   // D57: mặc định gửi cả số còn lại của tháng (thưởng thì người dùng tự nhập).
   const monthLeft = schedule
     ? Math.max(0, schedule.target - schedule.sentJpy)

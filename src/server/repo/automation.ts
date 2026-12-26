@@ -25,7 +25,7 @@ import { readServerValue, SERVER_KEYS, writeServerValue } from "./server-kv";
 import { computeAllShares, loadSharingState } from "./sharing";
 import { buildRemittanceVM } from "./tools";
 import { tierFee } from "@/domain/remittance/advisor";
-import { dependentReminders } from "@/domain/remittance/dependents";
+import { dependentReminders, plannedRecipientFor } from "@/domain/remittance/dependents";
 import { cashflowCore, cashflowSpan, coverRanges, loadDataSet, resolvePeriod } from "./views";
 
 export interface AutomationSettings {
@@ -242,6 +242,10 @@ export async function buildAutomationVM(ex: Executor, today: LocalDate): Promise
         payLate: sch.payLate,
         funds,
         dependentNotes: dependentReminders(rvm.dependents.current, today, fmt),
+        plannedRecipient: (() => {
+          const id = plannedRecipientFor(rvm.dependents.plans, today.slice(0, 7));
+          return id ? (rvm.plan.recipients.find((r) => r.id === id)?.name ?? null) : null;
+        })(),
       };
     }
   }

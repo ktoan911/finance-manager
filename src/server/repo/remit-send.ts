@@ -358,6 +358,7 @@ export async function recordRemitManual(
     serviceRate?: number | null | undefined;
     receivedVnd?: number | null | undefined;
     recipientId?: string | null | undefined;
+    receiptOk?: boolean | undefined;
     withFee: boolean;
   },
   today: LocalDate,
@@ -412,6 +413,7 @@ export async function recordRemitManual(
     receivedVnd,
     rate: d.serviceRate ?? null,
     recipientId: knownRecipient(settings.plan, d.recipientId),
+    receiptOk: d.receiptOk ?? false,
   });
   const fee = d.withFee ? tierFee(settings.plan, d.amount) : null;
   if (fee !== null && fee > 0) {

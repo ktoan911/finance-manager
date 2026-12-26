@@ -97,6 +97,11 @@ export function RemitHint({ r }: { r: NonNullable<AutomationVM["remittance"]> })
           ) : null}
         </p>
       )}
+      {!r.payLate && r.plannedRecipient ? (
+        <p className="text-sm">
+          Gửi cho <strong>{r.plannedRecipient}</strong> (lịch 扶養控除)
+        </p>
+      ) : null}
       {r.funds && r.funds.short > 0 ? (
         <p className="num text-sm font-medium text-warning" data-testid="remit-hint-funds">
           {r.funds.accountName} chỉ còn {money.format(r.funds.lowest)} sau các khoản sắp trừ: thiếu{" "}

@@ -112,6 +112,8 @@ export interface AutomationVM {
     funds: { accountName: string; lowest: number; need: number; short: number } | null;
     /** D58: nhắc 扶養控除 (từ tháng 9: người chưa đủ 38 man, lần gửi chưa ghi người nhận). */
     dependentNotes: string[];
+    /** D59: lệnh tháng này gửi cho ai theo lịch 扶養控除 (null = không có lịch / ai cũng được). */
+    plannedRecipient: string | null;
   } | null;
   /** D55: sổ đáo hạn trong 7 ngày tới hoặc đã đáo hạn chưa rút (rỗng khi tắt). */
   maturing: MaturingBook[];

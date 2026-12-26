@@ -230,6 +230,8 @@ export async function buildMorningDigest(
   if (auto.remittance?.good) {
     const r = auto.remittance;
     lines.push(clip(`Gửi về nhà: ${r.headline}`, 160));
+    if (!r.payLate && r.plannedRecipient)
+      lines.push(clip(`Lệnh tháng này gửi cho ${r.plannedRecipient} (lịch 扶養控除).`, 160));
     // D58: ngưỡng tỷ giá dịch vụ để chỉ cần so một con số trên app dịch vụ.
     const rateFmt = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
     if (!r.payLate && r.threshold && r.rate)

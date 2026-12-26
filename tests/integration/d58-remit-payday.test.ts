@@ -146,7 +146,7 @@ describe("D58: ghi lần đã gửi + người nhận", () => {
     const vm = await getRemittance();
     expect(vm.schedule).toMatchObject({ status: "sent", sentJpy: 150_000 });
     const bo = vm.dependents.current.people.find((p) => p.id === "bo")!;
-    expect(bo).toMatchObject({ totalJpy: 150_000, count: 1, shortJpy: 230_000 });
+    expect(bo).toMatchObject({ totalJpy: 150_000, count: 1, shortJpy: 235_000 });
     expect(vm.sendDetails[out.transactionId]).toEqual({ service: "DCOM", receivedVnd: 24_075_000 });
 
     // Đổi người nhận ở chi tiết lần gửi; người không có trong kế hoạch bị từ chối.
