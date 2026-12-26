@@ -1,19 +1,17 @@
 import "server-only";
 import { z } from "zod";
-import { AppError, type LocalDate } from "@/contracts";
+import { AppError } from "@/contracts";
 import {
   executeProposalInputSchema,
   PROPOSAL_KINDS,
   type AssistantProposal,
   type ProposalKind,
 } from "@/contracts/assistant";
-import { addDays } from "@/domain/dates/local-date";
-import { formatMoney } from "@/domain/money";
 import { askAssistant, executeAssistantProposal } from "@/server/actions/assistant";
 import { deleteTransaction } from "@/server/actions/transactions";
 import { restoreDeletedTransaction } from "@/server/actions/transaction-undo";
 import { OPEN_FORM_TOOL } from "@/server/ai/open-form";
-import { READ_TOOLS, scanTransactions } from "@/server/ai/read-tools";
+import { READ_TOOLS } from "@/server/ai/read-tools";
 import { buildSystemPrompt } from "@/server/ai/system-prompt";
 import {
   ToolArgumentError,
@@ -21,7 +19,6 @@ import {
   type AssistantTool,
 } from "@/server/ai/tool-types";
 import { resolveWriteAction, WRITE_TOOLS } from "@/server/ai/write-tools";
-import { getOverview } from "@/server/queries/overview";
 import { getFormOptions } from "@/server/queries/reference";
 import { getAppStatus } from "@/server/queries/settings";
 
@@ -39,7 +36,6 @@ const AGENT_TOOLS: AssistantTool[] = [...READ_TOOLS, ...WRITE_TOOLS, OPEN_FORM_T
   (t) => !BLOCKED_TOOLS.has(t.name),
 );
 
-const dateSchema = z.iso.date();
 export const agentRequestSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("manifest") }),
   z.object({
@@ -63,9 +59,6 @@ export const agentRequestSchema = z.discriminatedUnion("op", [
     image: z.string(),
     text: z.string().max(2_000).default(""),
   }),
-  z
-    .object({ op: z.literal("summary"), from: dateSchema, to: dateSchema })
-    .refine((v) => v.from <= v.to, { path: ["to"], message: "`to` phải từ `from` trở đi" }),
 ]);
 export type AgentRequest = z.output<typeof agentRequestSchema>;
 
@@ -144,75 +137,6 @@ async function call(name: string, args: Record<string, unknown>) {
   }
 }
 
-/** Số liệu đã tổng hợp cho báo cáo chung: từ `from` đến hết `to`. */
-async function summary(from: LocalDate, to: LocalDate) {
-  const time = { kind: "custom" as const, start: from, endExclusive: addDays(to, 1) };
-  const [o, scan, status] = await Promise.all([
-    getOverview({ time }),
-    scanTransactions({ time }),
-    getAppStatus(),
-  ]);
-  const money = (n: number) => formatMoney(n, status.currency);
-  const perDay = new Map<string, number>();
-  for (const t of scan.items) {
-    if (t.type !== "expense" && t.type !== "refund") continue;
-    const sign = t.type === "expense" ? 1 : -1;
-    perDay.set(t.date, (perDay.get(t.date) ?? 0) + sign * t.amount);
-  }
-  const points: { date: string; value: number }[] = [];
-  for (let d = from; d <= to && points.length < 366; d = addDays(d, 1)) {
-    points.push({ date: d, value: perDay.get(d) ?? 0 });
-  }
-  const { current, previous } = o.spending.thisPeriod;
-  const notices = [
-    ...(o.shortfall
-      ? [{ text: "Dự báo thiếu tiền trước kỳ lương.", href: "/dong-tien", tone: "bad" }]
-      : []),
-    ...(o.budget.overspentCount > 0
-      ? [
-          {
-            text: `${o.budget.overspentCount} danh mục vượt ngân sách.`,
-            href: "/ngan-sach",
-            tone: "bad",
-          },
-        ]
-      : []),
-    ...o.upcoming.slice(0, 5).map((p) => ({
-      text: `${p.date} · ${p.label} ${p.direction === "in" ? "+" : "−"}${money(p.amount)}`,
-      href: "/dong-tien",
-      tone: p.overdue ? "bad" : "info",
-    })),
-  ];
-  return {
-    today: o.today,
-    headline: [
-      { label: "Đã chi", value: money(current), hint: `Kỳ trước ${money(previous)}` },
-      { label: "Thu", value: money(o.incomeInRange) },
-      {
-        label: "Còn tiêu được",
-        value: money(o.headline.availableUntilPayday),
-        hint: `Đến kỳ lương ${o.nextPayday}`,
-        ...(o.headline.availableUntilPayday < 0 ? { tone: "bad" } : {}),
-      },
-      {
-        label: "Ngân sách còn",
-        value: money(o.budget.totals.remaining),
-        ...(o.budget.totals.remaining < 0 ? { tone: "bad" } : {}),
-      },
-    ],
-    breakdown: {
-      title: "Chi theo danh mục",
-      items: o.spending.byCategory
-        .filter((c) => c.current > 0)
-        .slice(0, 6)
-        .map((c) => ({ label: c.category.name, value: c.current, text: money(c.current) })),
-    },
-    daily: { title: "Chi mỗi ngày", unit: status.currency, points },
-    notices,
-    ...(scan.incomplete ? { incomplete: true } : {}),
-  };
-}
-
 export async function handleAgent(req: AgentRequest): Promise<unknown> {
   switch (req.op) {
     case "manifest":
@@ -243,7 +167,5 @@ export async function handleAgent(req: AgentRequest): Promise<unknown> {
         proposals: reply.proposals.filter((p) => !BLOCKED_KINDS.has(p.kind)).map(proposalOf),
       };
     }
-    case "summary":
-      return summary(req.from as LocalDate, req.to as LocalDate);
   }
 }

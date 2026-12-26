@@ -145,7 +145,7 @@ export function compactTransaction(t: TransactionRowVM) {
 const SCAN_PAGE_SIZE = 200;
 const SCAN_MAX_PAGES = 5;
 
-export async function scanTransactions(query: TransactionListQueryInput) {
+async function scanTransactions(query: TransactionListQueryInput) {
   const first = await listTransactions({ ...query, page: 1, pageSize: SCAN_PAGE_SIZE });
   const items = [...first.items];
   const pages = Math.min(first.pagination.totalPages, SCAN_MAX_PAGES);

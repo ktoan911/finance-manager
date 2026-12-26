@@ -101,10 +101,10 @@ describe("/api/agent: cổng", () => {
     await expect(listTransactions({})).rejects.toThrow("NEXT_REDIRECT:/login");
   });
 
-  it("trả 400 cho JSON hỏng, op lạ, ngày ngược; không cache", async () => {
+  it("trả 400 cho JSON hỏng, op lạ; không cache", async () => {
     expect((await send("{")).status).toBe(400);
     expect((await send({ op: "drop" })).status).toBe(400);
-    const r = await send({ op: "summary", from: "2026-12-10", to: "2026-12-01" });
+    const r = await send({ op: "call" });
     expect(r.status).toBe(400);
     expect(r.headers.get("cache-control")).toContain("no-store");
   });
@@ -179,21 +179,5 @@ describe("/api/agent: công cụ", () => {
       idempotencyKey: crypto.randomUUID(),
     });
     expect(blocked.status).toBe(403);
-  });
-});
-
-describe("/api/agent: summary", () => {
-  it("tổng mỗi ngày khớp tổng danh mục và có đủ ngày", async () => {
-    const { status, body } = await send({ op: "summary", from: "2026-12-01", to: TODAY });
-    expect(status, JSON.stringify(body)).toBe(200);
-    expect(body.daily.points).toHaveLength(13);
-    expect(body.headline.map((h: { label: string }) => h.label)).toContain("Đã chi");
-    const list = await send({
-      op: "call",
-      tool: "list_transactions",
-      args: { mode: "summary", period: `2026-12-01..${TODAY}` },
-    });
-    const sum = body.daily.points.reduce((a: number, p: { value: number }) => a + p.value, 0);
-    expect(sum).toBe(list.body.data.spending);
   });
 });

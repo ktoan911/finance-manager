@@ -15,7 +15,6 @@
 | `execute`  | `kind`, `input`, `idempotencyKey` | `message`, `href`, `undo` nếu hoàn tác được                       |
 | `undo`     | `kind`, `input` lấy từ `undo`     | `message`                                                         |
 | `image`    | `image` (data URL), `text`        | `message`, `proposals`                                            |
-| `summary`  | `from`, `to` (gồm cả hai ngày)    | số chính, chi theo danh mục, chi mỗi ngày, việc cần chú ý         |
 
 `call` không bao giờ ghi. Công cụ ghi trả một đề xuất; hub hiện cho người dùng, họ bấm xác nhận thì hub mới gửi `execute`. Gửi lại cùng `idempotencyKey` không ghi hai lần với các thao tác tạo mới.
 
