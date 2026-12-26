@@ -2,6 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getServerEnv } from "@/server/env";
+import { isAgentContext } from "./agent-context";
 import { getAuth } from "./auth";
 import { privateJson } from "./http";
 import { checkOwner, type OwnerCheck, type OwnerDeniedCode } from "./owner-session";
@@ -11,6 +12,13 @@ import type { OwnerSession } from "./owner-session";
 
 /** Đọc session hiện tại từ cookie của request và đối chiếu với OWNER_EMAIL. */
 async function currentOwnerCheck(): Promise<OwnerCheck> {
+  // D60: đang chạy trong /api/agent, khóa HUB_API_KEY đã được kiểm.
+  if (isAgentContext()) {
+    return {
+      ok: true,
+      session: { userId: "agent", email: getServerEnv().OWNER_EMAIL, name: null },
+    };
+  }
   const auth = await getAuth();
   const raw = await auth.api.getSession({ headers: await headers() });
   return checkOwner(raw, getServerEnv().OWNER_EMAIL);
