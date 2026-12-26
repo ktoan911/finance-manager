@@ -154,12 +154,18 @@ export const executeProposalInputSchema = z.object({
 });
 export type ExecuteProposalInput = z.input<typeof executeProposalInputSchema>;
 
+export type ProposalUndo =
+  | { kind: "deleteTransaction"; input: { id: string } }
+  | { kind: "restoreTransaction"; input: { id: string; deletedAt: number } };
+
 export interface ExecuteProposalResult {
   kind: ProposalKind;
   /** "Đã thêm giao dịch" … */
   message: string;
   /** Trang nên làm mới / mở để xem kết quả. */
   href: string | null;
+  /** D60: cách hoàn tác thao tác vừa ghi (thêm giao dịch → xóa, xóa → khôi phục). */
+  undo?: ProposalUndo;
 }
 
 /**

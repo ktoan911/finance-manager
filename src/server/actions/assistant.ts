@@ -2,7 +2,13 @@
 
 import { buildAdvisorPrompt, buildFinancialSnapshot } from "@/server/ai/snapshot";
 import { READ_TOOLS } from "@/server/ai/read-tools";
-import { err, ok, type Result } from "@/contracts";
+import {
+  err,
+  ok,
+  type DeleteTransactionResult,
+  type Result,
+  type TransactionResult,
+} from "@/contracts";
 import {
   ASSISTANT_MAX_DURATION_SECONDS,
   askAssistantInputSchema,
@@ -12,6 +18,7 @@ import {
   type ExecuteProposalInput,
   type ExecuteProposalResult,
   type ProposalKind,
+  type ProposalUndo,
   suggestImportCategoriesInputSchema,
   type SuggestImportCategoriesInput,
   type SuggestImportCategoriesResult,
@@ -353,6 +360,21 @@ function dispatch(
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
+/** D60: thao tác giao dịch nào hoàn tác được thì kèm cách hoàn tác. */
+function undoOf(kind: ProposalKind, data: unknown): ProposalUndo | undefined {
+  if (kind === "createTransaction" || kind === "createTransfer") {
+    return {
+      kind: "deleteTransaction",
+      input: { id: (data as TransactionResult).transaction.id },
+    };
+  }
+  if (kind === "deleteTransaction") {
+    const { id, deletedAt } = data as DeleteTransactionResult;
+    return { kind: "restoreTransaction", input: { id, deletedAt } };
+  }
+  return undefined;
+}
+
 /**
  * D24: người dùng bấm "Xác nhận" trên thẻ đề xuất → gọi đúng action có sẵn (action tự kiểm quyền,
  * kiểm Zod, kiểm moneyEpoch và ghi idempotent theo `idempotencyKey`).
@@ -385,7 +407,8 @@ export async function executeAssistantProposal(
         : kind === "deleteLoan"
           ? `${DONE[kind]} Mã khoản (để khôi phục): ${String(payload.id)}.`
           : DONE[kind];
-    return ok({ kind, message, href: HREF[kind] });
+    const undo = undoOf(kind, result.data);
+    return ok({ kind, message, href: HREF[kind], ...(undo ? { undo } : {}) });
   } catch (error) {
     return toErr(error);
   }
