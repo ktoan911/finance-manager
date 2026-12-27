@@ -6,9 +6,12 @@ import {
   type SeriesChangePreviewVM,
 } from "@/contracts/wave2";
 import { AppError, zodFieldErrors, type TimeFilter } from "@/contracts";
+import type { LocalDate } from "@/domain/dates";
 import { getDb } from "@/db/client";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
+import { isOccurrenceDate } from "@/domain/planning";
+import { loadRule } from "@/server/repo/recurring";
 import { previewSeries } from "@/server/repo/recurring-ops";
 import { buildRecurringListVM } from "@/server/repo/recurring-views";
 
@@ -23,6 +26,12 @@ export async function getRecurringList(
 ): Promise<RecurringListVM> {
   await requireOwner();
   return buildRecurringListVM(await getDb(), getToday());
+}
+
+/** `date` có đúng là ngày gốc của một lần trong lịch không (kể cả lần xa hơn danh sách sắp tới). */
+export async function isRuleOccurrence(ruleId: string, date: LocalDate): Promise<boolean> {
+  await requireOwner();
+  return isOccurrenceDate((await loadRule(await getDb(), ruleId)).rule, date);
 }
 
 export type { PreviewSeriesChangeInput } from "@/contracts/wave2";

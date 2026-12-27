@@ -21,10 +21,12 @@ import {
   createRecurringRuleInputSchema,
   endRecurringRuleInputSchema,
   pauseRecurringRuleInputSchema,
+  recurrenceFrequencySchema,
 } from "@/contracts/wave2/recurring";
 import { ADVISOR_VARIANTS, applyAllocationPlanInputSchema } from "@/contracts/advisor";
 import type { ProposalEditOptions } from "@/contracts/assistant";
 import { getLatestMonthlyReview } from "@/server/queries/advisor";
+import { frequencyText } from "@/server/repo/recurring-views";
 import { getTransaction } from "@/server/queries/transactions";
 import { planRequestFrom, runPlan } from "./advice";
 import { findCategory } from "./refs";
@@ -578,7 +580,7 @@ const createRecurring: ProposeFn = async (args, ctx) => {
     title: `Tạo lịch định kỳ "${String(input.name)}" · ${money(ctx, args.amount)}`,
     details: [
       `${acc.name}${cat ? ` · ${cat.name}` : ""}`,
-      `Lặp: ${JSON.stringify(args.frequency)} · từ ${String(input.startDate)}`,
+      `Lặp: ${frequencyText(recurrenceFrequencySchema.parse(args.frequency))} · từ ${String(input.startDate)}`,
     ],
     input,
   };

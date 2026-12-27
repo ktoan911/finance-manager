@@ -212,4 +212,42 @@ describe("/api/agent: công cụ", () => {
       expect(r.body.error.code).toBe("VALIDATION");
     }
   });
+
+  it("lịch định kỳ: thẻ ghi rõ cách lặp; ngày không thuộc lịch bị chặn lúc đề xuất", async () => {
+    const made = await send({
+      op: "call",
+      tool: "propose_recurring",
+      args: {
+        action: "create",
+        kind: "bill",
+        name: "Netflix",
+        amount: 1500,
+        accountId: "a1",
+        categoryId: "c2",
+        frequency: { kind: "monthly", dayOfMonth: 5 },
+        startDate: "2027-01-05",
+      },
+    });
+    expect(made.body.proposal.details[1]).toBe("Lặp: Hằng tháng ngày 5 · từ 2027-01-05");
+    const { kind, input } = made.body.proposal;
+    await send({ op: "execute", kind, input, idempotencyKey: crypto.randomUUID() });
+    const list = await send({ op: "call", tool: "lookup", args: { what: "recurring" } });
+    const id = list.body.data.rules.find((r: { name: string }) => r.name === "Netflix").id;
+    for (const action of ["paid", "skip", "modify_once"]) {
+      const args = { action, id, amount: 900 };
+      const wrong = await send({
+        op: "call",
+        tool: "propose_recurring",
+        args: { ...args, date: "2027-01-06" },
+      });
+      expect(wrong.status, action).toBe(400);
+      expect(wrong.body.error.message).toContain("2027-01-05");
+      const right = await send({
+        op: "call",
+        tool: "propose_recurring",
+        args: { ...args, date: "2027-01-05" },
+      });
+      expect(right.status, JSON.stringify(right.body)).toBe(200);
+    }
+  });
 });
