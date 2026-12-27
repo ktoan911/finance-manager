@@ -1,5 +1,13 @@
 import "server-only";
-import { getRemitAdvice, getRemittance, getVnPot } from "@/server/queries/tools";
+import {
+  getChallenges,
+  getPayslips,
+  getRemitAdvice,
+  getRemittance,
+  getReturnPlan,
+  getSubscriptions,
+  getVnPot,
+} from "@/server/queries/tools";
 import {
   timeFilterSchema,
   TRANSACTION_TYPES,
@@ -11,16 +19,19 @@ import {
 import { ADVISOR_VARIANTS } from "@/contracts/advisor";
 import { REPORT_BREAKDOWNS } from "@/contracts/wave3/reports";
 import { addDays } from "@/domain/dates/local-date";
+import { plannedRecipientFor } from "@/domain/remittance/dependents";
 import { getAccounts } from "@/server/queries/accounts";
 import { getAdvisorSettings, getPeriodPlan, listAdvisorActions } from "@/server/queries/advisor";
+import { getAutomation } from "@/server/queries/automation";
 import { getBudgetPeriod } from "@/server/queries/budget";
 import { getJarList } from "@/server/queries/jars";
 import { getLoans } from "@/server/queries/loans";
 import { getCashflow } from "@/server/queries/cashflow";
 import { getGoalDetail, getGoalsList } from "@/server/queries/goals";
 import { getOverview } from "@/server/queries/overview";
+import { getPaydayStatus } from "@/server/queries/payday";
 import { getRecurringList } from "@/server/queries/recurring";
-import { getComparisonReport } from "@/server/queries/reports";
+import { getComparisonReport, getNetWorth } from "@/server/queries/reports";
 import { getAlerts, getCategorySuggestion } from "@/server/queries/rules";
 import { getSavingsPool } from "@/server/queries/savings-pool";
 import { getSettings } from "@/server/queries/settings";
@@ -410,6 +421,13 @@ export const LOOKUP_KINDS = [
   "jars",
   "loans",
   "remit",
+  "vn_pot",
+  "payslip",
+  "return_plan",
+  "subscriptions",
+  "challenges",
+  "net_worth",
+  "reminders",
 ] as const;
 
 /** Kết quả rút gọn rỗng → nói rõ là không có gì (thay vì "{}"). */
@@ -473,6 +491,7 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
           frequency: r.frequencyLabel,
           startDate: r.startDate,
           endDate: r.endDate,
+          autoRecord: r.autoRecordSince !== null,
           // Ngày gốc của từng lần (khóa cho skip/modify_once).
           next: r.upcoming.slice(0, 2).map((u) => u.originalDate),
         })),
@@ -589,11 +608,15 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
     case "alerts":
       return orNone(slim(await getAlerts()));
     case "remit": {
-      // D57: gửi về nhà theo chiến thuật (lịch tháng 15–18, một lệnh, khoảng cách tỷ giá) + tiền ở quê.
-      const [vm, a, pot] = await Promise.all([getRemittance(), getRemitAdvice(), getVnPot()]);
+      // D57–D59: gửi về nhà theo chiến thuật (lịch tháng, một lệnh), người nhận 扶養控除, biên lai.
+      const [vm, a] = await Promise.all([getRemittance(), getRemitAdvice()]);
+      const nameOf = (id: string | null | undefined) =>
+        vm.plan.recipients.find((r) => r.id === id)?.name;
+      const dep = vm.dependents.current;
+      const plan = vm.dependents.plans.find((p) => p.year === dep.year);
       return slim({
         strategy:
-          "Mỗi tháng trong khung ngày gửi cả số mỗi tháng trong MỘT lệnh; không chia nhỏ, không gom tháng, không chờ tỷ giá. Khoảng cách tỷ giá dịch vụ so với giá giữa ≤ ngưỡng thì gửi luôn, rộng hơn thì chờ 1–2 ngày, tới ngày cuối khung vẫn gửi. Tiền thưởng gửi ngay một lệnh.",
+          "Bấm Nhận lương xong thì trong khung ngày gửi cả số mỗi tháng trong MỘT lệnh; không chia nhỏ, không gom tháng, không chờ tỷ giá. Dịch vụ báo ≥ minServiceRate thì gửi luôn, thấp hơn chờ 1–2 ngày, tới ngày cuối khung vẫn gửi. Tiền thưởng gửi ngay.",
         schedule: vm.schedule && {
           status: vm.schedule.status,
           headline: vm.schedule.headline,
@@ -602,40 +625,203 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
           windowStart: vm.schedule.windowStart,
           windowEnd: vm.schedule.windowEnd,
           payReceivedOn: vm.schedule.payReceivedOn,
+          sendTo: nameOf(plannedRecipientFor(vm.dependents.plans, vm.today.slice(0, 7))),
         },
-        serviceThreshold: vm.threshold,
-        dependents: vm.dependents.current.people.map((p) => ({
-          name: p.name,
-          age: p.age,
-          needs380k: p.needsMinimum,
-          sentThisYearJpy: p.totalJpy,
-          shortJpy: p.shortJpy,
-        })),
-        plan: {
-          service: vm.plan.service,
-          maxSpreadPct: vm.plan.maxSpreadPct,
-          feeTiers: vm.plan.feeTiers,
-          usageDate: vm.plan.usageDate,
-        },
-        midRateToday: vm.fx?.latest.rate ?? null,
-        safeToSendNowJpy: a?.maxSendJpy ?? null,
-        capacity: a && {
-          avgIncome: a.capacity.avgIncome,
-          avgExpense: a.capacity.avgExpense,
-          avgSurplus: a.capacity.avgSurplus,
-        },
-        vnPot: {
-          balanceVnd: pot.ledger.balance,
-          principalVnd: pot.ledger.principal,
-          interestVnd: pot.ledger.interestTotal,
-          ratePct: pot.settings.ratePct,
-          nextMaturities: pot.ledger.tranches.slice(0, 3).map((t) => ({
-            startDate: t.startDate,
-            nextMaturity: t.nextMaturity,
-            valueVnd: t.valueAtMaturity,
-            advice: t.advice.text,
+        service: vm.plan.service,
+        feeTiers: vm.plan.feeTiers,
+        midRateToday: vm.fx?.latest.rate,
+        minServiceRate: vm.threshold,
+        safeToSendNowJpy: a?.maxSendJpy,
+        avgSurplusPerMonth: a?.capacity.avgSurplus,
+        sentThisYearJpy: vm.thisYear,
+        taxDependents: {
+          year: dep.year,
+          people: dep.people.map((p) => ({
+            name: p.name,
+            age: p.age,
+            sentJpy: p.totalJpy,
+            targetJpy: p.targetJpy,
+            shortJpy: p.shortJpy,
+            // Đặt chữ thay cờ: `slim` bỏ giá trị false.
+            status: p.qualified ? "đủ điều kiện" : "chưa đủ",
+            benefitMan: p.benefitMan,
+            receipts: `${p.receiptCount}/${p.count}`,
+            missingDocs: [
+              !p.docs.birthCert && "giấy quan hệ",
+              !p.docs.residence && "xác nhận cư trú",
+              !p.docs.translated && "bản dịch",
+            ].filter(Boolean),
           })),
+          benefitManNow: dep.benefitMan,
+          benefitManMax: dep.potentialMan,
+          sendsWithoutRecipient: dep.unassigned.count,
+          upcoming: plan?.months
+            .filter((m) => m.status === "planned" && nameOf(m.recipientId))
+            .map((m) => `${m.month}: ${nameOf(m.recipientId)}`),
+          extraNeeded: plan?.extraNeeded.map((x) => ({ name: x.name, shortJpy: x.shortJpy })),
         },
+        recentSends: vm.recent.slice(0, 4).map((r) => ({
+          id: r.id,
+          date: r.date,
+          amount: r.amount,
+          to: nameOf(r.recipientId),
+          service: r.service,
+          receivedVnd: r.receivedVnd,
+          receipt: r.receiptOk,
+        })),
+        services: vm.services.slice(0, 3).map((s) => ({
+          service: s.service,
+          lossPct: Math.round(s.avgLossPct * 100) / 100,
+          count: s.count,
+        })),
+      });
+    }
+    case "vn_pot": {
+      // D57: tiền ở quê (mọi lần gửi cộng dồn + lãi).
+      const pot = await getVnPot();
+      return slim({
+        balanceVnd: pot.ledger.balance,
+        principalVnd: pot.ledger.principal,
+        interestVnd: pot.ledger.interestTotal,
+        interestThisMonthVnd: pot.ledger.interestThisMonth,
+        balanceJpy: pot.rate ? Math.round(pot.ledger.balance / pot.rate) : null,
+        ratePct: pot.settings.ratePct,
+        termMonths: pot.settings.termMonths,
+        usageDate: pot.settings.usageDate,
+        estimatedDeposits: pot.ledger.estimatedCount,
+        nextMaturities: pot.ledger.tranches.slice(0, 5).map((t) => ({
+          startDate: t.startDate,
+          nextMaturity: t.nextMaturity,
+          valueVnd: t.valueAtMaturity,
+          advice: t.advice.text,
+        })),
+      });
+    }
+    case "payslip": {
+      // D59: phiếu lương đã lưu so với mức chuẩn (chỉ tham khảo). id = YYYY-MM.
+      const vm = await getPayslips();
+      const wanted = optionalString(args.id, 7);
+      const slip = wanted ? vm.slips.find((x) => x.month === wanted) : vm.slips[0];
+      const months = vm.slips.slice(0, 12).map((x) => x.month);
+      if (!slip) return { none: true, months };
+      return slim({
+        month: slip.month,
+        data: slip.data,
+        checks: slip.comparison.checks.map((c) => ({
+          label: c.label,
+          actual: c.actual,
+          expected: c.expected,
+          diff: c.diff,
+          status: c.status,
+        })),
+        arithmetic: slip.comparison.arithmetic && {
+          result: slip.comparison.arithmetic.ok ? "khớp" : "lệch",
+          diff: slip.comparison.arithmetic.diff,
+        },
+        changesFromPrevious: slip.comparison.changes.map((c) => ({
+          label: c.label,
+          previous: c.previous,
+          actual: c.actual,
+        })),
+        months,
+      });
+    }
+    case "return_plan": {
+      // D56: kế hoạch về nước, tiền hưu trí hoàn lại (ước tính).
+      const vm = await getReturnPlan();
+      return slim({
+        returnDate: vm.settings.returnDate ?? "chưa đặt",
+        daysLeft: vm.daysLeft,
+        netWorthNow: vm.netWorth.net,
+        keepPerMonth: vm.monthly.keep,
+        projectedAtReturn: vm.projectedAtReturn,
+        pensionRefundEstimate: vm.pension && {
+          kind: vm.pension.kind,
+          months: vm.pension.months,
+          gross: vm.pension.gross,
+          tax: vm.pension.tax,
+          net: vm.pension.net,
+        },
+        booksAtReturn: vm.books.slice(0, 5).map((b) => ({
+          name: b.name,
+          maturityDate: b.maturityDate,
+          lost: b.lostAtReturn,
+        })),
+        owedToYou: vm.owedToYou.slice(0, 5),
+        todo: vm.checklist
+          .filter((c) => !c.done)
+          .map((c) => ({ title: c.title, due: c.dueDate, overdue: c.overdue })),
+        doneCount: vm.checklist.filter((c) => c.done).length,
+      });
+    }
+    case "subscriptions": {
+      // D38, D54: サブスク tự phát hiện; inRecurring = đã có lịch Định kỳ.
+      const vm = await getSubscriptions();
+      if (vm.items.length === 0) return { subscriptions: [] };
+      return slim({
+        monthlyTotal: vm.monthlyTotal,
+        yearlyTotal: vm.yearlyTotal,
+        subscriptions: vm.items.slice(0, 15).map((x) => ({
+          name: x.name,
+          amount: x.amount,
+          previousAmount: x.previousAmount,
+          cadence: x.cadence,
+          nextDate: x.nextDate,
+          status: x.active ? "đang trả" : "có vẻ đã dừng",
+          recurringId: x.rule?.id,
+          scheduledAmount: x.rule && x.rule.amount !== x.amount ? x.rule.amount : null,
+          autoRecord: x.rule?.autoRecord,
+        })),
+      });
+    }
+    case "challenges": {
+      const vm = await getChallenges();
+      if (vm.items.length === 0) return { challenges: [] };
+      return slim({
+        challenges: vm.items.slice(0, 8).map((c) => ({
+          name: c.name,
+          categories: c.categoryNames,
+          state: c.progress.state,
+          start: c.start,
+          lastDay: c.progress.lastDay,
+          keptDays: c.progress.keptDays,
+          brokenDays: c.progress.brokenDays,
+          streak: c.progress.currentStreak,
+          savedEstimate: c.progress.savedEstimate,
+        })),
+      });
+    }
+    case "net_worth": {
+      // D55: tài sản ròng cuối mỗi tháng (quỹ mục tiêu nằm trong cash, không cộng thêm).
+      const vm = await getNetWorth();
+      return slim({
+        latest: vm.latest,
+        changeSinceLastMonth: vm.changeSinceLastMonth,
+        changeOverRange: vm.changeOverRange,
+        months: vm.points.map((p) => `${p.date}: ${p.net}`),
+      });
+    }
+    case "reminders": {
+      // D51: thẻ nhắc ở Trang chủ (thiếu tiền trước ngày trừ, phí, chi hộ, sổ đáo hạn) + Nhận lương.
+      const [a, pay] = await Promise.all([getAutomation(), getPaydayStatus()]);
+      return slim({
+        payday: {
+          period: rangeText(pay.target) ?? pay.target.start,
+          status: pay.done ? "đã Nhận lương" : pay.due ? "nên bấm Nhận lương" : "chưa tới",
+        },
+        debitWarnings: a.debitWarnings.map((w) => ({
+          account: w.accountName,
+          date: w.date,
+          shortBy: w.shortBy,
+          cause: w.dueLabel,
+        })),
+        dueSoon: a.dueSoon,
+        remittance: a.remittance?.good ? a.remittance.headline : null,
+        remittanceFunds: a.remittance?.funds?.short ? a.remittance.funds : null,
+        dependentNotes: a.remittance?.dependentNotes,
+        maturingBooks: a.maturing,
+        feesThisMonth: a.fees && { total: a.fees.total, count: a.fees.count },
+        unpaidShares: a.debts.map((d) => ({ person: d.personName, total: d.total })),
       });
     }
     case "savings": {
@@ -643,6 +829,12 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
       const pool = await getSavingsPool();
       return slim({
         available: pool.available,
+        // D53: đụng tới quỹ khẩn cấp thì app hỏi lý do.
+        emergency: {
+          pct: pool.emergency.pct,
+          reserve: pool.emergency.reserve,
+          freeToUse: pool.emergency.spendable,
+        },
         formula: "Tiết kiệm tự do = accountsTotal − currentPeriod.remaining − goalsHeld",
         totalWithBooks: pool.totalWithBooks,
         accountsTotal: pool.breakdown.accountsTotal,
@@ -655,6 +847,8 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
           ratePpm: b.ratePpm,
           openDate: b.openDate,
           valueToday: b.valueToday,
+          maturityDate: b.maturityDate,
+          lostIfWithdrawnToday: b.withdrawToday?.lostVsMaturity,
           in12Months: b.projections.find((p) => p.months === 12)?.value,
         })),
       });
@@ -738,9 +932,9 @@ export const READ_TOOLS: ReadTool[] = [
     kind: "read",
     name: "lookup",
     description:
-      'Tra cứu: accounts, goals (id="archived": đã lưu trữ), goal (id), recurring, people, ' +
-      "settings, alerts, savings, month_plan (khoản đặc biệt), ai_log (việc AI đã làm), jars, loans, " +
-      "remit (gửi tiền về nhà: nên gửi lúc nào, bao nhiêu, phí).",
+      'Tra cứu: accounts, goals (id="archived"), goal (id), recurring, people, settings, ' +
+      "alerts, savings, month_plan, ai_log (AI đã làm), jars, loans, remit (gửi về nhà, " +
+      "扶養控除), vn_pot (tiền ở quê), payslip (id=YYYY-MM), return_plan (về nước), net_worth, reminders.",
     parameters: OBJ({ what: { type: "string", enum: [...LOOKUP_KINDS] }, id: S }, ["what"]),
     run: runLookup,
   },

@@ -23,7 +23,7 @@ const state = vi.hoisted(() => ({
   getDbCalls: 0,
   aiEnabled: true,
   script: [] as (ChatCompletionResult | Error)[],
-  budget: 6_000,
+  budget: 6_600,
   requests: [] as ChatCompletionRequest[],
   created: [] as { provider: string; options: Record<string, unknown> }[],
 }));
@@ -128,7 +128,7 @@ beforeEach(async () => {
   state.aiEnabled = true;
   state.script = [];
   state.requests = [];
-  state.budget = 6_000;
+  state.budget = 6_600;
   state.created = [];
   await insertFixture(t.db, buildFixture(TODAY));
   // D33/D44: cho vay chỉ được tối đa Tiết kiệm tự do (theo số dư tài khoản); thêm một tài khoản
@@ -563,10 +563,10 @@ describe("D24a: ngân sách token và lỗi kích thước", () => {
     ];
     expect((await askAssistant({ messages })).ok).toBe(true);
     const sent = state.requests[0]!;
-    expect(estimateRequestTokens(sent.messages, sent.tools)).toBeLessThanOrEqual(6_000);
+    expect(estimateRequestTokens(sent.messages, sent.tools)).toBeLessThanOrEqual(6_600);
     expect(sent.messages.at(-1)).toEqual({ role: "user", content: "Câu hỏi mới nhất" });
     expect(sent.messages.length).toBeLessThan(messages.length + 1);
-    expect(sent.estimatedInputTokens).toBeLessThanOrEqual(6_000);
+    expect(sent.estimatedInputTokens).toBeLessThanOrEqual(6_600);
   });
 
   it("413 → cắt mạnh hơn và thử lại một lần; lần hai vẫn 413 thì báo lỗi thân thiện", async () => {

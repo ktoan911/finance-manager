@@ -47,11 +47,14 @@ import {
   updatePlannedItem,
 } from "@/server/actions/planned";
 import {
+  changeRecurringAmount,
   createRecurringRule,
   endRecurringRule,
   modifyOccurrence,
   pauseRecurringRule,
+  recordRecurringOccurrence,
   resumeRecurringRule,
+  setRecurringAutoRecord,
   skipOccurrence,
 } from "@/server/actions/recurring";
 import { updateSettings } from "@/server/actions/settings";
@@ -80,6 +83,7 @@ import {
   updateLoan,
   writeOffLoan,
 } from "@/server/actions/loans";
+import { recordRemitDetails, recordRemittance } from "@/server/actions/tools";
 import { runAssistant } from "@/server/ai/assistant";
 import { AiProviderError } from "@/server/ai/chat";
 import {
@@ -207,6 +211,11 @@ const HREF: Record<ProposalKind, string> = {
   writeOffLoan: "/vay-no",
   deleteLoan: "/vay-no",
   restoreLoan: "/vay-no",
+  recordRecurringOccurrence: "/dong-tien",
+  setRecurringAutoRecord: "/dong-tien",
+  changeRecurringAmount: "/dong-tien",
+  recordRemittance: "/gui-ve-nha",
+  recordRemitDetails: "/gui-ve-nha",
 };
 
 const DONE: Record<ProposalKind, string> = {
@@ -255,6 +264,11 @@ const DONE: Record<ProposalKind, string> = {
   writeOffLoan: "Đã xóa nợ phần còn lại.",
   deleteLoan: "Đã xóa khoản nhập nhầm.",
   restoreLoan: "Đã khôi phục khoản vay/nợ.",
+  recordRecurringOccurrence: "Đã ghi khoản định kỳ đã trả.",
+  setRecurringAutoRecord: "Đã đổi chế độ tự ghi của lịch.",
+  changeRecurringAmount: "Đã đổi số tiền của lịch từ lần tới.",
+  recordRemittance: "Đã ghi lần gửi về nhà.",
+  recordRemitDetails: "Đã bổ sung thông tin lần gửi.",
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- input được action đích kiểm lại bằng Zod */
@@ -356,6 +370,16 @@ function dispatch(
       return deleteLoan(plain);
     case "restoreLoan":
       return restoreLoan(plain);
+    case "recordRecurringOccurrence":
+      return recordRecurringOccurrence(plain);
+    case "setRecurringAutoRecord":
+      return setRecurringAutoRecord(plain);
+    case "changeRecurringAmount":
+      return changeRecurringAmount(withKey);
+    case "recordRemittance":
+      return recordRemittance(withKey);
+    case "recordRemitDetails":
+      return recordRemitDetails(plain);
   }
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */

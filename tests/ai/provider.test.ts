@@ -62,11 +62,16 @@ describe("D24b: nhà cung cấp (chỉ Cloudflare Workers AI)", () => {
 
   it("cấu hình chung AI_*, bỏ trống thì mặc định gói miễn phí", () => {
     expect(aiSettings({})).toEqual({
-      inputTokenBudget: 6_000,
+      inputTokenBudget: 6_600,
       maxCompletionTokens: 900,
       maxWaitSeconds: 60,
       reasoningEffort: "low",
     });
+    // D61: DeepInfra trả theo token nên ngân sách rộng hơn; biến môi trường vẫn được ưu tiên.
+    expect(aiSettings({ DEEPINFRA_API_KEY: "k" }).inputTokenBudget).toBe(12_000);
+    expect(
+      aiSettings({ DEEPINFRA_API_KEY: "k", AI_INPUT_TOKEN_BUDGET: 7_000 }).inputTokenBudget,
+    ).toBe(7_000);
     expect(
       aiSettings({
         AI_INPUT_TOKEN_BUDGET: 8_000,

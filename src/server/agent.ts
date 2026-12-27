@@ -102,7 +102,11 @@ async function manifest() {
   const ctx = await context();
   return {
     protocol: AGENT_PROTOCOL,
-    app: { id: "so-tien", name: "Sổ Tiền", description: "Thu chi, ngân sách, dòng tiền, vay nợ" },
+    app: {
+      id: "so-tien",
+      name: "Sổ Tiền",
+      description: "Thu chi, ngân sách, dòng tiền, tiết kiệm, vay nợ, gửi tiền về nhà, phiếu lương",
+    },
     today: ctx.today,
     instructions: buildSystemPrompt(ctx),
     image: { label: "Hóa đơn" },

@@ -83,6 +83,18 @@ describe("D24: hướng dẫn cho trợ lý", () => {
     // Không có topic: chọn mục khớp từ khóa nhất; không khớp gì thì trả danh sách tên mục.
     expect(readGuide(undefined, "sao lưu khôi phục").topic).toBe("sao-luu");
     expect(readGuide("khong-co", undefined)).toMatchObject({ topics: GUIDE_TOPIC_NAMES });
+    // D61: danh sách dài (mục Công cụ) trả đúng gạch đầu dòng được hỏi, kể cả khi dài hơn giới hạn.
+    for (const [q, expected] of [
+      ["phiếu lương", "**Phiếu lương**"],
+      ["tiền ở quê", "**Tiền ở quê**"],
+      ["扶養控除", "**扶養控除"],
+      ["về nước", "**Về nước**"],
+      ["thử thách", "**Thử thách**"],
+    ] as const) {
+      const text = String(readGuide("cong-cu", q).text);
+      expect(text, q).toContain(expected);
+      expect(text.length, q).toBeLessThanOrEqual(GUIDE_MAX_CHARS);
+    }
     // Từ khóa kéo đoạn liên quan lên trong mục dài.
     const csv = readGuide("csv-chia-tien", "chia tiền");
     expect(String(csv.text).toLowerCase()).toContain("chia tiền");
@@ -90,10 +102,10 @@ describe("D24: hướng dẫn cho trợ lý", () => {
 });
 
 describe("D24a: bộ công cụ gọn", () => {
-  it("tên duy nhất, hợp lệ với API, ≤ 21 công cụ; ghi có tiền tố propose_", () => {
+  it("tên duy nhất, hợp lệ với API, ≤ 22 công cụ; ghi có tiền tố propose_", () => {
     const names = ALL_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names.length).toBeLessThanOrEqual(21);
+    expect(names.length).toBeLessThanOrEqual(22);
     for (const n of names) expect(n).toMatch(/^[a-z_]{3,64}$/);
     for (const t of ALL_TOOLS) {
       expect(t.parameters).toMatchObject({ type: "object" });
@@ -137,9 +149,10 @@ describe("D24a: bộ công cụ gọn", () => {
     // ≈ 549, tools ≈ 2.761, tổng ≈ 3.310.
     // Kỳ của month_plan (anchor this/next): tools ≈ 2.754, tổng ≈ 3.303.
     // D35 (get_advice mode=saving: rate, monthly, start), bỏ 5 form máy tính lãi (D33): +~120 ký tự.
-    expect(tools.length).toBeLessThanOrEqual(11_600);
+    // D61 (propose_remit, lịch định kỳ paid/auto_record/change_amount, 7 loại lookup, 7 form): +~1.000 ký tự.
+    expect(tools.length).toBeLessThanOrEqual(12_500);
     // Thêm dòng "nêu nguồn tiết kiệm theo savingsSources": system (fixture) ≈ 576 token, tổng ≈ 2.392.
-    expect(system.length).toBeLessThanOrEqual(2_100);
+    expect(system.length).toBeLessThanOrEqual(2_400);
     // Không còn UUID trong lời dặn: dùng mã ngắn.
     expect(system).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
     expect(system).toContain("c15 Danh mục số 15");
@@ -149,7 +162,7 @@ describe("D24a: bộ công cụ gọn", () => {
       toolDefinitions(ALL_TOOLS),
     );
     // D35: get_advice mode=saving thêm ~20 token.
-    expect(fixed).toBeLessThanOrEqual(4_700);
+    expect(fixed).toBeLessThanOrEqual(5_050);
   });
 
   it("mã ngắn a1/c1/g1 ↔ id thật; nhận cả id và tên", () => {

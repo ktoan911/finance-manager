@@ -93,6 +93,12 @@ export const PROPOSAL_KINDS = [
   "writeOffLoan",
   "deleteLoan",
   "restoreLoan",
+  // D61: lịch định kỳ (D54) và ghi lần gửi về nhà (D55, D58, D59).
+  "recordRecurringOccurrence",
+  "setRecurringAutoRecord",
+  "changeRecurringAmount",
+  "recordRemittance",
+  "recordRemitDetails",
 ] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 

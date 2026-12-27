@@ -10,7 +10,9 @@ export const DEFAULT_LOCAL_DATABASE_URL = "file:./.data/dev.db";
  * D24a/D24b: trợ lý AI chỉ dùng Cloudflare Workers AI (gói Free 10.000 neurons/ngày). Mặc định cấu
  * hình chung `AI_*` cho gói miễn phí; gói trả phí thì nâng lên.
  */
-export const DEFAULT_AI_INPUT_TOKEN_BUDGET = 6_000;
+export const DEFAULT_AI_INPUT_TOKEN_BUDGET = 6_600;
+/** D61: khi dùng DeepInfra (trả theo token). */
+export const DEEPINFRA_INPUT_TOKEN_BUDGET = 12_000;
 export const DEFAULT_AI_MAX_COMPLETION_TOKENS = 900;
 export const DEFAULT_AI_MAX_WAIT_SECONDS = 60;
 export const AI_REASONING_EFFORTS = ["none", "low", "medium", "high", "default"] as const;
@@ -105,7 +107,11 @@ export const serverEnvSchema = databaseEnvSchema
     /** D60: khóa app quản lý gửi tới /api/agent (Bearer). Đổi khóa = thu hồi; bỏ trống = đóng cửa. */
     HUB_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(32).optional()),
     /** D24a/D24b: trần token đầu vào ước tính của MỘT request; vượt thì cắt lịch sử/kết quả cũ. */
-    AI_INPUT_TOKEN_BUDGET: intWithDefault(2_000, 1_000_000, DEFAULT_AI_INPUT_TOKEN_BUDGET),
+    /** Bỏ trống = theo nhà cung cấp (`aiSettings`). */
+    AI_INPUT_TOKEN_BUDGET: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(2_000).max(1_000_000).optional(),
+    ),
     /** `max_completion_tokens` mỗi request (token ra tính neurons đắt gấp ~7 token vào). */
     AI_MAX_COMPLETION_TOKENS: intWithDefault(128, 32_768, DEFAULT_AI_MAX_COMPLETION_TOKENS),
     /** Tổng thời gian (giây) được chờ khi Workers AI tạm hết chỗ trong một lượt hỏi. */
