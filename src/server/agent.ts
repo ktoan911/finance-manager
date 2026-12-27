@@ -7,6 +7,7 @@ import {
   type AssistantProposal,
   type ProposalKind,
 } from "@/contracts/assistant";
+import { YenRangeError } from "@/domain/money";
 import { askAssistant, executeAssistantProposal } from "@/server/actions/assistant";
 import { deleteTransaction } from "@/server/actions/transactions";
 import { restoreDeletedTransaction } from "@/server/actions/transaction-undo";
@@ -135,6 +136,8 @@ async function call(name: string, args: Record<string, unknown>) {
     }
     return { type: "proposal", proposal: proposalOf(proposal) };
   } catch (error) {
+    // Số lẻ hoặc quá lớn: AI đọc lý do rồi sửa, không phải lỗi của app.
+    if (error instanceof YenRangeError) throw new AgentError("VALIDATION", error.message);
     if (error instanceof ToolArgumentError) throw new AgentError("VALIDATION", error.message);
     if (error instanceof AppError) throw new AgentError(error.code, error.message);
     throw error;

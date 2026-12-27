@@ -180,4 +180,74 @@ describe("/api/agent: công cụ", () => {
     });
     expect(blocked.status).toBe(403);
   });
+
+  it("bấm xác nhận hai lần chỉ tạo một quỹ", async () => {
+    const { body } = await send({
+      op: "call",
+      tool: "propose_goal",
+      args: { action: "create", name: "Mua máy ảnh", targetAmount: 100_000 },
+    });
+    const execute = {
+      op: "execute",
+      kind: body.proposal.kind,
+      input: body.proposal.input,
+      idempotencyKey: crypto.randomUUID(),
+    };
+    expect((await send(execute)).status).toBe(200);
+    expect((await send(execute)).status).toBe(200);
+    const goals = await state.db.query.goals.findMany();
+    expect(goals.filter((g) => g.name === "Mua máy ảnh")).toHaveLength(1);
+  });
+
+  it("số lẻ và danh mục sai loại bị chặn từ lúc đề xuất, kèm lý do để AI sửa", async () => {
+    const manifest = await send({ op: "manifest" });
+    const income = /Danh mục thu: (c\d+)/.exec(manifest.body.instructions)![1];
+    const create = { action: "create", type: "expense", accountId: "a1", categoryId: "c2" };
+    for (const args of [
+      { ...create, amount: 850.5 },
+      { ...create, amount: 850, categoryId: income },
+    ]) {
+      const r = await send({ op: "call", tool: "propose_transaction", args });
+      expect(r.status, JSON.stringify(r.body)).toBe(400);
+      expect(r.body.error.code).toBe("VALIDATION");
+    }
+  });
+
+  it("lịch định kỳ: thẻ ghi rõ cách lặp; ngày không thuộc lịch bị chặn lúc đề xuất", async () => {
+    const made = await send({
+      op: "call",
+      tool: "propose_recurring",
+      args: {
+        action: "create",
+        kind: "bill",
+        name: "Netflix",
+        amount: 1500,
+        accountId: "a1",
+        categoryId: "c2",
+        frequency: { kind: "monthly", dayOfMonth: 5 },
+        startDate: "2027-01-05",
+      },
+    });
+    expect(made.body.proposal.details[1]).toBe("Lặp: Hằng tháng ngày 5 · từ 2027-01-05");
+    const { kind, input } = made.body.proposal;
+    await send({ op: "execute", kind, input, idempotencyKey: crypto.randomUUID() });
+    const list = await send({ op: "call", tool: "lookup", args: { what: "recurring" } });
+    const id = list.body.data.rules.find((r: { name: string }) => r.name === "Netflix").id;
+    for (const action of ["paid", "skip", "modify_once"]) {
+      const args = { action, id, amount: 900 };
+      const wrong = await send({
+        op: "call",
+        tool: "propose_recurring",
+        args: { ...args, date: "2027-01-06" },
+      });
+      expect(wrong.status, action).toBe(400);
+      expect(wrong.body.error.message).toContain("2027-01-05");
+      const right = await send({
+        op: "call",
+        tool: "propose_recurring",
+        args: { ...args, date: "2027-01-05" },
+      });
+      expect(right.status, JSON.stringify(right.body)).toBe(200);
+    }
+  });
 });

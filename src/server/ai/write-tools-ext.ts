@@ -29,6 +29,7 @@ import { getTransaction } from "@/server/queries/transactions";
 import { ToolArgumentError, type ProposeFn } from "./tool-types";
 import {
   account,
+  assertOccurrence,
   category,
   check,
   currentPeriodStart,
@@ -246,6 +247,7 @@ export const skipOccurrence: ProposeFn = async (args) => {
     { ruleId: rule.id, originalDate: str(args.date, "date (ngày gốc của lần đó)") },
     false,
   );
+  await assertOccurrence(rule, input.originalDate);
   return {
     kind: "skipOccurrence",
     title: `Bỏ qua lần ${String(input.originalDate)} của lịch "${rule.name}"`,
@@ -270,6 +272,7 @@ export const modifyOccurrence: ProposeFn = async (args, ctx) => {
     { moneyEpoch: ctx.moneyEpoch, ruleId: rule.id, originalDate, ...changes },
     false,
   );
+  await assertOccurrence(rule, originalDate);
   return {
     kind: "modifyOccurrence",
     title: `Sửa lần ${originalDate} của lịch "${rule.name}"`,
@@ -307,6 +310,7 @@ export const recordOccurrencePaid: ProposeFn = async (args, ctx) => {
     },
     false,
   );
+  await assertOccurrence(rule, originalDate);
   return {
     kind: "recordRecurringOccurrence",
     title: `Đã trả "${rule.name}" · ${money(ctx, amount ?? occ?.amount ?? rule.amount)}`,

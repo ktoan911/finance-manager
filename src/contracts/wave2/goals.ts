@@ -23,6 +23,8 @@ export const createGoalInputSchema = z.object({
   targetAmount: positiveYenSchema,
   targetDate: localDateSchema.nullish(),
   note: noteSchema,
+  /** Trợ lý gửi mã thẻ: bấm lại không tạo quỹ thứ hai (mã này thành id của quỹ). */
+  idempotencyKey: idempotencyKeySchema.optional(),
 });
 export type CreateGoalInput = z.input<typeof createGoalInputSchema>;
 export type CreateGoalData = z.output<typeof createGoalInputSchema>;

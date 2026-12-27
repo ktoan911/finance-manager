@@ -1,9 +1,10 @@
 import "server-only";
 import type { z } from "zod";
 import type { AccountRef, CategoryRef } from "@/contracts";
+import type { LocalDate } from "@/domain/dates";
 import { formatMoney } from "@/domain/money";
 import { getBudgetPeriod } from "@/server/queries/budget";
-import { getRecurringList } from "@/server/queries/recurring";
+import { getRecurringList, isRuleOccurrence } from "@/server/queries/recurring";
 import { findAccount, findCategory, findGoal } from "./refs";
 import { ToolArgumentError, type AssistantContext } from "./tool-types";
 
@@ -59,6 +60,16 @@ export function category(ctx: AssistantContext, id: unknown, field = "categoryId
     throw new ToolArgumentError(`${field} không có trong danh sách danh mục (dùng mã c…)`);
   if (found.archived) throw new ToolArgumentError(`Danh mục "${found.name}" đã lưu trữ`);
   return found;
+}
+
+type Rule = Awaited<ReturnType<typeof recurringRule>>;
+/** Chặn ngày không phải một lần của lịch ngay lúc đề xuất, kèm các ngày đúng để AI chọn lại. */
+export async function assertOccurrence(rule: Rule, date: unknown): Promise<void> {
+  if (await isRuleOccurrence(rule.id, date as LocalDate)) return;
+  const next = rule.upcoming.map((u) => u.originalDate).join(", ");
+  throw new ToolArgumentError(
+    `${String(date)} không phải một lần của lịch "${rule.name}"${next ? `; các lần sắp tới: ${next}` : ""}`,
+  );
 }
 
 /** Danh mục tùy chọn: bỏ trống/null = "Chưa phân bổ". */

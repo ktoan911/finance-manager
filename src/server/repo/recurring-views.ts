@@ -27,8 +27,9 @@ import { accountRef, categoryRef } from "./views/refs";
 
 const WEEKDAYS = ["", "thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"];
 
-export function frequencyLabel(row: LoadedRule["row"]): string {
-  const f = frequencyData(row);
+export const frequencyLabel = (row: LoadedRule["row"]): string => frequencyText(frequencyData(row));
+
+export function frequencyText(f: ReturnType<typeof frequencyData>): string {
   switch (f.kind) {
     case "monthly":
       return (f.intervalMonths ?? 1) > 1

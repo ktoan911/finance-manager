@@ -299,7 +299,7 @@ function dispatch(
     case "transferBudget":
       return transferBudget(withKey);
     case "createGoal":
-      return createGoal(plain);
+      return createGoal(withKey);
     case "updateGoal":
       return updateGoal(plain);
     case "holdToGoal":
