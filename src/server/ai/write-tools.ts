@@ -123,9 +123,18 @@ function splitsFrom(
   throw new ToolArgumentError("Cần categoryId hoặc splits (danh sách dòng theo danh mục)");
 }
 
-function splitLines(ctx: AssistantContext, splits: SplitArg[]): string[] {
+function splitLines(
+  ctx: AssistantContext,
+  splits: SplitArg[],
+  kind: "expense" | "income",
+): string[] {
   return splits.map((s) => {
     const c = category(ctx, s.categoryId, "splits.categoryId");
+    if (c.kind !== kind) {
+      throw new ToolArgumentError(
+        `"${c.name}" là danh mục ${c.kind === "income" ? "thu" : "chi"}, không dùng cho khoản ${kind === "income" ? "thu" : "chi"} này`,
+      );
+    }
     return `• ${c.name}: ${money(ctx, s.amount)}${s.note ? ` (${s.note})` : ""}`;
   });
 }
@@ -153,7 +162,7 @@ export const proposeCreateTransaction: ProposeFn = async (args, ctx) => {
   if (!type) throw new ToolArgumentError("type phải là expense hoặc income");
   const acc = account(ctx, args.accountId);
   const splits = splitsFrom(ctx, args, args.amount);
-  const lines = splitLines(ctx, splits);
+  const lines = splitLines(ctx, splits, type);
   const input = check(
     createTransactionInputSchema,
     {
@@ -205,7 +214,7 @@ const updateTransaction: ProposeFn = async (args, ctx) => {
     throw new ToolArgumentError("Giao dịch có nhiều dòng: đổi số tiền thì đưa cả splits");
   }
   const acc = account(ctx, optStr(args.accountId) ?? current.account.id);
-  const lines = splitLines(ctx, splits);
+  const lines = splitLines(ctx, splits, current.type === "income" ? "income" : "expense");
   const merchant = args.merchant === undefined ? current.merchant : (optStr(args.merchant) ?? null);
   const note = args.note === undefined ? current.note : (optStr(args.note) ?? null);
   const input = check(

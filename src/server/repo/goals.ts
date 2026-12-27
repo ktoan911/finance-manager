@@ -136,7 +136,15 @@ export interface GoalFields {
   note?: string | null;
 }
 
-export async function createGoal(ex: Executor, input: GoalFields): Promise<s.GoalRow> {
+export async function createGoal(
+  ex: Executor,
+  input: GoalFields & { idempotencyKey?: string },
+): Promise<s.GoalRow> {
+  const id = input.idempotencyKey;
+  if (id !== undefined) {
+    const sent = await ex.select().from(s.goals).where(eq(s.goals.id, id)).get();
+    if (sent) return sent;
+  }
   const max = await ex
     .select({ n: sql<number>`coalesce(max(${s.goals.sortOrder}), -1)` })
     .from(s.goals)
@@ -144,6 +152,7 @@ export async function createGoal(ex: Executor, input: GoalFields): Promise<s.Goa
   const [row] = await ex
     .insert(s.goals)
     .values({
+      ...(id === undefined ? {} : { id }),
       name: input.name,
       targetAmount: input.targetAmount,
       targetDate: input.targetDate ?? null,
