@@ -29,7 +29,7 @@ export const MAX_TOOL_ROUNDS = 6;
 /** Kết quả công cụ dài quá thì cắt (D24a: giữ mỗi request dưới ngân sách token). */
 export const MAX_TOOL_RESULT_CHARS = 3_000;
 export const MAX_PROPOSALS = 10;
-/** Gặp 413 thì thử lại một lần với ngân sách nhỏ hơn theo tỷ lệ này (phần cố định ≈ 4.100 token ước tính, nên không hạ dưới 80 %). */
+/** Gặp 413 thì thử lại một lần với ngân sách nhỏ hơn theo tỷ lệ này (phần cố định ≈ 5.000 token ước tính, nên không hạ dưới 80 %). */
 const RETRY_413_BUDGET_RATIO = 0.8;
 
 export function toolDefinitions(tools: AssistantTool[]): ChatToolDefinition[] {

@@ -17,6 +17,9 @@ import {
   modifyOccurrenceInputSchema,
   occurrenceRefInputSchema,
   resumeRecurringRuleInputSchema,
+  changeRecurringAmountInputSchema,
+  recordOccurrenceInputSchema,
+  setRecurringAutoRecordInputSchema,
 } from "@/contracts/wave2/recurring";
 import { upsertCostShareInputSchema } from "@/contracts/wave3/sharing";
 import { getBudgetPeriod } from "@/server/queries/budget";
@@ -275,6 +278,77 @@ export const modifyOccurrence: ProposeFn = async (args, ctx) => {
       ...(changes.amount ? [`Số tiền: ${money(ctx, changes.amount)}`] : []),
       ...(changes.accountId ? [`Tài khoản: ${account(ctx, changes.accountId).name}`] : []),
       ...(changes.note ? [`Ghi chú: ${changes.note}`] : []),
+    ],
+    input,
+  };
+};
+
+/** D54 "Đã trả": ghi giao dịch chi của một lần đến hạn và khớp luôn kế hoạch. */
+export const recordOccurrencePaid: ProposeFn = async (args, ctx) => {
+  const rule = await recurringRule(args.id ?? args.ruleId);
+  if (rule.direction !== "out") throw new ToolArgumentError("Chỉ ghi được khoản chi định kỳ");
+  const wanted = optStr(args.date);
+  const open = rule.upcoming.filter((u) => u.status === "scheduled" || u.status === "modified");
+  const occ = wanted
+    ? rule.upcoming.find((u) => u.originalDate === wanted || u.date === wanted)
+    : open[0];
+  if (occ?.status === "matched") throw new ToolArgumentError("Lần này đã ghi rồi");
+  const originalDate = occ?.originalDate ?? wanted;
+  if (!originalDate) throw new ToolArgumentError("Cần date (ngày gốc của lần đã trả)");
+  const amount = int(args.amount);
+  const input = check(
+    recordOccurrenceInputSchema,
+    {
+      moneyEpoch: ctx.moneyEpoch,
+      ruleId: rule.id,
+      originalDate,
+      ...(amount ? { amount } : {}),
+      note: optStr(args.note) ?? "",
+    },
+    false,
+  );
+  return {
+    kind: "recordRecurringOccurrence",
+    title: `Đã trả "${rule.name}" · ${money(ctx, amount ?? occ?.amount ?? rule.amount)}`,
+    details: [
+      `Lần đến hạn ${originalDate} · từ ${occ?.account.name ?? rule.account.name}`,
+      "Ghi giao dịch chi và khớp với lịch, dự báo không tính hai lần.",
+    ],
+    input,
+  };
+};
+
+export const setAutoRecord: ProposeFn = async (args) => {
+  const rule = await recurringRule(args.id ?? args.ruleId);
+  if (typeof args.on !== "boolean") throw new ToolArgumentError("Cần on: true hoặc false");
+  if (args.on && (rule.direction !== "out" || !rule.category))
+    throw new ToolArgumentError("Chỉ lịch chi đã có danh mục mới tự ghi được");
+  const input = check(setRecurringAutoRecordInputSchema, { ruleId: rule.id, on: args.on }, false);
+  return {
+    kind: "setRecurringAutoRecord",
+    title: `${args.on ? "Bật" : "Tắt"} tự ghi lịch "${rule.name}"`,
+    details: [
+      args.on
+        ? "8:00 sáng ngày đến hạn app tự ghi khoản chi và báo về điện thoại."
+        : "App chỉ nhắc, không tự ghi khoản chi nữa.",
+    ],
+    input,
+  };
+};
+
+export const changeRecurring: ProposeFn = async (args, ctx) => {
+  const rule = await recurringRule(args.id ?? args.ruleId);
+  const input = check(
+    changeRecurringAmountInputSchema,
+    { moneyEpoch: ctx.moneyEpoch, ruleId: rule.id, amount: args.amount },
+    true,
+  );
+  return {
+    kind: "changeRecurringAmount",
+    title: `Đổi số tiền lịch "${rule.name}"`,
+    details: [
+      `${money(ctx, rule.amount)} → ${money(ctx, args.amount)} từ lần đến hạn kế tiếp`,
+      "Các lần đã qua giữ nguyên.",
     ],
     input,
   };

@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  DEEPINFRA_INPUT_TOKEN_BUDGET,
   DEFAULT_AI_INPUT_TOKEN_BUDGET,
   DEFAULT_AI_MAX_COMPLETION_TOKENS,
   DEFAULT_AI_MAX_WAIT_SECONDS,
@@ -107,7 +108,10 @@ export interface AiSettings {
 /** Cấu hình chung `AI_*`, bỏ trống thì mặc định gói miễn phí. */
 export function aiSettings(env: AiEnv): AiSettings {
   return {
-    inputTokenBudget: env.AI_INPUT_TOKEN_BUDGET ?? DEFAULT_AI_INPUT_TOKEN_BUDGET,
+    // D61: DeepInfra trả theo token (ngữ cảnh rộng) nên không cắt kết quả công cụ như gói miễn phí.
+    inputTokenBudget:
+      env.AI_INPUT_TOKEN_BUDGET ??
+      (env.DEEPINFRA_API_KEY ? DEEPINFRA_INPUT_TOKEN_BUDGET : DEFAULT_AI_INPUT_TOKEN_BUDGET),
     maxCompletionTokens: env.AI_MAX_COMPLETION_TOKENS ?? DEFAULT_AI_MAX_COMPLETION_TOKENS,
     maxWaitSeconds: env.AI_MAX_WAIT_SECONDS ?? DEFAULT_AI_MAX_WAIT_SECONDS,
     reasoningEffort: env.AI_REASONING_EFFORT ?? DEFAULT_AI_REASONING_EFFORT,

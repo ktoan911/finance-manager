@@ -4,14 +4,14 @@ import type { ChatMessage, ChatToolDefinition } from "./chat";
 /**
  * D24a: ước tính token đầu vào của một request và cắt cho vừa ngân sách TRƯỚC khi gửi.
  * Gói miễn phí (đo thật): một request vượt ~7.000 token đầu vào/phút bị 413 ngay, nên mỗi request
- * phải nằm dưới ngân sách (mặc định 6.000, cấu hình qua `AI_INPUT_TOKEN_BUDGET`; neurons Workers AI tính theo token).
+ * phải nằm dưới ngân sách (mặc định 6.600 từ D61, cấu hình qua `AI_INPUT_TOKEN_BUDGET`; neurons Workers AI tính theo token).
  *
  * Ước tính bảo thủ (tokenizer Qwen đo được ~3,0–3,25 ký tự/token cho lời dặn tiếng Việt, ~4,05 cho
  * JSON schema, chỉ ~2,3–2,6 cho JSON kết quả công cụ vì nhiều số và dấu câu): văn bản ký tự/2,8,
  * kết quả công cụ và đối số gọi công cụ ký tự/2,2, JSON schema công cụ ký tự/3,8, ảnh theo số điểm
  * ảnh, cộng phần khuôn chat (đo trên Groq trước đây: ~1.000 token với 31 công cụ).
  */
-export const DEFAULT_INPUT_TOKEN_BUDGET = 6_000;
+export const DEFAULT_INPUT_TOKEN_BUDGET = 6_600;
 const TEXT_CHARS_PER_TOKEN = 2.8;
 const JSON_CHARS_PER_TOKEN = 2.2;
 const SCHEMA_CHARS_PER_TOKEN = 3.8;

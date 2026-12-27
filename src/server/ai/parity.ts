@@ -115,10 +115,10 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "recurring.pauseRecurringRule": P("pauseRecurringRule"),
   "recurring.resumeRecurringRule": P("resumeRecurringRule"),
   "recurring.endRecurringRule": P("endRecurringRule"),
-  // D54: tự ghi khi đến hạn, "Đã trả", đổi giá từ lần tới — mở tab Định kỳ.
-  "recurring.setRecurringAutoRecord": F("cashflow"),
-  "recurring.recordRecurringOccurrence": F("cashflow"),
-  "recurring.changeRecurringAmount": F("cashflow"),
+  // D54, D61: tự ghi khi đến hạn, "Đã trả", đổi giá từ lần tới.
+  "recurring.setRecurringAutoRecord": P("setRecurringAutoRecord"),
+  "recurring.recordRecurringOccurrence": P("recordRecurringOccurrence"),
+  "recurring.changeRecurringAmount": P("changeRecurringAmount"),
   // Kế hoạch dòng tiền
   "planned.createPlannedItem": P("createPlannedItem"),
   "planned.updatePlannedItem": P("updatePlannedItem"),
@@ -232,19 +232,10 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
     via: "excluded",
     reason: "Gửi tin thử tới máy vừa bật báo về điện thoại (D38)",
   },
-  // D38: công cụ — tính từ giao dịch; người dùng chỉnh trên trang tương ứng.
-  "tools.addSubscriptionToRecurring": {
-    via: "excluded",
-    reason: "Nút trên trang サブスク, điền sẵn từ khoản tự phát hiện (D54)",
-  },
-  "tools.dismissSubscription": {
-    via: "excluded",
-    reason: "Đánh dấu một khoản không phải サブスク, chỉ ảnh hưởng hiển thị (D38)",
-  },
-  "tools.updateRemittanceSettings": {
-    via: "excluded",
-    reason: "Cài đặt trang Gửi về nhà (danh mục, ngưỡng báo tỷ giá) (D38)",
-  },
+  // D61: công cụ — ghi lần gửi về nhà qua đề xuất; việc nhiều bước hoặc cài đặt thì mở đúng trang.
+  "tools.addSubscriptionToRecurring": F("subscriptions"),
+  "tools.dismissSubscription": F("subscriptions"),
+  "tools.updateRemittanceSettings": F("remit"),
   "tools.refreshFxRate": {
     via: "excluded",
     reason: "Việc tự động nội bộ: lấy tỷ giá khi mở trang Gửi về nhà (D38)",
@@ -257,62 +248,22 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
     via: "excluded",
     reason: "Bước đánh giá trong quy trình Gửi tiền về nhà (chỉ đọc + AI diễn giải) (D53)",
   },
-  "tools.recordRemitDetails": {
-    via: "excluded",
-    reason: "Ghi dịch vụ + số ₫ nhận của một lần gửi trên trang Gửi về nhà (D55)",
-  },
-  "tools.deletePayslip": {
-    via: "excluded",
-    reason: "Phiếu lương chỉ để tham khảo, quản lý trên trang Phiếu lương (D59)",
-  },
-  "tools.readPayslip": {
-    via: "excluded",
-    reason: "Đọc ảnh phiếu lương trên trang Phiếu lương, không ghi vào sổ (D59)",
-  },
-  "tools.savePayslip": {
-    via: "excluded",
-    reason: "Lưu số phiếu lương để so tham khảo, không phải giao dịch (D59)",
-  },
-  "tools.updatePayslipBaseline": {
-    via: "excluded",
-    reason: "Mức chuẩn để so phiếu lương, chỉnh trên trang Phiếu lương (D59)",
-  },
-  "tools.recordRemittance": {
-    via: "excluded",
-    reason:
-      "Ghi lần gửi đã chuyển ngoài app trên trang Gửi về nhà (số ₫ thật, người nhận, phí) (D58)",
-  },
-  "tools.saveReturnPlan": {
-    via: "excluded",
-    reason: "Trang Kế hoạch về nước, người dùng tự nhập ngày về và hưu trí (D56)",
-  },
-  "tools.toggleReturnChecklistItem": {
-    via: "excluded",
-    reason: "Đánh dấu việc trước khi về trên trang Kế hoạch về nước (D56)",
-  },
-  "tools.sendRemittance": {
-    via: "excluded",
-    reason: "Quy trình Gửi tiền về nhà nhiều bước, người dùng tự đọc và quyết định cuối (D53)",
-  },
+  "tools.recordRemitDetails": P("recordRemitDetails"),
+  "tools.deletePayslip": F("payslip"),
+  "tools.readPayslip": F("payslip"),
+  "tools.savePayslip": F("payslip"),
+  "tools.updatePayslipBaseline": F("payslip"),
+  "tools.recordRemittance": P("recordRemittance"),
+  "tools.saveReturnPlan": F("return_plan"),
+  "tools.toggleReturnChecklistItem": F("return_plan"),
+  "tools.sendRemittance": F("remit"),
   // D52: trợ lý đọc cùng bộ tính qua lookup what="remit".
   "tools.explainRemittance": { via: "read", tool: "lookup" },
-  "tools.createChallenge": {
-    via: "excluded",
-    reason: "Thử thách không chi tiêu là việc người dùng tự cam kết trên trang Thử thách (D38)",
-  },
-  "tools.endChallenge": {
-    via: "excluded",
-    reason: "Dừng thử thách không chi tiêu trên trang Thử thách (D38)",
-  },
-  "tools.deleteChallenge": {
-    via: "excluded",
-    reason: "Xóa thử thách không chi tiêu trên trang Thử thách (D38)",
-  },
+  "tools.createChallenge": F("challenge"),
+  "tools.endChallenge": F("challenge"),
+  "tools.deleteChallenge": F("challenge"),
   // D39: trang Nhận lương (trình hỏi đáp nhiều bước); trong chat trợ lý lập phương án qua get_advice.
-  "payday.paydaySweep": {
-    via: "excluded",
-    reason: "Bước dồn tiền của trang Nhận lương, người dùng xem trước rồi bấm (D39)",
-  },
+  "payday.paydaySweep": F("payday"),
   "payday.planPayday": {
     via: "excluded",
     reason: "Tính phương án của trang Nhận lương (chỉ đọc); trợ lý dùng get_advice (D39)",
@@ -321,10 +272,7 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
     via: "excluded",
     reason: "AI giải thích phương án ngay trên trang Nhận lương (D39)",
   },
-  "payday.applyPayday": {
-    via: "excluded",
-    reason: "Áp dụng phương án Nhận lương sau khi người dùng sửa số trong bảng (D39)",
-  },
+  "payday.applyPayday": F("payday"),
   "savings-pool.previewSavingsEffect": {
     via: "excluded",
     reason: "Xem trước Tiết kiệm tự do trong hộp thoại sửa hạn mức, chỉ đọc (D39)",

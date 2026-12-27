@@ -45,19 +45,23 @@ import {
   updateLoan,
   writeOffLoan,
 } from "./write-tools-loans";
+import { recordRemitDetails, recordRemittance } from "./write-tools-remit";
 import {
   adjustBudget,
   advanceBudget,
   archiveGoal,
   cancelPlannedItem,
+  changeRecurring,
   closePeriod,
   createPlannedItem,
   matchPlannedItem,
   modifyOccurrence,
   proposeSettings,
   proposeShare,
+  recordOccurrencePaid,
   releaseFromGoal,
   resumeRecurring,
+  setAutoRecord,
   reverseMovement,
   skipOccurrence,
   updatePlannedItem,
@@ -777,12 +781,22 @@ export const WRITE_TOOLS: WriteTool[] = [
     name: "propose_recurring",
     description:
       "Lịch định kỳ (id từ lookup). create: frequency kind monthly(dayOfMonth)|weekly(weekday " +
-      "1-7)|yearly(month,dayOfMonth)|payday. pause/resume từ date; end: endDate; skip/modify_once: " +
-      "date = ngày gốc.",
+      "1-7)|yearly(month,dayOfMonth)|payday. pause/resume từ date; end: endDate; skip/modify_once/" +
+      "paid (đã trả): date = ngày gốc; auto_record: on; change_amount: từ lần tới.",
     parameters: {
       type: "object",
       properties: {
-        action: action(["create", "pause", "resume", "end", "skip", "modify_once"]),
+        action: action([
+          "create",
+          "pause",
+          "resume",
+          "end",
+          "skip",
+          "modify_once",
+          "paid",
+          "auto_record",
+          "change_amount",
+        ]),
         id: S,
         kind: { type: "string", enum: [...RECURRING_KINDS] },
         name: S,
@@ -794,6 +808,7 @@ export const WRITE_TOOLS: WriteTool[] = [
         endDate: S,
         date: S,
         newDate: S,
+        on: { type: "boolean" },
         note: S,
       },
       required: ["action"],
@@ -805,6 +820,9 @@ export const WRITE_TOOLS: WriteTool[] = [
       end: { proposalKind: "endRecurringRule", propose: endRecurring },
       skip: { proposalKind: "skipOccurrence", propose: skipOccurrence },
       modify_once: { proposalKind: "modifyOccurrence", propose: modifyOccurrence },
+      paid: { proposalKind: "recordRecurringOccurrence", propose: recordOccurrencePaid },
+      auto_record: { proposalKind: "setRecurringAutoRecord", propose: setAutoRecord },
+      change_amount: { proposalKind: "changeRecurringAmount", propose: changeRecurring },
     },
   },
   {
@@ -951,6 +969,34 @@ export const WRITE_TOOLS: WriteTool[] = [
       write_off: { proposalKind: "writeOffLoan", propose: writeOffLoan },
       delete: { proposalKind: "deleteLoan", propose: deleteLoan },
       restore: { proposalKind: "restoreLoan", propose: restoreLoan },
+    },
+  },
+  {
+    kind: "write",
+    name: "propose_remit",
+    description:
+      "Gửi tiền về nhà. record: ghi lần ĐÃ chuyển (serviceRate = ₫/¥ lúc gửi, hoặc receivedVnd); " +
+      "details: bổ sung cho lần đã ghi (id từ lookup remit). recipient = tên người nhận.",
+    parameters: {
+      type: "object",
+      properties: {
+        action: action(["record", "details"]),
+        id: S,
+        amount: I,
+        date: S,
+        accountId: S,
+        recipient: S,
+        service: S,
+        serviceRate: { type: "number" },
+        receivedVnd: I,
+        receiptOk: { type: "boolean" },
+        withFee: { type: "boolean" },
+      },
+    },
+    defaultAction: "record",
+    actions: {
+      record: { proposalKind: "recordRemittance", propose: recordRemittance },
+      details: { proposalKind: "recordRemitDetails", propose: recordRemitDetails },
     },
   },
 ];
