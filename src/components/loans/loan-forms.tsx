@@ -27,6 +27,15 @@ import { Field, FormError, NativeSelect } from "@/components/forms/field";
 import { MoneyInput } from "@/components/forms/money-input";
 import { useMoney } from "@/components/providers/currency-provider";
 import { Notice } from "@/components/states/notice";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -51,6 +60,8 @@ export interface LoanActions {
 
 type Schedule = "none" | "single" | "installment";
 const NEW_PERSON = "__new__";
+/** Lựa chọn "được trả ngoài app" trong ô tài khoản nhận (D62). */
+const OUTSIDE = "__outside__";
 
 function FormFooter({
   pending,
@@ -70,6 +81,59 @@ function FormFooter({
         {pending ? "Đang lưu…" : label}
       </Button>
     </div>
+  );
+}
+
+/**
+ * D62: hỏi nguồn tiền khi thêm người nợ. Từ app = chuyển khỏi tài khoản nên Tiết kiệm tự do giảm;
+ * ngoài app = chỉ ghi số họ nợ, không trừ gì.
+ */
+function LoanSourceDialog({
+  open,
+  onOpenChange,
+  amount,
+  accountName,
+  savingsAvailable,
+  onPick,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  amount: number;
+  accountName: string;
+  savingsAvailable: number;
+  onPick: (outside: boolean) => void;
+}) {
+  const money = useMoney();
+  const choice =
+    "h-auto min-h-11 w-full flex-col items-start gap-1 whitespace-normal px-4 py-3 text-left";
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Tiền cho vay lấy từ đâu?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Khoản cho vay <span className="num font-semibold">{money.format(amount)}</span>.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="flex flex-col gap-2">
+          <Button type="button" variant="outline" className={choice} onClick={() => onPick(false)}>
+            <span className="font-semibold">Rút từ Tiết kiệm tự do</span>
+            <span className="text-sm font-normal text-muted-foreground">
+              Trừ vào {accountName}. Tiết kiệm tự do đang có {money.format(savingsAvailable)}.
+            </span>
+          </Button>
+          <Button type="button" variant="outline" className={choice} onClick={() => onPick(true)}>
+            <span className="font-semibold">Tiền ngoài app</span>
+            <span className="text-sm font-normal text-muted-foreground">
+              Chỉ ghi số họ nợ, không trừ gì trong app.
+            </span>
+          </Button>
+        </div>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Quay lại</AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -101,6 +165,7 @@ export function LoanFormPanel({
   accounts,
   people,
   today,
+  savingsAvailable,
   actions,
   prefill,
 }: {
@@ -111,6 +176,8 @@ export function LoanFormPanel({
   accounts: AccountRef[];
   people: PersonRef[];
   today: LocalDate;
+  /** Tiết kiệm tự do hôm nay, hiện trong bước hỏi nguồn tiền. */
+  savingsAvailable: number;
   actions: Pick<LoanActions, "createLoan" | "updateLoan">;
   /** Chỉ dùng khi tạo mới (`loan = null`). */
   prefill?: LoanPrefill;
@@ -152,6 +219,7 @@ export function LoanFormPanel({
     loan?.account.id ?? fillAccount ?? accounts[0]?.id ?? "",
   );
   const [existing, setExisting] = useState(fill?.opening === true);
+  const [askSource, setAskSource] = useState(false);
   const [schedule, setSchedule] = useState<Schedule>(
     loan?.installment ? "installment" : loan?.dueDate || isDate(fill?.dueDate) ? "single" : "none",
   );
@@ -168,10 +236,11 @@ export function LoanFormPanel({
   const all = { ...form.fieldErrors, ...errors };
   const lent = direction === "lent";
 
+  const usePersonName = kind === "person" && personId === NEW_PERSON;
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const v: FieldErrors = {};
-    const usePersonName = kind === "person" && personId === NEW_PERSON;
     if ((kind === "organization" || usePersonName) && !name.trim())
       v.counterpartyName = [kind === "organization" ? "Nhập tên tổ chức." : "Nhập tên người."];
     if (!loan) {
@@ -192,6 +261,11 @@ export function LoanFormPanel({
     }
     setErrors(v);
     if (Object.keys(v).length) return focusFirstInvalid(ref.current);
+    if (!loan && lent) return setAskSource(true);
+    await save(!existing);
+  };
+
+  const save = async (recordDisbursement: boolean) => {
     const counterparty =
       kind === "organization"
         ? { counterpartyKind: kind, personId: null, counterpartyName: name.trim() }
@@ -226,7 +300,7 @@ export function LoanFormPanel({
             amount: money.read(amount) ?? 0,
             startDate: startDate as LocalDate,
             accountId,
-            recordDisbursement: !existing,
+            recordDisbursement,
             dueDate: schedule === "single" ? (dueDate as LocalDate) : null,
             installment,
             note: note.trim() || null,
@@ -331,7 +405,11 @@ export function LoanFormPanel({
         )}
         <Field
           label={lent ? "Tài khoản đưa tiền và nhận trả" : "Tài khoản nhận tiền và trả nợ"}
-          hint="Dùng làm mặc định khi ghi trả và khi dự báo dòng tiền."
+          hint={
+            lent && !loan
+              ? "Bấm Lưu sẽ hỏi tiền lấy từ đâu. Nếu là tiền ngoài app thì không trừ tài khoản này."
+              : "Dùng làm mặc định khi ghi trả và khi dự báo dòng tiền."
+          }
           error={firstError(all, "accountId")}
         >
           {(p) => (
@@ -344,7 +422,7 @@ export function LoanFormPanel({
             </NativeSelect>
           )}
         </Field>
-        {loan ? null : (
+        {loan || lent ? null : (
           <label className="flex min-h-11 items-start gap-3 text-sm">
             <Checkbox
               checked={existing}
@@ -352,7 +430,7 @@ export function LoanFormPanel({
               className="mt-0.5"
             />
             <span>
-              Khoản có từ trước (tiền đã {lent ? "đưa" : "nhận"} trước khi dùng app)
+              Khoản có từ trước (tiền đã nhận trước khi dùng app)
               <span className="block type-caption font-medium text-muted-foreground">
                 Không ghi giao dịch, số dư tài khoản giữ nguyên.
               </span>
@@ -425,6 +503,17 @@ export function LoanFormPanel({
           onCancel={() => onOpenChange(false)}
         />
       </form>
+      <LoanSourceDialog
+        open={askSource}
+        onOpenChange={setAskSource}
+        amount={money.read(amount) ?? 0}
+        accountName={accounts.find((a) => a.id === accountId)?.name ?? ""}
+        savingsAvailable={savingsAvailable}
+        onPick={(outside) => {
+          setAskSource(false);
+          void save(!outside);
+        }}
+      />
     </SidePanel>
   );
 }
@@ -464,8 +553,10 @@ export function LoanPaymentPanel({
     ? accounts
     : [loan.account, ...accounts];
   const [accountId, setAccountId] = useState(
-    accountOptions.find((a) => a.id === prefill?.accountId)?.id ?? loan.account.id,
+    accountOptions.find((a) => a.id === prefill?.accountId)?.id ??
+      (loan.outsideMoney ? OUTSIDE : loan.account.id),
   );
+  const outside = accountId === OUTSIDE;
   const [interest, setInterest] = useState(prefill?.interest ? String(prefill.interest) : "");
   const [note, setNote] = useState(prefill?.note ?? "");
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -481,7 +572,7 @@ export function LoanPaymentPanel({
       else if ((money.read(amount) ?? 0) > loan.outstanding)
         v.amount = [`Không vượt số còn lại ${money.format(loan.outstanding)}.`];
     }
-    if (interest.trim()) {
+    if (!outside && interest.trim()) {
       const err = money.error(interest, { required: true });
       if (err) v["interest.amount"] = [err];
     }
@@ -491,8 +582,8 @@ export function LoanPaymentPanel({
     const common = {
       loanId: loan.id,
       date: date as LocalDate,
-      accountId,
-      interest: interest.trim() ? { amount: money.read(interest) ?? 0 } : null,
+      ...(outside ? { outside: true } : { accountId }),
+      interest: !outside && interest.trim() ? { amount: money.read(interest) ?? 0 } : null,
       note: note.trim() || null,
     };
     const r = await form.run((key, submitMoney) =>
@@ -544,10 +635,18 @@ export function LoanPaymentPanel({
         </Field>
         <Field
           label={lent ? "Nhận vào tài khoản" : "Trả từ tài khoản"}
+          hint={
+            outside
+              ? "Chỉ giảm số họ còn nợ, không cộng vào tài khoản hay Tiết kiệm tự do."
+              : loan.outsideMoney
+                ? "Tiền vào tài khoản này nên Tiết kiệm tự do tăng."
+                : undefined
+          }
           error={firstError(all, "accountId")}
         >
           {(p) => (
             <NativeSelect {...p} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              {loan.outsideMoney ? <option value={OUTSIDE}>Ngoài app (chỉ ghi)</option> : null}
               {accountOptions.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -556,17 +655,19 @@ export function LoanPaymentPanel({
             </NativeSelect>
           )}
         </Field>
-        <Field
-          label={money.label("Tiền lãi (không bắt buộc)")}
-          hint={
-            lent
-              ? 'Ghi thành khoản thu riêng, danh mục "Lãi cho vay".'
-              : 'Ghi thành khoản chi riêng, danh mục "Lãi vay".'
-          }
-          error={firstError(all, "interest.amount") ?? firstError(all, "interest.categoryId")}
-        >
-          {(p) => <MoneyInput {...p} value={interest} onValueChange={setInterest} />}
-        </Field>
+        {outside ? null : (
+          <Field
+            label={money.label("Tiền lãi (không bắt buộc)")}
+            hint={
+              lent
+                ? 'Ghi thành khoản thu riêng, danh mục "Lãi cho vay".'
+                : 'Ghi thành khoản chi riêng, danh mục "Lãi vay".'
+            }
+            error={firstError(all, "interest.amount") ?? firstError(all, "interest.categoryId")}
+          >
+            {(p) => <MoneyInput {...p} value={interest} onValueChange={setInterest} />}
+          </Field>
+        )}
         <Field label="Ghi chú (không bắt buộc)" error={firstError(all, "note")}>
           {(p) => (
             <Textarea
@@ -693,8 +794,10 @@ export function LoanDeleteDialog({
       error={error}
     >
       <p>
-        {loan.label} và giao dịch {loan.direction === "lent" ? "đưa tiền vay" : "nhận tiền vay"} sẽ
-        bị xóa; số dư tài khoản trở lại như trước. Có thể hoàn tác ngay sau khi xóa.
+        {loan.outsideMoney
+          ? `${loan.label} sẽ bị xóa; số dư tài khoản không đổi.`
+          : `${loan.label} và giao dịch ${loan.direction === "lent" ? "đưa tiền vay" : "nhận tiền vay"} sẽ bị xóa; số dư tài khoản trở lại như trước.`}{" "}
+        Có thể hoàn tác ngay sau khi xóa.
       </p>
     </ConfirmDialog>
   );

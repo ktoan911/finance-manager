@@ -131,7 +131,8 @@ function checkCounterparty(
  * Tạo khoản cho vay / đang nợ.
  * - `recordDisbursement = true` (mặc định): ghi chuyển nội bộ ngày `startDate` — cho vay: từ
  *   `accountId` sang tài khoản vay; vay: từ tài khoản vay vào `accountId`.
- * - `false`: khoản có từ trước (tiền đã đưa/nhận trước khi dùng app): ghi số dư đầu của tài khoản
+ * - `false`: khoản có từ trước (tiền đã đưa/nhận trước khi dùng app) hoặc cho vay bằng tiền ngoài
+ *   app (D62): ghi số dư đầu của tài khoản
  *   vay, không có dòng tiền. `accountId` vẫn bắt buộc: tài khoản mặc định để trả/nhận trả và để
  *   đưa khoản đến hạn vào dự báo dòng tiền.
  * - Hạn trả: một ngày (`dueDate`) **hoặc** lịch trả góp (`installment`), hoặc không có.
@@ -183,34 +184,64 @@ export const loanInterestSchema = z.object({
 });
 
 /**
+ * D62: được trả bằng tiền ngoài app, chỉ giảm số còn phải thu, không tài khoản nào đổi. Chỉ dùng
+ * cho khoản cho vay có `LoanVM.outsideMoney`; không kèm lãi hay `accountId`.
+ */
+const outsidePaymentSchema = z.boolean().optional();
+function checkOutsidePayment(
+  v: { outside?: boolean | undefined; interest?: unknown; accountId?: string | null | undefined },
+  ctx: z.RefinementCtx,
+) {
+  if (!v.outside) return;
+  if (v.accountId)
+    ctx.addIssue({
+      code: "custom",
+      path: ["accountId"],
+      message: "Tiền ngoài app không vào tài khoản nào",
+    });
+  if (v.interest)
+    ctx.addIssue({
+      code: "custom",
+      path: ["interest", "amount"],
+      message: "Chỉ ghi lãi khi tiền vào tài khoản trong app",
+    });
+}
+
+/**
  * Ghi nhận trả một phần: chuyển nội bộ `amount` ngày `date` — đang nợ: từ `accountId` sang tài
  * khoản vay; cho vay: từ tài khoản vay về `accountId`. `amount` không được vượt số còn lại
  * (VALIDATION ở `amount`, `details.outstanding`). Trả đủ ⇒ khoản thành `settled`.
  */
-export const recordLoanPaymentInputSchema = z.object({
-  ...moneyWriteBase.shape,
-  idempotencyKey: idempotencyKeySchema,
-  loanId: idSchema,
-  amount: positiveYenSchema,
-  date: localDateSchema,
-  /** Bỏ trống = tài khoản mặc định của khoản. */
-  accountId: idSchema.nullish(),
-  interest: loanInterestSchema.nullish(),
-  note: noteSchema,
-});
+export const recordLoanPaymentInputSchema = z
+  .object({
+    ...moneyWriteBase.shape,
+    idempotencyKey: idempotencyKeySchema,
+    loanId: idSchema,
+    amount: positiveYenSchema,
+    date: localDateSchema,
+    /** Bỏ trống = tài khoản mặc định của khoản. */
+    accountId: idSchema.nullish(),
+    outside: outsidePaymentSchema,
+    interest: loanInterestSchema.nullish(),
+    note: noteSchema,
+  })
+  .superRefine(checkOutsidePayment);
 export type RecordLoanPaymentInput = z.input<typeof recordLoanPaymentInputSchema>;
 export type RecordLoanPaymentData = z.output<typeof recordLoanPaymentInputSchema>;
 
 /** Tất toán: trả đúng số còn lại (server tính). Đã hết nợ → CONFLICT `details.reason = "settled"`. */
-export const settleLoanInputSchema = z.object({
-  ...moneyWriteBase.shape,
-  idempotencyKey: idempotencyKeySchema,
-  loanId: idSchema,
-  date: localDateSchema,
-  accountId: idSchema.nullish(),
-  interest: loanInterestSchema.nullish(),
-  note: noteSchema,
-});
+export const settleLoanInputSchema = z
+  .object({
+    ...moneyWriteBase.shape,
+    idempotencyKey: idempotencyKeySchema,
+    loanId: idSchema,
+    date: localDateSchema,
+    accountId: idSchema.nullish(),
+    outside: outsidePaymentSchema,
+    interest: loanInterestSchema.nullish(),
+    note: noteSchema,
+  })
+  .superRefine(checkOutsidePayment);
 export type SettleLoanInput = z.input<typeof settleLoanInputSchema>;
 export type SettleLoanData = z.output<typeof settleLoanInputSchema>;
 
@@ -323,6 +354,8 @@ export interface LoanVM {
   /** Tài khoản mặc định để trả/nhận trả (có thể đã lưu trữ). */
   account: AccountRef;
   note: string | null;
+  /** Khoản cho vay chỉ ghi sổ (tiền ngoài app / có từ trước): lúc cho vay không trừ tài khoản nào. */
+  outsideMoney: boolean;
   /** Tổng gốc = số dư đầu + Σ lần đưa/nhận tiền vay. */
   principal: Yen;
   /** Σ đã trả (gốc). */

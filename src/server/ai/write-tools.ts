@@ -942,7 +942,7 @@ export const WRITE_TOOLS: WriteTool[] = [
     kind: "write",
     name: "propose_loan",
     description:
-      "Vay/nợ (lent: cho mượn, borrowed: mình vay; opening: có từ trước). pay; settle: trả hết; " +
+      "Vay/nợ (lent: cho mượn, borrowed: mình vay; opening: có từ trước, hoặc cho mượn bằng tiền ngoài app; chưa rõ thì hỏi). pay; settle: trả hết; " +
       "write_off: không đòi được/được miễn; delete: nhập nhầm. Khoản: id/person.",
     parameters: {
       type: "object",

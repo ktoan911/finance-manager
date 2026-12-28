@@ -105,9 +105,11 @@ export const createLoan: ProposeFn = async (args, ctx) => {
     details: [
       `Ngày ${startDate}`,
       opening
-        ? `Khoản có từ trước: chỉ ghi số dư, không ghi chuyển tiền (tài khoản trả/nhận: ${acc.name})`
+        ? direction === "lent"
+          ? "Tiền ngoài app: chỉ ghi số họ nợ, không trừ tài khoản hay Tiết kiệm tự do"
+          : `Khoản có từ trước: chỉ ghi số dư, không ghi chuyển tiền (tài khoản trả/nhận: ${acc.name})`
         : direction === "lent"
-          ? `Chuyển nội bộ từ ${acc.name} sang tài khoản cho vay`
+          ? `Rút từ Tiết kiệm tự do: chuyển nội bộ từ ${acc.name} sang tài khoản cho vay`
           : `Tiền vào ${acc.name} (chuyển nội bộ từ tài khoản nợ)`,
       optStr(args.dueDate) ? `Hẹn trả: ${optStr(args.dueDate)}` : "Chưa hẹn ngày trả",
       ...(optStr(args.note) ? [`Ghi chú: ${optStr(args.note)}`] : []),
@@ -115,6 +117,11 @@ export const createLoan: ProposeFn = async (args, ctx) => {
     input,
   };
 };
+
+/** D62: khoản cho vay bằng tiền ngoài app thì tiền trả cũng ở ngoài, trừ khi nêu tài khoản nhận/lãi. */
+const paidOutside = (loan: LoanVM, acc: unknown, interest: unknown) =>
+  loan.outsideMoney && !acc && !interest;
+const OUTSIDE_LINE = "tiền ngoài app, không cộng vào tài khoản";
 
 export const recordLoanPayment: ProposeFn = async (args, ctx) => {
   const loan = await findLoan(args);
@@ -126,6 +133,7 @@ export const recordLoanPayment: ProposeFn = async (args, ctx) => {
   const acc = optStr(args.accountId) ? account(ctx, args.accountId) : undefined;
   const date = optStr(args.date) ?? ctx.today;
   const interest = interestOf(args.interest);
+  const outside = paidOutside(loan, acc, interest);
   const input = check(
     recordLoanPaymentInputSchema,
     {
@@ -134,6 +142,7 @@ export const recordLoanPayment: ProposeFn = async (args, ctx) => {
       amount: args.amount,
       date,
       accountId: acc?.id ?? null,
+      ...(outside ? { outside: true } : {}),
       interest: interest ?? null,
       note: optStr(args.note) ?? "",
     },
@@ -147,7 +156,7 @@ export const recordLoanPayment: ProposeFn = async (args, ctx) => {
         ? `${who} trả ${money(ctx, amount)}`
         : `Trả ${who} ${money(ctx, amount)}`,
     details: [
-      `${loan.label} · ngày ${date} · ${loan.direction === "lent" ? "vào" : "từ"} ${acc?.name ?? loan.account.name}`,
+      `${loan.label} · ngày ${date} · ${outside ? OUTSIDE_LINE : `${loan.direction === "lent" ? "vào" : "từ"} ${acc?.name ?? loan.account.name}`}`,
       outstandingLine(ctx, loan, loan.outstanding - (amount ?? 0)),
       ...(interest ? [`Kèm lãi ${money(ctx, interest.amount)}`] : []),
     ],
@@ -160,6 +169,7 @@ export const settleLoan: ProposeFn = async (args, ctx) => {
   const acc = optStr(args.accountId) ? account(ctx, args.accountId) : undefined;
   const date = optStr(args.date) ?? ctx.today;
   const interest = interestOf(args.interest);
+  const outside = paidOutside(loan, acc, interest);
   const input = check(
     settleLoanInputSchema,
     {
@@ -167,6 +177,7 @@ export const settleLoan: ProposeFn = async (args, ctx) => {
       loanId: loan.id,
       date,
       accountId: acc?.id ?? null,
+      ...(outside ? { outside: true } : {}),
       interest: interest ?? null,
       note: optStr(args.note) ?? "",
     },
@@ -176,7 +187,7 @@ export const settleLoan: ProposeFn = async (args, ctx) => {
     kind: "settleLoan",
     title: `Tất toán: ${loan.label}`,
     details: [
-      `Trả nốt ${money(ctx, loan.outstanding)} ngày ${date} (${acc?.name ?? loan.account.name})`,
+      `Trả nốt ${money(ctx, loan.outstanding)} ngày ${date} (${outside ? OUTSIDE_LINE : (acc?.name ?? loan.account.name)})`,
       outstandingLine(ctx, loan, 0),
       ...(interest ? [`Kèm lãi ${money(ctx, interest.amount)}`] : []),
     ],

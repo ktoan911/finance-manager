@@ -107,7 +107,7 @@ export interface LoanLedgerEntry {
   /** `write_off`: chi/thu ghi thẳng trên tài khoản vay (xóa nợ khó đòi / được miễn nợ). */
   kind: "opening" | "disbursement" | "repayment" | "write_off";
   amount: Yen;
-  /** Tài khoản bên kia (null với số dư đầu / xóa nợ). */
+  /** Tài khoản bên kia (null với số dư đầu / xóa nợ / lần trả tiền ngoài app). */
   counterAccountId: string | null;
   note: string | null;
 }
@@ -115,6 +115,8 @@ export interface LoanLedgerEntry {
 export interface LoanLedger {
   principal: Yen;
   repaid: Yen;
+  /** Phần của `repaid` không đi qua tài khoản nào trong app (điều chỉnh trên tài khoản vay, D62). */
+  repaidOutside: Yen;
   /** Σ đã xóa nợ (cho vay không đòi được) hoặc được miễn (đang nợ). */
   writtenOff: Yen;
   outstanding: Yen;
@@ -139,6 +141,7 @@ export function summarizeLoanLedger(input: {
   const entries: LoanLedgerEntry[] = [];
   let principal = 0;
   let repaid = 0;
+  let repaidOutside = 0;
   let writtenOff = 0;
   const opening = sign * input.openingBalance;
   if (opening !== 0) {
@@ -173,10 +176,14 @@ export function summarizeLoanLedger(input: {
     if (effect === 0) continue;
     const signed = sign * effect;
     // Chi/thu ghi thẳng trên tài khoản vay làm giảm số còn lại = xóa nợ / được miễn nợ (D27).
-    const writeOff = tx.type !== "transfer" && signed < 0;
+    // Điều chỉnh làm giảm số còn lại = lần trả bằng tiền ngoài app (D62).
+    const writeOff = tx.type !== "transfer" && tx.type !== "adjustment" && signed < 0;
     if (signed > 0) principal += signed;
     else if (writeOff) writtenOff += -signed;
-    else repaid += -signed;
+    else {
+      repaid += -signed;
+      if (tx.type === "adjustment") repaidOutside += -signed;
+    }
     entries.push({
       transactionId: tx.id,
       date: tx.date,
@@ -191,6 +198,7 @@ export function summarizeLoanLedger(input: {
   return {
     principal: yen(principal),
     repaid: yen(repaid),
+    repaidOutside: yen(repaidOutside),
     writtenOff: yen(writtenOff),
     outstanding,
     settledOn: outstanding === 0 && last ? last.date : null,

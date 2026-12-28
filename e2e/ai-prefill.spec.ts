@@ -62,6 +62,7 @@ test("Vay & nợ: form tạo khoản mở sẵn người mới, số tiền; ghi
   await expect(form.getByLabel("Hạn trả", { exact: true })).toBeVisible();
   await noAiParams(page);
   await form.getByRole("button", { name: "Lưu khoản" }).click();
+  await page.getByRole("button", { name: /Rút từ Tiết kiệm tự do/ }).click();
   await expect(page.getByText("Đã ghi khoản cho vay.")).toBeVisible();
 
   await page.goto("/vay-no?ai=1&form=loan_pay&person=chi%20ai&amount=5000");

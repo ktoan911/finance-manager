@@ -71,10 +71,12 @@ function dueText(d: LoanDueVM, today: LocalDate, format: (n: number) => string) 
 export function LoansView({
   vm,
   detail,
+  savingsAvailable,
   actions,
 }: {
   vm: LoansVM;
   detail: LoanDetailVM | null;
+  savingsAvailable: number;
   actions: LoanActions;
 }) {
   const money = useMoney();
@@ -308,6 +310,7 @@ export function LoansView({
           accounts={vm.accounts}
           people={vm.people}
           today={today}
+          savingsAvailable={savingsAvailable}
           actions={actions}
         />
       ) : null}
@@ -399,6 +402,7 @@ function LoanCard({
         </div>
         <div className="flex flex-wrap gap-1.5">
           <StatusPill tone={lent ? "info" : "warn"}>{lent ? "Họ nợ tôi" : "Tôi nợ"}</StatusPill>
+          {loan.outsideMoney ? <StatusPill>Tiền ngoài app</StatusPill> : null}
           {loan.archived ? (
             <StatusPill>Đã lưu trữ</StatusPill>
           ) : loan.status === "settled" ? (
@@ -555,7 +559,7 @@ function LoanDetailPanel({
   const money = useMoney();
   const lent = detail.direction === "lent";
   const kindLabel = {
-    opening: "Số dư đầu (có từ trước)",
+    opening: lent ? "Cho vay bằng tiền ngoài app" : "Số dư đầu (có từ trước)",
     disbursement: lent ? "Đưa tiền vay" : "Nhận tiền vay",
     repayment: lent ? "Được trả" : "Đã trả",
     write_off: lent ? "Xóa nợ khó đòi" : "Được miễn nợ",

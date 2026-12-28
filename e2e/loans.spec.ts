@@ -66,6 +66,11 @@ test("cho vay, ghi trả, khoản nợ trả góp, nhắc trang chủ, tất to�
   await expectNoSeriousA11yViolations(page, "[data-testid=loan-form]");
   await shot(page, info, "form");
   await form.getByRole("button", { name: "Lưu khoản" }).click();
+  const source = page.getByRole("alertdialog", { name: "Tiền cho vay lấy từ đâu?" });
+  await expect(source).toContainText("¥30.000");
+  await expectNoSeriousA11yViolations(page, "[role=alertdialog]");
+  await shot(page, info, "source");
+  await source.getByRole("button", { name: /Rút từ Tiết kiệm tự do/ }).click();
   await expect(page.getByText("Đã ghi khoản cho vay.")).toBeVisible();
   await expect(page.getByTestId("loans-owed-to-me")).toContainText("¥30.000");
   const card = page.getByTestId("loan-card").filter({ hasText: "Cho vay · Bình" });
@@ -152,6 +157,7 @@ test("xóa nợ khó đòi, xóa khoản nhập nhầm rồi hoàn tác", async 
     await form.getByLabel("Tên người mới").fill(name);
     await form.getByLabel("Số tiền (JPY)").fill(amount);
     await form.getByRole("button", { name: "Lưu khoản" }).click();
+    await page.getByRole("button", { name: /Rút từ Tiết kiệm tự do/ }).click();
     await expect(page.getByText("Đã ghi khoản cho vay.").first()).toBeVisible();
   };
 
@@ -174,4 +180,42 @@ test("xóa nợ khó đòi, xóa khoản nhập nhầm rồi hoàn tác", async 
   await page.getByRole("button", { name: "Hoàn tác" }).click();
   await expect(page.getByText("Đã khôi phục khoản.")).toBeVisible();
   await expect(page.getByTestId("loans-owed-to-me")).toContainText("¥7.000");
+});
+
+test("cho vay tiền ngoài app: chỉ ghi, không đổi Tiết kiệm tự do", async ({ page }, info) => {
+  const form = page.getByTestId("loan-form");
+  const source = page.getByRole("alertdialog", { name: "Tiền cho vay lấy từ đâu?" });
+  const openSource = async (name: string) => {
+    await page.getByRole("button", { name: "Cho vay" }).first().click();
+    await form.getByLabel("Người", { exact: true }).selectOption({ label: "+ Người mới…" });
+    await form.getByLabel("Tên người mới").fill(name);
+    await form.getByLabel("Số tiền (JPY)").fill("30000");
+    await form.getByRole("button", { name: "Lưu khoản" }).click();
+  };
+  await page.goto("/vay-no");
+  await openSource("Giang");
+  const before = await source.getByText(/Tiết kiệm tự do đang có/).innerText();
+  // Quay lại không ghi gì, form còn nguyên.
+  await source.getByRole("button", { name: "Quay lại" }).click();
+  await expect(form.getByLabel("Tên người mới")).toHaveValue("Giang");
+  await form.getByRole("button", { name: "Lưu khoản" }).click();
+  await source.getByRole("button", { name: /Tiền ngoài app/ }).click();
+  await expect(page.getByText("Đã ghi khoản cho vay.")).toBeVisible();
+  const card = page.getByTestId("loan-card").filter({ hasText: "Cho vay · Giang" });
+  await expect(card).toContainText("Tiền ngoài app");
+  await expect(page.getByTestId("loans-owed-to-me")).toContainText("¥30.000");
+
+  await card.getByRole("button", { name: "Ghi được trả" }).click();
+  const pay = page.getByTestId("loan-payment-form");
+  await expect(pay.getByLabel("Nhận vào tài khoản")).toHaveValue("__outside__");
+  await expect(pay.getByLabel(/Tiền lãi/)).toHaveCount(0);
+  await pay.getByLabel("Số tiền gốc (JPY)").fill("10000");
+  await expectNoSeriousA11yViolations(page, "[data-testid=loan-payment-form]");
+  await shot(page, info, "outside-pay");
+  await pay.getByRole("button", { name: "Ghi trả" }).click();
+  await expect(page.getByText("Đã ghi trả. Còn ¥20.000.")).toBeVisible();
+
+  await page.reload();
+  await openSource("Hoa");
+  await expect(source.getByText(before)).toBeVisible();
 });

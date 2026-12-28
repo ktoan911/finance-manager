@@ -14,6 +14,7 @@ import {
 } from "@/server/actions/loans";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getLoan, getLoans } from "@/server/queries/loans";
+import { getSavingsPool } from "@/server/queries/savings-pool";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Vay & nợ" };
@@ -23,11 +24,16 @@ export default async function LoansPage({ searchParams }: { searchParams: PageSe
   await requireOwner();
   const params = await searchParams;
   const id = getParam(params, "khoan");
-  const [vm, detail] = await Promise.all([getLoans(), id ? getLoan({ id }) : null]);
+  const [vm, detail, savings] = await Promise.all([
+    getLoans(),
+    id ? getLoan({ id }) : null,
+    getSavingsPool(),
+  ]);
   return (
     <LoansView
       vm={vm}
       detail={detail}
+      savingsAvailable={savings.available}
       actions={{
         createLoan,
         updateLoan,
