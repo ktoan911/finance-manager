@@ -527,3 +527,8 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
   2. **Ghi (vẫn chỉ là đề xuất)**: `propose_remit` (ghi lần đã gửi, bổ sung người nhận/₫/biên lai) và `propose_recurring` `paid`/`auto_record`/`change_amount`. Đổi quyết định "loại khỏi trợ lý" của D58 cho `recordRemittance`/`recordRemitDetails`. Quyết định gửi nhiều bước (rút sổ, quỹ khẩn cấp), phiếu lương, về nước, thử thách, Nhận lương: trợ lý mở đúng trang.
   3. **AI cố vấn**: ảnh chụp tài chính (≤ 5.500 ký tự) thêm 扶養控除, người nhận tháng này, tài sản ròng, サブスク, phiếu lương, ngày về nước.
   4. **Ngân sách token**: khi dùng DeepInfra mặc định 12.000 (≈ $0,0007/request ở mức trần) để kết quả công cụ không bị rút gọn; Cloudflare 6.000 → 6.600 để bù phần công cụ mới. Đặt `AI_INPUT_TOKEN_BUDGET` thì theo biến đó.
+- 2026-12-28 · **D62 – Hỏi nguồn tiền khi thêm người nợ** (chủ dự án: popup chọn rút từ Tiết kiệm tự do hay tiền ngoài app, "chỉ ghi và không trừ gì").
+  1. Form Cho vay bấm Lưu thì hỏi nguồn: **Rút từ Tiết kiệm tự do** (`recordDisbursement: true`, giữ nguyên các chốt D33/D53) hoặc **Tiền ngoài app** (`false`, số dư đầu). Ô "Khoản có từ trước" chỉ còn ở form đang nợ.
+  2. `LoanVM.outsideMoney` = khoản cho vay có số dư đầu > 0, không thêm cột. Khoản cho vay "có từ trước" cũ vì vậy cũng mang nhãn này.
+  3. Khoản này được trả thì mặc định `outside: true`: ghi `adjustment` âm trên chính tài khoản cho vay, không tài khoản thật nào đổi, không tính lãi. Vẫn chọn được tài khoản nhận nếu tiền vào app. Khoản lấy tiền từ app không dùng được `outside`. Sổ cái vay coi `adjustment` làm giảm nợ là lần trả, không phải xóa nợ.
+  4. Trợ lý: `opening` gồm cả tiền ngoài app; `pay`/`settle` khoản ngoài app mặc định chỉ ghi, trừ khi nêu tài khoản nhận hoặc lãi.

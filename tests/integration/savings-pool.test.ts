@@ -31,7 +31,7 @@ vi.mock("@/server/auth/require-owner", () => {
   };
 });
 
-import { createLoan, recordLoanPayment } from "@/server/actions/loans";
+import { createLoan, recordLoanPayment, settleLoan } from "@/server/actions/loans";
 import {
   adjustSavings,
   closeSavingsBook,
@@ -321,6 +321,61 @@ describe("cho vay lấy từ Tiết kiệm tự do", () => {
     });
     expect(res.ok).toBe(true);
     expect(await available()).toBe(0);
+  });
+
+  it("D62: cho vay tiền ngoài app, được trả ngoài app: chỉ ghi, không đổi gì", async () => {
+    await setPool(15_000);
+    const lend = (recordDisbursement: boolean, amount: number) =>
+      createLoan({
+        moneyEpoch: 0,
+        idempotencyKey: key(),
+        direction: "lent",
+        counterpartyKind: "person",
+        counterpartyName: "Bình",
+        amount,
+        startDate: TODAY,
+        accountId: FX.accounts.bank,
+        recordDisbursement,
+      });
+    const res = await lend(false, 40_000);
+    if (!res.ok) throw new Error(res.error.message);
+    expect(res.data.loan).toMatchObject({ outsideMoney: true, outstanding: 40_000 });
+    expect(await available()).toBe(15_000);
+
+    const pay = { moneyEpoch: 0, loanId: res.data.loan.id, date: TODAY, outside: true };
+    const partKey = key();
+    const part = await recordLoanPayment({ ...pay, idempotencyKey: partKey, amount: 10_000 });
+    if (!part.ok) throw new Error(part.error.message);
+    expect(part.data.loan).toMatchObject({ repaid: 10_000, writtenOff: 0, outstanding: 30_000 });
+    const again = await recordLoanPayment({ ...pay, idempotencyKey: partKey, amount: 10_000 });
+    expect(again).toMatchObject({ ok: true, replayed: true });
+    expect(await available()).toBe(15_000);
+    expect((await getSavingsPool()).breakdown.lentOut).toBe(0);
+
+    // Lãi hoặc tài khoản nhận không đi cùng "ngoài app".
+    expect(
+      await settleLoan({ ...pay, idempotencyKey: key(), interest: { amount: 500 } }),
+    ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+    expect(
+      await settleLoan({ ...pay, idempotencyKey: key(), accountId: FX.accounts.bank }),
+    ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+
+    const settled = await settleLoan({ ...pay, idempotencyKey: key() });
+    expect(settled).toMatchObject({
+      ok: true,
+      data: { loan: { status: "settled", outstanding: 0, repaid: 40_000, writtenOff: 0 } },
+    });
+    expect(await available()).toBe(15_000);
+    expect((await getSavingsPool()).breakdown.lentOut).toBe(0);
+
+    // Khoản lấy tiền từ app thì không được ghi trả ngoài app (tiền sẽ mất khỏi sổ).
+    const inApp = await lend(true, 5_000);
+    if (!inApp.ok) throw new Error(inApp.error.message);
+    expect(inApp.data.loan.outsideMoney).toBe(false);
+    expect(await available()).toBe(10_000);
+    expect(
+      await settleLoan({ ...pay, loanId: inApp.data.loan.id, idempotencyKey: key() }),
+    ).toMatchObject({ ok: false, error: { fieldErrors: { accountId: [expect.any(String)] } } });
   });
 });
 

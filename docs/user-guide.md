@@ -194,12 +194,14 @@ Mở **Vay & nợ** trong nhóm **Quản lý** (trên điện thoại nằm tron
 
 1. Bấm **Cho vay** khi bạn đưa tiền cho ai mượn, hoặc **Ghi khoản nợ** khi bạn vay. Chọn người có sẵn, **Người mới…** hoặc **Tổ chức** (ví dụ ngân hàng), nhập số tiền, ngày bắt đầu và tài khoản đưa hoặc nhận tiền.
 2. Chọn **Cách trả**: **Không có**, **Một ngày** (một hạn trả) hoặc **Trả góp** (mỗi kỳ trả bao nhiêu, ngày trả kỳ đầu, mấy tháng một lần).
-3. Nếu khoản vay có từ trước khi dùng Sổ Tiền, đánh dấu **Khoản có từ trước**. Sổ Tiền chỉ ghi số còn nợ, không ghi tiền ra vào tài khoản.
+3. Khi thêm khoản cho vay, bấm **Lưu khoản** thì Sổ Tiền hỏi **Tiền cho vay lấy từ đâu?** Chọn **Rút từ Tiết kiệm tự do** thì tài khoản và Tiết kiệm tự do giảm. Chọn **Tiền ngoài app** (kể cả tiền đã đưa trước khi dùng Sổ Tiền) thì chỉ ghi số họ nợ, không trừ gì.
+4. Khi ghi khoản nợ có từ trước khi dùng Sổ Tiền, đánh dấu **Khoản có từ trước**. Sổ Tiền chỉ ghi số còn nợ, không ghi tiền ra vào tài khoản.
 
 Ví dụ, bạn cho An mượn ¥50.000 từ ngân hàng. Số dư ngân hàng giảm ¥50.000, còn **Người khác nợ tôi** tăng ¥50.000. Đây là **chuyển nội bộ** nên không tính là chi tiêu và không trừ ngân sách. Khi An trả ¥20.000, bấm **Ghi được trả** ở khoản đó: ngân hàng tăng ¥20.000, khoản còn ¥30.000. Bấm **Tất toán** để ghi trả đủ phần còn lại.
 
 Với khoản bạn đang nợ, bấm **Ghi trả nợ**. Nếu có tiền lãi, nhập ở **Tiền lãi**: Sổ Tiền ghi thành khoản chi riêng trong danh mục **Lãi vay** (khoản cho vay có lãi thì ghi thành khoản thu **Lãi cho vay**). Không được trả quá số còn lại.
 
+- Khoản cho vay bằng tiền ngoài app có nhãn **Tiền ngoài app**. Khi họ trả, ô **Nhận vào tài khoản** chọn sẵn **Ngoài app (chỉ ghi)**: chỉ giảm số họ còn nợ. Nếu bạn đưa tiền đó vào app, chọn tài khoản nhận, Tiết kiệm tự do sẽ tăng.
 - Khoản trả nợ đến hạn hiện trong **Dòng tiền** như một khoản kế hoạch và đã được trừ trong **Còn tiêu được đến kỳ lương**. Trả trước hạn thì lần đến hạn tự giảm, không bị tính hai lần. Tiền người khác sẽ trả bạn không được cộng trước, vì chưa chắc chắn.
 - **Trang chủ** nhắc các khoản quá hạn hoặc đến hạn trong 7 ngày tới. **Sắp đến hạn** ở trang Vay & nợ liệt kê 31 ngày tới.
 - Không đòi được tiền cho vay: bấm **Xóa nợ khó đòi** và xác nhận. Phần còn lại được ghi thành khoản chi **Nợ khó đòi** (một khoản lỗ), khoản cho vay về 0, tiền trong tài khoản không đổi. Nếu bên cho vay tha nợ cho bạn, bấm **Được miễn nợ**: phần còn lại được ghi thành khoản thu **Được miễn nợ**.

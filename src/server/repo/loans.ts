@@ -216,6 +216,7 @@ function computeLoan(state: LoanState, row: l.LoanRow): ComputedLoan {
       : null,
     account: accountRef(mustAccount(state, row.settlementAccountId)),
     note: row.note,
+    outsideMoney: direction === "lent" && account.openingBalance > 0,
     principal: ledger.principal,
     repaid: ledger.repaid,
     writtenOff: ledger.writtenOff,
@@ -307,7 +308,7 @@ function groupsOf(computed: readonly ComputedLoan[]): LoanCounterpartyGroupVM[] 
 /**
  * D33: tiền đang cho vay lấy từ Tổng tiết kiệm = Σ (số còn phải thu − số dư đầu) của khoản cho vay
  * chưa xóa. Khoản có từ trước (số dư đầu) không lấy từ Tổng nên không bị trừ, nhưng tiền được trả
- * của nó vẫn cộng vào; xóa nợ khó đòi đưa số còn về 0 (khoản lỗ đã nằm trong chi tiêu).
+ * của nó vẫn cộng vào (trừ lần trả bằng tiền ngoài app, D62: không đụng tài khoản nào); xóa nợ khó đòi đưa số còn về 0 (khoản lỗ đã nằm trong chi tiêu).
  */
 export async function loadLentOutNet(ex: Executor, today: LocalDate): Promise<number> {
   const state = await loadState(ex, today);
@@ -316,7 +317,7 @@ export async function loadLentOutNet(ex: Executor, today: LocalDate): Promise<nu
     const account = state.accountById.get(row.accountId);
     if (!account || directionOfAccount(account.type) !== "lent") continue;
     const c = computeLoan(state, row);
-    total += c.ledger.outstanding - account.openingBalance;
+    total += c.ledger.outstanding + c.ledger.repaidOutside - account.openingBalance;
   }
   return total;
 }
@@ -695,6 +696,32 @@ export async function recordLoanPayment(
     throw validation("amount", `Vượt số còn lại ${formatMoney(outstanding, currency)}`, {
       outstanding,
     });
+  if (d.outside) {
+    if (!computed.vm.outsideMoney)
+      throw validation("accountId", "Khoản này lấy tiền từ app nên phải chọn tài khoản nhận lại");
+    // D62: điều chỉnh trên chính tài khoản cho vay; không tài khoản thật nào đổi số dư.
+    const out = await withFieldMap({ accountId: "loanId" }, () =>
+      createTransaction(
+        ex,
+        {
+          type: "adjustment",
+          date: d.date,
+          amount: -amount,
+          accountId: row.accountId,
+          merchant: computed.vm.counterparty.name,
+          note: d.note ?? `Được trả ngoài app · ${computed.vm.label}`.slice(0, 500),
+          idempotencyKey: txKey(d.idempotencyKey),
+        },
+        { allowLoanAccountIds: new Set([row.accountId]) },
+      ),
+    );
+    return {
+      loanId: row.id,
+      transactionIds: [out.data.transaction.id],
+      replayed: out.replayed,
+      flaggedPeriodIds: out.flaggedPeriodIds,
+    };
+  }
   const account = await realAccount(ex, d.accountId ?? row.settlementAccountId, "accountId");
   const borrowed = computed.vm.direction === "borrowed";
   const out = await withFieldMap({ toAccountId: "accountId" }, () =>
