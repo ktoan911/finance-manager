@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { occurrenceHref } from "./plan-sources";
 
 /**
- * Màn Dòng tiền (D65): bốn câu trả lời của kỳ này, không có gì khác. Tiền vào từ mọi nguồn, đã chi,
+ * Màn Dòng tiền (D66): bốn câu trả lời của kỳ này, không có gì khác. Tiền vào từ mọi nguồn, đã chi,
  * còn lại, và các khoản định kỳ sắp thu/chi.
  */
 export function MonthTab({ vm }: { vm: PeriodFlowVM }) {

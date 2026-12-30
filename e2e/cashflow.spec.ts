@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
   await loginAsOwner(page);
 });
 
-test("Dòng tiền: tiền vào, đã chi, còn lại, định kỳ sắp tới (D65)", async ({ page }) => {
+test("Dòng tiền: tiền vào, đã chi, còn lại, định kỳ sắp tới (D66)", async ({ page }) => {
   await page.goto("/dong-tien");
   await expect(page.getByRole("heading", { level: 1, name: "Dòng tiền" })).toBeVisible();
   const yen = async (id: string) => {

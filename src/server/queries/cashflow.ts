@@ -28,7 +28,7 @@ export async function getCashflow(params: GetCashflowParams = {}): Promise<Cashf
   );
 }
 
-/** D65: màn Dòng tiền của kỳ đang dùng: tiền vào từ mọi nguồn, đã chi, còn lại, định kỳ sắp tới. */
+/** D66: màn Dòng tiền của kỳ đang dùng: tiền vào từ mọi nguồn, đã chi, còn lại, định kỳ sắp tới. */
 export async function getPeriodFlow(): Promise<PeriodFlowVM> {
   await requireOwner();
   return buildPeriodFlowVM(await getDb(), getToday());

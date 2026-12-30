@@ -2,7 +2,7 @@ import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
 import type { DateRangeVM } from "./common";
 
-/** D65: một khoản tiền vào (hoặc ra ngoài chi tiêu) trong kỳ. */
+/** D66: một khoản tiền vào (hoặc ra ngoài chi tiêu) trong kỳ. */
 export interface PeriodFlowItemVM {
   transactionId: string;
   date: LocalDate;

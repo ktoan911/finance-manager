@@ -61,7 +61,7 @@ const TAB_DESCRIPTION: Record<CashflowTab, string> = {
 };
 
 /**
- * Màn Dòng tiền (D65): mở ra là "Tháng này" (tiền vào, đã chi, còn lại, định kỳ sắp tới). Hai màn
+ * Màn Dòng tiền (D66): mở ra là "Tháng này" (tiền vào, đã chi, còn lại, định kỳ sắp tới). Hai màn
  * quản lý Sắp thu/chi và Định kỳ (`?tab=`) mở từ đó, có thanh tab để quay lại.
  */
 export function CashflowView({
