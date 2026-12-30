@@ -18,7 +18,7 @@ export const DEFAULT_AI_MAX_WAIT_SECONDS = 60;
 export const AI_REASONING_EFFORTS = ["none", "low", "medium", "high", "default"] as const;
 export const DEFAULT_AI_REASONING_EFFORT = "low";
 export const DEFAULT_CLOUDFLARE_AI_MODEL = "@cf/qwen/qwen3.8-27b";
-export const DEFAULT_DEEPINFRA_MODEL = "Qwen/Qwen4-35B-A3B";
+export const DEFAULT_DEEPINFRA_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1214";
 export const DEFAULT_DEEPINFRA_REASONING_EFFORT = "medium";
 
 const emptyToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);

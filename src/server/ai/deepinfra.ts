@@ -14,12 +14,12 @@ import {
  * `POST https://api.deepinfra.com/v1/openai/chat/completions` (docs.deepinfra.com/chat/overview),
  * gọi bằng `fetch`, `Authorization: Bearer <DEEPINFRA_API_KEY>`.
  *
- * Model mặc định `Qwen/Qwen4-35B-A3B` (MoE 35B/3B, nhận ảnh, gọi hàm, JSON; $0,06/M vào, $0,36/M
- * ra). Trả theo token, không có lượt miễn phí theo ngày. Suy nghĩ chỉnh bằng `reasoning_effort`
+ * Model mặc định `deepseek-ai/DeepSeek-V4.1-Flash-1214` (D65; nhận ảnh, gọi hàm, JSON; $0,098/M
+ * vào, $0,294/M ra). Trả theo token, không có lượt miễn phí theo ngày. Suy nghĩ chỉnh bằng `reasoning_effort`
  * (`none | low | medium | high`, docs.deepinfra.com/chat/reasoning).
  */
 export const DEEPINFRA_CHAT_URL = "https://api.deepinfra.com/v1/openai/chat/completions";
-export const DEFAULT_DEEPINFRA_MODEL = "Qwen/Qwen4-35B-A3B";
+export const DEFAULT_DEEPINFRA_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1214";
 
 type DeepInfraEffort = "none" | "low" | "medium" | "high";
 
