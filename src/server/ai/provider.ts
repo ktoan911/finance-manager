@@ -21,8 +21,8 @@ import { createDeepInfraChat } from "./deepinfra";
 /**
  * D24b/D24e: nhà cung cấp AI. Trợ lý, hóa đơn và diễn giải đánh giá tháng chỉ thấy
  * `ChatCompletionFn`.
- * - Có `DEEPINFRA_API_KEY`: DeepInfra (`DEEPINFRA_MODEL`, mặc định `Qwen/Qwen4-35B-A3B`) là nhà
- *   cung cấp chính; nếu cũng có Cloudflare thì Cloudflare làm dự phòng khi DeepInfra lỗi.
+ * - Có `DEEPINFRA_API_KEY`: DeepInfra (`DEEPINFRA_MODEL`, mặc định
+ *   `deepseek-ai/DeepSeek-V4.1-Flash-1214`) là nhà cung cấp chính; nếu cũng có Cloudflare thì Cloudflare làm dự phòng khi DeepInfra lỗi.
  * - Không có: chỉ Cloudflare Workers AI (`CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_AI_API_TOKEN`).
  * Mọi khóa chỉ ở server.
  */

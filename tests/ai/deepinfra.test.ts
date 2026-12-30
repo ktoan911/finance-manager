@@ -47,7 +47,7 @@ function callOf(fetchImpl: ReturnType<typeof vi.fn>, call = 0) {
 const chatWith = (fetchImpl: ReturnType<typeof vi.fn>, extra: Record<string, unknown> = {}) =>
   createDeepInfraChat({
     apiKey: "test-deepinfra-key",
-    model: "Qwen/Qwen4-35B-A3B",
+    model: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
     fetchImpl: fetchImpl as unknown as typeof fetch,
     sleep: async () => {},
     onUsage: () => {},
@@ -73,7 +73,7 @@ describe("D24e: client DeepInfra", () => {
     expect(call.url).toBe("https://api.deepinfra.com/v1/openai/chat/completions");
     expect(call.headers.get("authorization")).toBe("Bearer test-deepinfra-key");
     expect(call.body).toMatchObject({
-      model: "Qwen/Qwen4-35B-A3B",
+      model: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
       tool_choice: "auto",
       reasoning_effort: "low",
       max_tokens: 300 + 1_024,
@@ -152,7 +152,7 @@ describe("D24e: chọn nhà cung cấp và dự phòng", () => {
     expect(resolveAiProvider({ DEEPINFRA_API_KEY: "test-di", ...CF })).toMatchObject({
       provider: "deepinfra",
       apiKey: "test-di",
-      model: "Qwen/Qwen4-35B-A3B",
+      model: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
       reasoningFloor: "medium",
       fallback: { provider: "cloudflare", accountId: "acc123" },
     });
