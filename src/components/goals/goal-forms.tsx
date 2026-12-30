@@ -378,10 +378,10 @@ export function GoalMovementPanel({
               title={`Sau khi nạp, số còn tiêu được là ${money.format(preview.availableAfter)}.`}
               action={
                 <a
-                  href="/dong-tien#cau-thanh"
+                  href="/dong-tien?tab=ke-hoach"
                   className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
                 >
-                  Xem cách tính
+                  Xem khoản sắp phải trả
                 </a>
               }
             />

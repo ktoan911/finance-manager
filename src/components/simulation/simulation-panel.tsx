@@ -70,7 +70,7 @@ export function SimulationScreen(props: Common) {
   const router = useRouter();
   const dirty = useRef(false);
   const [discard, setDiscard] = useState(false);
-  const back = () => router.push("/dong-tien?tab=du-bao");
+  const back = () => router.push("/dong-tien?tab=ke-hoach");
   const requestBack = () => (dirty.current ? setDiscard(true) : back());
   return (
     // UI2-4: toàn màn hình trên mobile (che thanh dưới và nút Thêm giao dịch), nội dung cuộn riêng,

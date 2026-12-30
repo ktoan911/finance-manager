@@ -4,5 +4,6 @@ export type * from "./transactions";
 export type * from "./accounts";
 export type * from "./budget";
 export type * from "./cashflow";
+export type * from "./period-flow";
 export type * from "./settings";
 export type * from "./results";

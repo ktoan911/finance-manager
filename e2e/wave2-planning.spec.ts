@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { collectConsoleErrors, expectNoSeriousA11yViolations } from "./helpers/a11y";
+import { expectNoSeriousA11yViolations } from "./helpers/a11y";
 import { loginAsOwner } from "./helpers/auth";
 import { reseed } from "./helpers/db";
 import { openMatchFromTransactions } from "./helpers/wave2";
@@ -9,69 +9,6 @@ test.beforeAll(() => reseed());
 
 test.beforeEach(async ({ page }) => {
   await loginAsOwner(page);
-});
-
-test("Dự báo: biểu đồ có bảng thay thế, chọn ngày bằng bàn phím, giữ ngày trên URL", async ({
-  page,
-}) => {
-  const errors = collectConsoleErrors(page);
-  await page.goto("/dong-tien");
-  await expect(page.getByTestId("tab-du-bao")).toHaveAttribute("aria-current", "page");
-  await expect(page.getByTestId("cf-available")).toContainText("Còn tiêu được đến kỳ lương");
-  const chart = page.getByTestId("forecast-chart");
-  await expect(chart).toBeVisible();
-  const paydayLabel = chart.getByText(/^Ngày lương · /);
-  await expect(paydayLabel).toBeVisible();
-  await expect(paydayLabel.locator("xpath=../*[local-name()='rect']")).toHaveAttribute(
-    "fill",
-    "var(--card)",
-  );
-  const stepper = page.getByRole("group", { name: /Biểu đồ dự báo/ });
-  const day = page.getByTestId("selected-day");
-  const before = await day.textContent();
-  await stepper.focus();
-  await page.keyboard.press("Home");
-  await expect(day).not.toHaveText(before ?? "");
-  await expect(page).toHaveURL(/ngay=\d{4}-\d{2}-\d{2}/);
-  await page.getByRole("button", { name: "Xem bảng số liệu" }).click();
-  await expect(page.getByTestId("forecast-table")).toContainText("Cuối ngày");
-  // Mốc trả thẻ theo kỳ sao kê nằm trong tầm dự báo mặc định (seed: trích ngày 5).
-  await expect(page.getByTestId("forecast-table")).toContainText("Trả thẻ");
-  await expectNoSeriousA11yViolations(page);
-  expect(errors.filter((e) => !/Download the React DevTools/.test(e))).toEqual([]);
-});
-
-test("Dự báo: nhãn trục, mốc và chú thích không chồng nhau, không tràn mép (D26)", async ({
-  page,
-}) => {
-  await page.goto("/dong-tien");
-  const chart = page.getByTestId("forecast-chart");
-  await expect(chart.getByText(/^Ngày lương · /)).toBeVisible();
-  const { boxes, frame } = await chart.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    return {
-      frame: { left: r.left, right: r.right },
-      boxes: [...el.querySelectorAll("svg text")]
-        .filter((t) => (t.textContent ?? "").trim() !== "")
-        .map((t) => {
-          const b = t.getBoundingClientRect();
-          return { text: t.textContent, l: b.left, r: b.right, t: b.top, b: b.bottom };
-        }),
-    };
-  });
-  expect(boxes.length).toBeGreaterThan(4);
-  for (const a of boxes) {
-    expect(a.l, `"${a.text}" tràn mép trái`).toBeGreaterThanOrEqual(frame.left - 0.5);
-    expect(a.r, `"${a.text}" tràn mép phải`).toBeLessThanOrEqual(frame.right + 0.5);
-  }
-  for (let i = 0; i < boxes.length; i++) {
-    for (let j = i + 1; j < boxes.length; j++) {
-      const a = boxes[i]!;
-      const b = boxes[j]!;
-      const overlap = a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5;
-      expect(overlap, `"${a.text}" chồng "${b.text}"`).toBe(false);
-    }
-  }
 });
 
 test("Kế hoạch: lọc theo nguồn, mở khớp với giao dịch", async ({ page }) => {
@@ -128,11 +65,11 @@ test("Định kỳ: danh sách, thêm lịch có xem trước ba lần đầu, b
 
 test("Nếu mua món này?: xem trước không ghi, đóng giữ nguyên dữ liệu", async ({ page }, info) => {
   if (info.project.name === "mobile") {
-    await page.goto("/dong-tien");
+    await page.goto("/dong-tien?tab=ke-hoach");
     await page.getByTestId("open-simulation-mobile").click();
     await expect(page).toHaveURL(/\/dong-tien\/mo-phong/);
   } else {
-    await page.goto("/dong-tien");
+    await page.goto("/dong-tien?tab=ke-hoach");
     await page.getByTestId("open-simulation").click();
   }
   const form = page.getByTestId("simulation-form");

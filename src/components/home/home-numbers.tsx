@@ -234,7 +234,7 @@ export function HomeNumbers({
         <TextLink href={budgetHref}>
           {budget.isPreview ? "Thiết lập ngân sách" : "Xem ngân sách"}
         </TextLink>
-        <TextLink href="/dong-tien#cau-thanh">Xem dòng tiền</TextLink>
+        <TextLink href="/dong-tien">Xem dòng tiền</TextLink>
       </div>
     </section>
   );
