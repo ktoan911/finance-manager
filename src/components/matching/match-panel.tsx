@@ -150,8 +150,8 @@ export function MatchPanel({
       if (r.ok) {
         toast.success("Đã khớp kế hoạch với giao dịch.", {
           action: {
-            label: "Xem dự báo đã cập nhật",
-            onClick: () => router.push("/dong-tien?tab=du-bao"),
+            label: "Xem khoản sắp thu/chi",
+            onClick: () => router.push("/dong-tien?tab=ke-hoach"),
           },
         });
         onOpenChange(false);
@@ -444,10 +444,10 @@ export function MatchPanel({
                 : `Khoản kế hoạch ${money.format(planned.amount)} ngày ${fmtDate(planned.date, today)} sẽ rời dự báo.`}
             </p>
             <Link
-              href="/dong-tien?tab=du-bao"
+              href="/dong-tien?tab=ke-hoach"
               className="mt-1 inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
             >
-              Xem dự báo hiện tại
+              Xem khoản sắp thu/chi
             </Link>
           </section>
         </>

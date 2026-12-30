@@ -1,8 +1,9 @@
 import "server-only";
-import { timeFilterSchema, type CashflowVM, type TimeFilter } from "@/contracts";
+import { timeFilterSchema, type CashflowVM, type PeriodFlowVM, type TimeFilter } from "@/contracts";
 import { getDb } from "@/db/client";
 import { requireOwner } from "@/server/auth/require-owner";
 import { getToday } from "@/server/clock";
+import { buildPeriodFlowVM } from "@/server/repo/period-flow";
 import { buildCashflowVM } from "@/server/repo/views";
 
 export interface GetCashflowParams {
@@ -25,4 +26,10 @@ export async function getCashflow(params: GetCashflowParams = {}): Promise<Cashf
     time?.success ? time.data : undefined,
     accountIds.length ? accountIds : undefined,
   );
+}
+
+/** D65: màn Dòng tiền của kỳ đang dùng: tiền vào từ mọi nguồn, đã chi, còn lại, định kỳ sắp tới. */
+export async function getPeriodFlow(): Promise<PeriodFlowVM> {
+  await requireOwner();
+  return buildPeriodFlowVM(await getDb(), getToday());
 }

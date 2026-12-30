@@ -260,7 +260,7 @@ test.describe("Truy cập: axe khi hộp thoại mở, focus trap, trả focus",
 
   test("Dòng tiền: ngăn kế hoạch", async ({ page }, info) => {
     test.skip(info.project.name === "mobile", "Một lần trên desktop");
-    await page.goto("/dong-tien");
+    await page.goto("/dong-tien?tab=ke-hoach");
     await page.getByTestId("add-planned").click();
     const sheet = page.getByTestId("planned-sheet");
     await expect(sheet).toBeVisible();

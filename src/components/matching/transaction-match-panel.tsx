@@ -115,7 +115,7 @@ export function TransactionMatchPanel({
       });
       if (r.ok) {
         toast.success("Đã khớp kế hoạch với giao dịch.", {
-          action: { label: "Xem dự báo đã cập nhật", onClick: () => router.push("/dong-tien") },
+          action: { label: "Xem dòng tiền", onClick: () => router.push("/dong-tien") },
         });
         onOpenChange(false);
         router.refresh();

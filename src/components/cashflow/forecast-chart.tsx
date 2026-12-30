@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo } from "react";
+import { useMemo } from "react";
 import {
   CartesianGrid,
   ComposedChart,
@@ -13,9 +13,7 @@ import {
   type TooltipContentProps,
 } from "recharts";
 import type { DotItemDotProps } from "recharts/types/util/types";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { formatDateVi, type LocalDate } from "@/domain/dates";
-import { Button } from "@/components/ui/button";
 import { LegendSwatch } from "@/components/charts/chart-frame";
 import { LowestLabel } from "@/components/charts/balance-chart";
 import { axisMoney } from "@/lib/ui/money";
@@ -579,108 +577,6 @@ export function ForecastTable({
           })}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-/**
- * Bộ chọn ngày cho biểu đồ: phím ←/→, Home/End, nút "Ngày trước"/"Ngày sau", thông báo lịch sự
- * ngày và giá trị đang chọn (charts.md "Tương tác và khả năng tiếp cận").
- */
-export function DayStepper({
-  rows,
-  selected,
-  onSelect,
-  today,
-  onOpenDay,
-  children,
-}: {
-  rows: ForecastRow[];
-  selected: LocalDate | null;
-  onSelect: (d: LocalDate) => void;
-  today: LocalDate;
-  onOpenDay?: (d: LocalDate) => void;
-  children?: React.ReactNode;
-}) {
-  const money = useMoney();
-  const id = useId();
-  const forecastRows = rows.filter((r) => r.forecast !== null);
-  const idx = Math.max(
-    0,
-    forecastRows.findIndex((r) => r.date === selected),
-  );
-  const row = forecastRows[idx];
-  const marks = row ? rowMarks(row, money.format) : [];
-  const go = (i: number) => {
-    const r = forecastRows[Math.min(forecastRows.length - 1, Math.max(0, i))];
-    if (r) onSelect(r.date);
-  };
-  return (
-    <div className="flex flex-col gap-2">
-      <div
-        tabIndex={0}
-        role="group"
-        aria-roledescription="biểu đồ"
-        aria-label="Biểu đồ dự báo. Dùng phím mũi tên trái phải để chọn ngày, Home và End để tới đầu hoặc cuối."
-        aria-describedby={`${id}-live`}
-        className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-        onKeyDown={(e) => {
-          if (e.key === "ArrowLeft") go(idx - 1);
-          else if (e.key === "ArrowRight") go(idx + 1);
-          else if (e.key === "Home") go(0);
-          else if (e.key === "End") go(forecastRows.length - 1);
-          else if (e.key === "Enter" && row && onOpenDay) onOpenDay(row.date);
-          else return;
-          e.preventDefault();
-        }}
-      >
-        {children}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label="Ngày trước"
-          onClick={() => go(idx - 1)}
-          disabled={idx <= 0}
-        >
-          <ChevronLeft aria-hidden="true" />
-        </Button>
-        <p
-          id={`${id}-live`}
-          aria-live="polite"
-          className="num min-w-0 flex-1 text-sm font-medium"
-          data-testid="selected-day"
-        >
-          {row ? (
-            <>
-              {fmtDate(row.date, today)} · Cuối ngày{" "}
-              <span className={cn(row.forecast !== null && row.forecast < 0 && "text-negative")}>
-                {money.format(row.forecast ?? 0)}
-              </span>
-              {marks.map((m) => (
-                <span key={m} className="text-muted-foreground">
-                  {" · "}
-                  <span className="whitespace-nowrap">{m}</span>
-                </span>
-              ))}
-            </>
-          ) : (
-            "Chưa đủ dữ liệu cho khoảng này."
-          )}
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label="Ngày sau"
-          onClick={() => go(idx + 1)}
-          disabled={idx >= forecastRows.length - 1}
-        >
-          <ChevronRight aria-hidden="true" />
-        </Button>
-      </div>
     </div>
   );
 }

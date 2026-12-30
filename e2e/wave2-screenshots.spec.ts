@@ -25,7 +25,7 @@ async function shot(page: Page, name: string, opts: { fullPage?: boolean } = {})
 }
 
 const PAGES: [string, string, string][] = [
-  ["du-bao", "/dong-tien", "forecast-tab"],
+  ["thang-nay", "/dong-tien", "month-tab"],
   ["ke-hoach", "/dong-tien?tab=ke-hoach", "plan-tab"],
   ["dinh-ky", "/dong-tien?tab=dinh-ky", "recurring-tab"],
   ["the", "/tai-khoan/acc_card/the", "card-view"],
@@ -53,7 +53,7 @@ test("@screenshots quỹ chi tiết", async ({ page }) => {
 test("@screenshots mô phỏng mua", async ({ page }, info) => {
   if (info.project.name === "mobile") await page.goto("/dong-tien/mo-phong");
   else {
-    await page.goto("/dong-tien");
+    await page.goto("/dong-tien?tab=ke-hoach");
     await page.getByTestId("open-simulation").click();
   }
   const form = page.getByTestId("simulation-form");

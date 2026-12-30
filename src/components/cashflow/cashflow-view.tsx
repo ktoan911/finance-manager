@@ -12,12 +12,13 @@ import type {
   CancelPlannedItemInput,
   CashflowVM,
   FormOptionsVM,
+  PeriodFlowVM,
   PlannedItemRef,
   PlannedItemResult,
   Result,
 } from "@/contracts";
 import type { RecurringListVM } from "@/contracts/wave2";
-import { diffDays, type DateRange, type LocalDate } from "@/domain/dates";
+import { diffDays, type DateRange } from "@/domain/dates";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageHeader } from "@/components/shell/page-header";
@@ -27,7 +28,7 @@ import type { RecurringActions } from "@/components/recurring/recurring-form";
 import { SimulationPanel } from "@/components/simulation/simulation-panel";
 import type { SimulationActions } from "@/components/simulation/simulation-form";
 import { fmtDate } from "@/lib/ui/format";
-import { ForecastTab } from "./forecast-tab";
+import { MonthTab } from "./month-tab";
 import { PlanTab } from "./plan-tab";
 import type { PlanContext, PlanSourceFilter, VirtualPlan } from "./plan-sources";
 import { PlannedFormSheet, type PlannedActions } from "./planned-form";
@@ -35,9 +36,8 @@ import { useAiPrefill, type AiPrefill } from "@/hooks/use-ai-prefill";
 
 const AI_CASHFLOW_FORMS = ["plan_item", "recurring"] as const;
 import { LinkTabs } from "./w2-ui";
-import type { DebitWarning } from "@/domain/automation";
 
-export type CashflowTab = "du-bao" | "ke-hoach" | "dinh-ky";
+export type CashflowTab = "thang-nay" | "ke-hoach" | "dinh-ky";
 
 export interface CashflowActions extends PlannedActions, MatchActions, SimulationActions {
   cancelPlannedItem: (input: CancelPlannedItemInput) => Promise<Result<PlannedItemResult>>;
@@ -46,14 +46,14 @@ export interface CashflowActions extends PlannedActions, MatchActions, Simulatio
 
 /** D49: tên tab bằng lời thường cho người mới. */
 const TAB_LABEL: Record<CashflowTab, string> = {
-  "du-bao": "Tổng quan",
+  "thang-nay": "Tháng này",
   "ke-hoach": "Sắp thu/chi",
   "dinh-ky": "Định kỳ",
 };
 
 /** D49: mỗi tab một câu nói trang này để làm gì. */
 const TAB_DESCRIPTION: Record<CashflowTab, string> = {
-  "du-bao": "Từ hôm nay đến ngày lương: còn tiêu được bao nhiêu và sắp phải trả gì.",
+  "thang-nay": "Tháng này có bao nhiêu tiền vào, đã chi bao nhiêu và còn lại bao nhiêu.",
   "ke-hoach":
     "Các khoản sắp thu hoặc sắp chi. Khi đã trả hay đã nhận thật, bấm Khớp để khoản đó không bị tính hai lần.",
   "dinh-ky":
@@ -61,8 +61,8 @@ const TAB_DESCRIPTION: Record<CashflowTab, string> = {
 };
 
 /**
- * Màn Dòng tiền (D49): tab Tổng quan / Sắp thu-chi / Định kỳ (`?tab=`), giữ khoảng thời gian và ngày đang
- * chọn trên URL. "Nếu mua món này?" mở ngăn bên trên desktop, màn hình riêng trên mobile.
+ * Màn Dòng tiền (D65): mở ra là "Tháng này" (tiền vào, đã chi, còn lại, định kỳ sắp tới). Hai màn
+ * quản lý Sắp thu/chi và Định kỳ (`?tab=`) mở từ đó, có thanh tab để quay lại.
  */
 export function CashflowView({
   tab,
@@ -73,16 +73,15 @@ export function CashflowView({
   recurringRange,
   payDay,
   cardsWithSchedule,
-  initialDay,
   initialSource,
   initialOccurrenceKey,
   actions,
   filter,
-  debitWarnings = [],
+  flow,
 }: {
-  /** D51 · C1: tài khoản sắp thiếu tiền khi bị trừ tự động. */
-  debitWarnings?: DebitWarning[];
   tab: CashflowTab;
+  /** Số liệu màn "Tháng này"; null ở hai màn quản lý. */
+  flow: PeriodFlowVM | null;
   vm: CashflowVM;
   options: FormOptionsVM;
   plan: PlanContext;
@@ -90,7 +89,6 @@ export function CashflowView({
   recurringRange: DateRange & { label: string };
   payDay: number;
   cardsWithSchedule: string[];
-  initialDay: LocalDate | null;
   initialSource: PlanSourceFilter;
   initialOccurrenceKey: string | null;
   actions: CashflowActions;
@@ -105,10 +103,8 @@ export function CashflowView({
 
   const tabHref = (t: CashflowTab) => {
     const p = new URLSearchParams(searchParams.toString());
-    ["tab", "khoan", "them", "lan", "nguon", "loai", "tt", "tk", "ngay"].forEach((k) =>
-      p.delete(k),
-    );
-    if (t !== "du-bao") p.set("tab", t);
+    ["tab", "khoan", "them", "lan", "nguon", "loai", "tt", "tk"].forEach((k) => p.delete(k));
+    if (t !== "thang-nay") p.set("tab", t);
     const q = p.toString();
     return q ? `${pathname}?${q}` : pathname;
   };
@@ -220,59 +216,53 @@ export function CashflowView({
         <Plus aria-hidden="true" />
         Thêm khoản định kỳ
       </Button>
-    ) : (
+    ) : tab === "ke-hoach" ? (
       <>
-        {tab === "du-bao" ? (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setSimOpen(true)}
-              className="hidden lg:inline-flex"
-              data-testid="open-simulation"
-            >
-              <ShoppingBag aria-hidden="true" />
-              Nếu mua món này?
-            </Button>
-            <Button asChild variant="outline" className="lg:hidden">
-              <Link href="/dong-tien/mo-phong" data-testid="open-simulation-mobile">
-                <ShoppingBag aria-hidden="true" />
-                Nếu mua món này?
-              </Link>
-            </Button>
-          </>
-        ) : null}
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setSimOpen(true)}
+          className="hidden lg:inline-flex"
+          data-testid="open-simulation"
+        >
+          <ShoppingBag aria-hidden="true" />
+          Nếu mua món này?
+        </Button>
+        <Button asChild variant="outline" className="lg:hidden">
+          <Link href="/dong-tien/mo-phong" data-testid="open-simulation-mobile">
+            <ShoppingBag aria-hidden="true" />
+            Nếu mua món này?
+          </Link>
+        </Button>
         <Button type="button" onClick={() => openForm("new")} data-testid="add-planned">
           <Plus aria-hidden="true" />
           Thêm khoản sắp thu/chi
         </Button>
       </>
-    );
+    ) : null;
 
   return (
     <div className="flex flex-col gap-5 lg:gap-6">
       <PageHeader title="Dòng tiền" description={TAB_DESCRIPTION[tab]} actions={headerActions} />
-      <LinkTabs
-        label="Phần của Dòng tiền"
-        items={(Object.keys(TAB_LABEL) as CashflowTab[]).map((t) => ({
-          href: tabHref(t),
-          label: TAB_LABEL[t],
-          active: t === tab,
-          testId: `tab-${t}`,
-        }))}
-      />
-      {/* D49: tab Tổng quan luôn tính từ hôm nay; bộ lọc thời gian chỉ ở hai tab danh sách. */}
-      {tab === "du-bao" ? null : filter}
+      {tab === "thang-nay" ? null : (
+        <>
+          <LinkTabs
+            label="Phần của Dòng tiền"
+            items={(Object.keys(TAB_LABEL) as CashflowTab[]).map((t) => ({
+              href: tabHref(t),
+              label: TAB_LABEL[t],
+              active: t === tab,
+              testId: `tab-${t}`,
+            }))}
+          />
+          {filter}
+        </>
+      )}
 
-      {tab === "du-bao" ? (
-        <ForecastTab
-          debitWarnings={debitWarnings}
-          vm={vm}
-          plan={plan}
-          initialDay={initialDay}
-          onOpenPlanned={openForm}
-          onAddPlanned={() => openForm("new")}
-        />
+      {tab === "thang-nay" ? (
+        flow ? (
+          <MonthTab vm={flow} />
+        ) : null
       ) : tab === "ke-hoach" ? (
         <PlanTab
           vm={vm}

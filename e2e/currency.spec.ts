@@ -172,14 +172,12 @@ test("mobile: hành động xem trước nằm trong khung và KPI VND giữ s�
   await dialog.getByTestId("currency-continue").click();
   await dialog.getByTestId("currency-confirm").click();
   await expect(page.getByTestId("currency-current")).toContainText("VND");
-  // D31: Tổng quan đã gộp; số dư hiện tại và "Thấp nhất" nằm ở Dòng tiền.
   await page.goto("/dong-tien");
-  const balance = page.getByTestId("cf-balance");
-  await expect(balance).toContainText("₫");
-  const fits = await balance.evaluate((card) => {
-    const value = card.querySelector("dd.num")!;
-    return value.getBoundingClientRect().right <= card.getBoundingClientRect().right;
+  const moneyIn = page.getByTestId("cf-in");
+  await expect(moneyIn).toContainText("₫");
+  const fits = await moneyIn.evaluate((card) => {
+    const value = card.querySelector(".num")!;
+    return value.scrollWidth <= card.getBoundingClientRect().width;
   });
   expect(fits).toBe(true);
-  await expect(page.getByText(/^Thấp nhất .* · .*₫/)).toBeVisible();
 });

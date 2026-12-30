@@ -138,9 +138,9 @@ test("cho vay, ghi trả, khoản nợ trả góp, nhắc trang chủ, tất to�
   await expect(reminder).toContainText("¥5.000");
   await expect(reminder).toHaveAttribute("href", "/vay-no");
 
-  // Dự báo dòng tiền có dòng trả nợ; trang Người có số vay/nợ theo người.
+  // Khoản trả nợ đến hạn được đếm ở Dòng tiền; trang Người có số vay/nợ theo người.
   await page.goto("/dong-tien");
-  await expect(page.getByText("Trả nợ Bình").first()).toBeVisible();
+  await expect(page.getByTestId("cf-other-upcoming")).toContainText("khoản khác sắp tới");
   await page.goto("/nguoi");
   const people = page.getByTestId("people-loans");
   await expect(people).toContainText("Bình");

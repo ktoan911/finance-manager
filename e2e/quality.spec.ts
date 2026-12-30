@@ -112,7 +112,7 @@ test.describe("thao tác ghi đổi dữ liệu thật", () => {
   });
 
   test("thêm kế hoạch: khoản mới có trong danh sách Dòng tiền", async ({ page }) => {
-    await page.goto("/dong-tien");
+    await page.goto("/dong-tien?tab=ke-hoach");
     await page.getByTestId("add-planned").click();
     const sheet = page.getByTestId("planned-sheet");
     await sheet.getByLabel("Tên khoản").fill("Phí kiểm thử");

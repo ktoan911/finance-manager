@@ -318,8 +318,8 @@ export function CardView({
               tone="negative"
               title={`Quá hạn từ ${fmtDate(st.paymentDate, today)}. Còn phải trả ${money.format(st.outstanding)}.`}
               action={
-                <Link href={`/dong-tien?ngay=${today}`} className={linkClass}>
-                  Xem dòng tiền ngày này
+                <Link href="/dong-tien?tab=ke-hoach&nguon=card" className={linkClass}>
+                  Xem khoản sắp trả
                 </Link>
               }
             />
