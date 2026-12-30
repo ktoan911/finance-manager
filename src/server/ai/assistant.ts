@@ -13,12 +13,13 @@ import {
   type ChatMessage,
   type ChatToolDefinition,
 } from "./chat";
+import { groundingReminder, unsupportedAmounts } from "./grounding";
 import { OPEN_FORM_TOOL } from "./open-form";
 import { READ_TOOLS } from "./read-tools";
 import { normalizeMoneyText } from "./money-text";
 import { planReceipt, readReceipt } from "./receipt";
 import { buildSystemPrompt } from "./system-prompt";
-import { DEFAULT_INPUT_TOKEN_BUDGET, fitToBudget } from "./token-budget";
+import { DEFAULT_INPUT_TOKEN_BUDGET, fitToBudget, TokenBudgetError } from "./token-budget";
 import { ToolArgumentError, type AssistantContext, type AssistantTool } from "./tool-types";
 import { resolveWriteAction, WRITE_TOOLS } from "./write-tools";
 
@@ -29,6 +30,8 @@ export const MAX_TOOL_ROUNDS = 6;
 /** Kết quả công cụ dài quá thì cắt (D24a: giữ mỗi request dưới ngân sách token). */
 export const MAX_TOOL_RESULT_CHARS = 3_000;
 export const MAX_PROPOSALS = 10;
+/** Hỏi đáp số liệu cần ổn định, không cần sáng tạo (mặc định nhà cung cấp 0,6). */
+const ASSISTANT_TEMPERATURE = 0.2;
 /** Gặp 413 thì thử lại một lần với ngân sách nhỏ hơn theo tỷ lệ này (phần cố định ≈ 5.000 token ước tính, nên không hạ dưới 80 %). */
 const RETRY_413_BUDGET_RATIO = 0.8;
 
@@ -68,6 +71,10 @@ export function proposalsSummary(count: number): string {
     : `Mình đã chuẩn bị ${count} đề xuất bên dưới. Kiểm tra rồi bấm Xác nhận từng thẻ để ghi.`;
 }
 
+/** D63: nối vào câu trả lời có số tiền mà trợ lý không tra dữ liệu. */
+export const UNVERIFIED_NOTE =
+  "Lưu ý: mình chưa tra lại dữ liệu cho các số trên, hãy kiểm tra trong app.";
+
 export interface RunAssistantOptions {
   chat: ChatCompletionFn;
   ctx: AssistantContext;
@@ -91,11 +98,21 @@ async function callWithinBudget(
 ) {
   const fitted = fitToBudget(messages, tools, budget);
   try {
-    return await chat({ messages: fitted.messages, tools, estimatedInputTokens: fitted.estimate });
+    return await chat({
+      messages: fitted.messages,
+      tools,
+      estimatedInputTokens: fitted.estimate,
+      temperature: ASSISTANT_TEMPERATURE,
+    });
   } catch (error) {
     if (!(error instanceof AiProviderError) || error.status !== 413) throw error;
     const smaller = fitToBudget(messages, tools, Math.floor(budget * RETRY_413_BUDGET_RATIO));
-    return chat({ messages: smaller.messages, tools, estimatedInputTokens: smaller.estimate });
+    return chat({
+      messages: smaller.messages,
+      tools,
+      estimatedInputTokens: smaller.estimate,
+      temperature: ASSISTANT_TEMPERATURE,
+    });
   }
 }
 
@@ -184,15 +201,52 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
     ...history,
   ];
 
+  /** D63: nguồn số của lượt này; số trong các câu trả lời cũ không tính (có thể đã lỗi thời). */
+  const sources = [
+    lastText,
+    ...(receipt !== undefined ? [receipt] : []),
+    ...(options.systemPrompt ? [options.systemPrompt] : []),
+  ];
+  /** Câu trả lời bị nhắc kiểm số (chỉ nhắc một lần mỗi lượt). */
+  let draft: string | null = null;
+  const answer = (content: string | null) => {
+    // Vẫn không tra dữ liệu lần nào mà nêu số: nói thẳng để người dùng không tin nhầm.
+    const unverified =
+      draft !== null &&
+      toolsUsed.size === 0 &&
+      unsupportedAmounts(content ?? "", sources).length > 0;
+    return finish(unverified ? `${content}\n\n${UNVERIFIED_NOTE}` : content);
+  };
+
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const lastRound = round === MAX_TOOL_ROUNDS;
-    const res = await callWithinBudget(
-      options.chat,
-      messages,
-      lastRound ? undefined : definitions,
-      budget,
-    );
-    if (res.toolCalls.length === 0 || lastRound) return finish(res.content);
+    let res: Awaited<ReturnType<ChatCompletionFn>>;
+    try {
+      res = await callWithinBudget(
+        options.chat,
+        messages,
+        lastRound ? undefined : definitions,
+        budget,
+      );
+    } catch (error) {
+      // Lượt kiểm số bị lỗi nhà cung cấp/quá dài: vẫn trả câu đã có thay vì báo lỗi.
+      if (draft !== null && (error instanceof AiProviderError || error instanceof TokenBudgetError))
+        return answer(draft);
+      throw error;
+    }
+    if (res.toolCalls.length === 0 || lastRound) {
+      const doubtful =
+        lastRound || draft !== null || proposals.length > 0
+          ? []
+          : unsupportedAmounts(res.content ?? "", sources);
+      if (doubtful.length === 0) return answer(res.content);
+      draft = res.content;
+      messages.push(
+        { role: "assistant", content: res.content },
+        { role: "user", content: groundingReminder(doubtful) },
+      );
+      continue;
+    }
     messages.push({ role: "assistant", content: res.content, tool_calls: res.toolCalls });
     let roundCards = 0;
     let roundNeedsModel = false;
@@ -239,7 +293,9 @@ export async function runAssistant(options: RunAssistantOptions): Promise<Assist
         }
       }
       if (result && typeof result === "object" && "error" in result) roundNeedsModel = true;
-      messages.push({ role: "tool", tool_call_id: call.id, content: serializeToolResult(result) });
+      const serialized = serializeToolResult(result);
+      sources.push(serialized);
+      messages.push({ role: "tool", tool_call_id: call.id, content: serialized });
     }
     // D24a (đợt 2): vòng chỉ gồm propose_* thành công → trả lời theo mẫu, không gọi model thêm
     // một vòng chỉ để nói "đã tạo thẻ đề xuất" (tiết kiệm token đầu vào/ra và thời gian chờ).

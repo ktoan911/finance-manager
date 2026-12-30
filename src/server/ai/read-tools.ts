@@ -41,7 +41,7 @@ import { ADVICE_MODES, runAdvice } from "./advice";
 import { clean, rangeText, slim } from "./compact";
 import { GUIDE_TOPIC_NAMES, readGuide } from "./guide";
 import { findAccount, findCategory, findGoal, refAlias } from "./refs";
-import type { AssistantContext, ReadTool } from "./tool-types";
+import { ToolArgumentError, type AssistantContext, type ReadTool } from "./tool-types";
 
 /* ------------------------------------------------------------------ đối số */
 
@@ -119,6 +119,20 @@ export function parsePeriod(value: unknown, today: LocalDate): TimeFilter | unde
   return parsed.success ? (parsed.data as TimeFilter) : undefined;
 }
 
+/**
+ * D63: kỳ không hiểu được thì báo lại cho model sửa. Trước đây bộ lọc bị bỏ âm thầm và công cụ trả
+ * số của kỳ mặc định, model tưởng là kỳ mình hỏi.
+ */
+function periodArg(value: unknown, today: LocalDate): TimeFilter | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const time = parsePeriod(value, today);
+  if (!time)
+    throw new ToolArgumentError(
+      "period không hợp lệ: dùng month, payPeriod, month@YYYY-MM-DD hoặc YYYY-MM-DD..YYYY-MM-DD",
+    );
+  return time;
+}
+
 function optionalString(value: unknown, max = 100): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value.trim().slice(0, max) : undefined;
 }
@@ -189,12 +203,15 @@ function sortedRows(map: Map<string, { total: number; count: number }>, label: s
 export function summarizeTransactions(items: TransactionRowVM[]) {
   const byCategory = new Map<string, { total: number; count: number }>();
   const byAccount = new Map<string, { total: number; count: number }>();
+  const incomeByCategory = new Map<string, { total: number; count: number }>();
   let income = 0;
   let spending = 0;
   let transfers = 0;
   for (const t of items) {
-    if (t.type === "income") income += t.amount;
-    else if (t.type === "transfer") transfers += 1;
+    if (t.type === "income") {
+      income += t.amount;
+      for (const s of t.splits) addTo(incomeByCategory, s.category.name, s.amount);
+    } else if (t.type === "transfer") transfers += 1;
     else if (t.type === "expense" || t.type === "refund") {
       const sign = t.type === "expense" ? 1 : -1;
       spending += sign * t.amount;
@@ -202,6 +219,11 @@ export function summarizeTransactions(items: TransactionRowVM[]) {
       for (const s of t.splits) addTo(byCategory, s.category.name, sign * s.amount);
     }
   }
+  const incomeItems = items
+    .filter((t) => t.type === "income")
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 8)
+    .map(compactTransaction);
   const top = items
     .filter((t) => t.type === "expense")
     .sort((a, b) => b.amount - a.amount)
@@ -210,12 +232,22 @@ export function summarizeTransactions(items: TransactionRowVM[]) {
   return {
     count: items.length,
     income,
+    // D63: nguồn của tổng thu, để model không tự đoán "thu nhập khác".
+    incomeByCategory: sortedRows(incomeByCategory, "category"),
+    incomeItems,
     spending,
     transfers,
     byCategory: sortedRows(byCategory, "category"),
     byAccount: sortedRows(byAccount, "account"),
     top,
   };
+}
+
+/** Mã tài khoản/danh mục lạ → báo model sửa, thay vì lọc ra 0 giao dịch. */
+function refArg(found: { id: string } | undefined, value: unknown, field: string) {
+  if (found) return found.id;
+  if (optionalString(value) === undefined) return undefined;
+  throw new ToolArgumentError(`Không có ${field}: ${String(value).slice(0, 40)}`);
 }
 
 const DEFAULT_LIST_LIMIT = 15;
@@ -229,9 +261,9 @@ async function runListTransactions(args: Record<string, unknown>, ctx: Assistant
   }
   const type = TRANSACTION_TYPES.find((t) => t === args.type);
   const query: TransactionListQueryInput = {
-    time: parsePeriod(args.period, ctx.today),
-    accountId: findAccount(ctx, args.accountId)?.id ?? optionalString(args.accountId, 64),
-    categoryId: findCategory(ctx, args.categoryId)?.id ?? optionalString(args.categoryId, 64),
+    time: periodArg(args.period, ctx.today),
+    accountId: refArg(findAccount(ctx, args.accountId), args.accountId, "accountId (mã a…)"),
+    categoryId: refArg(findCategory(ctx, args.categoryId), args.categoryId, "categoryId (mã c…)"),
     ...(type ? { type } : {}),
     q: optionalString(args.q),
   };
@@ -273,7 +305,7 @@ async function runListTransactions(args: Record<string, unknown>, ctx: Assistant
 /* ------------------------------------------------------------------ các VM */
 
 async function runOverview(args: Record<string, unknown>, ctx: AssistantContext) {
-  const o = await getOverview({ time: parsePeriod(args.period, ctx.today) });
+  const o = await getOverview({ time: periodArg(args.period, ctx.today) });
   return slim({
     today: o.today,
     period: rangeText(o.period),
@@ -387,7 +419,7 @@ async function runCashflow() {
 
 async function runReport(args: Record<string, unknown>, ctx: AssistantContext) {
   const breakdown = REPORT_BREAKDOWNS.find((b) => b === args.by) ?? "category";
-  const r = await getComparisonReport({ time: parsePeriod(args.period, ctx.today), breakdown });
+  const r = await getComparisonReport({ time: periodArg(args.period, ctx.today), breakdown });
   return slim({
     range: rangeText(r.range),
     measure: r.measure,
@@ -891,7 +923,7 @@ export const READ_TOOLS: ReadTool[] = [
     kind: "read",
     name: "list_transactions",
     description:
-      'Giao dịch theo bộ lọc. mode="summary": tổng theo danh mục/tài khoản + khoản lớn nhất. ' +
+      'Giao dịch. mode="summary": tổng thu/chi theo danh mục, từng khoản thu. ' +
       "id: một giao dịch.",
     parameters: OBJ({
       period: S,

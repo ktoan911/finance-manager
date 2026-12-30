@@ -532,3 +532,8 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
   2. `LoanVM.outsideMoney` = khoản cho vay có số dư đầu > 0, không thêm cột. Khoản cho vay "có từ trước" cũ vì vậy cũng mang nhãn này.
   3. Khoản này được trả thì mặc định `outside: true`: ghi `adjustment` âm trên chính tài khoản cho vay, không tài khoản thật nào đổi, không tính lãi. Vẫn chọn được tài khoản nhận nếu tiền vào app. Khoản lấy tiền từ app không dùng được `outside`. Sổ cái vay coi `adjustment` làm giảm nợ là lần trả, không phải xóa nợ.
   4. Trợ lý: `opening` gồm cả tiền ngoài app; `pay`/`settle` khoản ngoài app mặc định chỉ ghi, trừ khi nêu tài khoản nhận hoặc lãi.
+- 2026-12-30 · **D63 – Trợ lý chỉ trả lời bằng số vừa tra** (chủ dự án: "AI đang trả lời rất vớ vẩn").
+  1. **Nguyên nhân**: lịch sử chat không kèm kết quả công cụ và server nhận mọi câu trả lời, nên model có thể dùng lại số của tin cũ hoặc tự suy; `list_transactions` summary chỉ có một tổng thu, không nêu từng khoản; period hoặc mã lạ bị bỏ/lọc rỗng âm thầm.
+  2. **Kiểm số** (`src/server/ai/grounding.ts`): số tiền trong câu trả lời phải có trong kết quả công cụ của lượt này, câu người dùng vừa hỏi hoặc ảnh chụp cố vấn, hay là tổng/hiệu hai số đó. Không có thì nhắc model tra lại **một lần** (thêm một request). Vẫn không gọi công cụ nào thì nối lưu ý "chưa tra lại dữ liệu".
+  3. **Công cụ**: summary thêm `incomeByCategory`, `incomeItems`; period/tài khoản/danh mục không hiểu được trả lỗi để model sửa.
+  4. "Tháng này" = kỳ đang dùng của app (bỏ trống period), nêu đúng khoảng ngày công cụ trả. `temperature` của trợ lý 0,6 → 0,2.
