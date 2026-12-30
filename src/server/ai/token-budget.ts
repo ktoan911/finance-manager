@@ -1,5 +1,6 @@
 import "server-only";
 import type { ChatMessage, ChatToolDefinition } from "./chat";
+import { isGroundingReminder } from "./grounding";
 
 /**
  * D24a: ước tính token đầu vào của một request và cắt cho vừa ngân sách TRƯỚC khi gửi.
@@ -138,7 +139,9 @@ export function fitToBudget(
   if (estimate <= budget) return { messages: current, estimate, droppedHistory };
 
   // (1) Lịch sử cũ: các tin giữa lời dặn hệ thống (0) và tin người dùng cuối.
-  const lastUser = current.findLastIndex((m) => m.role === "user");
+  const lastUser = current.findLastIndex(
+    (m) => m.role === "user" && !isGroundingReminder(m.content),
+  );
   const hasSystem = current[0]?.role === "system";
   const firstHistory = hasSystem ? 1 : 0;
   let removable = Math.max(0, lastUser - firstHistory);
