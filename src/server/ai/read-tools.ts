@@ -37,6 +37,7 @@ import { getSavingsPool } from "@/server/queries/savings-pool";
 import { getSettings } from "@/server/queries/settings";
 import { getPeopleBalances } from "@/server/queries/sharing";
 import { getTransaction, listTransactions } from "@/server/queries/transactions";
+import { moneyFlow } from "@/server/repo/money-flow";
 import { ADVICE_MODES, runAdvice } from "./advice";
 import { clean, rangeText, slim } from "./compact";
 import { GUIDE_TOPIC_NAMES, readGuide } from "./guide";
@@ -199,8 +200,23 @@ function sortedRows(map: Map<string, { total: number; count: number }>, label: s
     .map(([name, v]) => ({ [label]: name, total: v.total, count: v.count }));
 }
 
+/**
+ * D64: tiền vào/ra tính đến hết hôm nay, như màn Dòng tiền; phần ghi trước cho ngày sau hôm nay
+ * (không nằm trong tổng) nêu riêng.
+ */
+function flowToDate(items: TransactionRowVM[], today?: LocalDate) {
+  const past = today ? items.filter((t) => t.date <= today) : items;
+  const later = moneyFlow(today ? items.filter((t) => t.date > today) : []);
+  return {
+    ...moneyFlow(past),
+    ...(later.moneyIn.total !== 0 || later.moneyOut.total !== 0
+      ? { recordedAfterToday: { moneyIn: later.moneyIn.total, moneyOut: later.moneyOut.total } }
+      : {}),
+  };
+}
+
 /** Tổng hợp: chi = chi − hoàn tiền (D5), theo danh mục và tài khoản, kèm vài khoản chi lớn nhất. */
-export function summarizeTransactions(items: TransactionRowVM[]) {
+export function summarizeTransactions(items: TransactionRowVM[], today?: LocalDate) {
   const byCategory = new Map<string, { total: number; count: number }>();
   const byAccount = new Map<string, { total: number; count: number }>();
   const incomeByCategory = new Map<string, { total: number; count: number }>();
@@ -229,8 +245,13 @@ export function summarizeTransactions(items: TransactionRowVM[]) {
     .sort((a, b) => b.amount - a.amount)
     .slice(0, 5)
     .map(compactTransaction);
+  const { others, ...flow } = flowToDate(items, today);
   return {
     count: items.length,
+    // D64: đứng đầu để không bao giờ bị cắt khi kết quả dài.
+    ...flow,
+    otherMoves: others.slice(0, 8),
+    otherMovesHidden: Math.max(0, others.length - 8) || undefined,
     income,
     // D63: nguồn của tổng thu, để model không tự đoán "thu nhập khác".
     incomeByCategory: sortedRows(incomeByCategory, "category"),
@@ -272,14 +293,21 @@ async function runListTransactions(args: Record<string, unknown>, ctx: Assistant
   const page = Math.max(1, int(args.page) ?? 1);
 
   if (args.mode !== "summary" && minAmount === undefined) {
-    const vm = await listTransactions({ ...query, page, pageSize: Math.max(10, limit) });
+    // D64: tổng vào/ra trên toàn bộ kết quả lọc, vì model hay cộng từ trang đang thấy.
+    const [vm, all] = await Promise.all([
+      listTransactions({ ...query, page, pageSize: Math.max(10, limit) }),
+      scanTransactions(query),
+    ]);
+    const { others: _others, ...flow } = flowToDate(all.items, ctx.today);
     return clean({
       range: rangeText(vm.range),
       totalCount: vm.pagination.totalItems,
+      ...flow,
       income: vm.totals.income,
       spending: vm.totals.spending,
       items: vm.items.slice(0, limit).map(compactTransaction),
       page: vm.pagination.totalPages > 1 ? `${page}/${vm.pagination.totalPages}` : undefined,
+      incomplete: all.incomplete,
     });
   }
 
@@ -289,7 +317,7 @@ async function runListTransactions(args: Record<string, unknown>, ctx: Assistant
   if (args.mode === "summary") {
     return clean({
       range: scan.range,
-      ...summarizeTransactions(items),
+      ...summarizeTransactions(items, ctx.today),
       incomplete: scan.incomplete,
     });
   }
@@ -305,7 +333,9 @@ async function runListTransactions(args: Record<string, unknown>, ctx: Assistant
 /* ------------------------------------------------------------------ các VM */
 
 async function runOverview(args: Record<string, unknown>, ctx: AssistantContext) {
-  const o = await getOverview({ time: periodArg(args.period, ctx.today) });
+  const time = periodArg(args.period, ctx.today);
+  const [o, scan] = await Promise.all([getOverview({ time }), scanTransactions({ time })]);
+  const { moneyIn } = moneyFlow(scan.items.filter((t) => t.date <= o.today));
   return slim({
     today: o.today,
     period: rangeText(o.period),
@@ -325,6 +355,7 @@ async function runOverview(args: Record<string, unknown>, ctx: AssistantContext)
       })),
     },
     income: o.incomeInRange,
+    moneyIn,
     budget: {
       period: rangeText(o.budget.period),
       preview: o.budget.isPreview,
@@ -873,6 +904,13 @@ async function runLookup(args: Record<string, unknown>, ctx: AssistantContext) {
         currentPeriod: pool.breakdown.currentPeriod,
         goalsHeld: pool.breakdown.goalsHeld,
         lentOut: pool.breakdown.lentOut,
+        // D64: chỉ các lần gần đây; tổng theo kỳ lấy ở list_transactions summary.
+        recentTopUps: pool.adjustments.slice(0, 10).map((a) => ({
+          date: a.date,
+          amount: a.amount,
+          note: a.note,
+          notInAnyAccount: !a.linked,
+        })),
         books: pool.books.map((b) => ({
           name: b.name,
           principal: b.principal,
@@ -923,7 +961,8 @@ export const READ_TOOLS: ReadTool[] = [
     kind: "read",
     name: "list_transactions",
     description:
-      'Giao dịch. mode="summary": tổng thu/chi theo danh mục, từng khoản thu. ' +
+      'Giao dịch. mode="summary": moneyIn/moneyOut = mọi tiền vào/ra theo loại (thu nhập, bổ sung ' +
+      "Tiết kiệm tự do, vay/nợ…), thu/chi theo danh mục, từng khoản. " +
       "id: một giao dịch.",
     parameters: OBJ({
       period: S,

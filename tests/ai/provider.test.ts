@@ -62,7 +62,7 @@ describe("D24b: nhà cung cấp (chỉ Cloudflare Workers AI)", () => {
 
   it("cấu hình chung AI_*, bỏ trống thì mặc định gói miễn phí", () => {
     expect(aiSettings({})).toEqual({
-      inputTokenBudget: 6_600,
+      inputTokenBudget: 6_800,
       maxCompletionTokens: 900,
       maxWaitSeconds: 60,
       reasoningEffort: "low",

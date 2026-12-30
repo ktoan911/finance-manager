@@ -152,7 +152,8 @@ describe("D24a: bộ công cụ gọn", () => {
     // D61 (propose_remit, lịch định kỳ paid/auto_record/change_amount, 7 loại lookup, 7 form): +~1.000 ký tự.
     expect(tools.length).toBeLessThanOrEqual(12_500);
     // Thêm dòng "nêu nguồn tiết kiệm theo savingsSources": system (fixture) ≈ 576 token, tổng ≈ 2.392.
-    expect(system.length).toBeLessThanOrEqual(2_400);
+    // D64: hai dòng về tiền vào/ra và Tiết kiệm tự do: +~340 ký tự.
+    expect(system.length).toBeLessThanOrEqual(2_700);
     // Không còn UUID trong lời dặn: dùng mã ngắn.
     expect(system).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
     expect(system).toContain("c15 Danh mục số 15");
@@ -162,7 +163,7 @@ describe("D24a: bộ công cụ gọn", () => {
       toolDefinitions(ALL_TOOLS),
     );
     // D35: get_advice mode=saving thêm ~20 token.
-    expect(fixed).toBeLessThanOrEqual(5_050);
+    expect(fixed).toBeLessThanOrEqual(5_250);
   });
 
   it("mã ngắn a1/c1/g1 ↔ id thật; nhận cả id và tên", () => {
