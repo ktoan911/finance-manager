@@ -10,7 +10,7 @@ export const DEFAULT_LOCAL_DATABASE_URL = "file:./.data/dev.db";
  * D24a/D24b: trợ lý AI chỉ dùng Cloudflare Workers AI (gói Free 10.000 neurons/ngày). Mặc định cấu
  * hình chung `AI_*` cho gói miễn phí; gói trả phí thì nâng lên.
  */
-export const DEFAULT_AI_INPUT_TOKEN_BUDGET = 6_600;
+export const DEFAULT_AI_INPUT_TOKEN_BUDGET = 6_800;
 /** D61: khi dùng DeepInfra (trả theo token). */
 export const DEEPINFRA_INPUT_TOKEN_BUDGET = 12_000;
 export const DEFAULT_AI_MAX_COMPLETION_TOKENS = 900;
