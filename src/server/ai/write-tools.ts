@@ -581,6 +581,7 @@ const createRecurring: ProposeFn = async (args, ctx) => {
     details: [
       `${acc.name}${cat ? ` · ${cat.name}` : ""}`,
       `Lặp: ${frequencyText(recurrenceFrequencySchema.parse(args.frequency))} · từ ${String(input.startDate)}`,
+      ...(cat?.kind === "expense" ? ["Đến hạn app tự ghi khoản chi và trừ ngân sách."] : []),
     ],
     input,
   };

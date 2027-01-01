@@ -74,6 +74,7 @@ describe("UX #14: AI làm được mọi việc người dùng làm (parity)", (
       "push.sendTestPush",
       "push.subscribePush",
       "push.unsubscribePush",
+      "recurring.syncDueRecurring",
       "reset.resetAllData",
       "savings-pool.previewSavingsEffect",
       "savings.calculateSavings",

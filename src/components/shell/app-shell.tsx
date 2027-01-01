@@ -17,6 +17,7 @@ import { NavBadgesProvider } from "./nav-badges";
 import { PwaShortcutLauncher } from "./pwa-shortcut-launcher";
 import { useAiPrefill } from "@/hooks/use-ai-prefill";
 import { QuickAddProvider, useQuickAdd } from "./quick-add-context";
+import { DueRecurringSync, type SyncDueRecurring } from "./due-recurring-sync";
 import { SkipLink } from "./skip-link";
 import { OfflineQueueBanner } from "./offline-queue-banner";
 
@@ -55,6 +56,7 @@ export function AppShell({
   assistant,
   undoAdvisorAction,
   navBadges = {},
+  syncDueRecurring,
 }: {
   children: React.ReactNode;
   today: LocalDate;
@@ -66,6 +68,8 @@ export function AppShell({
   undoAdvisorAction?: UndoAdvisorAction;
   /** D36: số chưa đọc theo href (chấm đỏ trên sidebar/thanh dưới). */
   navBadges?: Readonly<Record<string, number>>;
+  /** D67: ghi khoản định kỳ đến hạn lúc mở app. */
+  syncDueRecurring?: SyncDueRecurring;
 }) {
   return (
     <NavBadgesProvider badges={navBadges}>
@@ -74,6 +78,7 @@ export function AppShell({
           <QuickAddProvider>
             <AssistantInertFrame>
               <SkipLink />
+              {syncDueRecurring ? <DueRecurringSync sync={syncDueRecurring} /> : null}
               {/*
         D42 (iPhone): cả trang cuộn bằng cuộn của tài liệu ở mọi cỡ màn hình — không còn khung
         cao đúng màn hình với vùng nội dung cuộn riêng (trên iOS, nhất là khi mở từ màn hình

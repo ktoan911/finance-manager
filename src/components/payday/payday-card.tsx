@@ -30,7 +30,7 @@ export function PaydayCard({
         <div className="min-w-0 flex-1">
           <p className="font-semibold">Lương về rồi?</p>
           <p className="text-sm text-muted-foreground">
-            Dồn tiền thừa về Tiết kiệm tự do, trả lời vài câu để chia tiền cho tháng này.
+            Cho app biết tháng này bạn nhận bao nhiêu, rồi chia tiền cho tháng này.
           </p>
         </div>
         <Link

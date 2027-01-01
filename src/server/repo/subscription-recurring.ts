@@ -10,7 +10,6 @@ import { yen } from "@/domain/money";
 import type { RecurrenceFrequencyData } from "@/contracts/wave2";
 import type { Executor } from "./executor";
 import { createRule } from "./recurring-ops";
-import { setRuleAutoRecord } from "./recurring-auto";
 import { buildSubscriptionsVM } from "./tools";
 
 export async function addSubscriptionToRecurring(
@@ -61,11 +60,10 @@ export async function addSubscriptionToRecurring(
       startDate: addDays(sub.lastDate, 1),
       endDate: null,
       autoConfirm: false,
+      autoRecord: d.autoRecord,
       note: "Thêm từ サブスク",
     },
     today,
   );
-  if (d.autoRecord && category && !created.replayed)
-    await setRuleAutoRecord(ex, created.ruleId, true, today);
   return { ruleId: created.ruleId, replayed: created.replayed };
 }

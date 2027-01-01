@@ -192,6 +192,8 @@ export function RecurringTab({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+  const lacksCategory = (r: RecurringRuleVM) =>
+    r.direction === "out" && r.status !== "ended" && !r.category;
   const statusPill = (r: RecurringRuleVM) => {
     const pause = r.pauses.find((p) => p.endExclusive === null);
     return (
@@ -201,7 +203,11 @@ export function RecurringTab({
           {r.status === "paused" && pause ? ` từ ${fmtDate(pause.start, today)}` : ""}
           {r.status === "ended" && r.endDate ? ` ${fmtDate(r.endDate, today)}` : ""}
         </StatusPill>
-        {r.autoRecordSince ? <StatusPill tone="info">Tự ghi</StatusPill> : null}
+        {r.autoRecordSince ? (
+          <StatusPill tone="info">Tự ghi</StatusPill>
+        ) : lacksCategory(r) ? (
+          <StatusPill tone="warn">Chưa tự ghi: thiếu danh mục</StatusPill>
+        ) : null}
       </span>
     );
   };
@@ -210,6 +216,11 @@ export function RecurringTab({
   const toggleAutoRecord = (r: RecurringRuleVM) =>
     startAuto(async () => {
       const on = !r.autoRecordSince;
+      if (on && lacksCategory(r)) {
+        toast.info("Chọn danh mục cho lịch này, app sẽ tự ghi khi đến hạn.");
+        open(setSeries, { rule: r, o: nextOf(r) ?? null });
+        return;
+      }
       const res = await actions.setRecurringAutoRecord({ ruleId: r.id, on });
       if (!res.ok) {
         toast.error(res.error.message);
@@ -217,7 +228,7 @@ export function RecurringTab({
       }
       toast.success(
         on
-          ? `${r.name}: 8:00 sáng ngày đến hạn app tự ghi khoản chi và báo về điện thoại.`
+          ? `${r.name}: đến hạn app tự ghi vào Giao dịch và trừ Ngân sách.`
           : `${r.name}: đã tắt tự ghi.`,
       );
       router.refresh();
@@ -464,7 +475,11 @@ export function RecurringTab({
                     <span className="type-caption font-medium text-muted-foreground">
                       {r.direction === "in" ? "Thu" : "Chi"} · {r.frequencyLabel}
                       {n ? ` · Kế ${fmtDate(n.date, today)}` : ""} · {RULE_STATUS_LABEL[r.status]}
-                      {r.autoRecordSince ? " · Tự ghi" : ""}
+                      {r.autoRecordSince
+                        ? " · Tự ghi"
+                        : lacksCategory(r)
+                          ? " · Chưa tự ghi: thiếu danh mục"
+                          : ""}
                     </span>
                     {archivedWarning(r)}
                   </button>
@@ -560,6 +575,7 @@ export function RecurringTab({
           rule={series.rule}
           occurrence={series.o}
           today={today}
+          categories={categories}
           actions={actions}
         />
       ) : null}

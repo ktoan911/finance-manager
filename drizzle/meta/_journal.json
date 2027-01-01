@@ -176,6 +176,13 @@
       "when": 1797400000000,
       "tag": "0024_recurring_auto_record",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798760000000,
+      "tag": "0025_recurring_auto_record_default",
+      "breakpoints": true
     }
   ]
 }

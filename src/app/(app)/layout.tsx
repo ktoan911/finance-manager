@@ -12,6 +12,7 @@ import {
 import { askAssistant, executeAssistantProposal } from "@/server/actions/assistant";
 import { adjustBudget, transferBudget } from "@/server/actions/budget";
 import { undoAdvisorAction } from "@/server/actions/advisor";
+import { syncDueRecurring } from "@/server/actions/recurring";
 import { requireOwner } from "@/server/auth/require-owner";
 import { isAiEnabled } from "@/server/ai/provider";
 import { setPreference } from "@/server/actions/preferences";
@@ -50,6 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               adjustBudget,
             }}
             undoAdvisorAction={undoAdvisorAction}
+            syncDueRecurring={syncDueRecurring}
             navBadges={{ "/thong-bao": unreadInsights }}
             assistant={{
               ask: askAssistant,

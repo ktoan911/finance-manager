@@ -77,7 +77,7 @@ Nếu kỳ sau có hạn mức gốc ¥30.000 và chưa chi gì, phần còn dù
 
 Trong kỳ, danh mục chi lố **cứ để âm**: app không tự lấy tiền từ danh mục khác. Danh mục chi lố hoặc đã dùng hết hiện trong dải vàng dưới dòng tổng của **Ngân sách** để bạn biết.
 
-Tới ngày lương, bước 1 của **Nhận lương** liệt kê các danh mục chi lố của kỳ vừa hết, mỗi danh mục chọn một cách:
+Tới ngày lương, bước 2 của **Nhận lương** liệt kê các danh mục chi lố của kỳ vừa hết, mỗi danh mục chọn một cách:
 
 1. **Từ Tiết kiệm tự do**: kỳ cũ hết thì phần lố trừ vào Tiết kiệm tự do, tháng mới giữ đủ hạn mức.
 2. **Trừ vào tháng này** (tháng trước tiêu, tháng này nhịn): khi **Áp dụng**, hạn mức tháng mới của danh mục đó giảm đúng phần lố (tính trên số vừa chia), Tiết kiệm tự do được trả lại phần đó. Bảng chia tiền ghi "trừ chi lố tháng trước ¥X". Áp dụng lại không trừ lần nữa.
@@ -90,9 +90,10 @@ Muốn bù ngay giữa kỳ thì vẫn được: bấm danh mục trong dải v�
 
 Ngày lương về, bấm **Nhận lương** (thẻ nổi bật ở **Trang chủ** trong 3 ngày đầu kỳ, hoặc nút ở **Ngân sách**). Lương về sớm vì cuối tuần (còn ≤ 3 ngày tới kỳ mới) thì app chia cho kỳ tới.
 
-1. **Dồn về Tiết kiệm tự do**: app chốt kỳ trước (phần dư hạn mức của mọi danh mục về tiết kiệm, bất kể cài đặt chuyển dư) và nhả hết tiền đang giữ trong các quỹ mục tiêu (bỏ chọn nếu muốn giữ quỹ). Xem trước Tiết kiệm tự do trước → sau rồi bấm **Dồn về Tiết kiệm tự do**, hoặc **Bỏ qua**.
-2. **Vài câu hỏi**: lương thực nhận (điền sẵn theo giao dịch lương), tháng này có khoản lớn nào (tên, số tiền, gắn danh mục hoặc để riêng), muốn để dành bao nhiêu (số tiền hoặc % lương, gồm cả nạp quỹ) và danh mục muốn **siết** (−15 %) hay **nới** (+15 %) so với mức chi thường.
-3. **Chia tiền**: bộ tính của app đề xuất hạn mức từng danh mục và số nạp từng quỹ; AI giải thích vì sao và đưa vài lời khuyên. Sửa số trong bảng nếu muốn (các ô tổng cập nhật ngay), rồi bấm **Áp dụng**. Phần lương chưa chia hết nằm lại **Tiết kiệm tự do**. Sau đó app không tự đổi hạn mức của kỳ này nữa.
+1. **Lương tháng này**: app hỏi trước tiên tháng này bạn nhận bao nhiêu (điền sẵn theo giao dịch lương đã ghi hoặc lương dự kiến). Các bước sau tính theo số này; bấm **Sửa** để đổi.
+2. **Dồn về Tiết kiệm tự do**: app chốt kỳ trước (phần dư hạn mức của mọi danh mục về tiết kiệm, bất kể cài đặt chuyển dư) và nhả hết tiền đang giữ trong các quỹ mục tiêu (bỏ chọn nếu muốn giữ quỹ). Xem trước Tiết kiệm tự do trước → sau rồi bấm **Dồn về Tiết kiệm tự do**, hoặc **Bỏ qua**.
+3. **Vài câu hỏi**: tháng này có khoản lớn nào (tên, số tiền, gắn danh mục hoặc để riêng), muốn để dành bao nhiêu (số tiền hoặc % lương, gồm cả nạp quỹ) và danh mục muốn **siết** (−15 %) hay **nới** (+15 %) so với mức chi thường.
+4. **Chia tiền**: bộ tính của app đề xuất hạn mức từng danh mục và số nạp từng quỹ; AI giải thích vì sao và đưa vài lời khuyên. Sửa số trong bảng nếu muốn (các ô tổng cập nhật ngay), rồi bấm **Áp dụng**. Phần lương chưa chia hết nằm lại **Tiết kiệm tự do**. Sau đó app không tự đổi hạn mức của kỳ này nữa.
 
 Nhớ ghi khoản thu lương vào tài khoản nhận lương: Tiết kiệm tự do tính theo số dư tài khoản, lương chưa ghi thì chưa được tính.
 
@@ -129,7 +130,7 @@ Mở **Dòng tiền → Định kỳ → Thêm khoản định kỳ**. Chọn **
 
 Khoản chi đến hạn (hôm nay hoặc trong 3 ngày tới) có nút **Đã trả** ở **Dòng tiền → Định kỳ**: app ghi luôn khoản chi vào tài khoản và danh mục của lịch, sửa được số thực trả (hóa đơn điện, gas mỗi tháng một khác), và đánh dấu lần đó đã trả. Trả sớm thì ghi vào hôm nay.
 
-Không muốn bấm mỗi tháng thì mở menu **⋯** của lịch, chọn **Bật tự ghi khi đến hạn** (cần lịch có danh mục). Từ đó, 8:00 sáng ngày đến hạn app tự ghi khoản chi (Netflix, tiền nhà trừ tự động…), báo về điện thoại "Đã tự ghi: …" và lịch có nhãn **Tự ghi**. Các lần trước ngày bật không bị ghi bù; nếu máy chủ lỡ vài ngày thì sáng hôm sau ghi bù (tối đa 14 ngày). Ghi sai thì sửa hoặc xóa ở **Giao dịch**. Khoản số tiền thay đổi mỗi tháng thì nên để tắt và dùng **Đã trả**.
+Lịch chi có danh mục thì mặc định **tự ghi**: đến ngày, app ghi khoản chi vào **Giao dịch** và trừ **Ngân sách** (8:00 sáng, hoặc lúc bạn mở app nếu buổi sáng chưa ghi), báo "Đã tự ghi: …" và lịch có nhãn **Tự ghi**. Các lần trước ngày tạo lịch không bị ghi bù; nếu lỡ vài ngày thì app ghi bù tối đa 14 ngày. Nếu bạn đã ghi tay khoản đó (cùng danh mục, đúng số tiền, lệch không quá 3 ngày), app coi là một và không ghi thêm. Ghi sai thì sửa hoặc xóa ở **Giao dịch**; đã xóa thì app không tự ghi lại lần đó. Khoản số tiền thay đổi mỗi tháng thì mở menu **⋯** của lịch, chọn **Tắt tự ghi khi đến hạn** rồi dùng **Đã trả**. Lịch hiện **Chưa tự ghi: thiếu danh mục** thì mở **⋯ → Bật tự ghi khi đến hạn** để chọn danh mục. Khoản thu (lương) không tự ghi.
 
 Khi đã trả hóa đơn hoặc đã nhận lương, mở khoản trong **Dòng tiền → Sắp thu/chi → Khớp với giao dịch**, chọn giao dịch thật rồi xác nhận. Sổ Tiền tính theo giao dịch đã ghi và bỏ phần dự kiến tương ứng khỏi dự báo. Dùng **Bỏ khớp** nếu chọn nhầm giao dịch.
 

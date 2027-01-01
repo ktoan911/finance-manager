@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
   let autoRecord: Awaited<ReturnType<typeof runAutoRecord>> | { error: string } | null = null;
   try {
     autoRecord = await runAutoRecord(db, today);
-    if (autoRecord.recorded.length > 0) revalidatePath("/", "layout");
+    if (autoRecord.recorded.length + autoRecord.adopted.length > 0) revalidatePath("/", "layout");
   } catch (error) {
     autoRecord = { error: error instanceof Error ? error.message : "lỗi" };
   }
