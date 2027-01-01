@@ -10,7 +10,7 @@ import { addDays, parseLocalDate, type LocalDate } from "@/domain/dates";
 import { formatMoney, type Currency } from "@/domain/money";
 import { renewingSoon } from "@/domain/subscriptions";
 import type { PushMessage } from "@/server/push/web-push";
-import { todayAllowance } from "@/lib/ui/daily-allowance";
+import { allowanceOfOverview } from "@/lib/ui/daily-allowance";
 import { buildAutomationVM } from "@/server/repo/automation";
 import { readReturnPlan } from "@/server/repo/return-plan";
 import { buildVnPotVM } from "@/server/repo/vn-pot";
@@ -163,17 +163,10 @@ export async function buildMorningDigest(
   const lines: string[] = [];
 
   const ov = await buildOverviewVM(ex, today);
-  const t = todayAllowance({
-    lines: ov.budget.isPreview ? null : ov.budget.lines,
-    spentToday: new Map(ov.spentToday.map((x) => [x.categoryId, x.amount])),
-    available: ov.headline.availableUntilPayday,
-    today,
-    endExclusive: ov.budget.isPreview ? ov.nextPayday : ov.budget.period.endExclusive,
-    currency,
-  });
+  const t = allowanceOfOverview(ov, currency);
   lines.push(
     t.todayBudget > 0
-      ? `Hôm nay tiêu được ${m(t.leftToday)}${t.fromTomorrow !== null ? `, còn ${t.days - 1} ngày tới hết kỳ` : ""}.`
+      ? `Hôm nay tiêu được ${m(t.leftToday)} (${t.dayKind === "off" ? "ngày nghỉ" : "ngày đi làm"})${t.fromTomorrow !== null ? `, còn ${t.days - 1} ngày tới hết kỳ` : ""}.`
       : "Ngân sách chi hằng ngày kỳ này đã hết, cân nhắc trước khi tiêu.",
   );
   if (recordedLine) lines.push(recordedLine);

@@ -31,6 +31,29 @@ export function spendingByCategory(
   return out;
 }
 
+/** D68: chi (chi − hoàn) theo từng ngày và danh mục trong `range`, tăng dần theo ngày. */
+export function spendingByDay(
+  transactions: readonly LedgerTransaction[],
+  range: DateRange,
+): { date: LocalDate; categoryId: string; amount: Yen }[] {
+  const byDate = new Map<LocalDate, LedgerTransaction[]>();
+  for (const tx of transactions) {
+    if (!rangeContains(range, tx.date)) continue;
+    const list = byDate.get(tx.date);
+    if (list) list.push(tx);
+    else byDate.set(tx.date, [tx]);
+  }
+  return [...byDate.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .flatMap(([date, txs]) =>
+      [...spendingByCategory(txs, range)].map(([categoryId, amount]) => ({
+        date,
+        categoryId,
+        amount,
+      })),
+    );
+}
+
 /** Tổng thu (dòng tách income) theo danh mục trong `range`. */
 export function incomeByCategory(
   transactions: readonly LedgerTransaction[],

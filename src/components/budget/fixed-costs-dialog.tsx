@@ -292,7 +292,7 @@ export function FixedCostsDialog({
             <dd className="font-semibold">
               {money.format(dailyTotal)}
               <span className="block type-caption font-normal text-muted-foreground">
-                ≈ {money.format(perDay)}/ngày trong {days} ngày
+                trung bình {money.format(perDay)}/ngày trong {days} ngày
               </span>
             </dd>
           </div>

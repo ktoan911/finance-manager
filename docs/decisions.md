@@ -556,3 +556,9 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
   3. `runAutoRecord` chạy ở ba chỗ: cron sáng, `syncDueRecurring` lúc mở app (tối đa mỗi giờ một lần khi trang đang mở), và ngay sau khi tạo/bật lịch.
   4. Chống trùng: khoản chi ghi tay cùng danh mục, đúng số tiền, lệch ≤ 3 ngày và chưa khớp kế hoạch nào thì được khớp thay vì ghi thêm. Giao dịch tự ghi đã bị xóa thì không ghi lại; **Đã trả** sau đó dùng khóa `rec:…:<n>`.
   5. Nhận lương: bước 1 mới hỏi số lương, bắt buộc, kể cả khi đã dồn tiền. Gợi ý để dành 20 % theo số vừa nhập. Vẫn không tự tạo giao dịch thu lương.
+- 2027-01-01 · **D68 – Mức tiêu hằng ngày theo ngày đi làm / ngày nghỉ** (chủ dự án: "phân bổ hàng ngày tiền dựa trên lịch nghỉ làm, ngày lễ, ngày thường… nếu 1 hôm tiêu lố thì ưu tiên trừ ngày đi làm hơn ngày lễ ngày nghỉ"). Thay phép chia đều của D47; quỹ đem chia và cách kẹp theo tiền thật giữ nguyên.
+  1. **Lịch** (`src/domain/work-calendar`, KV `server:work-calendar`, không migration): thứ nghỉ hằng tuần (mặc định T7, CN), ngày lễ Nhật + 31/12, 02/01, 03/01, khoảng ngày riêng (nghỉ phép, đi làm bù), hệ số ngày nghỉ (mặc định 2). Sửa ở Cài đặt → Lịch nghỉ làm.
+  2. **Chia** (`splitPool`): bình thường ngày nghỉ = hệ số × ngày đi làm. Quỹ hụt thì ngày nghỉ giữ mức đang có, phần hụt trừ vào ngày đi làm; ngày đi làm giữ tối thiểu 50 % mức công bằng (`WORKDAY_FLOOR`), thiếu nữa mới cắt ngày nghỉ. Có dư thì bù ngày đi làm trước.
+  3. Mức ngày nghỉ đang giữ không lưu: dựng lại từ `OverviewVM.spentByDay` của kỳ mỗi lần tính, theo hạn mức hiện tại. Sửa giao dịch cũ, đổi hạn mức hay đổi lịch thì tự tính lại.
+  4. Quỹ chung trừ cả danh mục đã vượt hạn mức (D47 bỏ qua phần âm, nên tiêu lố ở danh mục đã vượt không làm ngày sau giảm). Cách bù ở ngày lương (D41) không đổi.
+  5. Trang chủ, bản tin sáng và ảnh chụp cho trợ lý dùng chung `allowanceOfOverview`. Số mỗi ngày ở trang Ngân sách là trung bình cả khoản cố định nên ghi rõ "trung bình".

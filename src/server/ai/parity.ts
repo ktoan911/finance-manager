@@ -185,6 +185,7 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "savings-pool.emergencyWithdraw": F("savings_book"),
   // Cài đặt
   "settings.updateSettings": P("updateSettings"),
+  "work-calendar.updateWorkCalendar": F("settings"),
   "settings.completeOnboarding": {
     via: "excluded",
     reason: "Chỉ chạy một lần ở bước thiết lập ban đầu, trước khi có trợ lý",

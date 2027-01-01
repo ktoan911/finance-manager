@@ -39,6 +39,7 @@ import { getPeopleBalances } from "@/server/queries/sharing";
 import { getTransaction, listTransactions } from "@/server/queries/transactions";
 import { moneyFlow } from "@/server/repo/money-flow";
 import { ADVICE_MODES, runAdvice } from "./advice";
+import { allowanceOfOverview } from "@/lib/ui/daily-allowance";
 import { clean, rangeText, slim } from "./compact";
 import { GUIDE_TOPIC_NAMES, readGuide } from "./guide";
 import { findAccount, findCategory, findGoal, refAlias } from "./refs";
@@ -336,6 +337,8 @@ async function runOverview(args: Record<string, unknown>, ctx: AssistantContext)
   const time = periodArg(args.period, ctx.today);
   const [o, scan] = await Promise.all([getOverview({ time }), scanTransactions({ time })]);
   const { moneyIn } = moneyFlow(scan.items.filter((t) => t.date <= o.today));
+  const inPeriod = o.budget.period.start <= o.today && o.today < o.budget.period.endExclusive;
+  const daily = inPeriod ? allowanceOfOverview(o, ctx.currency) : null;
   return slim({
     today: o.today,
     period: rangeText(o.period),
@@ -363,6 +366,14 @@ async function runOverview(args: Record<string, unknown>, ctx: AssistantContext)
       spent: o.budget.totals.spent,
       remaining: o.budget.totals.remaining,
       overspentCount: o.budget.overspentCount,
+    },
+    // D68: đã chia theo ngày đi làm/nghỉ; AI chép số, không tự chia đều.
+    daily: daily && {
+      todayIs: daily.dayKind === "off" ? "ngày nghỉ" : "ngày đi làm",
+      todayBudget: daily.todayBudget,
+      todayLeft: daily.leftToday,
+      fromTomorrowWorkday: daily.fromTomorrow?.work,
+      fromTomorrowDayOff: daily.fromTomorrow?.off,
     },
     advance: o.advanceSummary && {
       owedToNextPeriod: o.advanceSummary.owedToNextPeriod,

@@ -71,7 +71,7 @@ export function buildInsightSummary(s: InsightStats): string {
     const b = s.budget;
     const perDayLeft = b.daysLeft > 0 ? Math.floor(Math.max(0, b.remaining) / b.daysLeft) : 0;
     lines.push(
-      `Ngân sách kỳ lương ${vd(b.periodStart)} – ${vd(addDays(b.periodEndExclusive, -1))}: hạn mức ${m(b.limit)}, đã chi ${m(b.spent)}, còn ${m(b.remaining)}, còn ${b.daysLeft} ngày (≈ ${m(perDayLeft)}/ngày).`,
+      `Ngân sách kỳ lương ${vd(b.periodStart)} – ${vd(addDays(b.periodEndExclusive, -1))}: hạn mức ${m(b.limit)}, đã chi ${m(b.spent)}, còn ${m(b.remaining)}, còn ${b.daysLeft} ngày (trung bình ≈ ${m(perDayLeft)}/ngày).`,
     );
     if (b.overspent.length > 0) {
       lines.push(`Vượt hạn mức: ${b.overspent.map((o) => `${o.name} ${m(o.over)}`).join("; ")}.`);
@@ -145,7 +145,7 @@ export function rulesInsight(s: InsightStats): InsightAnalysis {
     }
     if (b.remaining > 0 && b.daysLeft > 0) {
       suggestions.push(
-        `Ngân sách còn ${m(b.remaining)} cho ${b.daysLeft} ngày: giữ khoảng ${m(Math.floor(b.remaining / b.daysLeft))}/ngày.`,
+        `Ngân sách còn ${m(b.remaining)} cho ${b.daysLeft} ngày: giữ trung bình khoảng ${m(Math.floor(b.remaining / b.daysLeft))}/ngày, ngày đi làm ít hơn ngày nghỉ.`,
       );
     } else if (b.remaining < 0) {
       suggestions.push(

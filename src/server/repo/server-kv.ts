@@ -39,6 +39,8 @@ export const SERVER_KEYS = {
   emergencyLog: "server:emergency-log",
   /** D59: phiếu lương đã đọc (chỉ các con số, không lưu ảnh) + mức chuẩn để so. */
   payslips: "server:payslips",
+  /** D68: lịch đi làm / nghỉ và hệ số ngày nghỉ, cho mức tiêu hằng ngày. */
+  workCalendar: "server:work-calendar",
 } as const;
 export type ServerKey = (typeof SERVER_KEYS)[keyof typeof SERVER_KEYS];
 

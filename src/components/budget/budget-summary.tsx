@@ -65,7 +65,7 @@ export function BudgetSummary({
           </dd>
         </div>
         <div className={item}>
-          <dt className={label}>Mỗi ngày</dt>
+          <dt className={label}>Mỗi ngày (trung bình)</dt>
           <dd className="num font-semibold">
             {perDay !== null ? (
               <>
@@ -98,7 +98,9 @@ export function BudgetSummary({
           </p>
           <p className="mt-1 text-muted-foreground">Còn lại = Hạn mức sau điều chỉnh − đã chi.</p>
           <p className="mt-1 text-muted-foreground">
-            Mỗi ngày = phần còn lại chia cho số ngày còn lại của kỳ, tính cả hôm nay.
+            Mỗi ngày (trung bình) = phần còn lại chia cho số ngày còn lại của kỳ, tính cả hôm nay,
+            gồm cả khoản cố định. Mức thật của từng ngày, ngày nghỉ nhiều hơn ngày đi làm, ở Trang
+            chủ.
           </p>
         </PopoverContent>
       </Popover>

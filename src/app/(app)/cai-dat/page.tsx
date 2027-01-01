@@ -5,6 +5,10 @@ import { PasswordSection } from "@/components/settings/password-section";
 import { AutomationSettingsSection } from "@/components/settings/automation-settings-section";
 import { updateAutomationSettings } from "@/server/actions/automation";
 import { getAutomationSettings } from "@/server/queries/automation";
+import { WorkCalendarSection } from "@/components/settings/work-calendar-section";
+import { updateWorkCalendar } from "@/server/actions/work-calendar";
+import { getToday } from "@/server/clock";
+import { getWorkCalendar } from "@/server/queries/work-calendar";
 import { ResetSection } from "@/components/settings/reset-section";
 import { SettingsView } from "@/components/settings/settings-view";
 import { archiveCategory, createCategory, updateCategory } from "@/server/actions/categories";
@@ -23,12 +27,13 @@ export const metadata: Metadata = { title: "Cài đặt" };
 
 export default async function SettingsPage() {
   await requireOwner();
-  const [vm, passwordStatus, advisorSettings, goals, automation] = await Promise.all([
+  const [vm, passwordStatus, advisorSettings, goals, automation, workCalendar] = await Promise.all([
     getSettings(),
     getPasswordStatus(),
     getAdvisorSettings(),
     getGoalsList({ filter: "active" }),
     getAutomationSettings(),
+    getWorkCalendar(),
   ]);
   return (
     <div className="flex flex-col gap-5">
@@ -43,6 +48,7 @@ export default async function SettingsPage() {
           changeCurrency,
         }}
       />
+      <WorkCalendarSection calendar={workCalendar} today={getToday()} update={updateWorkCalendar} />
       <AdvisorSettingsSection
         settings={advisorSettings}
         categories={vm.categories}

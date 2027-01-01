@@ -6,6 +6,7 @@ import "server-only";
  * gửi về nhà, cảnh báo. Mỗi phần lỗi thì bỏ qua phần đó. Số do app tính; AI chỉ đọc.
  */
 import { formatMoney, type Currency } from "@/domain/money";
+import { allowanceOfOverview } from "@/lib/ui/daily-allowance";
 import { getAccounts } from "@/server/queries/accounts";
 import { getAutomation } from "@/server/queries/automation";
 import { getGoalsList } from "@/server/queries/goals";
@@ -48,7 +49,9 @@ export async function buildFinancialSnapshot(currency: Currency): Promise<string
           .filter((l) => l.remaining < 0)
           .slice(0, 3)
           .map((l) => `${l.category.name} vượt ${m(-l.remaining)}`);
+    const t = allowanceOfOverview(o, currency);
     return [
+      `Mức chi hằng ngày (đã chia theo ngày đi làm/nghỉ, không tự chia đều): hôm nay ${t.dayKind === "off" ? "ngày nghỉ" : "ngày đi làm"}, mức ${m(t.todayBudget)}, còn ${m(t.leftToday)}${t.fromTomorrow ? `; từ mai ngày đi làm ${m(t.fromTomorrow.work)} (${t.fromTomorrow.workDays} ngày), ngày nghỉ ${m(t.fromTomorrow.off)} (${t.fromTomorrow.offDays} ngày)` : ""}.`,
       `Hôm nay ${o.today}; ngày lương kế ${o.nextPayday}. Còn tiêu được đến kỳ lương ${m(o.headline.availableUntilPayday)}${o.shortfall ? " (DỰ KIẾN THIẾU TIỀN)" : ""}.`,
       b.isPreview
         ? "Ngân sách kỳ này: chưa đặt."
