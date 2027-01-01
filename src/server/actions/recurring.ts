@@ -42,7 +42,7 @@ import {
   splitSeriesOp,
 } from "@/server/repo/recurring-ops";
 import { buildRuleVM } from "@/server/repo/recurring-views";
-import { recordOccurrence, setRuleAutoRecord } from "@/server/repo/recurring-auto";
+import { recordOccurrence, runAutoRecord, setRuleAutoRecord } from "@/server/repo/recurring-auto";
 import { changeRuleAmount } from "@/server/repo/recurring-ops";
 
 async function ruleResult(ruleId: string, generatedCount: number): Promise<RecurringRuleResult> {
@@ -68,6 +68,8 @@ export async function createRecurringRule(
     const res = await withMoneyWriteTransaction(await getDb(), parsed.data, (tx) =>
       createRule(tx, parsed.data, today),
     );
+    // D67: lần đến hạn hôm nay ghi ngay, không đợi 8:00 sáng mai.
+    await runAutoRecord(await getDb(), today, { ruleIds: [res.ruleId] });
     revalidateFinancialPages();
     return ok(await ruleResult(res.ruleId, res.generated), { replayed: res.replayed });
   } catch (error) {
@@ -219,8 +221,30 @@ export async function setRecurringAutoRecord(
     const today = getToday();
     const d = parsed.data;
     await withWriteTransaction(await getDb(), (tx) => setRuleAutoRecord(tx, d.ruleId, d.on, today));
+    if (d.on) await runAutoRecord(await getDb(), today, { ruleIds: [d.ruleId] });
     revalidateFinancialPages();
     return ok(await ruleResult(d.ruleId, 0));
+  } catch (error) {
+    return toErr(error);
+  }
+}
+
+/**
+ * D67: ghi các khoản định kỳ đã đến hạn lúc mở app, phòng khi cron sáng chưa chạy. Không có gì mới
+ * thì chỉ đọc.
+ */
+export async function syncDueRecurring(): Promise<
+  Result<{ recorded: { name: string; amount: number }[]; failed: { name: string }[] }>
+> {
+  const auth = await requireOwnerForAction();
+  if (!auth.ok) return auth;
+  try {
+    const res = await runAutoRecord(await getDb(), getToday());
+    if (res.recorded.length + res.adopted.length > 0) revalidateFinancialPages();
+    return ok({
+      recorded: res.recorded.map((r) => ({ name: r.name, amount: r.amount })),
+      failed: res.failed.map((f) => ({ name: f.name })),
+    });
   } catch (error) {
     return toErr(error);
   }

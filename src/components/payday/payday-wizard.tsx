@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * D39: trang "Nhận lương" — 3 bước: dồn về Tiết kiệm tự do → trả lời câu hỏi → xem phân bổ (sửa
+ * D39: trang "Nhận lương" — 4 bước: hỏi lương tháng này (D67) → dồn về Tiết kiệm tự do → trả lời câu hỏi → xem phân bổ (sửa
  * được), AI giải thích, Áp dụng. Số do bộ tính của app tính; AI chỉ diễn giải.
  */
 import Link from "next/link";
@@ -45,7 +45,7 @@ export interface PaydayActions {
   applyPayday: (i: ApplyPaydayInput) => Promise<Result<ApplyPaydayResult>>;
 }
 
-type Step = "sweep" | "questions" | "plan" | "done";
+type Step = "income" | "sweep" | "questions" | "plan" | "done";
 type Adjust = "tighten" | "loosen";
 interface SpecialRow {
   name: string;
@@ -54,6 +54,7 @@ interface SpecialRow {
 }
 
 const STEPS: { id: Exclude<Step, "done">; label: string }[] = [
+  { id: "income", label: "Lương tháng này" },
   { id: "sweep", label: "Dồn về tiết kiệm" },
   { id: "questions", label: "Vài câu hỏi" },
   { id: "plan", label: "Chia tiền" },
@@ -62,15 +63,15 @@ const STEPS: { id: Exclude<Step, "done">; label: string }[] = [
 const BUCKET_LABEL = { fixed: "Cố định", essential: "Thiết yếu", flexible: "Linh hoạt" } as const;
 
 function Stepper({ step }: { step: Step }) {
-  const idx = step === "done" ? 3 : STEPS.findIndex((s) => s.id === step);
+  const idx = step === "done" ? STEPS.length : STEPS.findIndex((s) => s.id === step);
   return (
-    <ol className="flex gap-2" aria-label="Các bước">
+    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Các bước">
       {STEPS.map((s, i) => (
         <li
           key={s.id}
           aria-current={i === idx ? "step" : undefined}
           className={cn(
-            "flex flex-1 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium sm:text-sm",
+            "flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium sm:text-sm",
             i === idx
               ? "border-primary bg-accent text-accent-foreground"
               : i < idx
@@ -124,7 +125,7 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
   const moneyEpoch = useMoneyEpoch();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [step, setStep] = useState<Step>(vm.sweep.doneAt ? "questions" : "sweep");
+  const [step, setStep] = useState<Step>("income");
   const [includeGoals, setIncludeGoals] = useState(true);
   // D41: chi lố kỳ trước (để âm tới kỳ lương) bù từ đâu.
   const [overMode, setOverMode] = useState<Record<string, "savings" | "next">>({});
@@ -135,6 +136,7 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
   const [specials, setSpecials] = useState<SpecialRow[]>([]);
   const [savingsMode, setSavingsMode] = useState<"amount" | "percent">("amount");
   const [savingsAmount, setSavingsAmount] = useState(String(vm.prefill.savings));
+  const [savingsTouched, setSavingsTouched] = useState(false);
   const [savingsPct, setSavingsPct] = useState("20");
   const [adjust, setAdjust] = useState<Record<string, Adjust>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -148,6 +150,22 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
   const [applied, setApplied] = useState<ApplyPaydayResult | null>(null);
 
   const period = fmtRange(vm.target, vm.today);
+
+  /** Bước 1 (D67): có số lương rồi mới hỏi tiếp. */
+  const confirmIncome = () => {
+    const inc = money.read(income);
+    if (inc === null || inc <= 0) {
+      setErrors({ income: "Nhập số lương thực nhận." });
+      return;
+    }
+    setErrors({});
+    // Gợi ý để dành 20 % theo đúng số vừa nhập, trừ khi đã sửa tay hoặc kỳ này đã chia.
+    if (!savingsTouched && !vm.appliedAt) {
+      const unit = vm.currency === "VND" ? 50_000 : 500;
+      setSavingsAmount(String(Math.ceil((inc * 0.2) / unit) * unit));
+    }
+    setStep(vm.sweep.doneAt || swept ? "questions" : "sweep");
+  };
 
   const sweep = () =>
     startTransition(async () => {
@@ -194,6 +212,7 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
       savings = { mode: "percent", percent: Number.isFinite(v) ? v : 0 };
     }
     setErrors(e);
+    if (e.income) setStep("income");
     if (Object.keys(e).length > 0) return null;
     return {
       targetPeriodStart: vm.target.start,
@@ -298,6 +317,54 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
         </div>
         <Stepper step={step} />
       </section>
+
+      {step === "income" ? (
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            confirmIncome();
+          }}
+          className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5"
+        >
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="pd-income" className="text-lg font-semibold">
+              Tháng này bạn nhận bao nhiêu?
+            </label>
+            <div className="max-w-56">
+              <MoneyInput
+                id="pd-income"
+                value={income}
+                onValueChange={setIncome}
+                aria-invalid={Boolean(errors.income)}
+                aria-describedby="pd-income-hint"
+              />
+            </div>
+            <p
+              id="pd-income-hint"
+              className={cn("text-xs", errors.income ? "text-negative" : "text-muted-foreground")}
+            >
+              {errors.income ??
+                (vm.prefill.income <= 0
+                  ? "Nhập số tiền thực về tài khoản."
+                  : vm.prefill.incomeSource === "actual"
+                    ? "Điền sẵn theo giao dịch lương đã ghi."
+                    : vm.prefill.incomeSource === "planned"
+                      ? "Điền sẵn theo lương dự kiến; sửa nếu số về tài khoản khác."
+                      : "Số điền sẵn là gợi ý; sửa theo số tiền thực về tài khoản.")}
+            </p>
+            {vm.prefill.incomeSource !== "actual" ? (
+              <p className="rounded-lg bg-warning-surface px-3 py-2 text-xs">
+                Lương kỳ này chưa ghi vào tài khoản nào. Tiết kiệm tự do tính theo số dư tài khoản,
+                nên hãy ghi khoản thu lương (Giao dịch → Thêm) để số dư và Tiết kiệm tự do khớp.
+              </p>
+            ) : null}
+          </div>
+          <Button type="submit" className="self-start" data-testid="payday-income-next">
+            Tiếp tục
+          </Button>
+        </form>
+      ) : null}
 
       {step === "sweep" ? (
         <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5">
@@ -431,6 +498,9 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
             <Button type="button" variant="ghost" onClick={() => setStep("questions")}>
               Bỏ qua
             </Button>
+            <Button type="button" variant="ghost" onClick={() => setStep("income")}>
+              Sửa số lương
+            </Button>
           </div>
         </section>
       ) : null}
@@ -445,36 +515,16 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
             </p>
           ) : null}
 
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="pd-income" className="font-semibold">
-              1. Lương thực nhận kỳ này
-            </label>
-            <div className="max-w-56">
-              <MoneyInput
-                id="pd-income"
-                value={income}
-                onValueChange={setIncome}
-                aria-invalid={Boolean(errors.income)}
-              />
-            </div>
-            <p className={cn("text-xs", errors.income ? "text-negative" : "text-muted-foreground")}>
-              {errors.income ??
-                (vm.prefill.incomeSource === "actual"
-                  ? "Điền sẵn theo giao dịch lương đã ghi."
-                  : vm.prefill.incomeSource === "planned"
-                    ? "Điền sẵn theo lương dự kiến; sửa nếu số về tài khoản khác."
-                    : "Nhập số tiền thực về tài khoản.")}
-            </p>
-            {vm.prefill.incomeSource !== "actual" ? (
-              <p className="rounded-lg bg-warning-surface px-3 py-2 text-xs">
-                Lương kỳ này chưa ghi vào tài khoản nào. Tiết kiệm tự do tính theo số dư tài khoản,
-                nên hãy ghi khoản thu lương (Giao dịch → Thêm) để số dư và Tiết kiệm tự do khớp.
-              </p>
-            ) : null}
-          </div>
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            Lương tháng này:
+            <span className="num font-semibold">{money.format(money.read(income) ?? 0)}</span>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setStep("income")}>
+              Sửa
+            </Button>
+          </p>
 
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 font-semibold">2. Tháng này có khoản lớn nào không?</legend>
+            <legend className="mb-1 font-semibold">1. Tháng này có khoản lớn nào không?</legend>
             <p className="-mt-1 text-xs text-muted-foreground">
               Sự kiện, du lịch, quà, mua đồ lớn… App để riêng hạn mức cho các khoản này.
             </p>
@@ -552,7 +602,7 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
           </fieldset>
 
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 font-semibold">3. Tháng này muốn để dành bao nhiêu?</legend>
+            <legend className="mb-1 font-semibold">2. Tháng này muốn để dành bao nhiêu?</legend>
             <div role="group" aria-label="Cách nhập" className="flex gap-2">
               {(
                 [
@@ -581,7 +631,10 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
                 <MoneyInput
                   aria-label="Số tiền muốn để dành"
                   value={savingsAmount}
-                  onValueChange={setSavingsAmount}
+                  onValueChange={(v) => {
+                    setSavingsAmount(v);
+                    setSavingsTouched(true);
+                  }}
                 />
               </div>
             ) : (
@@ -616,7 +669,7 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
           </fieldset>
 
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 font-semibold">4. Danh mục muốn siết hoặc nới?</legend>
+            <legend className="mb-1 font-semibold">3. Danh mục muốn siết hoặc nới?</legend>
             <p className="-mt-1 text-xs text-muted-foreground">
               Bấm để đổi: Giữ → Siết (−15 %) → Nới (+15 %). Số nhỏ là chi kỳ trước.
             </p>

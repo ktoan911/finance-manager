@@ -89,7 +89,13 @@ function refineRule(
 
 /** Tạo lịch và sinh kế hoạch trong tầm dự báo (idempotent theo (lịch, ngày gốc)). */
 export const createRecurringRuleInputSchema = z
-  .object({ ...moneyWriteBase.shape, idempotencyKey: idempotencyKeySchema, ...ruleFields })
+  .object({
+    ...moneyWriteBase.shape,
+    idempotencyKey: idempotencyKeySchema,
+    ...ruleFields,
+    /** D67: khoản chi có danh mục tự ghi khi đến hạn (mặc định có); khoản thu bỏ qua cờ này. */
+    autoRecord: z.boolean().default(true),
+  })
   .superRefine(refineRule);
 export type CreateRecurringRuleInput = z.input<typeof createRecurringRuleInputSchema>;
 export type CreateRecurringRuleData = z.output<typeof createRecurringRuleInputSchema>;
@@ -183,12 +189,7 @@ export type ChangeRecurringAmountInput = z.input<typeof changeRecurringAmountInp
 
 /** = `OccurrenceStatus` của domain + `matched` (đã khớp giao dịch) + `cancelled`. */
 export type RecurringOccurrenceStatus =
-  | "scheduled"
-  | "modified"
-  | "skipped"
-  | "paused"
-  | "matched"
-  | "cancelled";
+  "scheduled" | "modified" | "skipped" | "paused" | "matched" | "cancelled";
 
 export interface RecurringOccurrenceVM {
   /** `${ruleId}:${originalDate}`. */

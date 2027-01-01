@@ -24,6 +24,7 @@ import { revalidateFinancialPages, withMoneyWriteTransaction } from "@/server/ac
 import { categoriesRepo, withWriteTransaction, type Executor } from "@/server/repo";
 import { getToday } from "@/server/clock";
 import { loadCategorySettingsVM } from "@/server/repo/views";
+import { runAutoRecord } from "@/server/repo/recurring-auto";
 import { createRule } from "@/server/repo/recurring-ops";
 import { createRecurringRuleInputSchema } from "@/contracts/wave2";
 
@@ -140,7 +141,7 @@ export async function setSpendingGroups(
         updated += 1;
       }
       // D50: khoản cố định kèm ngày trả ⇒ lịch định kỳ "Hóa đơn" hằng tháng, bắt đầu từ hôm nay.
-      let schedulesCreated = 0;
+      const ruleIds: string[] = [];
       const today = getToday();
       for (const sch of parsed.data.schedules) {
         const category = await categoriesRepo.getCategory(tx, sch.categoryId);
@@ -161,12 +162,15 @@ export async function setSpendingGroups(
           startDate: today,
         });
         const res = await createRule(tx, rule, today);
-        if (!res.replayed) schedulesCreated += 1;
+        if (!res.replayed) ruleIds.push(res.ruleId);
       }
-      return { updated, schedulesCreated };
+      return { updated, ruleIds };
     });
+    // D67: khoản đến hạn đúng hôm nay ghi ngay.
+    if (result.ruleIds.length > 0)
+      await runAutoRecord(await getDb(), getToday(), { ruleIds: result.ruleIds });
     revalidateFinancialPages();
-    return ok(result);
+    return ok({ updated: result.updated, schedulesCreated: result.ruleIds.length });
   } catch (error) {
     return toErr(error);
   }

@@ -3,7 +3,8 @@
  * hỏi bù khi khoản chi làm danh mục âm.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { and, eq, isNull } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db/create-client";
 import * as p from "@/db/planning-schema";
 import * as s from "@/db/schema";
@@ -25,7 +26,7 @@ vi.mock("@/server/auth/require-owner", () => {
 });
 
 import * as recurringActions from "@/server/actions/recurring";
-import { createTransaction } from "@/server/actions/transactions";
+import { createTransaction, deleteTransaction } from "@/server/actions/transactions";
 import { addSubscriptionToRecurring } from "@/server/actions/tools";
 import { getSubscriptions } from "@/server/queries/tools";
 import { runAutoRecord } from "@/server/repo/recurring-auto";
@@ -76,9 +77,13 @@ const txByKey = (k: string) =>
 
 describe("D54: tự ghi khi đến hạn", () => {
   it("bật tự ghi: cron ghi lần hôm nay đúng một lần, khớp kế hoạch; lần trước khi bật không ghi bù", async () => {
-    const rule = await makeBill();
-    const on = okData(await recurringActions.setRecurringAutoRecord({ ruleId: rule.id, on: true }));
-    expect(on.rule.autoRecordSince).toBe(TODAY);
+    const rule = await makeBill({ autoRecord: false });
+    expect(rule.autoRecordSince).toBeNull();
+    expect((await runAutoRecord(t.db, TODAY)).recorded).toEqual([]);
+    await t.db
+      .update(p.recurringRules)
+      .set({ autoRecordSince: TODAY })
+      .where(eq(p.recurringRules.id, rule.id));
 
     const first = await runAutoRecord(t.db, TODAY);
     expect(first.failed).toEqual([]);
@@ -131,6 +136,89 @@ describe("D54: tự ghi khi đến hạn", () => {
     expect(
       await recurringActions.setRecurringAutoRecord({ ruleId: salary.id, on: true }),
     ).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+  });
+});
+
+describe("D67: tự ghi mặc định", () => {
+  const live = (merchant: string) =>
+    t.db
+      .select()
+      .from(s.transactions)
+      .where(and(eq(s.transactions.merchant, merchant), isNull(s.transactions.deletedAt)));
+
+  it("tạo lịch chi có danh mục, đến hạn hôm nay: ghi ngay vào giao dịch, mở app không ghi lại", async () => {
+    const rule = await makeBill();
+    expect(rule.autoRecordSince).toBe(TODAY);
+    expect(await txByKey(`rec:${rule.id}:${TODAY}`)).toMatchObject({ amount: 1_490, date: TODAY });
+    expect(okData(await recurringActions.syncDueRecurring())).toEqual({ recorded: [], failed: [] });
+    expect(await live("Netflix")).toHaveLength(1);
+  });
+
+  it("cron lỡ: mở app vào ngày sau thì ghi, đúng ngày đến hạn", async () => {
+    const rule = await makeBill({ frequency: { kind: "monthly", dayOfMonth: 15 } });
+    process.env.APP_FIXED_NOW = "2026-12-17T03:00:00Z";
+    try {
+      expect(okData(await recurringActions.syncDueRecurring()).recorded).toEqual([
+        { name: "Netflix", amount: 1_490 },
+      ]);
+    } finally {
+      process.env.APP_FIXED_NOW = `${TODAY}T03:00:00Z`;
+    }
+    expect(await txByKey(`rec:${rule.id}:2026-12-15`)).toMatchObject({ date: "2026-12-15" });
+  });
+
+  it("đã ghi tay cùng danh mục, đúng số tiền: khớp khoản đó, không ghi trùng", async () => {
+    okData(
+      await createTransaction({
+        moneyEpoch: 0,
+        idempotencyKey: key(),
+        type: "expense",
+        date: "2026-12-11",
+        amount: 1_490,
+        accountId: FX.accounts.cash,
+        merchant: "Netflix",
+        splits: [{ categoryId: FX.categories.utilities, amount: 1_490 }],
+      }),
+    );
+    const rule = await makeBill();
+    expect(await txByKey(`rec:${rule.id}:${TODAY}`)).toBeUndefined();
+    const txs = await live("Netflix");
+    expect(txs).toHaveLength(1);
+    const planned = await t.db
+      .select()
+      .from(s.plannedItems)
+      .where(eq(s.plannedItems.matchedTransactionId, txs[0]!.id))
+      .get();
+    expect(planned).toMatchObject({ status: "matched", label: "Netflix" });
+  });
+
+  it("xóa giao dịch tự ghi thì app không ghi lại; bấm Đã trả vẫn ghi được", async () => {
+    const rule = await makeBill();
+    const tx = (await txByKey(`rec:${rule.id}:${TODAY}`))!;
+    okData(await deleteTransaction({ id: tx.id }));
+    expect(await runAutoRecord(t.db, TODAY)).toEqual({ recorded: [], adopted: [], failed: [] });
+    expect(await live("Netflix")).toHaveLength(0);
+    const input = { moneyEpoch: 0, ruleId: rule.id, originalDate: TODAY };
+    okData(await recurringActions.recordRecurringOccurrence(input));
+    expect(await recurringActions.recordRecurringOccurrence(input)).toMatchObject({
+      ok: true,
+      replayed: true,
+    });
+    expect(await live("Netflix")).toHaveLength(1);
+  });
+
+  it("migration 0025 bật cho lịch chi cũ có danh mục, bỏ qua khoản thu và lịch thiếu danh mục", async () => {
+    const withCat = await makeBill({ autoRecord: false });
+    const noCat = await makeBill({ categoryId: null });
+    const salary = await makeBill({ kind: "salary", categoryId: FX.categories.income });
+    const sqlText = readFileSync("drizzle/0025_recurring_auto_record_default.sql", "utf8");
+    await t.db.run(sql.raw(sqlText));
+    const since = async (id: string) =>
+      (await t.db.select().from(p.recurringRules).where(eq(p.recurringRules.id, id)).get())!
+        .autoRecordSince;
+    expect(await since(withCat.id)).toBe("2027-01-01");
+    expect(await since(noCat.id)).toBeNull();
+    expect(await since(salary.id)).toBeNull();
   });
 });
 

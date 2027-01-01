@@ -112,6 +112,7 @@ export function RecurringRulePanel({
   const [hasEnd, setHasEnd] = useState(false);
   const [endDate, setEndDate] = useState("");
   const [autoConfirm, setAutoConfirm] = useState(false);
+  const [autoRecord, setAutoRecord] = useState(true);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -187,6 +188,7 @@ export function RecurringRulePanel({
         startDate: startDate as LocalDate,
         endDate: hasEnd ? (endDate as LocalDate) : null,
         autoConfirm: isIncome ? autoConfirm : false,
+        autoRecord,
       }),
     );
     if (r?.ok) {
@@ -415,7 +417,25 @@ export function RecurringRulePanel({
                 </span>
               </span>
             </label>
-          ) : null}
+          ) : (
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-input bg-card p-3">
+              <input
+                type="checkbox"
+                checked={autoRecord && categoryId !== ""}
+                disabled={categoryId === ""}
+                onChange={(e) => touch(setAutoRecord)(e.target.checked)}
+                className="mt-1 size-4 accent-[var(--primary)]"
+              />
+              <span className="text-sm">
+                <span className="block font-medium">Tự ghi khi đến hạn</span>
+                <span className="text-muted-foreground">
+                  {categoryId === ""
+                    ? "Chọn danh mục để app tự ghi khoản này vào Giao dịch và trừ Ngân sách."
+                    : "Đến ngày, app tự ghi vào Giao dịch và trừ Ngân sách. Tắt nếu số tiền mỗi tháng một khác."}
+                </span>
+              </span>
+            </label>
+          )}
 
           <section
             aria-label="Xem trước"
@@ -492,6 +512,7 @@ export function SeriesEditPanel({
   rule,
   occurrence,
   today,
+  categories,
   actions,
 }: {
   open: boolean;
@@ -499,6 +520,7 @@ export function SeriesEditPanel({
   rule: RecurringRuleVM;
   occurrence: RecurringOccurrenceVM | null;
   today: LocalDate;
+  categories: CategoryRef[];
   actions: Pick<RecurringActions, "previewSeriesChange" | "updateRecurringSeries">;
 }) {
   const money = useMoney();
@@ -508,6 +530,13 @@ export function SeriesEditPanel({
     occurrence?.originalDate ?? rule.upcoming.find((o) => o.date >= today)?.originalDate ?? today;
   const [mode, setMode] = useState<"from_this" | "from_next">("from_this");
   const [amount, setAmount] = useState(String(rule.amount));
+  // D67: lịch chi chưa có danh mục thì không tự ghi được; cho chọn ngay ở đây.
+  const needsCategory = rule.direction === "out" && !rule.category;
+  const [categoryId, setCategoryId] = useState("");
+  const changes = () => ({
+    amount: money.read(amount) ?? undefined,
+    ...(needsCategory && categoryId ? { categoryId } : {}),
+  });
   const [keepModified, setKeepModified] = useState(true);
   const [preview, setPreview] = useState<SeriesChangePreviewVM | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -525,7 +554,7 @@ export function SeriesEditPanel({
         ruleId: rule.id,
         fromOriginalDate: fromDate,
         mode,
-        changes: { amount: money.read(amount) ?? undefined },
+        changes: changes(),
         keepModified,
       });
       if (r.ok) {
@@ -547,7 +576,7 @@ export function SeriesEditPanel({
         ruleId: rule.id,
         fromOriginalDate: fromDate,
         mode,
-        changes: { amount: money.read(amount) ?? undefined },
+        changes: changes(),
         keepModified,
         previewToken: preview.previewToken,
       }),
@@ -637,6 +666,29 @@ export function SeriesEditPanel({
           />
         )}
       </Field>
+      {needsCategory ? (
+        <Field label="Danh mục" hint="Có danh mục thì app tự ghi khoản này khi đến hạn.">
+          {(p) => (
+            <NativeSelect
+              {...p}
+              value={categoryId}
+              onChange={(e) => {
+                setCategoryId(e.target.value);
+                setPreview(null);
+              }}
+            >
+              <option value="">Không chọn</option>
+              {categories
+                .filter((c) => !c.archived && c.kind === "expense")
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </NativeSelect>
+          )}
+        </Field>
+      ) : null}
       <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
         <input
           type="checkbox"

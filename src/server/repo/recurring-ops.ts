@@ -100,7 +100,7 @@ async function syncLoaded(
 
 export async function createRule(
   ex: Executor,
-  d: CreateRecurringRuleData,
+  d: Omit<CreateRecurringRuleData, "autoRecord"> & { autoRecord?: boolean },
   today: LocalDate,
   /**
    * `materialize: false` (D19): không ghi trước lần nào; mọi lần là ảo khi đọc cho tới khi người
@@ -129,6 +129,8 @@ export async function createRule(
       startDate: d.startDate,
       endDate: d.endDate ?? null,
       autoConfirm: direction === "in" && d.autoConfirm,
+      // D67: khoản chi có danh mục mặc định tự ghi từ hôm nay (không ghi bù lần trước khi tạo).
+      autoRecordSince: direction === "out" && d.categoryId && d.autoRecord !== false ? today : null,
       note: d.note ?? null,
       idempotencyKey: d.idempotencyKey,
     })
@@ -460,8 +462,10 @@ export async function splitSeriesOp(
     endDate: split.tail.endDate ?? null,
     autoConfirm: old.direction === "in" && split.tail.payload.confirmed,
     note: split.tail.payload.note,
-    // D54: tách chuỗi giữ nguyên chế độ tự ghi.
-    autoRecordSince: old.autoRecordSince,
+    // D54: tách chuỗi giữ nguyên chế độ tự ghi. D67: lịch chi vừa có danh mục thì bắt đầu tự ghi.
+    autoRecordSince:
+      old.autoRecordSince ??
+      (old.direction === "out" && !old.categoryId && split.tail.payload.categoryId ? today : null),
     supersedesRuleId: old.id,
     idempotencyKey: d.idempotencyKey,
   });

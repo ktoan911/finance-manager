@@ -119,6 +119,10 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   "recurring.setRecurringAutoRecord": P("setRecurringAutoRecord"),
   "recurring.recordRecurringOccurrence": P("recordRecurringOccurrence"),
   "recurring.changeRecurringAmount": P("changeRecurringAmount"),
+  "recurring.syncDueRecurring": {
+    via: "excluded",
+    reason: "Tự chạy khi mở app để ghi khoản định kỳ đến hạn, không phải thao tác của người dùng",
+  },
   // Kế hoạch dòng tiền
   "planned.createPlannedItem": P("createPlannedItem"),
   "planned.updatePlannedItem": P("updatePlannedItem"),
