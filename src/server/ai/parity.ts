@@ -186,6 +186,7 @@ export const ACTION_COVERAGE: Record<string, ActionCoverage> = {
   // Cài đặt
   "settings.updateSettings": P("updateSettings"),
   "work-calendar.updateWorkCalendar": F("settings"),
+  "work-calendar.readWorkCalendarSheet": F("settings"),
   "settings.completeOnboarding": {
     via: "excluded",
     reason: "Chỉ chạy một lần ở bước thiết lập ban đầu, trước khi có trợ lý",

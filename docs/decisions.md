@@ -562,3 +562,9 @@ Frontend chỉ gọi `src/server/queries/*` và `src/server/actions/*` qua chữ
   3. Mức ngày nghỉ đang giữ không lưu: dựng lại từ `OverviewVM.spentByDay` của kỳ mỗi lần tính, theo hạn mức hiện tại. Sửa giao dịch cũ, đổi hạn mức hay đổi lịch thì tự tính lại.
   4. Quỹ chung trừ cả danh mục đã vượt hạn mức (D47 bỏ qua phần âm, nên tiêu lố ở danh mục đã vượt không làm ngày sau giảm). Cách bù ở ngày lương (D41) không đổi.
   5. Trang chủ, bản tin sáng và ảnh chụp cho trợ lý dùng chung `allowanceOfOverview`. Số mỗi ngày ở trang Ngân sách là trung bình cả khoản cố định nên ghi rõ "trung bình".
+- 2027-01-01 · **D69 – AI đọc ảnh lịch nghỉ** (chủ dự án: "app phải tự check lịch chứ, hoặc tôi sẽ đưa lịch nghỉ vào rồi AI sẽ tự đọc"). Cuối tuần và ngày lễ Nhật app vẫn tự tính (D68); ảnh bổ sung ngày công ty nghỉ riêng.
+  1. `readWorkCalendarSheet`: model đọc ảnh trả danh sách ngày nghỉ từng tháng và số ngày nghỉ in trên lịch. App so số đếm với số in, báo tháng lệch; lệch quá 30 khoảng thì coi là đọc sai. Ảnh không lưu.
+  2. Chỉ lưu phần khác lịch hằng tuần + ngày lễ, thành khoảng ngày riêng, sau khi người dùng xem lại. Khoảng tự thêm trước đó (nghỉ phép) vẫn thắng.
+- 2027-01-01 · **D70 – Dư ngày đi làm dồn sang ngày nghỉ; Nhận lương bắt buộc hỏi muốn tiết kiệm bao nhiêu** (chủ dự án: "nếu ngày đi làm từ trước mà còn thì sẽ đẩy dồn sang các ngày nghỉ sau trong tháng. với cả hàng tháng nhận lương bắt buộc phải hỏi thêm tháng này muốn tiết kiệm bao nhiêu để cho ra mức ngân sách từng ngân sách").
+  1. `splitPool` giữ cả hai mức của hôm trước. Dư thì ngày đi làm giữ mức, toàn bộ phần dư (kể cả dư của ngày nghỉ) chia cho ngày nghỉ còn lại; hết ngày nghỉ mới chia cho ngày đi làm. Thay câu "có dư thì bù ngày đi làm trước" của D68. Tiêu lố vẫn trừ ngày đi làm trước.
+  2. Nhận lương thành 5 bước: lương, muốn tiết kiệm (không điền sẵn, phải nhập, 0 được, không quá lương), dồn tiền, câu hỏi, chia tiền. Bảng chia tiền so số để dành được với số muốn.

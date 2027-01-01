@@ -6,9 +6,9 @@
  * - Quỹ đầu ngày = Σ (còn lại + đã tiêu hôm nay), không âm, của các danh mục ngân sách không cố định
  *   (thiết yếu, linh hoạt, một lần, chưa gán nhóm), kẹp không vượt tiền khả dụng đến kỳ lương
  *   (cộng lại phần đã tiêu hôm nay). Khoản cố định (tiền nhà…) trả một lần nên không chia ngày.
- * - D68: quỹ chia theo lịch đi làm/nghỉ, ngày nghỉ gấp `offRatio` lần ngày đi làm. Hôm nào tiêu lố
- *   thì các ngày nghỉ sau giữ mức cũ, phần hụt trừ vào ngày đi làm trước (`splitPool`). Mức ngày
- *   nghỉ đang giữ được dựng lại từ chi tiêu từng ngày của kỳ, không lưu riêng, nên sửa giao dịch
+ * - D68/D70: quỹ chia theo lịch đi làm/nghỉ, ngày nghỉ gấp `offRatio` lần ngày đi làm. Hôm nào
+ *   tiêu lố thì trừ vào ngày đi làm trước; tiêu dư thì dồn sang các ngày nghỉ sau (`splitPool`).
+ *   Mức đang giữ được dựng lại từ chi tiêu từng ngày của kỳ, không lưu riêng, nên sửa giao dịch
  *   cũ hay đổi hạn mức thì mọi số tự tính lại.
  * - Còn tiêu được hôm nay = mức hôm nay − đã tiêu hôm nay (âm = đã vượt).
  * - Từ mai: chia lại quỹ hiện tại cho các ngày sau hôm nay theo cùng luật.
@@ -21,6 +21,7 @@ import {
   dayInfo,
   splitPool,
   type DayKind,
+  type DayRates,
   type DayReason,
   type WorkCalendar,
 } from "@/domain/work-calendar";
@@ -52,6 +53,8 @@ export interface TodayAllowance {
   } | null;
   /** Tiêu lố những ngày trước (hoặc hôm nay) đang được trừ vào ngày đi làm. */
   workdaysReduced: boolean;
+  /** D70: phần dư những ngày trước đã dồn sang các ngày nghỉ còn lại. */
+  daysOffRaised: boolean;
   /** Số ngày còn lại của kỳ, tính cả hôm nay (≥ 1). */
   days: number;
   /** Quỹ đầu ngày đem chia (sau khi kẹp). */
@@ -96,7 +99,7 @@ export function todayAllowance(input: {
   let poolStart: number;
   let poolNow: number;
   let limitedByCash = false;
-  let keepOff = 0;
+  let kept = null as { first: DayRates; last: DayRates } | null;
   const ratio = input.calendar.offRatio;
   if (input.lines === null) {
     spentToday = spentAll;
@@ -120,9 +123,14 @@ export function todayAllowance(input: {
     poolStart = Math.min(budgetStart, cashStart);
     poolNow = Math.min(budgetNow, cashNow);
     limitedByCash = budgetStart > cashStart || budgetNow > cashNow;
-    // Mức ngày nghỉ đã giữ từ các ngày trước của kỳ (theo ngân sách, rồi co theo tiền thật).
-    keepOff = keptOffRate(input, flexible);
-    if (budgetStart > poolStart) keepOff *= budgetStart > 0 ? poolStart / budgetStart : 0;
+    // Mức đã giữ từ các ngày trước của kỳ (theo ngân sách, rồi co theo tiền thật).
+    const rates = keptRates(input, flexible);
+    kept = rates;
+    if (rates && budgetStart > poolStart) {
+      const k = poolStart / budgetStart;
+      const scale = (r: DayRates) => ({ work: r.work * k, off: r.off * k });
+      kept = { first: scale(rates.first), last: scale(rates.last) };
+    }
   }
 
   const { kind, reason } = dayInfo(input.calendar, input.today);
@@ -132,11 +140,12 @@ export function todayAllowance(input: {
     poolStart,
     countDays(input.calendar, input.today, end),
     ratio,
-    keepOff,
+    kept?.last,
   );
   const todayBudget = floorStep(nowRates[kind]);
   const left = countDays(input.calendar, tomorrow, end);
-  const next = splitPool(poolNow, left, ratio, nowRates.off);
+  const next = splitPool(poolNow, left, ratio, nowRates);
+  const first = kept?.first ?? nowRates;
   const amounts = { work: floorStep(next.work), off: floorStep(next.off) };
   return {
     todayBudget,
@@ -157,8 +166,9 @@ export function todayAllowance(input: {
             }),
           }
         : null,
-    // Ngày đi làm thấp hơn hẳn tỷ lệ bình thường (chừa sai số làm tròn).
-    workdaysReduced: left.work > 0 && left.off > 0 && next.off - next.work * ratio > step * ratio,
+    // So với mức đầu kỳ, chừa sai số làm tròn.
+    workdaysReduced: left.work > 0 && left.off > 0 && first.work - next.work > step,
+    daysOffRaised: left.off > 0 && nowRates.off - first.off > step,
     days,
     poolStart,
     poolNow,
@@ -168,10 +178,10 @@ export function todayAllowance(input: {
 }
 
 /**
- * Chạy lại từng buổi sáng từ đầu kỳ tới hôm qua để biết mức ngày nghỉ đang được giữ. Quỹ sáng ngày d
+ * Chạy lại từng buổi sáng từ đầu kỳ tới hôm qua để biết mức đầu kỳ và mức đang giữ. Quỹ sáng ngày d
  * = còn lại hiện tại + mọi khoản đã chi từ d tới hôm nay, gộp các danh mục.
  */
-function keptOffRate(
+function keptRates(
   input: {
     today: LocalDate;
     endExclusive: LocalDate;
@@ -180,9 +190,9 @@ function keptOffRate(
     spentByDay?: readonly { date: LocalDate; categoryId: string; amount: number }[];
   },
   lines: readonly AllowanceLine[],
-): number {
+): { first: DayRates; last: DayRates } | null {
   const { periodStart, spentByDay, today, calendar } = input;
-  if (!periodStart || !spentByDay || periodStart >= today) return 0;
+  if (!periodStart || !spentByDay || periodStart >= today) return null;
   const byDate = new Map<LocalDate, { categoryId: string; amount: number }[]>();
   for (const s of spentByDay) {
     const list = byDate.get(s.date);
@@ -202,15 +212,13 @@ function keptOffRate(
       pools.push({ date: d, pool });
     }
   }
-  let off = 0;
-  for (const { date, pool } of pools.reverse())
-    off = splitPool(
-      pool,
-      countDays(calendar, date, input.endExclusive),
-      calendar.offRatio,
-      off,
-    ).off;
-  return off;
+  let out = null as { first: DayRates; last: DayRates } | null;
+  for (const { date, pool } of pools.reverse()) {
+    const days = countDays(calendar, date, input.endExclusive);
+    const last: DayRates = splitPool(pool, days, calendar.offRatio, out?.last);
+    out = { first: out?.first ?? last, last };
+  }
+  return out;
 }
 
 /** Mức hôm nay từ view-model Tổng quan: Trang chủ, bản tin sáng và trợ lý dùng chung. */

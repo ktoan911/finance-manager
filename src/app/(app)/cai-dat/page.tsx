@@ -6,7 +6,7 @@ import { AutomationSettingsSection } from "@/components/settings/automation-sett
 import { updateAutomationSettings } from "@/server/actions/automation";
 import { getAutomationSettings } from "@/server/queries/automation";
 import { WorkCalendarSection } from "@/components/settings/work-calendar-section";
-import { updateWorkCalendar } from "@/server/actions/work-calendar";
+import { readWorkCalendarSheet, updateWorkCalendar } from "@/server/actions/work-calendar";
 import { getToday } from "@/server/clock";
 import { getWorkCalendar } from "@/server/queries/work-calendar";
 import { ResetSection } from "@/components/settings/reset-section";
@@ -23,6 +23,8 @@ import { getPasswordStatus } from "@/server/queries/password";
 import { getSettings } from "@/server/queries/settings";
 
 export const dynamic = "force-dynamic";
+/** D69: đọc ảnh lịch nghỉ bằng AI chạy trong action của trang này. */
+export const maxDuration = 60;
 export const metadata: Metadata = { title: "Cài đặt" };
 
 export default async function SettingsPage() {
@@ -48,7 +50,12 @@ export default async function SettingsPage() {
           changeCurrency,
         }}
       />
-      <WorkCalendarSection calendar={workCalendar} today={getToday()} update={updateWorkCalendar} />
+      <WorkCalendarSection
+        calendar={workCalendar}
+        today={getToday()}
+        update={updateWorkCalendar}
+        readSheet={readWorkCalendarSheet}
+      />
       <AdvisorSettingsSection
         settings={advisorSettings}
         categories={vm.categories}

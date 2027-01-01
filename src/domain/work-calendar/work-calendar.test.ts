@@ -30,20 +30,32 @@ describe("D68: chia quỹ", () => {
     expect(splitPool(9_000, days, 2)).toEqual({ work: 1_000, off: 2_000 });
   });
   it("hụt quỹ: ngày nghỉ giữ mức cũ, ngày đi làm chịu phần hụt", () => {
-    expect(splitPool(7_500, days, 2, 2_000)).toEqual({ work: 700, off: 2_000 });
+    expect(splitPool(7_500, days, 2, { work: 1_000, off: 2_000 })).toEqual({
+      work: 700,
+      off: 2_000,
+    });
   });
   it("hụt nhiều: ngày đi làm giữ nửa mức công bằng, phần còn lại mới cắt ngày nghỉ", () => {
-    const r = splitPool(4_500, days, 2, 2_000);
+    const r = splitPool(4_500, days, 2, { work: 1_000, off: 2_000 });
     expect(r).toEqual({ work: 250, off: 1_625 });
     expect(r.work * 5 + r.off * 2).toBe(4_500);
   });
-  it("có dư: bù ngày đi làm trước, đủ tỷ lệ rồi mới tăng cả hai", () => {
-    expect(splitPool(8_000, days, 2, 2_000)).toEqual({ work: 800, off: 2_000 });
-    expect(splitPool(18_000, days, 2, 2_000)).toEqual({ work: 2_000, off: 4_000 });
+  it("có dư: ngày đi làm giữ mức, phần dư dồn hết sang ngày nghỉ (D70)", () => {
+    const keep = { work: 1_000, off: 2_000 };
+    expect(splitPool(9_600, days, 2, keep)).toEqual({ work: 1_000, off: 2_300 });
+    // Đã bị giảm vì tiêu lố rồi mới dư: vẫn dồn sang ngày nghỉ.
+    expect(splitPool(8_000, days, 2, { work: 700, off: 2_000 })).toEqual({ work: 700, off: 2_250 });
+    // Ngày đi làm không bao giờ dưới nửa mức công bằng của quỹ hiện tại.
+    expect(splitPool(9_000, days, 2, { work: 0, off: 0 })).toEqual({ work: 500, off: 3_250 });
+    // Không còn ngày nghỉ thì chia cho ngày đi làm.
+    expect(splitPool(3_600, { work: 3, off: 0 }, 2, keep).work).toBe(1_200);
   });
   it("chỉ còn một loại ngày, hoặc hết quỹ", () => {
     expect(splitPool(900, { work: 0, off: 3 }, 2).off).toBe(300);
-    expect(splitPool(900, { work: 3, off: 0 }, 2, 500)).toEqual({ work: 300, off: 600 });
-    expect(splitPool(-5, days, 2, 2_000)).toEqual({ work: 0, off: 0 });
+    expect(splitPool(900, { work: 3, off: 0 }, 2, { work: 200, off: 500 })).toEqual({
+      work: 300,
+      off: 600,
+    });
+    expect(splitPool(-5, days, 2, { work: 1_000, off: 2_000 })).toEqual({ work: 0, off: 0 });
   });
 });

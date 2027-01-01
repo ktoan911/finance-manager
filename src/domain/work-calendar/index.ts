@@ -70,23 +70,29 @@ export interface DayRates {
 }
 
 /**
- * Chia `pool` cho các ngày còn lại. Mức công bằng: ngày nghỉ = `ratio` × ngày đi làm.
- * `keepOff` là mức ngày nghỉ đang giữ từ các ngày trước: tiêu lố làm quỹ hụt thì ngày nghỉ giữ mức
- * này, phần hụt trừ vào ngày đi làm. Tiêu dư thì bù lại ngày đi làm trước, đủ rồi mới tăng cả hai.
+ * Chia `pool` cho các ngày còn lại. Ngày đầu kỳ (không có `keep`) chia theo mức công bằng: ngày nghỉ
+ * = `ratio` × ngày đi làm. Các ngày sau giữ mức đang có (`keep`):
+ * - Tiêu lố làm quỹ hụt: ngày nghỉ giữ mức, phần hụt trừ vào ngày đi làm.
+ * - Tiêu dư (D70): ngày đi làm giữ mức, phần dư dồn hết sang các ngày nghỉ còn lại; hết ngày nghỉ
+ *   thì mới chia cho ngày đi làm.
  */
 export function splitPool(
   pool: number,
   days: { work: number; off: number },
   ratio: number,
-  keepOff = 0,
+  keep?: DayRates,
 ): DayRates {
   const p = Math.max(0, pool);
   const units = days.work + days.off * ratio;
   if (units === 0) return { work: 0, off: 0 };
   const fairWork = p / units;
-  if (days.off === 0) return { work: fairWork, off: Math.max(keepOff, fairWork * ratio) };
+  if (days.off === 0) return { work: fairWork, off: Math.max(keep?.off ?? 0, fairWork * ratio) };
   if (days.work === 0) return { work: fairWork, off: p / days.off };
-  const maxOff = (p - fairWork * WORKDAY_FLOOR * days.work) / days.off;
-  const off = Math.min(Math.max(keepOff, fairWork * ratio), maxOff);
-  return { work: (p - off * days.off) / days.work, off };
+  if (!keep) return { work: fairWork, off: fairWork * ratio };
+  const minWork = fairWork * WORKDAY_FLOOR;
+  const hasSurplus = p >= keep.work * days.work + keep.off * days.off;
+  const work = hasSurplus
+    ? Math.max(keep.work, minWork)
+    : Math.max((p - keep.off * days.off) / days.work, minWork);
+  return { work, off: (p - work * days.work) / days.off };
 }

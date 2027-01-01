@@ -126,7 +126,7 @@ export function HomeNumbers({
         ) : (
           <div className="flex flex-col gap-2" data-testid="daily-allowance">
             <p className="num text-sm font-medium">
-              Từ mai:{" "}
+              Từ mai{t.leftToday > 0 ? ", nếu hôm nay không tiêu thêm" : ""}:{" "}
               {next.workDays > 0 ? (
                 <>
                   ngày đi làm <span className="font-semibold">{fmt(next.work)}</span>/ngày
@@ -166,6 +166,11 @@ export function HomeNumbers({
             {t.workdaysReduced ? (
               <p className="type-caption font-medium text-muted-foreground">
                 Đã tiêu lố nên các ngày đi làm bị giảm, ngày nghỉ được giữ lại.
+              </p>
+            ) : null}
+            {t.daysOffRaised ? (
+              <p className="type-caption font-medium text-muted-foreground">
+                Những ngày trước tiêu chưa hết mức nên phần dư đã dồn sang các ngày nghỉ.
               </p>
             ) : null}
           </div>
@@ -264,8 +269,8 @@ export function HomeNumbers({
             <li>
               Từ mai còn {fmt(t.poolNow)} cho {next.workDays} ngày đi làm và {next.offDays} ngày
               nghỉ. Hôm nào tiêu lố thì trừ vào ngày đi làm trước, ngày nghỉ giữ nguyên; ngày đi làm
-              đã giảm tới nửa mức bình thường mà vẫn thiếu thì mới giảm ngày nghỉ. Tiêu dư thì bù
-              lại cho ngày đi làm trước.
+              đã giảm tới nửa mức bình thường mà vẫn thiếu thì mới giảm ngày nghỉ. Tiêu còn dư thì
+              dồn phần dư sang các ngày nghỉ sau trong kỳ.
             </li>
           ) : null}
         </ol>

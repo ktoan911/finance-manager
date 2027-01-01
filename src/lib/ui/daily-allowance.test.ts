@@ -157,14 +157,24 @@ describe("todayAllowance theo lịch đi làm/nghỉ (D68)", () => {
     expect(r.workdaysReduced).toBe(true);
   });
 
-  it("những ngày sau vẫn nhớ: ngày nghỉ giữ mức, tiêu dư thì bù ngày đi làm trước", () => {
+  it("những ngày sau vẫn nhớ: ngày nghỉ giữ mức, ngày đi làm còn dư thì dồn sang ngày nghỉ", () => {
     const over: [string, number][] = [["2027-01-04", 3_400]];
-    expect(run("2027-01-05", over)).toMatchObject({ todayBudget: 700 });
-    expect(run("2027-01-05", over).fromTomorrow!.off).toBe(2_000);
-    // 05/01 không tiêu gì: 700 dư chia cho 7 ngày đi làm còn lại.
+    expect(run("2027-01-05", over)).toMatchObject({ todayBudget: 700, daysOffRaised: false });
+    // 05/01 không tiêu gì: 700 dư chia cho 5 ngày nghỉ còn lại, ngày đi làm vẫn 700.
     const r = run("2027-01-06", over);
-    expect(r.todayBudget).toBe(800);
-    expect(r.fromTomorrow!.off).toBe(2_000);
+    expect(r).toMatchObject({ todayBudget: 700, daysOffRaised: true, workdaysReduced: true });
+    expect(r.fromTomorrow!.days.find((x) => x.kind === "off")!.amount).toBe(2_280); // gồm cả 700 hôm nay chưa tiêu
+  });
+
+  it("cả tuần đi làm tiêu ít: cuối tuần được thêm đúng phần dư (D70)", () => {
+    const thrifty: [string, number][] = [4, 5, 6, 7, 8].map((n) => [`2027-01-0${n}`, 600]);
+    const r = run("2027-01-09", thrifty); // dư 5 × 400 = 2.000 cho 5 ngày nghỉ
+    expect(r).toMatchObject({ dayKind: "off", todayBudget: 2_400, daysOffRaised: true });
+    expect(r.workdaysReduced).toBe(false);
+    expect(run("2027-01-09", [...thrifty, ["2027-01-09", 2_400]]).fromTomorrow).toMatchObject({
+      work: 1_000,
+      off: 2_400,
+    });
   });
 
   it("tiêu lố vào ngày nghỉ cũng trừ ngày đi làm trước", () => {

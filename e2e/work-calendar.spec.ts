@@ -41,3 +41,49 @@ test("Đổi lịch nghỉ ở Cài đặt thì mức hôm nay ở Trang chủ �
   await page.goto("/");
   await expect(numbers.getByTestId("today-spent")).toContainText("ngày nghỉ");
 });
+
+/** D69: E2E không gọi AI thật nên trả lời của action đọc ảnh được giả lập. */
+test("Gửi ảnh lịch nghỉ: xem lại ngày AI đọc được rồi lưu", async ({ page }) => {
+  await loginAsOwner(page);
+  await page.goto("/cai-dat#lich-nghi");
+  const section = page.getByTestId("work-calendar");
+  await expect(section.getByRole("button", { name: "Gửi ảnh lịch nghỉ" })).toBeVisible();
+  const reply = {
+    ok: true,
+    data: {
+      year: 2027,
+      months: Array.from({ length: 12 }, (_, i) => i + 1),
+      offDays: 124,
+      checked: false,
+      mismatches: [{ month: 6, read: 8, printed: 9 }],
+      ranges: [
+        { start: "2027-01-04", end: "2027-01-05", kind: "off" },
+        { start: "2027-06-12", end: "2027-06-12", kind: "work" },
+      ],
+    },
+  };
+  await page.route("**/cai-dat*", async (route) => {
+    // Trang còn gọi action khác (ghi khoản định kỳ đến hạn): chỉ giả lập lần gửi ảnh.
+    if (!route.request().postData()?.includes("data:image/")) return route.fallback();
+    await route.fulfill({
+      contentType: "text/x-component",
+      body: `0:{"a":"$@1","f":"","q":"","i":false}\n1:${JSON.stringify(reply)}\n`,
+    });
+  });
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 40, height: 40 } });
+  await section
+    .getByTestId("calendar-file")
+    .setInputFiles({ name: "lich.png", mimeType: "image/png", buffer: png });
+  const sheet = section.getByTestId("calendar-sheet");
+  await expect(sheet).toContainText("124 ngày nghỉ");
+  await expect(sheet).toContainText("tháng 6 đọc được 8 ngày, trên lịch ghi 9");
+  await expectNoSeriousA11yViolations(page, "[data-testid=work-calendar]");
+  await sheet.getByRole("button", { name: /^Bỏ 12/ }).click();
+  await sheet.getByRole("button", { name: "Lưu vào lịch nghỉ" }).click();
+  await expect(sheet).toHaveCount(0);
+  const rows = section.getByRole("listitem");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Nghỉ");
+  await section.getByRole("button", { name: /^Xóa / }).click();
+  await expect(rows).toHaveCount(0);
+});
