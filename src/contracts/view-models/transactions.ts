@@ -72,6 +72,11 @@ export interface TransactionListVM {
     spendingAfterToday?: Yen;
     transferCount: number;
   };
+  /**
+   * Chi − hoàn của từng ngày có trong `items`, tính trên toàn bộ kết quả lọc (ngày bị cắt giữa hai
+   * trang vẫn là tổng cả ngày).
+   */
+  dailySpending: { date: LocalDate; amount: Yen }[];
   /** Lựa chọn cho bộ lọc / form thêm nhanh. */
   options: { accounts: AccountRef[]; categories: CategoryRef[] };
 }

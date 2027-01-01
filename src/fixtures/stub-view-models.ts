@@ -852,6 +852,7 @@ export function fixtureTransactionListVM(
     .map((t) => transactionRow(fx, t, query.accountId));
 
   return {
+    dailySpending: [],
     query: { ...query, time, page },
     range: toDateRangeVM(range, yearOf(fx.today)),
     items,

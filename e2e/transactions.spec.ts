@@ -17,6 +17,7 @@ test("Giao dịch: danh sách, bộ lọc trên URL, a11y", async ({ page }, inf
       ? page.getByTestId("transactions-list")
       : page.getByTestId("transactions-table");
   await expect(list).toBeVisible();
+  await expect(list.getByTestId("day-spending").first()).toContainText(/Đã tiêu ¥/);
   await expectNoSeriousA11yViolations(page);
   if (info.project.name === "desktop") {
     await page
@@ -45,6 +46,14 @@ test("Giao dịch: thêm khoản chi bằng ngăn nhập nhanh", async ({ page }
   await expect(amount).toHaveAttribute("inputmode", "numeric");
   // UI-1: ngày hiển thị dd/mm/yyyy bất kể ngôn ngữ trình duyệt.
   await expect(sheet.getByLabel("Ngày giao dịch")).toHaveValue("13/12/2026");
+  // Chạm vào biểu tượng lịch phải trúng chính ô date gốc (iPhone chỉ mở bộ chọn khi chạm vào nó).
+  const picker = sheet.getByTestId("date-picker");
+  await picker.click({ trial: true });
+  const box = (await picker.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await picker.fill("2026-12-12");
+  await expect(sheet.getByLabel("Ngày giao dịch")).toHaveValue("12/12/2026");
+  await picker.fill("2026-12-13");
   await amount.fill("1200");
   await sheet.getByLabel("Tài khoản").selectOption({ label: "Tiền mặt · Tiền mặt" });
   await sheet.getByLabel("Danh mục").selectOption({ label: "Ăn ngoài" });

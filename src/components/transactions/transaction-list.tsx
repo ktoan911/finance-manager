@@ -4,7 +4,7 @@ import { useMoney } from "@/components/providers/currency-provider";
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { ArrowRight, Ellipsis, Link2, Pencil, Plus, Trash2 } from "lucide-react";
 import type {
@@ -157,6 +157,17 @@ function RowMenu({
   );
 }
 
+/** Tổng chi của một ngày, ở dòng đầu nhóm ngày. */
+function DaySpending({ amount, filtered }: { amount: number; filtered: boolean }) {
+  const money = useMoney();
+  return (
+    <span data-testid="day-spending">
+      {amount < 0 ? "Được hoàn " : filtered ? "Chi theo bộ lọc " : "Đã tiêu "}
+      <span className="num font-semibold text-foreground">{money.format(Math.abs(amount))}</span>
+    </span>
+  );
+}
+
 /** Trang Giao dịch (phần client): bộ lọc, danh sách, sửa/xóa, phân trang. */
 export function TransactionList({
   vm,
@@ -251,7 +262,12 @@ export function TransactionList({
     }
   };
 
-  // Nhóm theo ngày cho mobile (cùng thứ tự với bảng desktop).
+  const spendingOf = new Map(vm.dailySpending.map((d) => [d.date, d.amount]));
+  // Đang lọc riêng thu / chuyển / điều chỉnh thì tổng chi luôn 0, không hiện.
+  const showDaySpending =
+    !vm.query.type || vm.query.type === "expense" || vm.query.type === "refund";
+
+  // Nhóm theo ngày (bảng desktop và danh sách mobile).
   const groups: { date: LocalDate; items: TransactionRowVM[] }[] = [];
   for (const t of vm.items) {
     const last = groups[groups.length - 1];
@@ -345,34 +361,55 @@ export function TransactionList({
                 </tr>
               </thead>
               <tbody>
-                {vm.items.map((t) => (
-                  <tr key={t.id} className="border-t border-border">
-                    <td className="num px-4 py-1 text-muted-foreground">
-                      {fmtDate(t.date, today)}
-                    </td>
-                    <th scope="row" className="px-4 py-1 text-left font-medium">
-                      <button
-                        type="button"
-                        className="min-h-11 text-left underline-offset-4 hover:underline"
-                        onClick={() => setViewing(t)}
+                {groups.map((g) => (
+                  <Fragment key={g.date}>
+                    <tr className="border-t border-border bg-muted/50">
+                      <th
+                        scope="colgroup"
+                        colSpan={6}
+                        className="px-4 py-2 text-left type-caption font-semibold text-muted-foreground"
                       >
-                        {describeTransaction(t)}
-                      </button>
-                    </th>
-                    <td className="px-4 py-1">{accountText(t)}</td>
-                    <td className="px-4 py-1 text-muted-foreground">{categoryText(t)}</td>
-                    <td className="px-4 py-1 text-right">
-                      <AmountCell t={t} filteredByAccount={filteredByAccount} />
-                    </td>
-                    <td className="px-2 py-1 text-right">
-                      <RowMenu
-                        t={t}
-                        onEdit={() => setEditing(t)}
-                        onDelete={() => setDeleting(t)}
-                        onMatch={actions.findMatchCandidates ? () => setMatching(t) : undefined}
-                      />
-                    </td>
-                  </tr>
+                        <span className="flex items-baseline justify-between gap-3">
+                          <span className="num">{fmtDate(g.date, today)}</span>
+                          {showDaySpending ? (
+                            <DaySpending
+                              amount={spendingOf.get(g.date) ?? 0}
+                              filtered={hasFilters}
+                            />
+                          ) : null}
+                        </span>
+                      </th>
+                    </tr>
+                    {g.items.map((t) => (
+                      <tr key={t.id} className="border-t border-border">
+                        <td className="num px-4 py-1 text-muted-foreground">
+                          {fmtDate(t.date, today)}
+                        </td>
+                        <th scope="row" className="px-4 py-1 text-left font-medium">
+                          <button
+                            type="button"
+                            className="min-h-11 text-left underline-offset-4 hover:underline"
+                            onClick={() => setViewing(t)}
+                          >
+                            {describeTransaction(t)}
+                          </button>
+                        </th>
+                        <td className="px-4 py-1">{accountText(t)}</td>
+                        <td className="px-4 py-1 text-muted-foreground">{categoryText(t)}</td>
+                        <td className="px-4 py-1 text-right">
+                          <AmountCell t={t} filteredByAccount={filteredByAccount} />
+                        </td>
+                        <td className="px-2 py-1 text-right">
+                          <RowMenu
+                            t={t}
+                            onEdit={() => setEditing(t)}
+                            onDelete={() => setDeleting(t)}
+                            onMatch={actions.findMatchCandidates ? () => setMatching(t) : undefined}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -382,9 +419,12 @@ export function TransactionList({
           <div className="flex flex-col gap-4 md:hidden" data-testid="transactions-list">
             {groups.map((g) => (
               <section key={g.date} aria-label={fmtDateFull(g.date)}>
-                <h2 className="num mb-1 type-caption font-semibold text-muted-foreground">
-                  {fmtDate(g.date, today)}
-                </h2>
+                <div className="mb-1 flex items-baseline justify-between gap-3 px-1 type-caption font-semibold text-muted-foreground">
+                  <h2 className="num">{fmtDate(g.date, today)}</h2>
+                  {showDaySpending ? (
+                    <DaySpending amount={spendingOf.get(g.date) ?? 0} filtered={hasFilters} />
+                  ) : null}
+                </div>
                 <ul className="divide-y divide-border rounded-xl border border-border bg-card">
                   {g.items.map((t) => (
                     <li key={t.id} className="flex items-center gap-2 py-1 pr-1 pl-3">
