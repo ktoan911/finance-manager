@@ -28,7 +28,7 @@ test("Định kỳ: lịch đến hạn hôm nay được ghi vào Giao dịch",
   await expect(page.getByText("Tiền nhà D67").filter({ visible: true }).first()).toBeVisible();
 });
 
-test("Nhận lương: hỏi số lương trước, rồi mới tới bước dồn tiền", async ({ page }) => {
+test("Nhận lương: hỏi số lương, rồi bắt buộc hỏi muốn tiết kiệm bao nhiêu", async ({ page }) => {
   await page.goto("/nhan-luong");
   const income = page.getByLabel("Tháng này bạn nhận bao nhiêu?");
   await expect(income).toBeVisible();
@@ -41,10 +41,21 @@ test("Nhận lương: hỏi số lương trước, rồi mới tới bước d�
 
   await income.fill("300000");
   await page.getByTestId("payday-income-next").click();
+  const savings = page.getByLabel("Tháng này muốn tiết kiệm bao nhiêu?");
+  await expect(savings).toHaveValue("");
+  await page.getByTestId("payday-savings-next").click();
+  await expect(page.getByText(/^Nhập số tiền muốn tiết kiệm/)).toBeVisible();
+  await expect(page.getByTestId("payday-sweep")).toHaveCount(0);
+  await page.getByRole("button", { name: /^20 %/ }).click();
+  await expect(savings).toHaveValue(/60.?000/);
+  await expect(page.getByTestId("payday-to-spend")).toContainText("240.000");
+  await expectNoSeriousA11yViolations(page, "main");
+  await page.getByTestId("payday-savings-next").click();
   await expect(page.getByTestId("payday-sweep")).toBeVisible();
   await page.getByRole("button", { name: "Bỏ qua" }).click();
   await expect(page.getByText("Lương tháng này:")).toContainText("300.000");
-  await expect(page.getByLabel("Số tiền muốn để dành")).toHaveValue(/60.?000/);
+  await expect(page.getByText("Muốn tiết kiệm:")).toContainText("60.000");
   await page.getByTestId("payday-compute").click();
   await expect(page.getByTestId("payday-apply")).toBeVisible();
+  await expect(page.getByTestId("payday-savings-check")).toContainText("60.000");
 });

@@ -1,5 +1,6 @@
 import type { LocalDate } from "@/domain/dates";
 import type { Yen } from "@/domain/money";
+import type { WorkCalendar } from "@/domain/work-calendar";
 import type { TimeFilter } from "../time-filter";
 import type { AccountBalanceWarningVM } from "./accounts";
 import type { BudgetPeriodRefVM, BudgetLineVM } from "./budget";
@@ -87,6 +88,10 @@ export interface OverviewVM {
   advanceSummary: AdvanceSummaryVM | null;
   /** D47: chi tiêu HÔM NAY theo danh mục (chi − hoàn), cho "Hôm nay còn tiêu được". */
   spentToday: { categoryId: string; amount: Yen }[];
+  /** D68: chi theo ngày và danh mục từ đầu kỳ ngân sách đến hết hôm nay (để biết ngày nào tiêu lố). */
+  spentByDay: { date: LocalDate; categoryId: string; amount: Yen }[];
+  /** D68: lịch đi làm / nghỉ để chia mức tiêu hằng ngày. */
+  workCalendar: WorkCalendar;
   /** Khoản kế hoạch sắp đến hạn (và quá hạn) trước ngày lương kế, theo ngày. */
   upcoming: PlannedItemRef[];
   /** Chưa có giao dịch nào (để hiển thị trạng thái trống). */

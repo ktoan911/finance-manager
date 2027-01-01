@@ -3,7 +3,7 @@ import type { CategorySpendComparisonVM, OverviewVM, TimeFilter } from "@/contra
 import { negativeBalanceWarnings } from "@/domain/cashflow";
 import { addDays, diffDays, minDate, rangeContains, type LocalDate } from "@/domain/dates";
 import { yen } from "@/domain/money";
-import { spendingByCategory, sumMap } from "@/domain/spending";
+import { spendingByCategory, spendingByDay, sumMap } from "@/domain/spending";
 import type { Executor } from "../executor";
 import { advanceSummary, budgetSpan, lineVMs } from "./budget";
 import {
@@ -15,6 +15,7 @@ import {
   shortfallVM,
   upcomingPlanned,
 } from "./cashflow";
+import { readWorkCalendar } from "../work-calendar";
 import { coverage, filterNav, resolveFilter } from "./filter";
 import { computeBudget, coverRanges, loadDataSet, resolvePeriod } from "./dataset";
 import { budgetPeriodRefVM, categoryRef, compare, periodRefVM, rangeVM } from "./refs";
@@ -65,6 +66,7 @@ export async function buildOverviewVM(
   // Ngân sách: kỳ đã lưu chứa ngày neo của bộ lọc (D4a); chưa tạo → xem trước theo mặc định.
   const budgetPeriod = resolvePeriod(ds, filter.anchor);
   const comp = computeBudget(ds, budgetPeriod);
+  const workCalendar = await readWorkCalendar(ex);
   const lines = lineVMs(ds, comp);
 
   return {
@@ -120,6 +122,11 @@ export async function buildOverviewVM(
     },
     advanceSummary: advanceSummary(ds, budgetPeriod, today),
     spentToday: [...spentToday].map(([categoryId, amount]) => ({ categoryId, amount })),
+    spentByDay: spendingByDay(ds.ledger, {
+      start: minDate(budgetPeriod.shape.start, today),
+      endExclusive: addDays(today, 1),
+    }),
+    workCalendar,
     upcoming: upcomingPlanned(ds, today, core.nextPayday),
     isEmpty: !ds.hasTransactions,
   };

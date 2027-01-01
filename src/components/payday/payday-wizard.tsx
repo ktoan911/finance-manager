@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * D39: trang "Nhận lương" — 4 bước: hỏi lương tháng này (D67) → dồn về Tiết kiệm tự do → trả lời câu hỏi → xem phân bổ (sửa
+ * D39: trang "Nhận lương" — 5 bước: hỏi lương tháng này (D67) → hỏi muốn tiết kiệm bao nhiêu (D70) → dồn về Tiết kiệm tự do → trả lời câu hỏi → xem phân bổ (sửa
  * được), AI giải thích, Áp dụng. Số do bộ tính của app tính; AI chỉ diễn giải.
  */
 import Link from "next/link";
@@ -45,7 +45,7 @@ export interface PaydayActions {
   applyPayday: (i: ApplyPaydayInput) => Promise<Result<ApplyPaydayResult>>;
 }
 
-type Step = "income" | "sweep" | "questions" | "plan" | "done";
+type Step = "income" | "savings" | "sweep" | "questions" | "plan" | "done";
 type Adjust = "tighten" | "loosen";
 interface SpecialRow {
   name: string;
@@ -55,6 +55,7 @@ interface SpecialRow {
 
 const STEPS: { id: Exclude<Step, "done">; label: string }[] = [
   { id: "income", label: "Lương tháng này" },
+  { id: "savings", label: "Muốn tiết kiệm" },
   { id: "sweep", label: "Dồn về tiết kiệm" },
   { id: "questions", label: "Vài câu hỏi" },
   { id: "plan", label: "Chia tiền" },
@@ -65,7 +66,7 @@ const BUCKET_LABEL = { fixed: "Cố định", essential: "Thiết yếu", flexib
 function Stepper({ step }: { step: Step }) {
   const idx = step === "done" ? STEPS.length : STEPS.findIndex((s) => s.id === step);
   return (
-    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Các bước">
+    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" aria-label="Các bước">
       {STEPS.map((s, i) => (
         <li
           key={s.id}
@@ -134,10 +135,10 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
   // Câu hỏi
   const [income, setIncome] = useState(vm.prefill.income > 0 ? String(vm.prefill.income) : "");
   const [specials, setSpecials] = useState<SpecialRow[]>([]);
-  const [savingsMode, setSavingsMode] = useState<"amount" | "percent">("amount");
-  const [savingsAmount, setSavingsAmount] = useState(String(vm.prefill.savings));
-  const [savingsTouched, setSavingsTouched] = useState(false);
-  const [savingsPct, setSavingsPct] = useState("20");
+  // D70: bắt buộc trả lời mỗi tháng nên không điền sẵn, trừ khi kỳ này đã chia và đang làm lại.
+  const [savingsAmount, setSavingsAmount] = useState(
+    vm.appliedAt ? String(vm.prefill.savings) : "",
+  );
   const [adjust, setAdjust] = useState<Record<string, Adjust>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -159,11 +160,31 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
       return;
     }
     setErrors({});
-    // Gợi ý để dành 20 % theo đúng số vừa nhập, trừ khi đã sửa tay hoặc kỳ này đã chia.
-    if (!savingsTouched && !vm.appliedAt) {
-      const unit = vm.currency === "VND" ? 50_000 : 500;
-      setSavingsAmount(String(Math.ceil((inc * 0.2) / unit) * unit));
-    }
+    setStep("savings");
+  };
+
+  const incomeValue = money.read(income) ?? 0;
+  const savingsValue = savingsAmount.trim() === "" ? null : money.read(savingsAmount);
+  const changeSavings = (v: string) => {
+    setSavingsAmount(v);
+    setErrors({});
+  };
+  const savingsError = () =>
+    savingsValue === null || savingsValue < 0
+      ? "Nhập số tiền muốn tiết kiệm (0 nếu tháng này không để dành)."
+      : savingsValue > incomeValue
+        ? "Số tiết kiệm đang lớn hơn lương tháng này."
+        : null;
+  const savingsSuggestions = [10, 20, 30].map((pct) => {
+    const unit = vm.currency === "VND" ? 50_000 : 500;
+    return { pct, amount: Math.round((incomeValue * pct) / 100 / unit) * unit };
+  });
+
+  /** Bước 2 (D70): số muốn tiết kiệm quyết định phần còn lại để chia ngân sách. */
+  const confirmSavings = () => {
+    const error = savingsError();
+    setErrors(error ? { savings: error } : {});
+    if (error) return;
     setStep(vm.sweep.doneAt || swept ? "questions" : "sweep");
   };
 
@@ -201,24 +222,17 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
         else if (amt === null || amt <= 0) e[`special.${i}`] = "Nhập số tiền lớn hơn 0.";
         return { name: s.name.trim(), amount: amt ?? 0, categoryId: s.categoryId || null };
       });
-    let savings: PaydayAnswers["savings"];
-    if (savingsMode === "amount") {
-      const v = money.read(savingsAmount || "0");
-      if (v === null || v < 0) e.savings = "Nhập số tiền muốn để dành (0 nếu không).";
-      savings = { mode: "amount", amount: v ?? 0 };
-    } else {
-      const v = Number(savingsPct.replace(",", "."));
-      if (!Number.isFinite(v) || v < 0 || v > 90) e.savings = "Nhập phần trăm từ 0 đến 90.";
-      savings = { mode: "percent", percent: Number.isFinite(v) ? v : 0 };
-    }
+    const savingsProblem = savingsError();
+    if (savingsProblem) e.savings = savingsProblem;
     setErrors(e);
     if (e.income) setStep("income");
+    else if (e.savings) setStep("savings");
     if (Object.keys(e).length > 0) return null;
     return {
       targetPeriodStart: vm.target.start,
       income: inc!,
       specialItems: items,
-      savings,
+      savings: { mode: "amount", amount: savingsValue ?? 0 },
       adjustments: Object.entries(adjust).map(([categoryId, direction]) => ({
         categoryId,
         direction,
@@ -363,6 +377,66 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
           <Button type="submit" className="self-start" data-testid="payday-income-next">
             Tiếp tục
           </Button>
+        </form>
+      ) : null}
+
+      {step === "savings" ? (
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            confirmSavings();
+          }}
+          className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5"
+        >
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="pd-savings" className="text-lg font-semibold">
+              Tháng này muốn tiết kiệm bao nhiêu?
+            </label>
+            <div className="max-w-56">
+              <MoneyInput
+                id="pd-savings"
+                value={savingsAmount}
+                onValueChange={changeSavings}
+                aria-invalid={Boolean(errors.savings)}
+                aria-describedby="pd-savings-hint"
+              />
+            </div>
+            <p
+              id="pd-savings-hint"
+              className={cn("text-xs", errors.savings ? "text-negative" : "text-muted-foreground")}
+            >
+              {errors.savings ??
+                "Gồm cả tiền nạp quỹ mục tiêu. Nhập 0 nếu tháng này không để dành."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {savingsSuggestions.map((s) => (
+                <Button
+                  key={s.pct}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => changeSavings(String(s.amount))}
+                >
+                  {s.pct} %: {money.format(s.amount)}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <p className="num rounded-xl bg-muted/60 p-3 text-sm" aria-live="polite">
+            Còn lại để chia ngân sách:{" "}
+            <strong className="text-base font-bold text-primary" data-testid="payday-to-spend">
+              {money.format(Math.max(0, incomeValue - (savingsValue ?? 0)))}
+            </strong>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" data-testid="payday-savings-next">
+              Tiếp tục
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setStep("income")}>
+              Sửa số lương
+            </Button>
+          </div>
         </form>
       ) : null}
 
@@ -518,7 +592,26 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
           <p className="flex flex-wrap items-center gap-2 text-sm">
             Lương tháng này:
             <span className="num font-semibold">{money.format(money.read(income) ?? 0)}</span>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setStep("income")}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label="Sửa số lương"
+              onClick={() => setStep("income")}
+            >
+              Sửa
+            </Button>
+          </p>
+          <p className="-mt-3 flex flex-wrap items-center gap-2 text-sm">
+            Muốn tiết kiệm:
+            <span className="num font-semibold">{money.format(savingsValue ?? 0)}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label="Sửa số muốn tiết kiệm"
+              onClick={() => setStep("savings")}
+            >
               Sửa
             </Button>
           </p>
@@ -602,74 +695,7 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
           </fieldset>
 
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 font-semibold">2. Tháng này muốn để dành bao nhiêu?</legend>
-            <div role="group" aria-label="Cách nhập" className="flex gap-2">
-              {(
-                [
-                  ["amount", "Số tiền"],
-                  ["percent", "% lương"],
-                ] as const
-              ).map(([m, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={savingsMode === m}
-                  onClick={() => setSavingsMode(m)}
-                  className={cn(
-                    "min-h-10 rounded-lg border px-3 text-sm font-medium",
-                    savingsMode === m
-                      ? "border-primary bg-accent"
-                      : "border-input bg-card hover:bg-muted",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {savingsMode === "amount" ? (
-              <div className="max-w-56">
-                <MoneyInput
-                  aria-label="Số tiền muốn để dành"
-                  value={savingsAmount}
-                  onValueChange={(v) => {
-                    setSavingsAmount(v);
-                    setSavingsTouched(true);
-                  }}
-                />
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  aria-label="Phần trăm lương muốn để dành"
-                  inputMode="decimal"
-                  value={savingsPct}
-                  onChange={(e) => setSavingsPct(e.target.value)}
-                  className="w-24"
-                />
-                <span className="text-sm">%</span>
-                {["10", "20", "30"].map((p) => (
-                  <Button
-                    key={p}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setSavingsPct(p)}
-                  >
-                    {p}%
-                  </Button>
-                ))}
-              </div>
-            )}
-            <p
-              className={cn("text-xs", errors.savings ? "text-negative" : "text-muted-foreground")}
-            >
-              {errors.savings ??
-                "Gồm cả tiền nạp quỹ mục tiêu. Phần chưa chia hết cũng vào Tiết kiệm tự do."}
-            </p>
-          </fieldset>
-
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 font-semibold">3. Danh mục muốn siết hoặc nới?</legend>
+            <legend className="mb-1 font-semibold">2. Danh mục muốn siết hoặc nới?</legend>
             <p className="-mt-1 text-xs text-muted-foreground">
               Bấm để đổi: Giữ → Siết (−15 %) → Nới (+15 %). Số nhỏ là chi kỳ trước.
             </p>
@@ -744,6 +770,24 @@ export function PaydayWizard({ vm, actions }: { vm: PaydayVM; actions: PaydayAct
               Đã trừ trả nợ đến hạn: <span className="num">{money.format(plan.debtTotal)}</span>.
             </p>
           ) : null}
+          <p
+            className={cn(
+              "rounded-lg px-3 py-2 text-sm",
+              totals.goals + totals.free < plan.desiredSavings
+                ? "bg-warning-surface font-medium text-warning"
+                : "bg-positive-surface text-positive",
+            )}
+            data-testid="payday-savings-check"
+          >
+            Muốn tiết kiệm <span className="num">{money.format(plan.desiredSavings)}</span>, chia
+            như dưới đây để dành được{" "}
+            <span className="num font-semibold">
+              {money.format(Math.max(0, totals.goals + totals.free))}
+            </span>
+            {totals.goals + totals.free < plan.desiredSavings
+              ? ". Muốn đủ thì giảm bớt hạn mức bên dưới."
+              : "."}
+          </p>
           {totals.free < 0 ? (
             <p className="flex items-center gap-2 rounded-lg bg-warning-surface px-3 py-2 text-sm text-warning">
               <TriangleAlert aria-hidden="true" className="size-4" />
