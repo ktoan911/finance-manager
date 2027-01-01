@@ -189,6 +189,10 @@ export async function buildTransactionListVM(
       spendingAfterToday: yen(res.spendingAfterToday),
       transferCount: res.transferCount,
     },
+    dailySpending: [...new Set(items.map((i) => i.date))].map((date) => ({
+      date,
+      amount: yen(res.spendingByDay.get(date) ?? 0),
+    })),
     options: formOptions(core),
   };
 }

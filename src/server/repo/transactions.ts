@@ -817,6 +817,8 @@ export interface PagedResult {
   spending: number;
   /** Phần của `spending` có ngày sau `asOf` (0 khi không có `asOf`). */
   spendingAfterToday: number;
+  /** `spending` tách theo ngày (chỉ ngày có chi/hoàn). */
+  spendingByDay: Map<LocalDate, number>;
   transferCount: number;
 }
 
@@ -859,10 +861,8 @@ export async function pagedTransactionIds(
   const spendingRows = (ids?: readonly string[]) =>
     ex
       .select({
+        date: t.date,
         total: sql<number>`coalesce(sum(case ${t.type} when 'expense' then ${s.transactionSplits.amount} when 'refund' then -${s.transactionSplits.amount} else 0 end), 0)`,
-        future: f.asOf
-          ? sql<number>`coalesce(sum(case when ${t.date} > ${f.asOf} then (case ${t.type} when 'expense' then ${s.transactionSplits.amount} when 'refund' then -${s.transactionSplits.amount} else 0 end) else 0 end), 0)`
-          : sql<number>`0`,
       })
       .from(t)
       .innerJoin(s.transactionSplits, eq(s.transactionSplits.transactionId, t.id))
@@ -871,7 +871,21 @@ export async function pagedTransactionIds(
           ids ? inArray(t.id, [...ids]) : where,
           f.categoryId ? eq(s.transactionSplits.categoryId, f.categoryId) : undefined,
         ),
-      );
+      )
+      .groupBy(t.date);
+  const spendingTotals = (rows: readonly { date: string; total: number }[]) => {
+    const spendingByDay = new Map<LocalDate, number>();
+    let spending = 0;
+    let spendingAfterToday = 0;
+    for (const r of rows) {
+      const date = r.date as LocalDate;
+      const total = Number(r.total);
+      spendingByDay.set(date, (spendingByDay.get(date) ?? 0) + total);
+      spending += total;
+      if (f.asOf && date > f.asOf) spendingAfterToday += total;
+    }
+    return { spending, spendingAfterToday, spendingByDay };
+  };
 
   const q = f.q?.trim().toLocaleLowerCase("vi");
   if (q) {
@@ -889,19 +903,15 @@ export async function pagedTransactionIds(
     const hits = light.filter((r) =>
       `${r.merchant ?? ""} ${r.note ?? ""}`.toLocaleLowerCase("vi").includes(q),
     );
-    let spending = 0;
-    let spendingAfterToday = 0;
+    const rows: { date: string; total: number }[] = [];
     for (let i = 0; i < hits.length; i += 500) {
-      const [row] = await spendingRows(hits.slice(i, i + 500).map((h) => h.id));
-      spending += Number(row?.total ?? 0);
-      spendingAfterToday += Number(row?.future ?? 0);
+      rows.push(...(await spendingRows(hits.slice(i, i + 500).map((h) => h.id))));
     }
     return {
       ids: hits.slice(page.offset, page.offset + page.limit).map((h) => h.id),
       totalItems: hits.length,
       income: hits.filter((h) => h.type === "income").reduce((a, h) => a + h.amount, 0),
-      spending,
-      spendingAfterToday,
+      ...spendingTotals(rows),
       transferCount: hits.filter((h) => h.type === "transfer").length,
     };
   }
@@ -928,8 +938,7 @@ export async function pagedTransactionIds(
     ids: ids.map((r) => r.id),
     totalItems: Number(totals[0]?.totalItems ?? 0),
     income: Number(totals[0]?.income ?? 0),
-    spending: Number(spend[0]?.total ?? 0),
-    spendingAfterToday: Number(spend[0]?.future ?? 0),
+    ...spendingTotals(spend),
     transferCount: Number(totals[0]?.transferCount ?? 0),
   };
 }

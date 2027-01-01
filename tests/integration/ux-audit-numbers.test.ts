@@ -132,6 +132,28 @@ describe("#31 'Đã chi' reconciliation across pages", () => {
     expect(after.spendingAfterToday).toBe((base.spendingAfterToday ?? 0) + 7_000);
   });
 
+  it("tổng chi từng ngày: trọn ngày dù bị cắt trang, cộng lại đúng tổng, theo bộ lọc", async () => {
+    await addExpense("day_a", 1_100, "2026-12-09" as LocalDate);
+    await addExpense("day_b", 2_200, "2026-12-09" as LocalDate);
+    const all = await listTransactions({ pageSize: 100 });
+    expect(all.pagination.totalPages).toBe(1);
+    expect(all.dailySpending.reduce((x, d) => x + d.amount, 0)).toBe(all.totals.spending);
+    const day = all.dailySpending.find((d) => d.date === "2026-12-09")!.amount;
+    expect(day).toBeGreaterThanOrEqual(3_300);
+
+    const size = 10;
+    const pages = await Promise.all(
+      Array.from({ length: Math.ceil(all.items.length / size) }, (_, i) =>
+        listTransactions({ pageSize: size, page: i + 1 }),
+      ),
+    );
+    for (const p of pages)
+      for (const d of p.dailySpending) expect(all.dailySpending).toContainEqual(d);
+
+    const found = await listTransactions({ q: "day_a" });
+    for (const d of found.dailySpending) expect(d.amount).toBe(1_100);
+  });
+
   it("report my_cost explains the gap to overview spending (others' share)", async () => {
     const a = await sharingActions.createPerson({ name: "An" });
     if (!a.ok) throw new Error("createPerson");

@@ -21,7 +21,10 @@ export function formatViDate(iso: string): string {
 
 /**
  * Ô ngày tiếng Việt (UI-1): luôn hiện `dd/mm/yyyy` bất kể ngôn ngữ trình duyệt, giá trị trả về là
- * ISO `YYYY-MM-DD` (hoặc chuỗi gõ dở khi chưa hợp lệ, để form báo lỗi). Nút lịch mở bộ chọn gốc.
+ * ISO `YYYY-MM-DD` (hoặc chuỗi gõ dở khi chưa hợp lệ, để form báo lỗi). Chạm vào biểu
+ * tượng lịch là chạm thẳng vào `<input type="date">` trong suốt phủ lên nó: Safari trên iPhone không
+ * mở bộ chọn cho ô 0×0 khi gọi `showPicker()` / `focus()` từ nút khác.
+ * Nút bên dưới dành cho bàn phím và trình đọc màn hình.
  */
 export const DateInput = forwardRef<
   HTMLInputElement,
@@ -70,11 +73,11 @@ export const DateInput = forwardRef<
       <button
         type="button"
         aria-label="Chọn ngày từ lịch"
+        disabled={props.disabled}
         className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground"
         onClick={() => {
           const el = pickerRef.current;
           if (!el) return;
-          el.value = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
           try {
             el.showPicker();
           } catch {
@@ -89,7 +92,10 @@ export const DateInput = forwardRef<
         type="date"
         tabIndex={-1}
         aria-hidden="true"
-        className="pointer-events-none absolute right-0 bottom-0 h-0 w-0 opacity-0"
+        disabled={props.disabled}
+        data-testid="date-picker"
+        value={isLocalDate(value) ? value : ""}
+        className="absolute top-0 right-0 h-full w-11 min-w-0 cursor-pointer appearance-none text-base opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:size-full [&::-webkit-calendar-picker-indicator]:cursor-pointer"
         onChange={(e) => {
           const iso = e.target.value;
           if (!iso) return;
